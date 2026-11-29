@@ -1,4 +1,5 @@
 import "dotenv/config";
+import path from "path";
 import express, { Request, Response, NextFunction } from "express";
 import cors from "cors";
 import bcrypt from "bcryptjs";
@@ -11,6 +12,11 @@ const prisma = new PrismaClient();
 const app = express();
 app.use(cors());
 app.use(express.json({ limit: "35mb" }));
+
+// Public Shahi Market 69-Wilaya Storefront
+app.get(["/shahi-market", "/shahi-market.html"], (_req: Request, res: Response) => {
+  res.sendFile(path.join(__dirname, "..", "public", "shahi-market.html"));
+});
 
 const JWT_SECRET = process.env.JWT_SECRET || "shahinaz-dev-secret-change-me";
 const ADMIN_SECRET_PIN = process.env.ADMIN_PIN || "1994";
