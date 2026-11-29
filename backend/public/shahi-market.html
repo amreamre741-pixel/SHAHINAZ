@@ -929,6 +929,16 @@
         createdAt: new Date().toISOString()
       });
       saveStore();
+      if (typeof window.fbq === "function") {
+        window.fbq("track", "Purchase", {
+          content_name: selectedProduct.title,
+          content_ids: [selectedProduct.id],
+          content_type: "product",
+          num_items: qty,
+          value: total,
+          currency: "DZD"
+        });
+      }
       btn.disabled = false;
       btn.textContent = "✅ تأكيد الطلب الآن — الدفع عند الاستلام";
       closeOrderModal();
@@ -948,8 +958,22 @@
       storeName: "SHAHI MARKET",
       announcement: "🚚 توصيل سريع لـ 69 ولاية عبر كامل الجزائر 🇩🇿 • الدفع عند الاستلام + المعاينة قبل الدفع ✅",
       maintenanceMode: false,
-      stopDeskEnabled: true
+      stopDeskEnabled: true,
+      metaPixelId: ""
     };
+    let metaPixelReady = false;
+    function initMetaPixel(pixelId) {
+      if (!pixelId || metaPixelReady) return;
+      metaPixelReady = true;
+      !function(f,b,e,v,n,t,s){if(f.fbq)return;n=f.fbq=function(){n.callMethod?
+      n.callMethod.apply(n,arguments):n.queue.push(arguments)};if(!f._fbq)f._fbq=n;
+      n.push=n;n.loaded=!0;n.version='2.0';n.queue=[];t=b.createElement(e);t.async=!0;
+      t.src=v;s=b.getElementsByTagName(e)[0];s.parentNode.insertBefore(t,s)}(window,document,'script',
+      'https://connect.facebook.net/en_US/fbevents.js');
+      window.fbq('init', pixelId);
+      window.fbq('track', 'PageView');
+    }
+
     let orderStatusFilter = "الكل";
     let orderSearchQ = "";
 
@@ -958,9 +982,7 @@
       if (ann) ann.textContent = siteSettings.maintenanceMode ? "🛠️ المتجر في وضع الصيانة المؤقتة — سنعود قريباً!" : siteSettings.announcement;
       const bt = document.querySelector(".brand-title");
       if (bt && siteSettings.storeName) bt.textContent = siteSettings.storeName;
-      const deskCard = document.getElementById("delivDesk");
-      if (deskCard) deskCard.style.display = siteSettings.stopDeskEnabled ? "block" : "none";
-      if (!siteSettings.stopDeskEnabled && deliveryType === "desk") setDeliveryType("home");
+      if (siteSettings.metaPixelId) initMetaPixel(siteSettings.metaPixelId);
     }
 
     async function loadCloudSettings() {
@@ -1313,6 +1335,7 @@
       e.preventDefault();
       const storeName = document.getElementById("setStoreName").value.trim() || "SHAHI MARKET";
       const announcement = document.getElementById("setAnnouncement").value.trim();
+      const metaPixelId = (document.getElementById("setMetaPixel")?.value || "").replace(/[^\d]/g, "");
       const maintenanceMode = document.getElementById("setMaint").checked;
       const stopDeskEnabled = document.getElementById("setDesk").checked;
       const newPin = document.getElementById("setNewPin").value.trim();
@@ -1324,17 +1347,17 @@
         const res = await fetch(CLOUD_SETTINGS_API, {
           method: "PUT",
           headers: { "Content-Type": "application/json", "x-admin-pin": sellerPinUnlocked },
-          body: JSON.stringify({ storeName, announcement, maintenanceMode, stopDeskEnabled, ...(newPin ? { newPin } : {}) })
+          body: JSON.stringify({ storeName, announcement, metaPixelId, maintenanceMode, stopDeskEnabled, ...(newPin ? { newPin } : {}) })
         });
         if (!res.ok) { alert("تعذر حفظ الإعدادات."); return; }
-        siteSettings = { storeName, announcement, maintenanceMode, stopDeskEnabled };
+        siteSettings = { storeName, announcement, metaPixelId, maintenanceMode, stopDeskEnabled };
         applySiteSettings();
         if (newPin) {
           sellerPinUnlocked = newPin;
           document.getElementById("setNewPin").value = "";
-          alert("✅ تم حفظ الإعدادات وتغيير كلمة سر المطور بنجاح!");
+          alert("✅ تم حفظ الإعدادات وMeta Pixel وتغيير كلمة السر بنجاح!");
         } else {
-          alert("✅ تم حفظ إعدادات المتجر بنجاح!");
+          alert("✅ تم حفظ إعدادات المتجر وMeta Pixel بنجاح!");
         }
       } catch {
         alert("تعذر الاتصال بالسحابة، حاول مرة أخرى.");
@@ -1505,6 +1528,17 @@
               <div class="field">
                 <label>تغيير كلمة سر الدخول (اتركها فارغة إن لم ترد التغيير — 4 أحرف/أرقام فأكثر)</label>
                 <input id="setNewPin" type="password" class="input" placeholder="أدخل كلمة السر الجديدة..." />
+              </div>
+            </div>
+
+            <div class="order-item" style="padding:16px;margin-bottom:14px">
+              <div style="font-weight:900;color:var(--gold);font-size:14px;margin-bottom:10px">🎯 تتبع الإعلانات (Meta Pixel)</div>
+              <div class="field">
+                <label>رقم Meta Pixel ID (15-16 رقم من مدير أحداث فيسبوك — يعمل تلقائياً على المتجر وصفحة الهبوط)</label>
+                <input id="setMetaPixel" inputmode="numeric" dir="ltr" class="input" placeholder="مثال: 123456789012345" value="${siteSettings.metaPixelId || ""}" />
+              </div>
+              <div style="font-size:11.5px;color:var(--muted);line-height:1.5">
+                الأحداث المفعّلة تلقائياً: <strong style="color:#4ade80">PageView</strong> · <strong style="color:#4ade80">ViewContent</strong> · <strong style="color:#4ade80">InitiateCheckout</strong> · <strong style="color:#4ade80">Purchase (DZD)</strong>
               </div>
             </div>
 

@@ -442,6 +442,38 @@
       `;
     }
 
+    let metaPixelReady = false;
+    function initMetaPixel(pixelId) {
+      if (!pixelId || metaPixelReady) return;
+      metaPixelReady = true;
+      !function(f,b,e,v,n,t,s){if(f.fbq)return;n=f.fbq=function(){n.callMethod?
+      n.callMethod.apply(n,arguments):n.queue.push(arguments)};if(!f._fbq)f._fbq=n;
+      n.push=n;n.loaded=!0;n.version='2.0';n.queue=[];t=b.createElement(e);t.async=!0;
+      t.src=v;s=b.getElementsByTagName(e)[0];s.parentNode.insertBefore(t,s)}(window,document,'script',
+      'https://connect.facebook.net/en_US/fbevents.js');
+      window.fbq('init', pixelId);
+      window.fbq('track', 'PageView');
+      window.fbq('track', 'ViewContent', {
+        content_name: product.title,
+        content_ids: [product.id],
+        content_type: 'product',
+        value: product.price,
+        currency: 'DZD'
+      });
+    }
+
+    let checkoutFired = false;
+    document.getElementById("cName")?.addEventListener("focus", () => {
+      if (!checkoutFired && typeof window.fbq === "function") {
+        checkoutFired = true;
+        window.fbq('track', 'InitiateCheckout', {
+          content_ids: [product.id],
+          value: product.price * qty,
+          currency: 'DZD'
+        });
+      }
+    });
+
     async function syncLiveProduct() {
       try {
         const [pRes, sRes] = await Promise.all([fetch(PRODUCTS_API), fetch(SETTINGS_API)]);
@@ -462,6 +494,7 @@
         if (sData?.settings) {
           if (sData.settings.storeName) document.getElementById("brandName").textContent = sData.settings.storeName;
           maintenanceMode = !!sData.settings.maintenanceMode;
+          if (sData.settings.metaPixelId) initMetaPixel(sData.settings.metaPixelId);
         }
       } catch {}
     }
@@ -507,6 +540,17 @@
         const data = await res.json();
         if (data?.orderCode) orderCode = data.orderCode;
       } catch {}
+
+      if (typeof window.fbq === "function") {
+        window.fbq('track', 'Purchase', {
+          content_name: product.title,
+          content_ids: [product.id],
+          content_type: 'product',
+          num_items: qty,
+          value: total,
+          currency: 'DZD'
+        });
+      }
 
       btn.disabled = false;
       updateSummary();

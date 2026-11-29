@@ -1046,6 +1046,7 @@ app.get("/api/shahi-market/settings", async (_req: Request, res: Response) => {
       announcement: cfg.announcement || "🚚 توصيل سريع لـ 69 ولاية عبر كامل الجزائر 🇩🇿 • الدفع عند الاستلام + المعاينة قبل الدفع ✅",
       maintenanceMode: cfg.maintenanceMode === "true",
       stopDeskEnabled: cfg.stopDeskEnabled !== "false",
+      metaPixelId: cfg.metaPixelId || "",
     },
   });
 });
@@ -1057,6 +1058,9 @@ app.put("/api/shahi-market/settings", requireShahiAdminPin, async (req: Request,
     }
     if (typeof req.body.announcement === "string") {
       await setShahiConfigKey("announcement", req.body.announcement.trim());
+    }
+    if (typeof req.body.metaPixelId === "string") {
+      await setShahiConfigKey("metaPixelId", req.body.metaPixelId.replace(/[^\d]/g, ""));
     }
     if (typeof req.body.maintenanceMode === "boolean") {
       await setShahiConfigKey("maintenanceMode", String(req.body.maintenanceMode));
