@@ -15,8 +15,9 @@ import { Ionicons } from "@expo/vector-icons";
 import { LinearGradient } from "expo-linear-gradient";
 import { useApp } from "../store/AppContext";
 import { apiFetch } from "../services/api";
+import ArenaExtraBoards from "./ArenaExtraBoards";
 
-type GameType = "xo" | "rps" | "quiz";
+type GameType = "xo" | "rps" | "quiz" | "penalty" | "connect4" | "mines" | "reflex" | "number" | "memory";
 
 interface ArenaWallet {
   userId: string;
@@ -46,9 +47,15 @@ interface ArenaMatch {
 }
 
 const GAMES: { id: GameType; emoji: string; title: string; desc: string }[] = [
-  { id: "xo", emoji: "❌⭕", title: "إكس-أو 1v1", desc: "تحدي الذكاء السريع 3×3" },
-  { id: "rps", emoji: "🪨📄✂️", title: "حجر ورقة مقص", desc: "أفضل من 3 جولات سرية" },
-  { id: "quiz", emoji: "🧠", title: "تحدي الثقافة", desc: "5 أسئلة جزائرية وكرة قدم" },
+  { id: "penalty", emoji: "⚽", title: "ركلات الترجيح", desc: "6 ركلات ضد الحارس" },
+  { id: "connect4", emoji: "🔴🟡", title: "4 على التوالي", desc: "لوحة 7×6 ذكية" },
+  { id: "mines", emoji: "💣", title: "تحدي الألغام", desc: "تجنّب القنابل الـ 3" },
+  { id: "xo", emoji: "❌⭕", title: "إكس-أو 1v1", desc: "تحدي سريع 3×3" },
+  { id: "rps", emoji: "🪨📄✂️", title: "حجر ورقة مقص", desc: "أفضل من 3 جولات" },
+  { id: "quiz", emoji: "🧠", title: "تحدي الثقافة", desc: "5 أسئلة جزائرية" },
+  { id: "reflex", emoji: "⚡", title: "سرعة رد الفعل", desc: "الأسرع بالميلي-ثانية" },
+  { id: "number", emoji: "🔢", title: "الرقم السري", desc: "خمن بين 1 و 100" },
+  { id: "memory", emoji: "🃏", title: "ذاكرة البطاقات", desc: "6 أزواج متطابقة" },
 ];
 
 const ENTRY_FEES = [50, 100, 250, 500, 1000];
@@ -449,6 +456,25 @@ export default function ArenaModal({ visible, onClose }: { visible: boolean; onC
           </View>
         )}
 
+        {/* PLAYING: 6 NEW ARENA GAMES (Penalty, Connect4, Mines, Reflex, Secret Number, Memory) */}
+        {activeMatch.status === "PLAYING" &&
+          (activeMatch.gameType === "penalty" ||
+            activeMatch.gameType === "connect4" ||
+            activeMatch.gameType === "mines" ||
+            activeMatch.gameType === "reflex" ||
+            activeMatch.gameType === "number" ||
+            activeMatch.gameType === "memory") && (
+            <ArenaExtraBoards
+              gameType={activeMatch.gameType}
+              state={st}
+              isHost={isHost}
+              winnerPayout={activeMatch.winnerPayout}
+              theme={theme}
+              onMove={handleMove}
+              onForfeit={handleCancelOrForfeit}
+            />
+          )}
+
         {/* FINISHED RESULT BANNER */}
         {activeMatch.status === "FINISHED" && (
           <LinearGradient
@@ -519,10 +545,12 @@ export default function ArenaModal({ visible, onClose }: { visible: boolean; onC
               </Text>
             </LinearGradient>
 
-            {/* Choose Game */}
+            {/* Choose Game (9 Games 3x3 Grid) */}
             <View style={{ gap: 8 }}>
-              <Text style={{ color: theme.text, fontWeight: "900", fontSize: 13.5, textAlign: "right" }}>1) اختر اللعبة:</Text>
-              <View style={{ flexDirection: "row-reverse", gap: 8 }}>
+              <Text style={{ color: theme.text, fontWeight: "900", fontSize: 13.5, textAlign: "right" }}>
+                1) اختر اللعبة ({GAMES.length} ألعاب 1v1):
+              </Text>
+              <View style={{ flexDirection: "row-reverse", flexWrap: "wrap", justifyContent: "space-between", rowGap: 8 }}>
                 {GAMES.map((g) => {
                   const active = selectedGame === g.id;
                   return (
@@ -532,16 +560,20 @@ export default function ArenaModal({ visible, onClose }: { visible: boolean; onC
                       style={[
                         styles.gameCard,
                         {
+                          flex: 0,
+                          width: "31.5%",
                           backgroundColor: active ? theme.primarySoft : theme.surface,
                           borderColor: active ? theme.primary : theme.border,
                         },
                       ]}
                     >
-                      <Text style={{ fontSize: 22 }}>{g.emoji}</Text>
-                      <Text style={{ color: active ? theme.primary : theme.text, fontWeight: "900", fontSize: 12, textAlign: "center" }}>
+                      <Text style={{ fontSize: 21 }}>{g.emoji}</Text>
+                      <Text style={{ color: active ? theme.primary : theme.text, fontWeight: "900", fontSize: 11, textAlign: "center" }}>
                         {g.title}
                       </Text>
-                      <Text style={{ color: theme.muted, fontSize: 10, textAlign: "center" }}>{g.desc}</Text>
+                      <Text style={{ color: theme.muted, fontSize: 9.5, textAlign: "center" }} numberOfLines={1}>
+                        {g.desc}
+                      </Text>
                     </TouchableOpacity>
                   );
                 })}
