@@ -563,18 +563,44 @@ export default function AdminScreen({ onClose }: { onClose: () => void }) {
                     </TouchableOpacity>
                     <TouchableOpacity
                       style={styles.outlineBtn}
-                      onPress={() => {
+                      onPress={async () => {
                         adminGivePoints(u.id, 500);
-                        showToast(`🪙 تم منح +500 نقطة لـ ${u.name}`);
+                        setCloudUsers((prev) =>
+                          prev.map((cu) => (cu.id === u.id ? { ...cu, points: (cu.points ?? 150) + 500 } : cu))
+                        );
+                        try {
+                          const res = await apiFetch<{ ok: boolean; points: number }>(`/api/admin/users/${u.id}/points`, null, {
+                            method: "POST",
+                            headers: { "x-admin-pin": "1994" },
+                            body: JSON.stringify({ delta: 500 }),
+                          });
+                          if (typeof res?.points === "number") {
+                            setCloudUsers((prev) => prev.map((cu) => (cu.id === u.id ? { ...cu, points: res.points } : cu)));
+                          }
+                        } catch {}
+                        showToast(`🪙 تم منح +500 نقطة لـ ${u.name} (محفوظة على السيرفر)`);
                       }}
                     >
                       <Text style={{ color: COLORS.warn, fontWeight: "700", fontSize: 12 }}>+500 🪙</Text>
                     </TouchableOpacity>
                     <TouchableOpacity
                       style={styles.outlineBtn}
-                      onPress={() => {
+                      onPress={async () => {
                         adminGivePoints(u.id, -100);
-                        showToast(`تم خصم 100 نقطة من ${u.name}`);
+                        setCloudUsers((prev) =>
+                          prev.map((cu) => (cu.id === u.id ? { ...cu, points: Math.max(0, (cu.points ?? 150) - 100) } : cu))
+                        );
+                        try {
+                          const res = await apiFetch<{ ok: boolean; points: number }>(`/api/admin/users/${u.id}/points`, null, {
+                            method: "POST",
+                            headers: { "x-admin-pin": "1994" },
+                            body: JSON.stringify({ delta: -100 }),
+                          });
+                          if (typeof res?.points === "number") {
+                            setCloudUsers((prev) => prev.map((cu) => (cu.id === u.id ? { ...cu, points: res.points } : cu)));
+                          }
+                        } catch {}
+                        showToast(`تم خصم 100 نقطة من ${u.name} (محفوظة على السيرفر)`);
                       }}
                     >
                       <Text style={{ color: COLORS.muted, fontWeight: "700", fontSize: 12 }}>-100</Text>

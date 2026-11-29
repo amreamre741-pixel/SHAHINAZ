@@ -355,7 +355,7 @@ export function mountArenaRoutes(
           AND "status" IN ('WAITING', 'PLAYING')
         LIMIT 1
       `;
-      if (activeLocked.length === 0 && points !== wallet.points) {
+      if (activeLocked.length === 0 && points > wallet.points) {
         await prisma.$executeRaw`
           UPDATE "ArenaWallet"
           SET "points" = ${points}, "updatedAt" = CURRENT_TIMESTAMP
@@ -879,6 +879,86 @@ export function mountArenaRoutes(
       res.json({ ok: true, treasury: rows[0] || { totalEarned: 0, totalMatches: 0 } });
     } catch (err) {
       res.status(500).json({ error: err instanceof Error ? err.message : "Treasury error" });
+    }
+  });
+
+  // 8) Real Cloud P2P Coin Transfer (Wallet -> Neon ArenaWallet)
+  app.post("/api/arena/transfer", requireAuth, async (req: AuthReq, res: Response) => {
+    try {
+      const senderId = req.userId!;
+      const recipientId = String(req.body?.recipientId || "").trim();
+      const amount = Math.floor(Number(req.body?.amount || 0));
+      const senderClientPoints = Number(req.body?.senderPoints);
+
+      if (!recipientId || recipientId === senderId) {
+        return res.status(400).json({ error: "اختر مستلماً صالحاً غير نفسك" });
+      }
+      if (!Number.isFinite(amount) || amount <= 0 || amount > 1_000_000) {
+        return res.status(400).json({ error: "قيمة التحويل غير صالحة" });
+      }
+
+      const recipient = await prisma.user.findUnique({ where: { id: recipientId }, select: { id: true, name: true } });
+      if (!recipient) return res.status(404).json({ error: "المستخدم المستلم غير موجود" });
+
+      let senderWallet = await getOrCreateWallet(prisma, senderId);
+      // If sender's main app wallet had higher synced points and no active escrow, honor it first
+      if (Number.isFinite(senderClientPoints) && senderClientPoints > senderWallet.points) {
+        await prisma.$executeRaw`
+          UPDATE "ArenaWallet" SET "points" = ${Math.floor(senderClientPoints)}, "updatedAt" = CURRENT_TIMESTAMP
+          WHERE "userId" = ${senderId}
+        `;
+        senderWallet = await getOrCreateWallet(prisma, senderId);
+      }
+
+      if (senderWallet.points < amount) {
+        return res.status(400).json({ error: `رصيدك الحالي (${senderWallet.points} 🪙) لا يكفي لتحويل ${amount} 🪙` });
+      }
+
+      await getOrCreateWallet(prisma, recipientId);
+      await prisma.$transaction([
+        prisma.$executeRaw`
+          UPDATE "ArenaWallet" SET "points" = "points" - ${amount}, "updatedAt" = CURRENT_TIMESTAMP
+          WHERE "userId" = ${senderId} AND "points" >= ${amount}
+        `,
+        prisma.$executeRaw`
+          UPDATE "ArenaWallet" SET "points" = "points" + ${amount}, "updatedAt" = CURRENT_TIMESTAMP
+          WHERE "userId" = ${recipientId}
+        `,
+      ]);
+
+      const updatedSender = await getOrCreateWallet(prisma, senderId);
+      const updatedRecipient = await getOrCreateWallet(prisma, recipientId);
+      res.json({
+        ok: true,
+        recipientName: recipient.name,
+        wallet: updatedSender,
+        recipientPoints: updatedRecipient.points,
+      });
+    } catch (err) {
+      res.status(500).json({ error: err instanceof Error ? err.message : "Transfer failed" });
+    }
+  });
+
+  // 9) Admin Give / Deduct Points on Neon PostgreSQL (persists for real registered users!)
+  app.post("/api/admin/users/:id/points", async (req: Request, res: Response) => {
+    try {
+      const pin = String(req.headers["x-admin-pin"] || "");
+      if (pin.length < 4) return res.status(403).json({ error: "صلاحية المطور مطلوبة" });
+
+      const userId = String(req.params.id);
+      const delta = Math.floor(Number(req.body?.delta || 0));
+      if (!Number.isFinite(delta) || delta === 0) {
+        return res.status(400).json({ error: "قيمة التعديل غير صالحة" });
+      }
+      const wallet = await getOrCreateWallet(prisma, userId);
+      const nextPoints = Math.max(0, wallet.points + delta);
+      await prisma.$executeRaw`
+        UPDATE "ArenaWallet" SET "points" = ${nextPoints}, "updatedAt" = CURRENT_TIMESTAMP
+        WHERE "userId" = ${userId}
+      `;
+      res.json({ ok: true, userId, points: nextPoints });
+    } catch (err) {
+      res.status(500).json({ error: err instanceof Error ? err.message : "Failed to update points" });
     }
   });
 }

@@ -1,37 +1,115 @@
-import React, { useState } from "react";
+import React, { useEffect, useState } from "react";
 import { Alert, Image, Modal, ScrollView, StyleSheet, Text, TouchableOpacity, View } from "react-native";
 import { Ionicons } from "@expo/vector-icons";
 import { LinearGradient } from "expo-linear-gradient";
 import { useApp } from "../store/AppContext";
+import { apiFetch } from "../services/api";
+import type { User } from "../types";
 
-const TRANSFER_AMOUNTS = [25, 50, 100, 250];
+const TRANSFER_AMOUNTS = [25, 50, 100, 250, 500];
 
 export default function WalletModal({ visible, onClose }: { visible: boolean; onClose: () => void }) {
   const {
     currentUser,
+    token,
     allUsers,
     codOrders,
     walletTransactions,
     theme,
     transferCoins,
+    setMyPoints,
   } = useApp();
 
+  const [cloudUsers, setCloudUsers] = useState<User[]>([]);
   const [selectedRecipientId, setSelectedRecipientId] = useState<string>("");
   const [amount, setAmount] = useState<number>(50);
+  const [sending, setSending] = useState(false);
+
+  useEffect(() => {
+    if (!visible || !token) return;
+    apiFetch<{ ok: boolean; wallet?: { points: number } }>("/api/arena/wallet/sync", token, {
+      method: "POST",
+      body: JSON.stringify({ points: currentUser?.points ?? 150 }),
+    })
+      .then((res) => {
+        if (typeof res?.wallet?.points === "number") {
+          setMyPoints(res.wallet.points);
+        }
+      })
+      .catch(() => {});
+    apiFetch<{ ok: boolean; users?: any[] }>("/api/users", token)
+      .then((data) => {
+        if (Array.isArray(data?.users)) {
+          setCloudUsers(
+            data.users.map((u) => ({
+              id: u.id,
+              name: u.name,
+              username: u.username,
+              bio: u.bio || "",
+              avatarEmoji: "👤",
+              avatarUri: u.avatarUrl || undefined,
+              verified: Boolean(u.verified),
+              followers: 0,
+              following: 0,
+            }))
+          );
+        }
+      })
+      .catch(() => {});
+  }, [visible, token]);
 
   const coins = currentUser?.points ?? 150;
   const estDzdValue = Math.round(coins * 1.5);
   const totalCodVolume = codOrders.reduce((sum, o) => sum + o.priceDzd, 0);
-  const recipients = allUsers.filter((u) => u.id !== currentUser?.id);
+
+  const mergedRecipients = React.useMemo(() => {
+    const map = new Map<string, User>();
+    for (const cu of cloudUsers) {
+      if (cu.id !== currentUser?.id) map.set(cu.id, cu);
+    }
+    for (const lu of allUsers) {
+      if (lu.id !== currentUser?.id && !map.has(lu.id)) map.set(lu.id, lu);
+    }
+    return Array.from(map.values());
+  }, [cloudUsers, allUsers, currentUser?.id]);
+
+  const recipients = mergedRecipients;
   const activeRecipientId = selectedRecipientId || recipients[0]?.id || "";
 
-  function handleSendCoins() {
+  async function handleSendCoins() {
     if (!activeRecipientId) {
       Alert.alert("تنبيه", "اختر مستلماً للتحويل أولاً.");
       return;
     }
-    const res = transferCoins(activeRecipientId, amount);
-    Alert.alert(res.ok ? "💸 تم التحويل بنجاح!" : "تعذر التحويل", res.message);
+    if (sending) return;
+    if (coins < amount) {
+      Alert.alert("تعذر التحويل", `رصيدك الحالي (${coins} 🪙) لا يكفي لتحويل ${amount} 🪙.`);
+      return;
+    }
+    setSending(true);
+    try {
+      if (token) {
+        const res = await apiFetch<{ ok: boolean; recipientName?: string; wallet?: { points: number } }>(
+          "/api/arena/transfer",
+          token,
+          {
+            method: "POST",
+            body: JSON.stringify({ recipientId: activeRecipientId, amount, senderPoints: coins }),
+          }
+        );
+        if (res?.ok && res.wallet) {
+          setMyPoints(res.wallet.points);
+          Alert.alert("💸 تم التحويل بنجاح!", `تم تحويل ${amount} 🪙 إلى ${res.recipientName || "الصديق"} وحفظها على السيرفر!`);
+          return;
+        }
+      }
+      const res = transferCoins(activeRecipientId, amount);
+      Alert.alert(res.ok ? "💸 تم التحويل بنجاح!" : "تعذر التحويل", res.message);
+    } catch (err) {
+      Alert.alert("تعذر التحويل", err instanceof Error ? err.message : "حدث خطأ أثناء التحويل");
+    } finally {
+      setSending(false);
+    }
   }
 
   return (
