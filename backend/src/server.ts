@@ -1163,6 +1163,28 @@ app.delete("/api/shahi-market/products/:id", requireShahiAdminPin, async (req: R
   }
 });
 
+app.post("/api/shahi-market/upload", requireShahiAdminPin, async (req: Request, res: Response) => {
+  try {
+    const mimeType = String(req.body.mimeType || "image/jpeg").trim();
+    const raw = String(req.body.dataBase64 || "");
+    const cleanB64 = raw.includes(",") ? raw.split(",")[1] : raw;
+    if (!cleanB64) return res.status(400).json({ error: "ملف الصورة فارغ" });
+    const buffer = Buffer.from(cleanB64, "base64");
+    if (buffer.length > 8 * 1024 * 1024) {
+      return res.status(413).json({ error: "حجم الصورة كبير جداً (الحد الأقصى 8MB)" });
+    }
+    const saved = await prisma.mediaFile.create({
+      data: { mimeType, data: buffer },
+      select: { id: true },
+    });
+    const host = req.get("host") || "shahinaz.onrender.com";
+    const proto = req.get("x-forwarded-proto") || req.protocol || "https";
+    res.status(201).json({ ok: true, id: saved.id, url: `${proto}://${host}/api/media/${saved.id}` });
+  } catch (err) {
+    res.status(500).json({ error: err instanceof Error ? err.message : "Failed to upload image" });
+  }
+});
+
 // Clean JSON 404 Fallback
 app.use((req: Request, res: Response) => {
   res.status(404).json({

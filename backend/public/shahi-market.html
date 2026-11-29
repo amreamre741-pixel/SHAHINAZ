@@ -1146,14 +1146,62 @@
       renderSellerBody();
     };
 
+    const CLOUD_UPLOAD_API = "https://shahinaz.onrender.com/api/shahi-market/upload";
+    let pendingProductImageBase64 = "";
+
+    window.handleProductFilePick = (input) => {
+      const file = input.files && input.files[0];
+      if (!file) return;
+      const reader = new FileReader();
+      reader.onload = (ev) => {
+        const img = new Image();
+        img.onload = () => {
+          const maxW = 900;
+          const scale = img.width > maxW ? maxW / img.width : 1;
+          const canvas = document.createElement("canvas");
+          canvas.width = Math.round(img.width * scale);
+          canvas.height = Math.round(img.height * scale);
+          const ctx = canvas.getContext("2d");
+          ctx.drawImage(img, 0, 0, canvas.width, canvas.height);
+          pendingProductImageBase64 = canvas.toDataURL("image/jpeg", 0.82);
+          const prev = document.getElementById("npImgPreview");
+          if (prev) {
+            prev.src = pendingProductImageBase64;
+            prev.style.display = "block";
+          }
+          const lbl = document.getElementById("npImgLabel");
+          if (lbl) lbl.textContent = "✅ تم اختيار الصورة — جاهزة للنشر";
+        };
+        img.src = ev.target.result;
+      };
+      reader.readAsDataURL(file);
+    };
+
     window.addProductSubmit = async (e) => {
       e.preventDefault();
       const title = document.getElementById("npTitle").value.trim();
       const category = document.getElementById("npCat").value.trim() || "عام";
       const price = Number(document.getElementById("npPrice").value);
       const commission = Number(document.getElementById("npComm").value) || 500;
-      const image = document.getElementById("npImg").value.trim() || "https://images.unsplash.com/photo-1523275335684-37898b6baf30?w=800&q=85";
       const desc = document.getElementById("npDesc").value.trim();
+      if (!pendingProductImageBase64) {
+        alert("📸 يرجى تحميل صورة للمنتج من هاتفك أولاً.");
+        return;
+      }
+      const btn = document.getElementById("npSubmitBtn");
+      if (btn) { btn.disabled = true; btn.textContent = "⏳ جاري رفع الصورة ونشر المنتج..."; }
+
+      let image = pendingProductImageBase64;
+      try {
+        const upRes = await fetch(CLOUD_UPLOAD_API, {
+          method: "POST",
+          headers: { "Content-Type": "application/json", "x-admin-pin": sellerPinUnlocked },
+          body: JSON.stringify({ mimeType: "image/jpeg", dataBase64: pendingProductImageBase64 })
+        });
+        const upData = await upRes.json();
+        if (upData?.url) image = upData.url;
+      } catch {}
+
       let newId = "p_" + Date.now();
       try {
         const res = await fetch(CLOUD_PRODUCTS_API, {
@@ -1164,11 +1212,13 @@
         const data = await res.json();
         if (data?.id) newId = data.id;
       } catch {}
+
+      pendingProductImageBase64 = "";
       store.products.unshift({ id: newId, title, category, price, oldPrice: 0, commission, stock: 15, image, desc });
       saveStore();
       renderCats();
       renderProducts();
-      alert("✅ تم نشر المنتج أونلاين لجميع زبائن Shahi Market!");
+      alert("✅ تم رفع الصورة ونشر المنتج أونلاين لجميع زبائن Shahi Market!");
       renderSellerBody();
     };
 
@@ -1302,9 +1352,16 @@
                 <div class="field"><label>عمولتك للقطعة (دج) *</label><input id="npComm" type="number" class="input" required placeholder="700" /></div>
               </div>
               <div class="field"><label>الفئة</label><input id="npCat" class="input" placeholder="ساعات / إلكترونيات / عطور" /></div>
-              <div class="field"><label>رابط الصورة (URL)</label><input id="npImg" class="input" placeholder="https://..." /></div>
+              <div class="field">
+                <label>صورة المنتج (تحميل مباشر من الهاتف) *</label>
+                <label style="display:flex;flex-direction:column;align-items:center;justify-content:center;gap:8px;padding:16px;border-radius:14px;border:1.5px dashed var(--border-strong);background:rgba(245,208,97,0.06);cursor:pointer;text-align:center">
+                  <span id="npImgLabel" style="color:var(--gold);font-weight:800;font-size:13px">📸 اضغط هنا لتحميل صورة المنتج من هاتفك</span>
+                  <input type="file" accept="image/*" style="display:none" onchange="handleProductFilePick(this)" />
+                  <img id="npImgPreview" style="display:none;width:140px;height:140px;border-radius:14px;object-fit:cover;border:1px solid var(--border-strong)" />
+                </label>
+              </div>
               <div class="field"><label>وصف مختصر</label><input id="npDesc" class="input" placeholder="أهم مميزات المنتج..." /></div>
-              <button type="submit" class="buy-btn">🚀 نشر المنتج في المتجر</button>
+              <button id="npSubmitBtn" type="submit" class="buy-btn">🚀 نشر المنتج في المتجر</button>
             </form>
           </div>
           <div style="font-size:13px;font-weight:800;color:var(--gold);margin-bottom:10px">🛍️ المنتجات المنشورة (${store.products.length})</div>
