@@ -28,6 +28,14 @@ import AdminScreen from "./AdminScreen";
 import DevVaultModal from "../components/DevVaultModal";
 import DailyStreakModal from "../components/DailyStreakModal";
 import ShahinazAiModal from "../components/ShahinazAiModal";
+import {
+  loadCachedFeed,
+  loadLowDataMode,
+  rankForYouPosts,
+  rankTrendingPosts,
+  saveCachedFeed,
+  saveLowDataMode,
+} from "../services/smartFeed";
 import ThemeStudioModal from "../components/ThemeStudioModal";
 import AuroraBackground from "../components/AuroraBackground";
 import LiveStreamModal from "../components/LiveStreamModal";
@@ -186,16 +194,42 @@ export default function FeedScreen({
 
   const selectedAuthor = allUsers.find((u) => u.id === selectedAuthorId) || null;
 
+  const [cachedPosts, setCachedPosts] = useState<Post[]>([]);
+  const [lowDataMode, setLowDataMode] = useState(false);
+
+  useEffect(() => {
+    loadCachedFeed().then((c) => {
+      if (c.length > 0) setCachedPosts(c);
+    });
+    loadLowDataMode().then((v) => setLowDataMode(v));
+  }, []);
+
+  useEffect(() => {
+    if (posts.length > 0) {
+      saveCachedFeed(posts);
+    }
+  }, [posts]);
+
+  function toggleLowData() {
+    setLowDataMode((prev) => {
+      const next = !prev;
+      saveLowDataMode(next);
+      return next;
+    });
+  }
+
+  const effectivePosts = posts.length > 0 ? posts : cachedPosts;
+
   const displayedPosts = React.useMemo(() => {
     if (feedMode === "following") {
-      const f = posts.filter((p) => followingUserIds.includes(p.author.id) || p.author.id === currentUser?.id);
-      return f.length > 0 ? f : posts;
+      const f = effectivePosts.filter((p) => followingUserIds.includes(p.author.id) || p.author.id === currentUser?.id);
+      return f.length > 0 ? f : effectivePosts;
     }
     if (feedMode === "trending") {
-      return [...posts].sort((a, b) => b.likes - a.likes);
+      return rankTrendingPosts(effectivePosts);
     }
-    return posts;
-  }, [posts, feedMode, followingUserIds, currentUser]);
+    return rankForYouPosts(effectivePosts, followingUserIds, currentUser?.id);
+  }, [effectivePosts, feedMode, followingUserIds, currentUser]);
 
   const versionTapCountRef = useRef(0);
   const versionTapTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
@@ -518,6 +552,21 @@ export default function FeedScreen({
               >
                 <Ionicons name="person-add" size={14} color={theme.primary} />
                 <Text style={{ color: theme.primary, fontSize: 11.5, fontWeight: "900" }}>إضافة صديق</Text>
+              </TouchableOpacity>
+              <TouchableOpacity
+                style={[
+                  styles.quickHubPill,
+                  {
+                    backgroundColor: lowDataMode ? "rgba(16,185,129,0.22)" : theme.surface,
+                    borderColor: lowDataMode ? "#10B981" : theme.border,
+                  },
+                ]}
+                onPress={toggleLowData}
+              >
+                <Ionicons name="flash" size={14} color={lowDataMode ? "#34D399" : theme.muted} />
+                <Text style={{ color: lowDataMode ? "#34D399" : theme.text, fontSize: 11.5, fontWeight: "900" }}>
+                  {lowDataMode ? "توفير 4G ✓" : "توفير 4G"}
+                </Text>
               </TouchableOpacity>
 
               <TouchableOpacity

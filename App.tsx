@@ -9,6 +9,7 @@ import { devTelemetry } from "./src/services/devTelemetry";
 import AppErrorBoundary from "./src/components/AppErrorBoundary";
 import DevHudOverlay from "./src/components/DevHudOverlay";
 import UpdateBanner from "./src/components/UpdateBanner";
+import { InAppToast } from "./src/components/InAppToast";
 import { AnimatedSplashGate } from "./src/components/LuxuryMotion";
 import AdminScreen from "./src/screens/AdminScreen";
 import AuthScreen from "./src/screens/AuthScreen";
@@ -58,6 +59,7 @@ function MainApp() {
         onHideHud={adminToggleDevHud}
       />
       <UpdateBanner />
+      <InAppToast />
       <AnimatedSplashGate theme={theme} />
 
       <View style={styles.body}>

@@ -29,6 +29,17 @@ const AI_TEMPLATES = {
     `🏆 مشاركتي في تحدي الأسبوع على SHAHINAZ! ${seed || "أجمل لقطة من ولايتي 🇩🇿📸"}\nادعموني بـ ❤️ ورأيكم في التعليقات!\n#تحدي_الأسبوع #الجزائر #SHAHINAZ`,
 };
 
+const STUDIO_FILTERS: { id: string; label: string; tint: string }[] = [
+  { id: "none", label: "أصلي", tint: "transparent" },
+  { id: "gold", label: "ذهبي ✨", tint: "rgba(245,158,11,0.22)" },
+  { id: "cinema", label: "سينمائي 🎬", tint: "rgba(14,116,144,0.24)" },
+  { id: "night", label: "ليلي 🌙", tint: "rgba(79,70,229,0.26)" },
+  { id: "warm", label: "دافئ 🌅", tint: "rgba(244,63,94,0.20)" },
+  { id: "mono", label: "كلاسيك 🎞️", tint: "rgba(15,23,42,0.42)" },
+];
+
+const STUDIO_STICKERS = ["🔥 حصري", "👑 VIP", "✨ SHAHINAZ", "🇩🇿 الجزائر", "❤️", "🎵 ريلز"];
+
 export default function CreatePostScreen({ onDone }: { onDone: () => void }) {
   const { currentUser, token, theme, createPost, maintenanceMode, bannedWords, rolePermissions } = useApp();
   const [content, setContent] = useState("");
@@ -36,6 +47,9 @@ export default function CreatePostScreen({ onDone }: { onDone: () => void }) {
   const [imageUri, setImageUri] = useState<string | undefined>(undefined);
   const [videoUri, setVideoUri] = useState<string | undefined>(undefined);
   const [bgColor, setBgColor] = useState("");
+  const [studioFilter, setStudioFilter] = useState("none");
+  const [studioSticker, setStudioSticker] = useState("");
+  const [studioOverlayText, setStudioOverlayText] = useState("");
   const [showPoll, setShowPoll] = useState(false);
   const [showAI, setShowAI] = useState(false);
   const [publishing, setPublishing] = useState(false);
@@ -44,6 +58,7 @@ export default function CreatePostScreen({ onDone }: { onDone: () => void }) {
   const [opt3, setOpt3] = useState("");
 
   const activeSwatch = BG_SWATCHES.find((s) => s.id === bgColor) || BG_SWATCHES[0];
+  const activeFilterObj = STUDIO_FILTERS.find((f) => f.id === studioFilter) || STUDIO_FILTERS[0];
 
   async function pickImage() {
     const perm = await ImagePicker.requestMediaLibraryPermissionsAsync();
@@ -132,8 +147,11 @@ export default function CreatePostScreen({ onDone }: { onDone: () => void }) {
       const uploadImageUri = imageUri ? await uploadMediaFile(imageUri, "image/jpeg", token) : undefined;
       const uploadVideoUri = videoUri ? await uploadMediaFile(videoUri, "video/mp4", token) : undefined;
 
+      const extraParts = [studioOverlayText.trim(), studioSticker].filter(Boolean);
+      const finalContent = [content.trim(), ...extraParts].filter(Boolean).join("\n");
+
       createPost(
-        content,
+        finalContent,
         uploadImageUri,
         location,
         bgColor || undefined,
@@ -145,6 +163,9 @@ export default function CreatePostScreen({ onDone }: { onDone: () => void }) {
       setImageUri(undefined);
       setVideoUri(undefined);
       setBgColor("");
+      setStudioFilter("none");
+      setStudioSticker("");
+      setStudioOverlayText("");
       setShowPoll(false);
       setOpt1("");
       setOpt2("");
@@ -368,27 +389,148 @@ export default function CreatePostScreen({ onDone }: { onDone: () => void }) {
           })}
         </ScrollView>
 
-        {imageUri && (
-          <View style={styles.previewWrap}>
-            <Image source={{ uri: imageUri }} style={styles.preview} resizeMode="cover" />
-            <TouchableOpacity style={styles.removeImgBtn} onPress={() => setImageUri(undefined)}>
-              <Ionicons name="close" size={18} color="#fff" />
-            </TouchableOpacity>
-          </View>
-        )}
+        {(imageUri || videoUri) && (
+          <View style={{ marginBottom: 12 }}>
+            <View style={styles.previewWrap}>
+              {imageUri ? (
+                <Image source={{ uri: imageUri }} style={styles.preview} resizeMode="cover" />
+              ) : (
+                <Video
+                  source={{ uri: videoUri! }}
+                  style={styles.preview}
+                  useNativeControls
+                  resizeMode={ResizeMode.COVER}
+                  isLooping
+                />
+              )}
+              {activeFilterObj.id !== "none" && (
+                <View
+                  pointerEvents="none"
+                  style={[StyleSheet.absoluteFillObject, { backgroundColor: activeFilterObj.tint, borderRadius: 18 }]}
+                />
+              )}
+              {!!studioSticker && (
+                <View
+                  pointerEvents="none"
+                  style={{
+                    position: "absolute",
+                    top: 12,
+                    left: 12,
+                    paddingHorizontal: 12,
+                    paddingVertical: 6,
+                    borderRadius: 999,
+                    backgroundColor: "rgba(0,0,0,0.68)",
+                    borderWidth: 1,
+                    borderColor: theme.primary,
+                  }}
+                >
+                  <Text style={{ color: "#fff", fontSize: 12, fontWeight: "900" }}>{studioSticker}</Text>
+                </View>
+              )}
+              {!!studioOverlayText.trim() && (
+                <View
+                  pointerEvents="none"
+                  style={{
+                    position: "absolute",
+                    bottom: 14,
+                    left: 14,
+                    right: 14,
+                    paddingHorizontal: 12,
+                    paddingVertical: 7,
+                    borderRadius: 12,
+                    backgroundColor: "rgba(0,0,0,0.62)",
+                    alignItems: "center",
+                  }}
+                >
+                  <Text style={{ color: "#fff", fontSize: 14, fontWeight: "900", textAlign: "center" }}>
+                    {studioOverlayText}
+                  </Text>
+                </View>
+              )}
+              <TouchableOpacity
+                style={styles.removeImgBtn}
+                onPress={() => {
+                  setImageUri(undefined);
+                  setVideoUri(undefined);
+                  setStudioFilter("none");
+                  setStudioSticker("");
+                  setStudioOverlayText("");
+                }}
+              >
+                <Ionicons name="close" size={18} color="#fff" />
+              </TouchableOpacity>
+            </View>
 
-        {videoUri && (
-          <View style={styles.previewWrap}>
-            <Video
-              source={{ uri: videoUri }}
-              style={styles.preview}
-              useNativeControls
-              resizeMode={ResizeMode.COVER}
-              isLooping
-            />
-            <TouchableOpacity style={styles.removeImgBtn} onPress={() => setVideoUri(undefined)}>
-              <Ionicons name="close" size={18} color="#fff" />
-            </TouchableOpacity>
+            {/* Pro Studio Color Filters & Stickers */}
+            <View style={{ backgroundColor: theme.surface, borderColor: theme.borderGlow, borderWidth: 1, borderRadius: 16, padding: 10, gap: 8 }}>
+              <Text style={{ color: theme.primary, fontSize: 11.5, fontWeight: "900", textAlign: "right" }}>
+                🎨 استوديو الفلاتر والملصقات الاحترافي
+              </Text>
+              <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ gap: 6 }}>
+                {STUDIO_FILTERS.map((f) => {
+                  const active = studioFilter === f.id;
+                  return (
+                    <TouchableOpacity
+                      key={f.id}
+                      onPress={() => setStudioFilter(f.id)}
+                      style={{
+                        paddingHorizontal: 11,
+                        paddingVertical: 6,
+                        borderRadius: 999,
+                        backgroundColor: active ? theme.primarySoft : theme.surface2,
+                        borderWidth: 1,
+                        borderColor: active ? theme.primary : theme.border,
+                      }}
+                    >
+                      <Text style={{ color: active ? theme.primary : theme.text, fontSize: 11, fontWeight: "800" }}>
+                        {f.label}
+                      </Text>
+                    </TouchableOpacity>
+                  );
+                })}
+              </ScrollView>
+              <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ gap: 6 }}>
+                {STUDIO_STICKERS.map((st) => {
+                  const active = studioSticker === st;
+                  return (
+                    <TouchableOpacity
+                      key={st}
+                      onPress={() => setStudioSticker(active ? "" : st)}
+                      style={{
+                        paddingHorizontal: 10,
+                        paddingVertical: 5,
+                        borderRadius: 999,
+                        backgroundColor: active ? theme.primarySoft : theme.surface2,
+                        borderWidth: 1,
+                        borderColor: active ? theme.primary : theme.border,
+                      }}
+                    >
+                      <Text style={{ color: active ? theme.primary : theme.muted, fontSize: 11, fontWeight: "800" }}>
+                        {st}
+                      </Text>
+                    </TouchableOpacity>
+                  );
+                })}
+              </ScrollView>
+              <TextInput
+                style={{
+                  backgroundColor: theme.surface2,
+                  color: theme.text,
+                  borderColor: theme.border,
+                  borderWidth: 1,
+                  borderRadius: 10,
+                  paddingHorizontal: 10,
+                  paddingVertical: 7,
+                  fontSize: 12,
+                  textAlign: "right",
+                }}
+                placeholder="✍️ أضف نصاً على الصورة/الفيديو (اختياري)..."
+                placeholderTextColor={theme.muted}
+                value={studioOverlayText}
+                onChangeText={setStudioOverlayText}
+                maxLength={60}
+              />
+            </View>
           </View>
         )}
 

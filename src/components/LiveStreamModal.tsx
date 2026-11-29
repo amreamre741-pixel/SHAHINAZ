@@ -201,19 +201,32 @@ export default function LiveStreamModal({ visible, onClose }: { visible: boolean
     }
   }
 
+  const giftComboRef = useRef<{ emoji: string; count: number; ts: number }>({ emoji: "", count: 0, ts: 0 });
+
   function handleSendGift(emoji: string, label: string, cost: number) {
     const res = sendLiveGift(isHosting ? "البث المباشر" : activeChannel.host, emoji, cost);
     if (!res.ok) {
       Alert.alert("رصيد النقاط", res.message);
       return;
     }
+    const now = Date.now();
+    if (giftComboRef.current.emoji === emoji && now - giftComboRef.current.ts < 3500) {
+      giftComboRef.current.count += 1;
+    } else {
+      giftComboRef.current = { emoji, count: 1, ts: now };
+    }
+    giftComboRef.current.ts = now;
+    const combo = giftComboRef.current.count;
+    const comboTag = combo > 1 ? ` ×${combo} 🔥` : "";
     triggerHeartBurst(emoji);
-    setGiftBanner(`🎁 أرسل ${currentUser?.name || "أنت"} ${label} ${emoji} (+${cost} 🪙)!`);
+    setGiftBanner(`🎁 ${currentUser?.name || "أنت"} أرسل ${label} ${emoji}${comboTag} (+${cost} 🪙)`);
     setMessages((prev) => [
-      { id: `gf_${Date.now()}`, user: currentUser?.name || "أنت", text: `أرسل هدية ${label} ${emoji} 🎁` },
+      { id: `gf_${Date.now()}`, user: currentUser?.name || "أنت", text: `أرسل هدية ${label} ${emoji}${comboTag} 🎁` },
       ...prev.slice(0, 14),
     ]);
-    setTimeout(() => setGiftBanner(""), 2600);
+    setTimeout(() => {
+      if (Date.now() - giftComboRef.current.ts >= 2500) setGiftBanner("");
+    }, 2600);
   }
 
   function handleQuickLiveOrder() {
@@ -433,7 +446,7 @@ export default function LiveStreamModal({ visible, onClose }: { visible: boolean
             ))}
           </View>
 
-          <View style={styles.giftsBar}>
+          <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.giftsBar}>
             <TouchableOpacity style={styles.heartTapBtn} onPress={() => triggerHeartBurst("❤️")}>
               <Text style={{ fontSize: 20 }}>❤️</Text>
             </TouchableOpacity>
@@ -443,10 +456,19 @@ export default function LiveStreamModal({ visible, onClose }: { visible: boolean
             <TouchableOpacity style={styles.giftPillBtn} onPress={() => handleSendGift("🔥", "شعلة", 25)}>
               <Text style={styles.giftPillTxt}>🔥 25🪙</Text>
             </TouchableOpacity>
+            <TouchableOpacity style={styles.giftPillBtn} onPress={() => handleSendGift("💎", "ماسة", 50)}>
+              <Text style={styles.giftPillTxt}>💎 50🪙</Text>
+            </TouchableOpacity>
             <TouchableOpacity style={styles.giftPillBtn} onPress={() => handleSendGift("👑", "تاج ملكي", 100)}>
               <Text style={styles.giftPillTxt}>👑 100🪙</Text>
             </TouchableOpacity>
-          </View>
+            <TouchableOpacity style={styles.giftPillBtn} onPress={() => handleSendGift("🏎️", "سيارة فارهة", 250)}>
+              <Text style={styles.giftPillTxt}>🏎️ 250🪙</Text>
+            </TouchableOpacity>
+            <TouchableOpacity style={styles.giftPillBtn} onPress={() => handleSendGift("🦁", "أسد ذهبي", 500)}>
+              <Text style={styles.giftPillTxt}>🦁 500🪙</Text>
+            </TouchableOpacity>
+          </ScrollView>
 
           <View style={styles.inputRow}>
             <TextInput

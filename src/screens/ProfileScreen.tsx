@@ -24,6 +24,7 @@ import ThemeStudioModal from "../components/ThemeStudioModal";
 import WalletModal from "../components/WalletModal";
 import FriendsModal from "../components/FriendsModal";
 import { uploadMediaFile } from "../services/mediaUpload";
+import { computeCreatorLevel } from "../services/creatorLevels";
 
 const { width: SCREEN_WIDTH } = Dimensions.get("window");
 const GRID_SIZE = (SCREEN_WIDTH - 36) / 3;
@@ -248,6 +249,49 @@ export default function ProfileScreen() {
         </View>
 
         <Text style={[styles.bio, { color: theme.muted }]}>{currentUser.bio}</Text>
+
+        {/* Creator Level & XP Progress Card (v2.4.0) */}
+        {(() => {
+          const lv = computeCreatorLevel(currentUser, myPosts.length);
+          return (
+            <View
+              style={{
+                width: "100%",
+                marginTop: 10,
+                paddingHorizontal: 14,
+                paddingVertical: 11,
+                borderRadius: 16,
+                backgroundColor: theme.surface,
+                borderWidth: 1,
+                borderColor: theme.borderGlow,
+              }}
+            >
+              <View style={{ flexDirection: "row-reverse", alignItems: "center", justifyContent: "space-between", marginBottom: 7 }}>
+                <LinearGradient
+                  colors={lv.colors}
+                  start={{ x: 0, y: 0 }}
+                  end={{ x: 1, y: 0 }}
+                  style={{ paddingHorizontal: 10, paddingVertical: 4, borderRadius: 999 }}
+                >
+                  <Text style={{ color: "#fff", fontSize: 11, fontWeight: "900" }}>
+                    {lv.emoji} Lv.{lv.level} · {lv.title}
+                  </Text>
+                </LinearGradient>
+                <Text style={{ color: theme.muted, fontSize: 11, fontWeight: "800" }}>
+                  {lv.xp.toLocaleString("fr-DZ")} / {lv.nextLevelXp.toLocaleString("fr-DZ")} XP
+                </Text>
+              </View>
+              <View style={{ height: 6, borderRadius: 999, backgroundColor: theme.surface2, overflow: "hidden" }}>
+                <LinearGradient
+                  colors={lv.colors}
+                  start={{ x: 0, y: 0 }}
+                  end={{ x: 1, y: 0 }}
+                  style={{ height: 6, borderRadius: 999, width: `${Math.round(lv.progress * 100)}%` }}
+                />
+              </View>
+            </View>
+          );
+        })()}
 
         {/* Frosted Glass KPI Bar */}
         <View style={[styles.kpiCapsule, { backgroundColor: theme.surface, borderColor: theme.borderGlow }]}>

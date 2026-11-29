@@ -58,8 +58,26 @@ export default function MessagesScreen() {
   const [recSeconds, setRecSeconds] = useState(0);
   const [uploadingMedia, setUploadingMedia] = useState(false);
   const [zoomImageUri, setZoomImageUri] = useState<string | null>(null);
+  const [msgReactions, setMsgReactions] = useState<Record<string, string>>({});
+  const [reactingMsgId, setReactingMsgId] = useState<string | null>(null);
+  const [replyToMsg, setReplyToMsg] = useState<{ id: string; text: string; sender: string } | null>(null);
   const recTimerRef = useRef<ReturnType<typeof setInterval> | null>(null);
   const recordingObjRef = useRef<Audio.Recording | null>(null);
+
+  const MSG_REACTION_EMOJIS = ["❤️", "😂", "🔥", "😮", "👏", "😢"];
+
+  async function handleCancelVoiceRecord() {
+    if (recTimerRef.current) clearInterval(recTimerRef.current);
+    const rec = recordingObjRef.current;
+    recordingObjRef.current = null;
+    setRecording(false);
+    setRecSeconds(0);
+    if (rec) {
+      try {
+        await rec.stopAndUnloadAsync();
+      } catch {}
+    }
+  }
 
   const activeChat = chats.find((c) => c.id === activeChatId);
   const myNote = notes.find((n) => n.userId === currentUser?.id);
@@ -254,60 +272,138 @@ export default function MessagesScreen() {
               <Text style={{ color: theme.muted, fontSize: 13 }}>ابدأ المحادثة مع {activeChat.user.name} الآن 👋</Text>
             </View>
           }
-          renderItem={({ item }) =>
-            item.fromMe ? (
-              <LinearGradient
-                colors={theme.btnGrad}
-                start={{ x: 0, y: 0 }}
-                end={{ x: 1, y: 1 }}
-                style={[styles.bubble, styles.bubbleMe]}
-              >
-                {!!item.imageUri && (
-                  <TouchableOpacity activeOpacity={0.9} onPress={() => setZoomImageUri(item.imageUri!)}>
-                    <Image source={{ uri: item.imageUri }} style={styles.chatImgBubble} resizeMode="cover" />
-                  </TouchableOpacity>
+          renderItem={({ item }) => {
+            const reaction = msgReactions[item.id];
+            const isReacting = reactingMsgId === item.id;
+            const snippet = item.text || (item.audioUri ? "🎙️ رسالة صوتية" : item.imageUri ? "📷 صورة" : "");
+            return (
+              <View style={{ marginBottom: 4 }}>
+                <TouchableOpacity
+                  activeOpacity={0.9}
+                  onLongPress={() => setReactingMsgId(isReacting ? null : item.id)}
+                >
+                  {item.fromMe ? (
+                    <LinearGradient
+                      colors={theme.btnGrad}
+                      start={{ x: 0, y: 0 }}
+                      end={{ x: 1, y: 1 }}
+                      style={[styles.bubble, styles.bubbleMe]}
+                    >
+                      {!!item.imageUri && (
+                        <TouchableOpacity activeOpacity={0.9} onPress={() => setZoomImageUri(item.imageUri!)}>
+                          <Image source={{ uri: item.imageUri }} style={styles.chatImgBubble} resizeMode="cover" />
+                        </TouchableOpacity>
+                      )}
+                      {!!item.audioUri && (
+                        <VoiceMessagePlayer
+                          uri={item.audioUri}
+                          durationSec={item.durationSec}
+                          accentColor="#ffffff"
+                          textColor={theme.btnText}
+                        />
+                      )}
+                      {!!item.text && (
+                        <Text style={{ color: theme.btnText, fontSize: 14, fontWeight: "700", lineHeight: 20, textAlign: "right" }}>
+                          {item.text}
+                        </Text>
+                      )}
+                      <Text style={{ color: theme.btnText, opacity: 0.72, fontSize: 10, marginTop: 4, textAlign: "left" }}>
+                        {item.time} ✓✓
+                      </Text>
+                    </LinearGradient>
+                  ) : (
+                    <View style={[styles.bubble, styles.bubbleOther, { backgroundColor: theme.surface, borderColor: theme.border }]}>
+                      {!!item.imageUri && (
+                        <TouchableOpacity activeOpacity={0.9} onPress={() => setZoomImageUri(item.imageUri!)}>
+                          <Image source={{ uri: item.imageUri }} style={styles.chatImgBubble} resizeMode="cover" />
+                        </TouchableOpacity>
+                      )}
+                      {!!item.audioUri && (
+                        <VoiceMessagePlayer
+                          uri={item.audioUri}
+                          durationSec={item.durationSec}
+                          accentColor={theme.primary}
+                          textColor={theme.text}
+                        />
+                      )}
+                      {!!item.text && (
+                        <Text style={{ color: theme.text, fontSize: 14, lineHeight: 20, textAlign: "right" }}>{item.text}</Text>
+                      )}
+                      <Text style={{ color: theme.muted, fontSize: 10, marginTop: 4, textAlign: "left" }}>
+                        {item.time}
+                      </Text>
+                    </View>
+                  )}
+                </TouchableOpacity>
+
+                {!!reaction && (
+                  <View
+                    style={{
+                      alignSelf: item.fromMe ? "flex-end" : "flex-start",
+                      marginTop: -10,
+                      marginBottom: 6,
+                      paddingHorizontal: 7,
+                      paddingVertical: 2,
+                      borderRadius: 999,
+                      backgroundColor: theme.bgAlt,
+                      borderWidth: 1,
+                      borderColor: theme.borderGlow,
+                    }}
+                  >
+                    <Text style={{ fontSize: 12 }}>{reaction}</Text>
+                  </View>
                 )}
-                {!!item.audioUri && (
-                  <VoiceMessagePlayer
-                    uri={item.audioUri}
-                    durationSec={item.durationSec}
-                    accentColor="#ffffff"
-                    textColor={theme.btnText}
-                  />
+
+                {isReacting && (
+                  <View
+                    style={{
+                      flexDirection: "row-reverse",
+                      alignItems: "center",
+                      alignSelf: item.fromMe ? "flex-end" : "flex-start",
+                      gap: 6,
+                      paddingHorizontal: 10,
+                      paddingVertical: 6,
+                      borderRadius: 999,
+                      backgroundColor: theme.bgAlt,
+                      borderWidth: 1,
+                      borderColor: theme.borderGlow,
+                      marginBottom: 8,
+                    }}
+                  >
+                    {MSG_REACTION_EMOJIS.map((em) => (
+                      <TouchableOpacity
+                        key={em}
+                        onPress={() => {
+                          setMsgReactions((prev) => ({ ...prev, [item.id]: prev[item.id] === em ? "" : em }));
+                          setReactingMsgId(null);
+                        }}
+                      >
+                        <Text style={{ fontSize: 18 }}>{em}</Text>
+                      </TouchableOpacity>
+                    ))}
+                    <TouchableOpacity
+                      onPress={() => {
+                        setReplyToMsg({
+                          id: item.id,
+                          text: snippet,
+                          sender: item.fromMe ? "أنت" : activeChat.user.name,
+                        });
+                        setReactingMsgId(null);
+                      }}
+                      style={{
+                        paddingHorizontal: 8,
+                        paddingVertical: 3,
+                        borderRadius: 999,
+                        backgroundColor: theme.primarySoft,
+                      }}
+                    >
+                      <Text style={{ color: theme.primary, fontSize: 11, fontWeight: "800" }}>↩️ رد</Text>
+                    </TouchableOpacity>
+                  </View>
                 )}
-                {!!item.text && (
-                  <Text style={{ color: theme.btnText, fontSize: 14, fontWeight: "700", lineHeight: 20, textAlign: "right" }}>
-                    {item.text}
-                  </Text>
-                )}
-                <Text style={{ color: theme.btnText, opacity: 0.72, fontSize: 10, marginTop: 4, textAlign: "left" }}>
-                  {item.time} ✓✓
-                </Text>
-              </LinearGradient>
-            ) : (
-              <View style={[styles.bubble, styles.bubbleOther, { backgroundColor: theme.surface, borderColor: theme.border }]}>
-                {!!item.imageUri && (
-                  <TouchableOpacity activeOpacity={0.9} onPress={() => setZoomImageUri(item.imageUri!)}>
-                    <Image source={{ uri: item.imageUri }} style={styles.chatImgBubble} resizeMode="cover" />
-                  </TouchableOpacity>
-                )}
-                {!!item.audioUri && (
-                  <VoiceMessagePlayer
-                    uri={item.audioUri}
-                    durationSec={item.durationSec}
-                    accentColor={theme.primary}
-                    textColor={theme.text}
-                  />
-                )}
-                {!!item.text && (
-                  <Text style={{ color: theme.text, fontSize: 14, lineHeight: 20, textAlign: "right" }}>{item.text}</Text>
-                )}
-                <Text style={{ color: theme.muted, fontSize: 10, marginTop: 4, textAlign: "left" }}>
-                  {item.time}
-                </Text>
               </View>
-            )
-          }
+            );
+          }}
         />
 
         <ScrollView
@@ -336,11 +432,40 @@ export default function MessagesScreen() {
         )}
 
         {recording && (
-          <View style={[styles.recBar, { backgroundColor: "rgba(239,68,68,0.16)", borderColor: theme.danger }]}>
-            <View style={[styles.recDot, { backgroundColor: theme.danger }]} />
-            <Text style={{ color: theme.danger, fontSize: 12, fontWeight: "800" }}>
-              🎙️ جاري تسجيل صوت حقيقي · 0:{String(recSeconds).padStart(2, "0")} — اضغط إيقاف للإرسال
-            </Text>
+          <View style={[styles.recBar, { backgroundColor: "rgba(239,68,68,0.16)", borderColor: theme.danger, justifyContent: "space-between" }]}>
+            <TouchableOpacity
+              onPress={handleCancelVoiceRecord}
+              style={{ paddingHorizontal: 10, paddingVertical: 4, borderRadius: 999, backgroundColor: "rgba(239,68,68,0.22)" }}
+            >
+              <Text style={{ color: "#FCA5A5", fontSize: 11, fontWeight: "900" }}>✕ إلغاء</Text>
+            </TouchableOpacity>
+            <View style={{ flexDirection: "row-reverse", alignItems: "center", gap: 8 }}>
+              <View style={[styles.recDot, { backgroundColor: theme.danger }]} />
+              <Text style={{ color: theme.danger, fontSize: 12, fontWeight: "800" }}>
+                🎙️ تسجيل صوتي · 0:{String(recSeconds).padStart(2, "0")}
+              </Text>
+            </View>
+          </View>
+        )}
+
+        {replyToMsg && (
+          <View
+            style={[
+              styles.recBar,
+              { backgroundColor: theme.surface2, borderColor: theme.borderGlow, justifyContent: "space-between" },
+            ]}
+          >
+            <TouchableOpacity onPress={() => setReplyToMsg(null)}>
+              <Ionicons name="close-circle" size={18} color={theme.muted} />
+            </TouchableOpacity>
+            <View style={{ flex: 1, alignItems: "flex-end", marginRight: 8 }}>
+              <Text style={{ color: theme.primary, fontSize: 10.5, fontWeight: "900" }}>
+                ↩️ الرد على {replyToMsg.sender}
+              </Text>
+              <Text style={{ color: theme.muted, fontSize: 11.5 }} numberOfLines={1}>
+                {replyToMsg.text}
+              </Text>
+            </View>
           </View>
         )}
 
@@ -365,16 +490,20 @@ export default function MessagesScreen() {
             onChangeText={setText}
             onSubmitEditing={() => {
               if (!text.trim()) return;
-              sendMessage(activeChat.id, text);
+              const finalMsg = replyToMsg ? `↩️ "${replyToMsg.text.slice(0, 40)}"\n${text.trim()}` : text;
+              sendMessage(activeChat.id, finalMsg);
               setText("");
+              setReplyToMsg(null);
             }}
           />
           <TouchableOpacity
             activeOpacity={0.85}
             onPress={() => {
               if (!text.trim()) return;
-              sendMessage(activeChat.id, text);
+              const finalMsg = replyToMsg ? `↩️ "${replyToMsg.text.slice(0, 40)}"\n${text.trim()}` : text;
+              sendMessage(activeChat.id, finalMsg);
               setText("");
+              setReplyToMsg(null);
             }}
           >
             <LinearGradient colors={theme.btnGrad} style={styles.sendBtn}>
