@@ -13,7 +13,8 @@ const app = express();
 app.use(cors());
 app.use(express.json({ limit: "35mb" }));
 
-// Public Shahi Market 69-Wilaya Storefront
+// Public Shahi Market 69-Wilaya Storefront & Product Images
+app.use("/products", express.static(path.join(__dirname, "..", "public", "products")));
 app.get(["/shahi-market", "/shahi-market.html"], (_req: Request, res: Response) => {
   res.sendFile(path.join(__dirname, "..", "public", "shahi-market.html"));
 });

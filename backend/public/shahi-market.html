@@ -680,52 +680,41 @@
 
     const DEFAULT_PRODUCTS = [
       {
-        id: "p1",
-        title: "ساعة ذكية Ultra Pro Max (مقاومة للماء + 2 أساور)",
-        category: "ساعات",
-        price: 4900,
-        oldPrice: 6800,
-        stock: 9,
-        image: "https://images.unsplash.com/photo-1523275335684-37898b6baf30?w=800&q=85",
-        desc: "شاشة AMOLED عالية الدقة، تدعم المكالمات والإشعارات باللغة العربية وبطارية تدوم 5 أيام."
-      },
-      {
-        id: "p2",
-        title: "سماعات بلوتوث Pro عازلة للضوضاء (ANC)",
-        category: "إلكترونيات",
-        price: 3200,
-        oldPrice: 4500,
-        stock: 14,
-        image: "https://images.unsplash.com/photo-1505740420928-5e560c06d30e?w=800&q=85",
-        desc: "صوت نقي جداً مع عزل ضوضاء حقيقي وعلبة شحن سريعة تدوم حتى 24 ساعة."
-      },
-      {
-        id: "p3",
-        title: "عطر ملكي فاخر Oud Gold 100ml (ثبات 24 ساعة)",
-        category: "عطور",
-        price: 3800,
-        oldPrice: 5200,
-        stock: 6,
-        image: "https://images.unsplash.com/photo-1541643600914-78b084683601?w=800&q=85",
-        desc: "مزيج راقٍ من العود والعنبر والفانيليا — مثالي للمناسبات أو كهدية فاخرة."
-      },
-      {
-        id: "p4",
-        title: "محفظة جلدية رجالية فاخرة مضادة للسرقة (RFID)",
-        category: "إكسسوارات",
-        price: 2400,
-        oldPrice: 3400,
-        stock: 12,
-        image: "https://images.unsplash.com/photo-1627123424574-724758594e93?w=800&q=85",
-        desc: "تصميم نحيف وأنيق بسعة للبطاقات والنقود الورقية، جودة عالية تدوم طويلاً."
+        id: "shahi_heater_1",
+        title: "سخان مياه فوري كهربائي مع دوش للحمام والمطبخ (3000W) ⚡",
+        category: "منزل وحمام",
+        price: 7400,
+        oldPrice: 0,
+        commission: 2700,
+        supplierPrice: 4700,
+        stock: 24,
+        image: "https://shahinaz.onrender.com/products/heater-1.jpg",
+        gallery: [
+          "https://shahinaz.onrender.com/products/heater-1.jpg",
+          "https://shahinaz.onrender.com/products/heater-2.jpg",
+          "https://shahinaz.onrender.com/products/heater-3.jpg",
+          "https://shahinaz.onrender.com/products/heater-4.jpg",
+          "https://shahinaz.onrender.com/products/heater-5.jpg",
+          "https://shahinaz.onrender.com/products/heater-6.jpg"
+        ],
+        desc: "⚡ ماء ساخن خلال 3 ثوانٍ فقط مع شاشة رقمية للحرارة (30°C إلى 55°C) ودوش للاستحمام! موفر للكهرباء وتركيب سهل بدون أدوات.",
+        specs: [
+          "⚡ تسخين فائق السرعة خلال 3 ثوانٍ فقط — ماء ساخن فوري دون انتظار",
+          "🔄 متعدد الاستخدامات: مثالي للاستحمام، غسل اليدين، الأطباق والمطبخ",
+          "🔋 توفير في استهلاك الطاقة: يسخّن الماء فقط عند الحاجة",
+          "🛡️ حماية متكاملة ضد التسرب والسخونة الزائدة مع إيقاف تلقائي",
+          "🔧 تركيب سهل بدون أدوات احترافية — يتوافق مع أغلب الحنفيات القياسية",
+          "📌 القدرة: 3000W | الجهد: 220–240V | حرارة من 30°C إلى 55°C",
+          "📏 المواد: ABS عالي الجودة + عنصر تسخين ستانلس ستيل | الأبعاد: 12.5×8×25 سم"
+        ]
       }
     ];
 
     const CLOUD_API = "https://shahinaz.onrender.com/api/shahi-market/orders";
     const CLOUD_PRODUCTS_API = "https://shahinaz.onrender.com/api/shahi-market/products";
-    const STORE_KEY = "shahi_market_store_v2";
+    const STORE_KEY = "shahi_market_store_v3";
     let store = {
-      products: DEFAULT_PRODUCTS.map(p => ({ ...p, commission: 600 })),
+      products: [...DEFAULT_PRODUCTS],
       orders: []
     };
     let sellerPinUnlocked = "";
@@ -745,23 +734,25 @@
         const res = await fetch(CLOUD_PRODUCTS_API);
         const data = await res.json();
         if (Array.isArray(data?.products) && data.products.length > 0) {
-          store.products = data.products.map(p => ({
+          const cloudList = data.products.map(p => ({
             id: p.id,
             title: p.title,
             category: p.category || "عام",
             price: Number(p.price) || 0,
-            oldPrice: Number(p.oldPrice) || 0,
+            oldPrice: 0,
             commission: Number(p.commission) || 500,
             stock: Number(p.stock) || 15,
-            image: p.image || "https://images.unsplash.com/photo-1523275335684-37898b6baf30?w=800&q=85",
+            image: p.image || "https://shahinaz.onrender.com/products/heater-1.jpg",
+            gallery: [p.image || "https://shahinaz.onrender.com/products/heater-1.jpg"],
             desc: p.description || ""
           }));
+          store.products = [...cloudList, ...DEFAULT_PRODUCTS];
           saveStore();
           renderCats();
           renderProducts();
         }
       } catch {
-        // keep cached/default products if offline
+        // keep default real products if offline
       }
     }
 
@@ -821,6 +812,13 @@
       sel.value = "16";
     }
 
+    window.switchOrderPhoto = (url, el) => {
+      const main = document.getElementById("orderMainPhoto");
+      if (main) main.src = url;
+      document.querySelectorAll(".order-thumb").forEach(t => t.style.borderColor = "var(--border)");
+      if (el) el.style.borderColor = "var(--gold)";
+    };
+
     window.openOrderModal = (pid) => {
       if (siteSettings.maintenanceMode) {
         alert("🛠️ المتجر في وضع الصيانة المؤقتة حالياً — يرجى المحاولة لاحقاً.");
@@ -833,12 +831,25 @@
       document.getElementById("qtyVal").textContent = "1";
       document.getElementById("delivHome").classList.add("active");
       document.getElementById("delivDesk").classList.remove("active");
+      const gallery = Array.isArray(selectedProduct.gallery) && selectedProduct.gallery.length > 0
+        ? selectedProduct.gallery
+        : [selectedProduct.image];
+      const specsHtml = Array.isArray(selectedProduct.specs) && selectedProduct.specs.length > 0
+        ? `<div style="margin-top:10px;padding-top:10px;border-top:1px solid var(--border);font-size:11.5px;color:#cbd5e1;line-height:1.75">${selectedProduct.specs.map(s => `<div>${s}</div>`).join("")}</div>`
+        : "";
+      document.getElementById("orderProductHeader").style.display = "block";
       document.getElementById("orderProductHeader").innerHTML = `
-        <img src="${selectedProduct.image}" style="width:58px;height:58px;border-radius:10px;object-fit:cover" />
-        <div style="flex:1">
-          <div style="font-weight:800;font-size:13.5px">${selectedProduct.title}</div>
-          <div style="color:var(--gold);font-weight:900;font-size:15px">${fmt(selectedProduct.price)}</div>
-        </div>
+        <img id="orderMainPhoto" src="${gallery[0]}" style="width:100%;height:230px;border-radius:14px;object-fit:cover;margin-bottom:8px;border:1px solid var(--border)" />
+        ${gallery.length > 1 ? `
+          <div style="display:flex;gap:6px;overflow-x:auto;padding-bottom:6px;margin-bottom:8px">
+            ${gallery.map((u, i) => `
+              <img class="order-thumb" src="${u}" onclick="switchOrderPhoto('${u}', this)" style="width:54px;height:54px;border-radius:10px;object-fit:cover;cursor:pointer;border:2px solid ${i === 0 ? "var(--gold)" : "var(--border)"};flex-shrink:0" />
+            `).join("")}
+          </div>
+        ` : ""}
+        <div style="font-weight:900;font-size:14.5px;line-height:1.45">${selectedProduct.title}</div>
+        <div style="color:var(--gold);font-weight:900;font-size:18px;margin-top:4px">${fmt(selectedProduct.price)}</div>
+        ${specsHtml}
       `;
       updateOrderSummary();
       document.getElementById("orderBackdrop").classList.add("open");
