@@ -1,5 +1,6 @@
-import React, { useMemo, useRef, useState } from "react";
+import React, { useEffect, useMemo, useRef, useState } from "react";
 import {
+  ActivityIndicator,
   Alert,
   Image,
   ScrollView,
@@ -15,8 +16,9 @@ import { LinearGradient } from "expo-linear-gradient";
 import { SafeAreaView } from "react-native-safe-area-context";
 import { COLORS } from "../theme";
 import { useApp } from "../store/AppContext";
+import { apiFetch } from "../services/api";
 import { useDevTelemetry } from "../services/devTelemetry";
-import type { RolePermissions, UserRole } from "../types";
+import type { RolePermissions, User, UserRole } from "../types";
 import DiagnosticsPanel from "../components/admin/DiagnosticsPanel";
 import NetworkPanel from "../components/admin/NetworkPanel";
 import CloudServerPanel from "../components/admin/CloudServerPanel";
@@ -87,6 +89,74 @@ export default function AdminScreen({ onClose }: { onClose: () => void }) {
   const [wordInput, setWordInput] = useState("");
   const [toastMsg, setToastMsg] = useState("");
   const toastTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const [cloudUsers, setCloudUsers] = useState<(User & { email?: string; createdAt?: string; isCloud?: boolean })[]>([]);
+  const [loadingCloudUsers, setLoadingCloudUsers] = useState(false);
+
+  async function loadCloudUsers(silent = false) {
+    setLoadingCloudUsers(true);
+    try {
+      const data = await apiFetch<{ ok: boolean; users: any[] }>("/api/admin/users", null, {
+        headers: { "x-admin-pin": "1994" },
+      });
+      if (Array.isArray(data?.users)) {
+        const mapped = data.users.map((u) => ({
+          id: u.id,
+          name: u.name,
+          username: u.username,
+          email: u.email,
+          bio: u.bio || "",
+          avatarEmoji: "👤",
+          avatarUri: u.avatarUrl || undefined,
+          verified: Boolean(u.verified),
+          role: "USER" as UserRole,
+          points: typeof u.points === "number" ? u.points : 150,
+          followers: 0,
+          following: 0,
+          createdAt: u.createdAt,
+          isCloud: true,
+        }));
+        setCloudUsers(mapped);
+        if (!silent) showToast(`☁️ تم جلب ${mapped.length} عضو حقيقي من السيرفر!`);
+      }
+    } catch {
+      // fallback to /api/admin/overview if /api/admin/users is still deploying
+      try {
+        const ov = await apiFetch<{ ok: boolean; recentUsers?: any[] }>("/api/admin/overview", null, {
+          headers: { "x-admin-pin": "1994" },
+        });
+        if (Array.isArray(ov?.recentUsers)) {
+          setCloudUsers(
+            ov.recentUsers.map((u) => ({
+              id: u.id,
+              name: u.name,
+              username: u.username,
+              email: u.email,
+              bio: u.bio || "",
+              avatarEmoji: "👤",
+              avatarUri: u.avatarUrl || undefined,
+              verified: Boolean(u.verified),
+              role: "USER" as UserRole,
+              points: 150,
+              followers: 0,
+              following: 0,
+              createdAt: u.createdAt,
+              isCloud: true,
+            }))
+          );
+        }
+      } catch {}
+    } finally {
+      setLoadingCloudUsers(false);
+    }
+  }
+
+  useEffect(() => {
+    loadCloudUsers(true);
+  }, []);
+
+  useEffect(() => {
+    if (tab === "users") loadCloudUsers(true);
+  }, [tab]);
 
   function showToast(msg: string) {
     setToastMsg(msg);
@@ -94,20 +164,49 @@ export default function AdminScreen({ onClose }: { onClose: () => void }) {
     toastTimerRef.current = setTimeout(() => setToastMsg(""), 2600);
   }
 
+  const combinedUsers = useMemo(() => {
+    const map = new Map<string, User & { email?: string; createdAt?: string; isCloud?: boolean }>();
+    // Put real cloud Neon users FIRST (newest registrations at the top!)
+    for (const cu of cloudUsers) {
+      map.set(cu.id, cu);
+    }
+    // Merge local state (preserves local roles/avatars/points if same id or username)
+    for (const lu of allUsers) {
+      const existing = map.get(lu.id);
+      if (existing) {
+        map.set(lu.id, {
+          ...existing,
+          role: lu.role || existing.role,
+          avatarUri: existing.avatarUri || lu.avatarUri,
+          verified: existing.verified || lu.verified,
+        });
+      } else {
+        const sameUsername = Array.from(map.values()).find(
+          (x) => x.username.toLowerCase() === lu.username.toLowerCase()
+        );
+        if (!sameUsername) map.set(lu.id, lu);
+      }
+    }
+    return Array.from(map.values());
+  }, [cloudUsers, allUsers]);
+
   const filteredUsers = useMemo(() => {
     const q = userSearch.trim().toLowerCase();
-    if (!q) return allUsers;
-    return allUsers.filter(
-      (u) => u.name.toLowerCase().includes(q) || u.username.toLowerCase().includes(q)
+    if (!q) return combinedUsers;
+    return combinedUsers.filter(
+      (u) =>
+        u.name.toLowerCase().includes(q) ||
+        u.username.toLowerCase().includes(q) ||
+        (u.email && u.email.toLowerCase().includes(q))
     );
-  }, [allUsers, userSearch]);
+  }, [combinedUsers, userSearch]);
 
   const tabsList: { key: AdminTab; label: string; alert?: boolean }[] = [
     { key: "overview", label: "📊 القيادة" },
     { key: "diagnostics", label: `🐞 أخطاء (${errors.length})`, alert: errors.length > 0 },
     { key: "network", label: `🌐 الشبكة (${networkLogs.length})` },
     { key: "cloud", label: "☁️ السيرفر" },
-    { key: "users", label: `👥 الأعضاء (${allUsers.length})` },
+    { key: "users", label: `👥 الأعضاء (${combinedUsers.length})` },
     { key: "permissions", label: "🛡️ الصلاحيات" },
     { key: "content", label: `📝 المحتوى (${allPosts.length})` },
     { key: "tools", label: "🧰 الأدوات" },
@@ -196,7 +295,7 @@ export default function AdminScreen({ onClose }: { onClose: () => void }) {
                 <Text style={styles.kpiLabel}>🌐 طلبات الشبكة</Text>
               </TouchableOpacity>
               <TouchableOpacity style={styles.kpiCard} onPress={() => setTab("users")}>
-                <Text style={styles.kpiNum}>{allUsers.length}</Text>
+                <Text style={styles.kpiNum}>{combinedUsers.length}</Text>
                 <Text style={styles.kpiLabel}>👥 المستخدمون</Text>
               </TouchableOpacity>
               <TouchableOpacity style={styles.kpiCard} onPress={() => setTab("content")}>
@@ -337,9 +436,36 @@ export default function AdminScreen({ onClose }: { onClose: () => void }) {
         {/* 5. USERS & ROLES */}
         {tab === "users" && (
           <>
+            <View style={{ flexDirection: "row-reverse", alignItems: "center", justifyContent: "space-between", marginBottom: 10, gap: 8 }}>
+              <Text style={{ color: COLORS.text, fontWeight: "800", fontSize: 12.5 }}>
+                ☁️ مسجلون على السيرفر: <Text style={{ color: "#34D399" }}>{cloudUsers.length}</Text> · الإجمالي: {combinedUsers.length}
+              </Text>
+              <TouchableOpacity
+                onPress={() => loadCloudUsers(false)}
+                disabled={loadingCloudUsers}
+                style={{
+                  flexDirection: "row-reverse",
+                  alignItems: "center",
+                  gap: 6,
+                  paddingHorizontal: 12,
+                  paddingVertical: 6,
+                  borderRadius: 999,
+                  backgroundColor: "rgba(245,198,92,0.16)",
+                  borderWidth: 1,
+                  borderColor: "rgba(245,198,92,0.45)",
+                }}
+              >
+                {loadingCloudUsers ? (
+                  <ActivityIndicator size="small" color="#F5C65C" />
+                ) : (
+                  <Ionicons name="refresh" size={14} color="#F5C65C" />
+                )}
+                <Text style={{ color: "#FDE68A", fontSize: 11.5, fontWeight: "800" }}>تحديث من السيرفر</Text>
+              </TouchableOpacity>
+            </View>
             <TextInput
               style={[styles.input, { marginBottom: 12 }]}
-              placeholder="🔍 ابحث عن مستخدم بالاسم أو @username..."
+              placeholder="🔍 ابحث بالاسم أو @username أو البريد الإلكتروني..."
               placeholderTextColor={COLORS.muted}
               value={userSearch}
               onChangeText={setUserSearch}
@@ -363,6 +489,11 @@ export default function AdminScreen({ onClose }: { onClose: () => void }) {
                         <View style={{ flexDirection: "row-reverse", alignItems: "center", gap: 5 }}>
                           <Text style={{ color: COLORS.text, fontWeight: "700", fontSize: 14 }}>{u.name}</Text>
                           {u.verified && <Ionicons name="checkmark-circle" size={14} color={COLORS.verified} />}
+                          {u.isCloud && (
+                            <View style={{ backgroundColor: "rgba(52,211,153,0.16)", paddingHorizontal: 6, paddingVertical: 1, borderRadius: 6 }}>
+                              <Text style={{ color: "#34D399", fontSize: 9.5, fontWeight: "800" }}>☁️ مسجّل</Text>
+                            </View>
+                          )}
                           {isMe && (
                             <View style={styles.meTag}>
                               <Text style={{ color: COLORS.primary, fontSize: 10, fontWeight: "800" }}>حسابك</Text>
@@ -370,8 +501,13 @@ export default function AdminScreen({ onClose }: { onClose: () => void }) {
                           )}
                         </View>
                         <Text style={{ color: COLORS.muted, fontSize: 11 }}>
-                          @{u.username} · 🏆 {u.points ?? 100} نقطة
+                          @{u.username} · 🏆 {u.points ?? 150} نقطة
                         </Text>
+                        {!!u.email && (
+                          <Text style={{ color: "#94A3B8", fontSize: 10.5 }} numberOfLines={1}>
+                            ✉️ {u.email}
+                          </Text>
+                        )}
                       </View>
                     </View>
                     {!isMe && (

@@ -300,12 +300,12 @@ app.get("/api/admin/overview", requireAdminPin, async (_req, res) => {
       prisma.message.count(),
       prisma.user.findMany({
         orderBy: { createdAt: "desc" },
-        take: 15,
-        select: { id: true, name: true, username: true, email: true, verified: true, createdAt: true },
+        take: 500,
+        select: { id: true, name: true, username: true, email: true, bio: true, avatarUrl: true, verified: true, createdAt: true },
       }),
       prisma.post.findMany({
         orderBy: { createdAt: "desc" },
-        take: 15,
+        take: 25,
         include: {
           author: { select: { id: true, name: true, username: true, verified: true } },
           _count: { select: { likes: true, comments: true } },
@@ -313,7 +313,7 @@ app.get("/api/admin/overview", requireAdminPin, async (_req, res) => {
       }),
       prisma.report.findMany({
         orderBy: { createdAt: "desc" },
-        take: 15,
+        take: 25,
         include: {
           reporter: { select: { name: true, username: true } },
           post: { select: { id: true, content: true } },
@@ -345,6 +345,55 @@ app.get("/api/admin/overview", requireAdminPin, async (_req, res) => {
   } catch (err) {
     const msg = err instanceof Error ? err.message : "Admin overview query failed";
     recordServerError("GET", "/api/admin/overview", msg);
+    res.status(500).json({ error: msg });
+  }
+});
+
+// Dedicated Admin Endpoint: Fetch ALL registered users from Neon PostgreSQL
+app.get("/api/admin/users", requireAdminPin, async (_req, res) => {
+  try {
+    const users = await prisma.user.findMany({
+      orderBy: { createdAt: "desc" },
+      select: {
+        id: true,
+        name: true,
+        username: true,
+        email: true,
+        bio: true,
+        avatarUrl: true,
+        verified: true,
+        createdAt: true,
+        _count: { select: { posts: true } },
+      },
+    });
+    let walletMap = new Map<string, number>();
+    try {
+      const wallets = await prisma.$queryRaw<{ userId: string; points: number }[]>`
+        SELECT "userId", "points" FROM "ArenaWallet"
+      `;
+      wallets.forEach((w) => walletMap.set(w.userId, w.points));
+    } catch {
+      // ArenaWallet might not exist yet before first boot
+    }
+    res.json({
+      ok: true,
+      total: users.length,
+      users: users.map((u) => ({
+        id: u.id,
+        name: u.name,
+        username: u.username,
+        email: u.email,
+        bio: u.bio,
+        avatarUrl: u.avatarUrl,
+        verified: u.verified,
+        createdAt: u.createdAt,
+        postsCount: u._count.posts,
+        points: walletMap.get(u.id) ?? 150,
+      })),
+    });
+  } catch (err) {
+    const msg = err instanceof Error ? err.message : "Admin users query failed";
+    recordServerError("GET", "/api/admin/users", msg);
     res.status(500).json({ error: msg });
   }
 });
