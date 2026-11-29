@@ -21,6 +21,9 @@ app.get(["/shahi-market", "/shahi-market.html"], (_req: Request, res: Response) 
 app.get(["/p/heater", "/shahi-market/heater"], (_req: Request, res: Response) => {
   res.sendFile(path.join(__dirname, "..", "public", "heater-landing.html"));
 });
+app.get(["/download", "/download.html"], (_req: Request, res: Response) => {
+  res.sendFile(path.join(__dirname, "..", "public", "download.html"));
+});
 
 const JWT_SECRET = process.env.JWT_SECRET || "shahinaz-dev-secret-change-me";
 const ADMIN_SECRET_PIN = process.env.ADMIN_PIN || "1994";
