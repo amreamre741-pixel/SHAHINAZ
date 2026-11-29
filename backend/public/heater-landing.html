@@ -1,0 +1,531 @@
+<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <title>سخان مياه فوري كهربائي 3000W — SHAHI MARKET</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Cairo:wght@400;600;700;800;900&display=swap" rel="stylesheet" />
+  <style>
+    :root {
+      --bg: #080a0f;
+      --surface: #111520;
+      --surface2: #181d2c;
+      --border: rgba(212, 175, 55, 0.24);
+      --border-strong: rgba(245, 208, 97, 0.6);
+      --gold: #f5d061;
+      --text: #f8fafc;
+      --muted: #94a3b8;
+      --ok: #22c55e;
+    }
+    * { box-sizing: border-box; margin: 0; padding: 0; -webkit-tap-highlight-color: transparent; }
+    html { scroll-behavior: smooth; }
+    body {
+      font-family: "Cairo", system-ui, -apple-system, sans-serif;
+      background: var(--bg);
+      color: var(--text);
+      padding-bottom: 84px;
+    }
+    button, input, select { font-family: inherit; }
+
+    .top-bar {
+      background: linear-gradient(90deg, #b8860b, #f5d061, #b8860b);
+      color: #090b10;
+      text-align: center;
+      font-size: 12px;
+      font-weight: 900;
+      padding: 8px 12px;
+    }
+    .header {
+      background: rgba(8, 10, 15, 0.9);
+      backdrop-filter: blur(12px);
+      border-bottom: 1px solid var(--border);
+      padding: 10px 16px;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      position: sticky;
+      top: 0;
+      z-index: 30;
+    }
+    .brand { display: flex; align-items: center; gap: 8px; }
+    .brand-orb {
+      width: 34px; height: 34px; border-radius: 10px;
+      background: linear-gradient(135deg, #f5d061, #a67614);
+      color: #090b10; display: flex; align-items: center; justify-content: center; font-size: 17px;
+    }
+    .brand-name { font-weight: 900; font-size: 15px; color: var(--gold); }
+    .order-top-btn {
+      background: linear-gradient(135deg, #f5d061, #c99725);
+      color: #090b10; border: none; padding: 7px 14px; border-radius: 999px;
+      font-weight: 900; font-size: 12px; cursor: pointer;
+    }
+
+    .container {
+      max-width: 1020px;
+      margin: 0 auto;
+      padding: 16px;
+      display: grid;
+      grid-template-columns: 1fr;
+      gap: 20px;
+    }
+    @media (min-width: 820px) {
+      .container { grid-template-columns: 1.05fr 0.95fr; align-items: start; padding-top: 24px; }
+      .sticky-col { position: sticky; top: 72px; }
+    }
+
+    /* Gallery Card */
+    .card {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: 22px;
+      padding: 16px;
+    }
+    .main-img-wrap {
+      position: relative;
+      border-radius: 16px;
+      overflow: hidden;
+      background: #0d1018;
+      border: 1px solid var(--border);
+    }
+    .main-img { width: 100%; aspect-ratio: 1 / 1; object-fit: cover; display: block; }
+    .live-badge {
+      position: absolute; top: 12px; right: 12px;
+      background: rgba(8, 10, 15, 0.85);
+      border: 1px solid var(--border-strong);
+      color: var(--gold); padding: 5px 11px; border-radius: 999px;
+      font-size: 11px; font-weight: 900;
+    }
+    .thumbs {
+      display: flex; gap: 8px; overflow-x: auto; margin-top: 10px; padding-bottom: 4px;
+      scrollbar-width: none;
+    }
+    .thumbs::-webkit-scrollbar { display: none; }
+    .thumb {
+      width: 64px; height: 64px; border-radius: 12px; object-fit: cover;
+      cursor: pointer; border: 2px solid var(--border); flex-shrink: 0;
+      transition: 0.15s;
+    }
+    .thumb.active { border-color: var(--gold); transform: scale(1.03); }
+
+    .prod-title { font-size: 20px; font-weight: 900; line-height: 1.4; margin-top: 14px; }
+    .rating-row {
+      display: flex; align-items: center; gap: 8px; margin-top: 6px;
+      font-size: 12.5px; color: var(--muted); flex-wrap: wrap;
+    }
+    .price-box {
+      display: flex; align-items: center; justify-content: space-between;
+      background: rgba(245, 208, 97, 0.09);
+      border: 1px solid var(--border-strong);
+      border-radius: 16px; padding: 12px 16px; margin-top: 14px;
+    }
+    .price-val { font-size: 26px; font-weight: 900; color: var(--gold); }
+    .stock-pill {
+      background: rgba(34, 197, 94, 0.16); color: #4ade80;
+      border: 1px solid rgba(34, 197, 94, 0.35);
+      padding: 4px 10px; border-radius: 999px; font-size: 11.5px; font-weight: 800;
+    }
+
+    /* Inline Order Form Card */
+    .form-card {
+      background: linear-gradient(160deg, #131826, #0d1019);
+      border: 1.5px solid var(--border-strong);
+      border-radius: 22px;
+      padding: 18px;
+      box-shadow: 0 12px 40px rgba(0, 0, 0, 0.45);
+    }
+    .form-head {
+      text-align: center;
+      margin-bottom: 14px;
+      padding-bottom: 12px;
+      border-bottom: 1px solid var(--border);
+    }
+    .form-head h2 { color: var(--gold); font-size: 18px; font-weight: 900; }
+    .form-head p { color: var(--muted); font-size: 12px; margin-top: 3px; }
+    .field { margin-bottom: 11px; }
+    .field label { display: block; font-size: 12px; font-weight: 800; color: #cbd5e1; margin-bottom: 5px; }
+    .input, .select {
+      width: 100%; background: var(--surface2); border: 1px solid var(--border);
+      border-radius: 12px; padding: 12px 13px; color: var(--text); font-size: 14px; outline: none;
+    }
+    .input:focus, .select:focus { border-color: var(--gold); }
+    .row-2 { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+    .qty-bar {
+      display: flex; align-items: center; justify-content: space-between;
+      background: var(--surface2); border: 1px solid var(--border);
+      border-radius: 12px; padding: 8px 12px;
+    }
+    .qty-btns { display: flex; align-items: center; gap: 14px; }
+    .qty-btn {
+      width: 32px; height: 32px; border-radius: 9px; border: 1px solid var(--border);
+      background: var(--surface); color: var(--gold); font-size: 18px; font-weight: 900; cursor: pointer;
+    }
+    .summary {
+      background: rgba(245, 208, 97, 0.08);
+      border: 1px solid var(--border);
+      border-radius: 14px; padding: 12px; margin: 12px 0;
+      font-size: 13px; display: flex; flex-direction: column; gap: 6px;
+    }
+    .sum-line { display: flex; justify-content: space-between; }
+    .sum-total {
+      border-top: 1px solid var(--border); padding-top: 8px; margin-top: 4px;
+      font-size: 17px; font-weight: 900; color: var(--gold);
+    }
+    .submit-btn {
+      width: 100%; padding: 14px; border-radius: 14px; border: none;
+      background: linear-gradient(135deg, #f5d061, #c99725);
+      color: #090b10; font-size: 16px; font-weight: 900; cursor: pointer;
+      box-shadow: 0 8px 24px rgba(245, 208, 97, 0.25);
+    }
+    .submit-btn:disabled { opacity: 0.65; cursor: not-allowed; }
+    .trust-strip {
+      display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; margin-top: 12px;
+    }
+    .trust-box {
+      background: rgba(255, 255, 255, 0.03); border: 1px solid rgba(255, 255, 255, 0.08);
+      border-radius: 12px; padding: 8px 6px; text-align: center; font-size: 11px; font-weight: 700; color: #cbd5e1;
+    }
+
+    /* Features & Specs Sections */
+    .sec-title { font-size: 16px; font-weight: 900; color: var(--gold); margin-bottom: 12px; }
+    .feat-grid { display: grid; grid-template-columns: 1fr; gap: 9px; }
+    .feat-item {
+      background: var(--surface2); border: 1px solid var(--border);
+      border-radius: 14px; padding: 11px 13px; font-size: 13px; line-height: 1.6;
+    }
+    .feat-item strong { color: var(--gold); display: block; margin-bottom: 2px; }
+    .specs-table { width: 100%; border-collapse: collapse; font-size: 12.5px; }
+    .specs-table tr { border-bottom: 1px solid var(--border); }
+    .specs-table td { padding: 9px 6px; }
+    .specs-table td:first-child { color: var(--muted); font-weight: 700; width: 42%; }
+    .specs-table td:last-child { color: var(--text); font-weight: 800; }
+
+    /* Sticky Mobile CTA */
+    .sticky-cta {
+      position: fixed; bottom: 0; left: 0; right: 0; z-index: 40;
+      background: rgba(8, 10, 15, 0.94); backdrop-filter: blur(12px);
+      border-top: 1px solid var(--border-strong);
+      padding: 10px 16px;
+      display: flex; align-items: center; justify-content: space-between; gap: 12px;
+    }
+    @media (min-width: 820px) { .sticky-cta { display: none; } }
+
+    /* Success Modal */
+    .backdrop {
+      position: fixed; inset: 0; background: rgba(0, 0, 0, 0.82);
+      backdrop-filter: blur(6px); z-index: 80;
+      display: none; align-items: center; justify-content: center; padding: 16px;
+    }
+    .backdrop.open { display: flex; }
+    .modal {
+      width: 100%; max-width: 440px; background: var(--surface);
+      border: 1.5px solid var(--border-strong); border-radius: 24px;
+      padding: 24px 20px; text-align: center;
+    }
+  </style>
+</head>
+<body>
+  <div class="top-bar">⚡ ماء ساخن خلال 3 ثوانٍ فقط • توصيل متوفر لـ 69 ولاية • الدفع عند الاستلام ✅</div>
+
+  <header class="header">
+    <div class="brand">
+      <div class="brand-orb">👑</div>
+      <div class="brand-name" id="brandName">SHAHI MARKET</div>
+    </div>
+    <button class="order-top-btn" onclick="scrollToOrder()">🛒 اطلب الآن</button>
+  </header>
+
+  <main class="container">
+    <!-- Product Gallery & Details Column -->
+    <div style="display:flex;flex-direction:column;gap:16px">
+      <section class="card">
+        <div class="main-img-wrap">
+          <img id="mainImg" class="main-img" src="https://shahinaz.onrender.com/products/heater-1.jpg" alt="سخان مياه فوري كهربائي" />
+          <span class="live-badge">⚡ 3000W · ماء ساخن في 3 ثوانٍ</span>
+        </div>
+        <div class="thumbs" id="thumbsBar"></div>
+
+        <h1 class="prod-title" id="prodTitle">سخان مياه فوري كهربائي مع دوش للحمام والمطبخ (3000W) ⚡</h1>
+        <div class="rating-row">
+          <span style="color:var(--gold)">★★★★★ (4.9)</span>
+          <span>•</span>
+          <span>أكثر من 320 طلب هذا الشهر في الجزائر 🇩🇿</span>
+        </div>
+
+        <div class="price-box">
+          <div>
+            <div style="font-size:11.5px;color:var(--muted);font-weight:700">السعر النهائي</div>
+            <div class="price-val" id="prodPrice">7 400 دج</div>
+          </div>
+          <span class="stock-pill" id="prodStock">متوفر في المخزون ✓</span>
+        </div>
+      </section>
+
+      <section class="card">
+        <div class="sec-title">⭐ المميزات الرئيسية</div>
+        <div class="feat-grid">
+          <div class="feat-item"><strong>⚡ تسخين فائق السرعة خلال 3 ثوانٍ</strong>احصل على ماء ساخن فورًا دون انتظار طويل مع شاشة رقمية لدرجة الحرارة.</div>
+          <div class="feat-item"><strong>🔄 2 في 1 (حنفية + دوش)</strong>مثالي للاستحمام، غسل اليدين، غسل الأطباق، وأعمال المطبخ اليومية.</div>
+          <div class="feat-item"><strong>🔋 توفير في استهلاك الكهرباء</strong>يسخّن الماء فقط عند الحاجة مما يقلل استهلاك الطاقة بشكل كبير.</div>
+          <div class="feat-item"><strong>🛡️ حماية متكاملة وأمان عالٍ</strong>مزوّد بحماية ضد التسرب الكهربائي، السخونة الزائدة، وإيقاف تلقائي.</div>
+          <div class="feat-item"><strong>🔧 تركيب سهل بدون أدوات</strong>يتوافق مع أغلب الحنفيات القياسية ويركّب في دقائق معدودة.</div>
+        </div>
+      </section>
+
+      <section class="card">
+        <div class="sec-title">📌 المواصفات التقنية</div>
+        <table class="specs-table">
+          <tr><td>القدرة الكهربائية</td><td>3000W (220–240V)</td></tr>
+          <tr><td>درجة الحرارة</td><td>زر دوّار من 30°C إلى 55°C</td></tr>
+          <tr><td>المواد</td><td>ABS عالي الجودة + عنصر تسخين ستانلس ستيل</td></tr>
+          <tr><td>ضغط الماء</td><td>0.04 – 0.6 MPa</td></tr>
+          <tr><td>الأبعاد</td><td>12.5 × 8 × 25 سم (أنبوب قابل للتعديل)</td></tr>
+        </table>
+      </section>
+    </div>
+
+    <!-- Inline Direct Order Form Column -->
+    <div class="sticky-col" id="orderSection">
+      <section class="form-card">
+        <div class="form-head">
+          <h2>🛒 اطلب الآن — الدفع عند الاستلام</h2>
+          <p>املأ معلوماتك في 20 ثانية وسنتصل بك لتأكيد الطلب والتوصيل</p>
+        </div>
+
+        <form id="landingOrderForm" onsubmit="submitLandingOrder(event)">
+          <div class="field">
+            <label>الاسم الكامل *</label>
+            <input id="cName" class="input" required placeholder="مثال: كريم بن محمد" />
+          </div>
+
+          <div class="field">
+            <label>رقم الهاتف (05 / 06 / 07) *</label>
+            <input id="cPhone" class="input" type="tel" required placeholder="0550 00 00 00" />
+          </div>
+
+          <div class="row-2">
+            <div class="field">
+              <label>الولاية (69 ولاية) *</label>
+              <select id="cWilaya" class="select" required onchange="updateSummary()"></select>
+            </div>
+            <div class="field">
+              <label>البلدية / العنوان *</label>
+              <input id="cCommune" class="input" required placeholder="اسم البلدية" />
+            </div>
+          </div>
+
+          <div class="field">
+            <div class="qty-bar">
+              <span style="font-size:13px;font-weight:800">الكمية</span>
+              <div class="qty-btns">
+                <button type="button" class="qty-btn" onclick="changeQty(-1)">−</button>
+                <strong id="qtyVal" style="font-size:17px">1</strong>
+                <button type="button" class="qty-btn" onclick="changeQty(1)">+</button>
+              </div>
+            </div>
+          </div>
+
+          <div class="summary" id="orderSummary"></div>
+
+          <button id="submitBtn" type="submit" class="submit-btn">✅ تأكيد الطلب الآن — 7 400 دج</button>
+
+          <div class="trust-strip">
+            <div class="trust-box">🚚 توصيل<br/>69 ولاية</div>
+            <div class="trust-box">💵 الدفع<br/>عند الاستلام</div>
+            <div class="trust-box">👀 المعاينة<br/>قبل الدفع</div>
+          </div>
+        </form>
+      </section>
+    </div>
+  </main>
+
+  <!-- Mobile Sticky Bottom Bar -->
+  <div class="sticky-cta">
+    <div>
+      <div style="font-size:10.5px;color:var(--muted);font-weight:700">الدفع عند الاستلام</div>
+      <div style="font-size:18px;font-weight:900;color:var(--gold)" id="stickyPrice">7 400 دج</div>
+    </div>
+    <button class="submit-btn" style="width:auto;padding:11px 22px;font-size:14px" onclick="scrollToOrder()">🛒 اطلب الآن</button>
+  </div>
+
+  <!-- Success Modal -->
+  <div class="backdrop" id="successBackdrop" onclick="if(event.target===this) closeSuccess()">
+    <div class="modal">
+      <div style="font-size:52px;margin-bottom:8px">✅</div>
+      <h2 style="color:var(--gold);margin-bottom:8px;font-size:20px">تم تسجيل طلبك بنجاح!</h2>
+      <p id="successMsg" style="color:var(--muted);font-size:13.5px;line-height:1.8;margin-bottom:14px"></p>
+      <div style="background:rgba(34,197,94,0.12);border:1px solid rgba(34,197,94,0.35);border-radius:14px;padding:12px;font-size:12.5px;color:#86efac;margin-bottom:16px">
+        📞 سيتصل بك فريق التأكيد قريباً على هاتفك لتأكيد العنوان وتفاصيل التوصيل قبل الشحن.
+      </div>
+      <button class="submit-btn" onclick="closeSuccess()">حسناً</button>
+    </div>
+  </div>
+
+  <script>
+    const ORDERS_API = "https://shahinaz.onrender.com/api/shahi-market/orders";
+    const PRODUCTS_API = "https://shahinaz.onrender.com/api/shahi-market/products";
+    const SETTINGS_API = "https://shahinaz.onrender.com/api/shahi-market/settings";
+
+    const WILAYAS_69 = [
+      "01 - أدرار","02 - الشلف","03 - الأغواط","04 - أم البواقي","05 - باتنة","06 - بجاية","07 - بسكرة","08 - بشار",
+      "09 - البليدة","10 - البويرة","11 - تمنراست","12 - تبسة","13 - تلمسان","14 - تيارت","15 - تيزي وزو","16 - الجزائر العاصمة",
+      "17 - الجلفة","18 - جيجل","19 - سطيف","20 - سعيدة","21 - سكيكدة","22 - سيدي بلعباس","23 - عنابة","24 - قالمة",
+      "25 - قسنطينة","26 - المدية","27 - مستغانم","28 - المسيلة","29 - معسكر","30 - ورقلة","31 - وهران","32 - البيض",
+      "33 - إليزي","34 - برج بوعريريج","35 - بومرداس","36 - الطارف","37 - تندوف","38 - تيسمسيلت","39 - الوادي","40 - خنشلة",
+      "41 - سوق أهراس","42 - تيبازة","43 - ميلة","44 - عين الدفلى","45 - النعامة","46 - عين تموشنت","47 - غرداية","48 - غليزان",
+      "49 - تيميمون","50 - برج باجي مختار","51 - أولاد جلال","52 - بني عباس","53 - إن صالح","54 - إن قزام","55 - تقرت","56 - جانت",
+      "57 - المغير","58 - المنيعة","59 - أفلو","60 - بريكة","61 - القنطرة","62 - بئر العاتر","63 - العريشة","64 - قصر الشلالة",
+      "65 - عين وسارة","66 - مسعد","67 - قصر البخاري","68 - بوسعادة","69 - الأبيض سيدي الشيخ"
+    ];
+
+    const GALLERY = [
+      "https://shahinaz.onrender.com/products/heater-1.jpg",
+      "https://shahinaz.onrender.com/products/heater-2.jpg",
+      "https://shahinaz.onrender.com/products/heater-3.jpg",
+      "https://shahinaz.onrender.com/products/heater-4.jpg",
+      "https://shahinaz.onrender.com/products/heater-5.jpg",
+      "https://shahinaz.onrender.com/products/heater-6.jpg"
+    ];
+
+    let product = {
+      id: "shahi_heater_1",
+      title: "سخان مياه فوري كهربائي مع دوش للحمام والمطبخ (3000W) ⚡",
+      price: 7400,
+      commission: 2700,
+      stock: 24
+    };
+    let maintenanceMode = false;
+    let qty = 1;
+
+    function fmt(n) { return Number(n || 0).toLocaleString("fr-DZ") + " دج"; }
+
+    function initGallery() {
+      document.getElementById("thumbsBar").innerHTML = GALLERY.map((u, i) => `
+        <img class="thumb ${i === 0 ? "active" : ""}" src="${u}" onclick="pickPhoto('${u}', this)" />
+      `).join("");
+    }
+
+    window.pickPhoto = (url, el) => {
+      document.getElementById("mainImg").src = url;
+      document.querySelectorAll(".thumb").forEach(t => t.classList.remove("active"));
+      if (el) el.classList.add("active");
+    };
+
+    function initWilayas() {
+      const sel = document.getElementById("cWilaya");
+      sel.innerHTML = WILAYAS_69.map(w => `<option value="${w}">${w}</option>`).join("");
+      sel.value = "16 - الجزائر العاصمة";
+    }
+
+    window.scrollToOrder = () => {
+      document.getElementById("orderSection")?.scrollIntoView({ behavior: "smooth" });
+      setTimeout(() => document.getElementById("cName")?.focus(), 450);
+    };
+
+    window.changeQty = (d) => {
+      qty = Math.max(1, Math.min(10, qty + d));
+      document.getElementById("qtyVal").textContent = String(qty);
+      updateSummary();
+    };
+
+    function updateSummary() {
+      const total = product.price * qty;
+      const wilaya = document.getElementById("cWilaya").value || "الجزائر";
+      document.getElementById("prodPrice").textContent = fmt(product.price);
+      document.getElementById("stickyPrice").textContent = fmt(total);
+      document.getElementById("submitBtn").textContent = `✅ تأكيد الطلب الآن — ${fmt(total)}`;
+      document.getElementById("orderSummary").innerHTML = `
+        <div class="sum-line"><span>سعر المنتج (${qty}×):</span><strong>${fmt(total)}</strong></div>
+        <div class="sum-line"><span>التوصيل إلى ${wilaya.split(" - ")[1] || wilaya}:</span><strong style="color:var(--gold)">يُحدّد عند الاتصال 📞</strong></div>
+        <div class="sum-line sum-total"><span>الإجمالي:</span><span>${fmt(total)}</span></div>
+      `;
+    }
+
+    async function syncLiveProduct() {
+      try {
+        const [pRes, sRes] = await Promise.all([fetch(PRODUCTS_API), fetch(SETTINGS_API)]);
+        const pData = await pRes.json();
+        const sData = await sRes.json();
+        if (Array.isArray(pData?.products)) {
+          const found = pData.products.find(x => x.id === "shahi_heater_1");
+          if (found) {
+            product.title = found.title || product.title;
+            product.price = Number(found.price) || product.price;
+            product.commission = Number(found.commission) ?? product.commission;
+            product.stock = Number(found.stock) ?? product.stock;
+            document.getElementById("prodTitle").textContent = product.title;
+            document.getElementById("prodStock").textContent = `متبقي ${product.stock} قطعة ✓`;
+            updateSummary();
+          }
+        }
+        if (sData?.settings) {
+          if (sData.settings.storeName) document.getElementById("brandName").textContent = sData.settings.storeName;
+          maintenanceMode = !!sData.settings.maintenanceMode;
+        }
+      } catch {}
+    }
+
+    window.submitLandingOrder = async (e) => {
+      e.preventDefault();
+      if (maintenanceMode) {
+        alert("🛠️ المتجر في وضع الصيانة المؤقتة حالياً — يرجى المحاولة لاحقاً.");
+        return;
+      }
+      const customerName = document.getElementById("cName").value.trim();
+      const customerPhone = document.getElementById("cPhone").value.replace(/\s+/g, "");
+      const wilaya = document.getElementById("cWilaya").value;
+      const commune = document.getElementById("cCommune").value.trim();
+      if (!/^0[567]\d{8}$/.test(customerPhone)) {
+        alert("يرجى إدخال رقم هاتف جزائري صحيح مكوّن من 10 أرقام (يبدأ بـ 05 أو 06 أو 07).");
+        return;
+      }
+      const btn = document.getElementById("submitBtn");
+      btn.disabled = true;
+      btn.textContent = "⏳ جاري تأكيد وتسجيل طلبك...";
+
+      const total = product.price * qty;
+      const commission = product.commission * qty;
+      let orderCode = "SH-" + String(Date.now()).slice(-6);
+      try {
+        const res = await fetch(ORDERS_API, {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({
+            productTitle: product.title,
+            qty,
+            customerName,
+            customerPhone,
+            wilaya,
+            commune,
+            deliveryType: "يُحدّد عند الاتصال",
+            fee: 0,
+            total,
+            commission
+          })
+        });
+        const data = await res.json();
+        if (data?.orderCode) orderCode = data.orderCode;
+      } catch {}
+
+      btn.disabled = false;
+      updateSummary();
+      document.getElementById("successMsg").innerHTML =
+        `شكراً <strong>${customerName}</strong>! رقم طلبك هو <strong style="color:var(--gold)">${orderCode}</strong>.<br/>المبلغ: <strong>${fmt(total)}</strong> (${qty}×) — الولاية: <strong>${wilaya}</strong>.`;
+      document.getElementById("successBackdrop").classList.add("open");
+      document.getElementById("landingOrderForm").reset();
+      qty = 1;
+      document.getElementById("qtyVal").textContent = "1";
+      document.getElementById("cWilaya").value = wilaya;
+      updateSummary();
+    };
+
+    window.closeSuccess = () => document.getElementById("successBackdrop").classList.remove("open");
+
+    initGallery();
+    initWilayas();
+    updateSummary();
+    syncLiveProduct();
+  </script>
+</body>
+</html>
