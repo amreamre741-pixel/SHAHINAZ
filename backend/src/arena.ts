@@ -244,6 +244,38 @@ export function mountArenaRoutes(
   prisma: PrismaClient,
   requireAuth: (req: AuthReq, res: Response, next: NextFunction) => any
 ) {
+  // 0) Sync user's main app wallet balance into ArenaWallet (only when no WAITING/PLAYING escrow lock exists)
+  app.post("/api/arena/wallet/sync", requireAuth, async (req: AuthReq, res: Response) => {
+    try {
+      const userId = req.userId!;
+      const rawPoints = Number(req.body?.points);
+      if (!Number.isFinite(rawPoints) || rawPoints < 0) {
+        return res.status(400).json({ error: "قيمة رصيد غير صالحة" });
+      }
+      const points = Math.min(10_000_000, Math.floor(rawPoints));
+      const wallet = await getOrCreateWallet(prisma, userId);
+
+      // Only sync from client app wallet if user has NO active locked match right now
+      const activeLocked = await prisma.$queryRaw<{ id: string }[]>`
+        SELECT "id" FROM "ArenaMatch"
+        WHERE ("hostId" = ${userId} OR "guestId" = ${userId})
+          AND "status" IN ('WAITING', 'PLAYING')
+        LIMIT 1
+      `;
+      if (activeLocked.length === 0 && points !== wallet.points) {
+        await prisma.$executeRaw`
+          UPDATE "ArenaWallet"
+          SET "points" = ${points}, "updatedAt" = CURRENT_TIMESTAMP
+          WHERE "userId" = ${userId}
+        `;
+      }
+      const fresh = await getOrCreateWallet(prisma, userId);
+      res.json({ ok: true, wallet: fresh });
+    } catch (err) {
+      res.status(500).json({ error: err instanceof Error ? err.message : "Wallet sync failed" });
+    }
+  });
+
   // 1) Lobby: user wallet + open public 1v1 matches + user's active/recent matches + treasury
   app.get("/api/arena/lobby", requireAuth, async (req: AuthReq, res: Response) => {
     try {

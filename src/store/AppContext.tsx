@@ -114,6 +114,7 @@ interface AppContextValue {
   sendPostGift: (postId: string, emoji: string, cost: number) => { ok: boolean; message: string };
   sendLiveGift: (hostName: string, emoji: string, cost: number) => { ok: boolean; message: string };
   transferCoins: (recipientId: string, amount: number) => { ok: boolean; message: string };
+  setMyPoints: (nextPoints: number) => void;
   claimMissionReward: (missionId: "likes" | "comments" | "saves") => { ok: boolean; message: string };
   toggleFollowUser: (userId: string) => void;
   toggleLike: (postId: string) => void;
@@ -1248,6 +1249,19 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
     pushAdminLog(`${delta >= 0 ? "منح" : "خصم"} ${Math.abs(delta)} نقطة لمستخدم`);
   }
 
+  function setMyPoints(nextPoints: number) {
+    const safe = Math.max(0, Math.floor(nextPoints));
+    setCurrentUser((prev) => {
+      if (!prev || prev.points === safe) return prev;
+      const updated = { ...prev, points: safe };
+      AsyncStorage.setItem("shahinaz_user", JSON.stringify(updated)).catch(() => {});
+      return updated;
+    });
+    setUsers((prev) =>
+      prev.map((u) => (currentUser && u.id === currentUser.id ? { ...u, points: safe } : u))
+    );
+  }
+
   function adminUpdateRolePermission(role: UserRole, key: keyof RolePermissions, value: boolean) {
     setRolePermissions((prev) => ({
       ...prev,
@@ -1571,6 +1585,7 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
         sendPostGift,
         sendLiveGift,
         transferCoins,
+        setMyPoints,
         claimMissionReward,
         toggleFollowUser,
         toggleLike,

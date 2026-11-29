@@ -60,10 +60,10 @@ const RPS_LABELS: Record<string, string> = {
 };
 
 export default function ArenaModal({ visible, onClose }: { visible: boolean; onClose: () => void }) {
-  const { currentUser, token, theme } = useApp();
+  const { currentUser, token, theme, setMyPoints } = useApp();
   const [wallet, setWallet] = useState<ArenaWallet>({
     userId: currentUser?.id || "",
-    points: currentUser?.points ?? 200,
+    points: currentUser?.points ?? 150,
     wins: 0,
     losses: 0,
     draws: 0,
@@ -88,21 +88,46 @@ export default function ArenaModal({ visible, onClose }: { visible: boolean; onC
   const platformFee = Math.round(potTotal * 0.1);
   const winnerPayout = potTotal - platformFee;
 
-  async function refreshLobby() {
-    if (!token) return;
+  function applyServerWallet(w?: ArenaWallet) {
+    if (!w) return;
+    setWallet(w);
+    if (typeof w.points === "number") {
+      setMyPoints(w.points);
+    }
+  }
+
+  async function syncAndRefreshLobby(syncFromApp = false) {
+    if (!token) {
+      setWallet((prev) => ({ ...prev, points: currentUser?.points ?? prev.points }));
+      return;
+    }
     try {
+      if (syncFromApp && typeof currentUser?.points === "number") {
+        const synced = await apiFetch<any>("/api/arena/wallet/sync", token, {
+          method: "POST",
+          body: JSON.stringify({ points: currentUser.points }),
+        }).catch(() => null);
+        if (synced?.wallet) applyServerWallet(synced.wallet);
+      }
       const data = await apiFetch<any>("/api/arena/lobby", token);
-      if (data?.wallet) setWallet(data.wallet);
+      if (data?.wallet) applyServerWallet(data.wallet);
       if (Array.isArray(data?.openMatches)) setOpenMatches(data.openMatches);
       if (Array.isArray(data?.myMatches)) setMyMatches(data.myMatches);
       if (data?.treasury) setTreasury(data.treasury);
     } catch {}
   }
 
+  async function refreshLobby() {
+    await syncAndRefreshLobby(false);
+  }
+
   useEffect(() => {
     if (!visible) return;
-    refreshLobby();
-    const t = setInterval(refreshLobby, 5000);
+    if (typeof currentUser?.points === "number") {
+      setWallet((prev) => ({ ...prev, points: currentUser.points! }));
+    }
+    syncAndRefreshLobby(true);
+    const t = setInterval(() => syncAndRefreshLobby(false), 5000);
     return () => clearInterval(t);
   }, [visible, token]);
 
@@ -114,7 +139,7 @@ export default function ArenaModal({ visible, onClose }: { visible: boolean; onC
       try {
         const data = await apiFetch<any>(`/api/arena/match/${activeMatch.id}`, token);
         if (data?.match) setActiveMatch(data.match);
-        if (data?.wallet) setWallet(data.wallet);
+        if (data?.wallet) applyServerWallet(data.wallet);
       } catch {}
     }, 1600);
     return () => clearInterval(t);
@@ -140,7 +165,7 @@ export default function ArenaModal({ visible, onClose }: { visible: boolean; onC
         method: "POST",
         body: JSON.stringify({ gameType: selectedGame, entryFee: selectedFee, isPrivate }),
       });
-      if (data?.wallet) setWallet(data.wallet);
+      if (data?.wallet) applyServerWallet(data.wallet);
       if (data?.match) setActiveMatch(data.match);
     } catch (err) {
       Alert.alert("تعذر إنشاء التحدي", err instanceof Error ? err.message : "حدث خطأ غير متوقع");
@@ -160,7 +185,7 @@ export default function ArenaModal({ visible, onClose }: { visible: boolean; onC
         method: "POST",
         body: JSON.stringify(payload),
       });
-      if (data?.wallet) setWallet(data.wallet);
+      if (data?.wallet) applyServerWallet(data.wallet);
       if (data?.match) {
         setActiveMatch(data.match);
         setJoinCode("");
@@ -180,7 +205,7 @@ export default function ArenaModal({ visible, onClose }: { visible: boolean; onC
         body: JSON.stringify(body),
       });
       if (data?.match) setActiveMatch(data.match);
-      if (data?.wallet) setWallet(data.wallet);
+      if (data?.wallet) applyServerWallet(data.wallet);
     } catch (err) {
       Alert.alert("تنبيه", err instanceof Error ? err.message : "تعذر تنفيذ الحركة");
     }
@@ -202,7 +227,7 @@ export default function ArenaModal({ visible, onClose }: { visible: boolean; onC
           onPress: async () => {
             try {
               const data = await apiFetch<any>(`/api/arena/match/${activeMatch.id}/cancel`, token, { method: "POST" });
-              if (data?.wallet) setWallet(data.wallet);
+              if (data?.wallet) applyServerWallet(data.wallet);
               setActiveMatch(null);
               refreshLobby();
             } catch (err) {
