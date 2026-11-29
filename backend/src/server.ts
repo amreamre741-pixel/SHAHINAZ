@@ -7,6 +7,7 @@ import jwt from "jsonwebtoken";
 import { PrismaClient } from "@prisma/client";
 import { S3Client, PutObjectCommand } from "@aws-sdk/client-s3";
 import { getSignedUrl } from "@aws-sdk/s3-request-presigner";
+import { ensureArenaTables, mountArenaRoutes } from "./arena";
 
 const prisma = new PrismaClient();
 const app = express();
@@ -15,6 +16,9 @@ app.use(express.json({ limit: "35mb" }));
 
 // Public Shahi Market 69-Wilaya Storefront & Product Images
 app.use("/products", express.static(path.join(__dirname, "..", "public", "products")));
+app.get("/shahinaz-icon.png", (_req: Request, res: Response) => {
+  res.sendFile(path.join(__dirname, "..", "public", "shahinaz-icon.png"));
+});
 app.get(["/shahi-market", "/shahi-market.html"], (_req: Request, res: Response) => {
   res.sendFile(path.join(__dirname, "..", "public", "shahi-market.html"));
 });
@@ -1233,12 +1237,15 @@ app.post("/api/shahi-market/upload", requireShahiAdminPin, async (req: Request, 
   }
 });
 
+// SHAHINAZ 1v1 PvP Arena (10% Platform Fee Treasury + 3 Server-Adjudicated Games)
+mountArenaRoutes(app, prisma, requireAuth);
+
 // Clean JSON 404 Fallback
 app.use((req: Request, res: Response) => {
   res.status(404).json({
     ok: false,
     error: `المسار أو نوع الطلب غير مدعوم: ${req.method} ${req.path}`,
-    hint: "استخدم GET لقراءة البيانات (/api/health, /api/users, /api/friends, /api/rooms) و POST/DELETE للعمليات المخصصة.",
+    hint: "استخدم GET لقراءة البيانات (/api/health, /api/users, /api/friends, /api/rooms, /api/arena/lobby) و POST/DELETE للعمليات المخصصة.",
   });
 });
 
@@ -1250,6 +1257,8 @@ app.use((err: Error, req: Request, res: Response, _next: NextFunction) => {
 
 const port = Number(process.env.PORT) || 4000;
 app.listen(port, () => {
-  console.log(`SHAHINAZ API v2.1 running on port ${port}`);
-  ensureDatabaseSchema().catch((err) => console.error("Schema bootstrap error:", err));
+  console.log(`SHAHINAZ API v2.5 running on port ${port}`);
+  ensureDatabaseSchema()
+    .then(() => ensureArenaTables(prisma))
+    .catch((err) => console.error("Schema bootstrap error:", err));
 });
