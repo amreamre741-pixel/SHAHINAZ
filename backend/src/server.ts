@@ -152,6 +152,18 @@ async function ensureDatabaseSchema() {
       "status" TEXT NOT NULL DEFAULT 'طلب جديد',
       "createdAt" TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP
     )`,
+    `CREATE TABLE IF NOT EXISTS "ShahiProduct" (
+      "id" TEXT NOT NULL PRIMARY KEY,
+      "title" TEXT NOT NULL,
+      "category" TEXT NOT NULL DEFAULT 'عام',
+      "price" INTEGER NOT NULL DEFAULT 0,
+      "oldPrice" INTEGER NOT NULL DEFAULT 0,
+      "commission" INTEGER NOT NULL DEFAULT 500,
+      "stock" INTEGER NOT NULL DEFAULT 15,
+      "image" TEXT NOT NULL DEFAULT '',
+      "description" TEXT NOT NULL DEFAULT '',
+      "createdAt" TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP
+    )`,
   ];
 
   for (const sql of statements) {
@@ -1022,6 +1034,56 @@ app.delete("/api/shahi-market/orders/:id", requireAdminPin, async (req: Request,
     res.json({ ok: true });
   } catch (err) {
     res.status(500).json({ error: err instanceof Error ? err.message : "Failed to delete order" });
+  }
+});
+
+app.get("/api/shahi-market/products", async (_req: Request, res: Response) => {
+  try {
+    const rows = await prisma.$queryRawUnsafe<any[]>(
+      `SELECT * FROM "ShahiProduct" ORDER BY "createdAt" DESC LIMIT 100`
+    );
+    res.json({ ok: true, products: rows });
+  } catch (err) {
+    res.status(500).json({ error: err instanceof Error ? err.message : "Failed to load products" });
+  }
+});
+
+app.post("/api/shahi-market/products", requireAdminPin, async (req: Request, res: Response) => {
+  try {
+    const title = String(req.body.title || "").trim();
+    const category = String(req.body.category || "عام").trim();
+    const price = Math.max(1, Number(req.body.price) || 0);
+    const oldPrice = Math.max(0, Number(req.body.oldPrice) || 0);
+    const commission = Math.max(0, Number(req.body.commission) || 500);
+    const stock = Math.max(1, Number(req.body.stock) || 15);
+    const image = String(req.body.image || "").trim();
+    const description = String(req.body.desc || req.body.description || "").trim();
+    if (!title || price <= 0) return res.status(400).json({ error: "اسم المنتج والسعر مطلوبان" });
+    const id = `shp_${Date.now()}_${Math.floor(Math.random() * 1000)}`;
+    await prisma.$executeRawUnsafe(
+      `INSERT INTO "ShahiProduct" ("id","title","category","price","oldPrice","commission","stock","image","description") VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9)`,
+      id,
+      title,
+      category,
+      price,
+      oldPrice,
+      commission,
+      stock,
+      image,
+      description
+    );
+    res.status(201).json({ ok: true, id });
+  } catch (err) {
+    res.status(500).json({ error: err instanceof Error ? err.message : "Failed to create product" });
+  }
+});
+
+app.delete("/api/shahi-market/products/:id", requireAdminPin, async (req: Request, res: Response) => {
+  try {
+    await prisma.$executeRawUnsafe(`DELETE FROM "ShahiProduct" WHERE "id" = $1`, req.params.id);
+    res.json({ ok: true });
+  } catch (err) {
+    res.status(500).json({ error: err instanceof Error ? err.message : "Failed to delete product" });
   }
 });
 
