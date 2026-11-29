@@ -136,6 +136,22 @@ async function ensureDatabaseSchema() {
       "data" BYTEA NOT NULL,
       "createdAt" TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP
     )`,
+    `CREATE TABLE IF NOT EXISTS "ShahiOrder" (
+      "id" TEXT NOT NULL PRIMARY KEY,
+      "orderCode" TEXT NOT NULL,
+      "productTitle" TEXT NOT NULL,
+      "qty" INTEGER NOT NULL DEFAULT 1,
+      "customerName" TEXT NOT NULL,
+      "customerPhone" TEXT NOT NULL,
+      "wilaya" TEXT NOT NULL,
+      "commune" TEXT NOT NULL,
+      "deliveryType" TEXT NOT NULL,
+      "fee" INTEGER NOT NULL DEFAULT 0,
+      "total" INTEGER NOT NULL DEFAULT 0,
+      "commission" INTEGER NOT NULL DEFAULT 0,
+      "status" TEXT NOT NULL DEFAULT 'طلب جديد',
+      "createdAt" TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP
+    )`,
   ];
 
   for (const sql of statements) {
@@ -923,6 +939,90 @@ app.post("/api/upload/presign", requireAuth, async (req: AuthReq, res) => {
   const cmd = new PutObjectCommand({ Bucket: process.env.R2_BUCKET_NAME, Key: key, ContentType: `image/${ext}` });
   const uploadUrl = await getSignedUrl(r2, cmd, { expiresIn: 300 });
   res.json({ uploadUrl, publicUrl: `${process.env.R2_PUBLIC_URL}/${key}` });
+});
+
+// --- Shahi Market Cloud Affiliate COD Orders (No Seller Phone Exposed) ---
+app.post("/api/shahi-market/orders", async (req: Request, res: Response) => {
+  try {
+    const productTitle = String(req.body.productTitle || "").trim();
+    const qty = Math.max(1, Number(req.body.qty) || 1);
+    const customerName = String(req.body.customerName || "").trim();
+    const customerPhone = String(req.body.customerPhone || "").trim();
+    const wilaya = String(req.body.wilaya || "").trim();
+    const commune = String(req.body.commune || "").trim();
+    const deliveryType = String(req.body.deliveryType || "باب المنزل").trim();
+    const fee = Math.max(0, Number(req.body.fee) || 0);
+    const total = Math.max(0, Number(req.body.total) || 0);
+    const commission = Math.max(0, Number(req.body.commission) || 0);
+    if (!productTitle || !customerName || !customerPhone || !wilaya) {
+      return res.status(400).json({ error: "يرجى ملء جميع الحقول المطلوبة" });
+    }
+    const id = `sho_${Date.now()}_${Math.floor(Math.random() * 1000)}`;
+    const orderCode = `SH-${String(Date.now()).slice(-6)}`;
+    await prisma.$executeRawUnsafe(
+      `INSERT INTO "ShahiOrder" ("id","orderCode","productTitle","qty","customerName","customerPhone","wilaya","commune","deliveryType","fee","total","commission","status") VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13)`,
+      id,
+      orderCode,
+      productTitle,
+      qty,
+      customerName,
+      customerPhone,
+      wilaya,
+      commune,
+      deliveryType,
+      fee,
+      total,
+      commission,
+      "طلب جديد"
+    );
+    res.status(201).json({ ok: true, id, orderCode });
+  } catch (err) {
+    res.status(500).json({ error: err instanceof Error ? err.message : "Failed to save order" });
+  }
+});
+
+app.get("/api/shahi-market/orders", requireAdminPin, async (_req: Request, res: Response) => {
+  try {
+    const rows = await prisma.$queryRawUnsafe<any[]>(
+      `SELECT * FROM "ShahiOrder" ORDER BY "createdAt" DESC LIMIT 200`
+    );
+    res.json({ ok: true, orders: rows });
+  } catch (err) {
+    res.status(500).json({ error: err instanceof Error ? err.message : "Failed to load orders" });
+  }
+});
+
+app.patch("/api/shahi-market/orders/:id", requireAdminPin, async (req: Request, res: Response) => {
+  try {
+    const status = String(req.body.status || "طلب جديد").trim();
+    const commission = req.body.commission !== undefined ? Math.max(0, Number(req.body.commission) || 0) : null;
+    if (commission !== null) {
+      await prisma.$executeRawUnsafe(
+        `UPDATE "ShahiOrder" SET "status" = $1, "commission" = $2 WHERE "id" = $3`,
+        status,
+        commission,
+        req.params.id
+      );
+    } else {
+      await prisma.$executeRawUnsafe(
+        `UPDATE "ShahiOrder" SET "status" = $1 WHERE "id" = $2`,
+        status,
+        req.params.id
+      );
+    }
+    res.json({ ok: true });
+  } catch (err) {
+    res.status(500).json({ error: err instanceof Error ? err.message : "Failed to update order" });
+  }
+});
+
+app.delete("/api/shahi-market/orders/:id", requireAdminPin, async (req: Request, res: Response) => {
+  try {
+    await prisma.$executeRawUnsafe(`DELETE FROM "ShahiOrder" WHERE "id" = $1`, req.params.id);
+    res.json({ ok: true });
+  } catch (err) {
+    res.status(500).json({ error: err instanceof Error ? err.message : "Failed to delete order" });
+  }
 });
 
 // Clean JSON 404 Fallback
