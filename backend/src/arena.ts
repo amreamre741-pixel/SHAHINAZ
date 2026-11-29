@@ -1,13 +1,29 @@
 import type { Express, NextFunction, Request, Response } from "express";
 import type { PrismaClient } from "@prisma/client";
 import crypto from "crypto";
+import { applyProMove, buildProInitialState, isProGame, sanitizeProState } from "./arenaProGames";
 
 interface AuthReq extends Request {
   userId?: string;
 }
 
 const ALLOWED_FEES = [50, 100, 250, 500, 1000];
-const ALLOWED_GAMES = ["xo", "rps", "quiz", "penalty", "connect4", "mines", "reflex", "number", "memory"] as const;
+const ALLOWED_GAMES = [
+  "xo",
+  "rps",
+  "quiz",
+  "penalty",
+  "connect4",
+  "mines",
+  "reflex",
+  "number",
+  "memory",
+  "ludo",
+  "domino",
+  "battleship",
+  "checkers",
+  "math",
+] as const;
 type GameType = (typeof ALLOWED_GAMES)[number];
 
 interface QuizQuestion {
@@ -90,6 +106,9 @@ async function getOrCreateWallet(prisma: PrismaClient, userId: string) {
 }
 
 function buildInitialState(gameType: GameType) {
+  if (isProGame(gameType)) {
+    return buildProInitialState(gameType);
+  }
   if (gameType === "xo") {
     return { board: Array(9).fill(""), turn: "host", lastMove: -1 };
   }
@@ -261,6 +280,9 @@ function sanitizeMatchForUser(match: any, userId: string) {
   if (match.gameType === "memory" && match.status === "PLAYING" && Array.isArray(safeState.cards)) {
     const matchedSet = new Set<number>(safeState.matched || []);
     safeState.cards = safeState.cards.map((em: string, idx: number) => (matchedSet.has(idx) ? em : ""));
+  }
+  if (isProGame(match.gameType)) {
+    sanitizeProState(match.gameType, safeState, isHost, match.status);
   }
   return {
     id: match.id,
@@ -824,6 +846,18 @@ export function mountArenaRoutes(
             UPDATE "ArenaMatch" SET "stateJson" = ${JSON.stringify(state)}, "updatedAt" = CURRENT_TIMESTAMP WHERE "id" = ${match.id}
           `;
         }
+      } else if (isProGame(match.gameType)) {
+        const resPro = applyProMove(match.gameType, state, req.body || {}, isHost, match.hostId, match.guestId);
+        if (resPro.error) {
+          return res.status(400).json({ error: resPro.error });
+        }
+        if (resPro.winner) {
+          await settleMatch(prisma, match, resPro.winner, state);
+        } else {
+          await prisma.$executeRaw`
+            UPDATE "ArenaMatch" SET "stateJson" = ${JSON.stringify(state)}, "updatedAt" = CURRENT_TIMESTAMP WHERE "id" = ${match.id}
+          `;
+        }
       }
 
       const freshRows = await prisma.$queryRaw<any[]>`SELECT * FROM "ArenaMatch" WHERE "id" = ${match.id} LIMIT 1`;
@@ -959,6 +993,24 @@ export function mountArenaRoutes(
       res.json({ ok: true, userId, points: nextPoints });
     } catch (err) {
       res.status(500).json({ error: err instanceof Error ? err.message : "Failed to update points" });
+    }
+  });
+
+  // 10) Top 10 Algeria Champions Leaderboard
+  app.get("/api/arena/leaderboard", async (_req: Request, res: Response) => {
+    try {
+      const rows = await prisma.$queryRaw<
+        { userId: string; points: number; wins: number; losses: number; draws: number; name: string; username: string }[]
+      >`
+        SELECT w."userId", w."points", w."wins", w."losses", w."draws", u."name", u."username"
+        FROM "ArenaWallet" w
+        JOIN "User" u ON u."id" = w."userId"
+        ORDER BY w."wins" DESC, w."points" DESC
+        LIMIT 10
+      `;
+      res.json({ ok: true, leaders: rows });
+    } catch (err) {
+      res.status(500).json({ error: err instanceof Error ? err.message : "Leaderboard error" });
     }
   });
 }

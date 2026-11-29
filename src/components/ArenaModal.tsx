@@ -16,8 +16,23 @@ import { LinearGradient } from "expo-linear-gradient";
 import { useApp } from "../store/AppContext";
 import { apiFetch } from "../services/api";
 import ArenaExtraBoards from "./ArenaExtraBoards";
+import ArenaProBoards from "./ArenaProBoards";
 
-type GameType = "xo" | "rps" | "quiz" | "penalty" | "connect4" | "mines" | "reflex" | "number" | "memory";
+type GameType =
+  | "xo"
+  | "rps"
+  | "quiz"
+  | "penalty"
+  | "connect4"
+  | "mines"
+  | "reflex"
+  | "number"
+  | "memory"
+  | "ludo"
+  | "domino"
+  | "battleship"
+  | "checkers"
+  | "math";
 
 interface ArenaWallet {
   userId: string;
@@ -47,7 +62,12 @@ interface ArenaMatch {
 }
 
 const GAMES: { id: GameType; emoji: string; title: string; desc: string }[] = [
+  { id: "ludo", emoji: "🎲", title: "لودو سريعة", desc: "قطعتان + أكل الخصم" },
+  { id: "domino", emoji: "🀄", title: "دومينو DZ", desc: "7 قطع مقهى جزائري" },
   { id: "penalty", emoji: "⚽", title: "ركلات الترجيح", desc: "6 ركلات ضد الحارس" },
+  { id: "battleship", emoji: "⚓", title: "معركة السفن", desc: "أغرق 4 سفن مخفية" },
+  { id: "checkers", emoji: "♟️", title: "الدامة 1v1", desc: "أكل + دامة ملكية 👑" },
+  { id: "math", emoji: "🧮", title: "سرعة الحساب", desc: "8 مسائل في ثوانٍ" },
   { id: "connect4", emoji: "🔴🟡", title: "4 على التوالي", desc: "لوحة 7×6 ذكية" },
   { id: "mines", emoji: "💣", title: "تحدي الألغام", desc: "تجنّب القنابل الـ 3" },
   { id: "xo", emoji: "❌⭕", title: "إكس-أو 1v1", desc: "تحدي سريع 3×3" },
@@ -78,9 +98,10 @@ export default function ArenaModal({ visible, onClose }: { visible: boolean; onC
   const [treasury, setTreasury] = useState({ totalEarned: 0, totalMatches: 0 });
   const [openMatches, setOpenMatches] = useState<ArenaMatch[]>([]);
   const [myMatches, setMyMatches] = useState<ArenaMatch[]>([]);
+  const [leaders, setLeaders] = useState<{ userId: string; name: string; username: string; wins: number; points: number }[]>([]);
   const [activeMatch, setActiveMatch] = useState<ArenaMatch | null>(null);
 
-  const [selectedGame, setSelectedGame] = useState<GameType>("xo");
+  const [selectedGame, setSelectedGame] = useState<GameType>("ludo");
   const [selectedFee, setSelectedFee] = useState<number>(100);
   const [isPrivate, setIsPrivate] = useState<boolean>(false);
   const [joinCode, setJoinCode] = useState("");
@@ -116,12 +137,37 @@ export default function ArenaModal({ visible, onClose }: { visible: boolean; onC
         }).catch(() => null);
         if (synced?.wallet) applyServerWallet(synced.wallet);
       }
-      const data = await apiFetch<any>("/api/arena/lobby", token);
+      const [data, lb] = await Promise.all([
+        apiFetch<any>("/api/arena/lobby", token),
+        apiFetch<any>("/api/arena/leaderboard").catch(() => null),
+      ]);
       if (data?.wallet) applyServerWallet(data.wallet);
       if (Array.isArray(data?.openMatches)) setOpenMatches(data.openMatches);
       if (Array.isArray(data?.myMatches)) setMyMatches(data.myMatches);
       if (data?.treasury) setTreasury(data.treasury);
+      if (Array.isArray(lb?.leaders)) setLeaders(lb.leaders);
     } catch {}
+  }
+
+  async function handleRematch(prevMatch: ArenaMatch) {
+    if (!token) return;
+    setLoading(true);
+    try {
+      const data = await apiFetch<any>("/api/arena/create", token, {
+        method: "POST",
+        body: JSON.stringify({
+          gameType: prevMatch.gameType,
+          entryFee: prevMatch.entryFee,
+          isPrivate: prevMatch.isPrivate,
+        }),
+      });
+      if (data?.wallet) applyServerWallet(data.wallet);
+      if (data?.match) setActiveMatch(data.match);
+    } catch (err) {
+      Alert.alert("تعذر إعادة التحدي", err instanceof Error ? err.message : "تحقق من رصيدك");
+    } finally {
+      setLoading(false);
+    }
   }
 
   async function refreshLobby() {
@@ -475,6 +521,24 @@ export default function ArenaModal({ visible, onClose }: { visible: boolean; onC
             />
           )}
 
+        {/* PLAYING: 5 PRO ARENA GAMES (Ludo, Domino, Battleship, Checkers, Math Blitz) */}
+        {activeMatch.status === "PLAYING" &&
+          (activeMatch.gameType === "ludo" ||
+            activeMatch.gameType === "domino" ||
+            activeMatch.gameType === "battleship" ||
+            activeMatch.gameType === "checkers" ||
+            activeMatch.gameType === "math") && (
+            <ArenaProBoards
+              gameType={activeMatch.gameType}
+              state={st}
+              isHost={isHost}
+              winnerPayout={activeMatch.winnerPayout}
+              theme={theme}
+              onMove={handleMove}
+              onForfeit={handleCancelOrForfeit}
+            />
+          )}
+
         {/* FINISHED RESULT BANNER */}
         {activeMatch.status === "FINISHED" && (
           <LinearGradient
@@ -494,15 +558,23 @@ export default function ArenaModal({ visible, onClose }: { visible: boolean; onC
                 تم خصم {activeMatch.platformFee} 🪙 (10%) تلقائياً كأرباح لخزينة تطبيق SHAHINAZ.
               </Text>
             )}
-            <TouchableOpacity
-              onPress={() => {
-                setActiveMatch(null);
-                refreshLobby();
-              }}
-              style={{ marginTop: 8, backgroundColor: "rgba(0,0,0,0.35)", paddingHorizontal: 20, paddingVertical: 10, borderRadius: 999 }}
-            >
-              <Text style={{ color: "#fff", fontWeight: "900", fontSize: 13 }}>العودة إلى ساحة التحديات</Text>
-            </TouchableOpacity>
+            <View style={{ flexDirection: "row-reverse", gap: 10, marginTop: 8 }}>
+              <TouchableOpacity
+                onPress={() => handleRematch(activeMatch)}
+                style={{ backgroundColor: "#F59E0B", paddingHorizontal: 18, paddingVertical: 10, borderRadius: 999 }}
+              >
+                <Text style={{ color: "#0B0D14", fontWeight: "900", fontSize: 13 }}>🔄 إعادة التحدي</Text>
+              </TouchableOpacity>
+              <TouchableOpacity
+                onPress={() => {
+                  setActiveMatch(null);
+                  refreshLobby();
+                }}
+                style={{ backgroundColor: "rgba(0,0,0,0.35)", paddingHorizontal: 18, paddingVertical: 10, borderRadius: 999 }}
+              >
+                <Text style={{ color: "#fff", fontWeight: "900", fontSize: 13 }}>الساحة</Text>
+              </TouchableOpacity>
+            </View>
           </LinearGradient>
         )}
       </ScrollView>
@@ -721,6 +793,36 @@ export default function ArenaModal({ visible, onClose }: { visible: boolean; onC
                     </TouchableOpacity>
                   );
                 })}
+              </View>
+            )}
+
+            {/* Top 10 Algeria Champions Leaderboard */}
+            {leaders.length > 0 && (
+              <View style={[styles.card, { backgroundColor: theme.surface, borderColor: theme.borderGlow, gap: 8 }]}>
+                <Text style={{ color: theme.primary, fontWeight: "900", fontSize: 13.5, textAlign: "right" }}>
+                  🏆 أبطال ساحة SHAHINAZ (Top 10 الجزائر 🇩🇿)
+                </Text>
+                {leaders.map((l, idx) => (
+                  <View
+                    key={l.userId}
+                    style={[
+                      styles.rowBetween,
+                      {
+                        backgroundColor: idx === 0 ? "rgba(245,198,92,0.14)" : theme.surface2,
+                        paddingHorizontal: 10,
+                        paddingVertical: 8,
+                        borderRadius: 12,
+                      },
+                    ]}
+                  >
+                    <Text style={{ color: "#34D399", fontWeight: "900", fontSize: 11.5 }}>
+                      🏆 {l.wins} فوز · 🪙 {l.points.toLocaleString("fr-DZ")}
+                    </Text>
+                    <Text style={{ color: theme.text, fontWeight: "900", fontSize: 12.5 }}>
+                      {idx === 0 ? "🥇" : idx === 1 ? "🥈" : idx === 2 ? "🥉" : `#${idx + 1}`} {l.name}
+                    </Text>
+                  </View>
+                ))}
               </View>
             )}
           </ScrollView>
