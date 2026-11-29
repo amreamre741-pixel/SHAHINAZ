@@ -446,7 +446,7 @@ export default function LiveStreamModal({ visible, onClose }: { visible: boolean
             ))}
           </View>
 
-          <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.giftsBar}>
+          <ScrollView horizontal showsHorizontalScrollIndicator={false} style={{ flexGrow: 0 }} contentContainerStyle={styles.giftsBar}>
             <TouchableOpacity style={styles.heartTapBtn} onPress={() => triggerHeartBurst("❤️")}>
               <Text style={{ fontSize: 20 }}>❤️</Text>
             </TouchableOpacity>

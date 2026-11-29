@@ -196,6 +196,7 @@ export default function FeedScreen({
 
   const [cachedPosts, setCachedPosts] = useState<Post[]>([]);
   const [lowDataMode, setLowDataMode] = useState(false);
+  const [unlockedVideoIds, setUnlockedVideoIds] = useState<Record<string, boolean>>({});
 
   useEffect(() => {
     loadCachedFeed().then((c) => {
@@ -694,19 +695,45 @@ export default function FeedScreen({
 
             {/* Real Playable Video OR Double-Tap Photo OR Gradient Text Card */}
             {!!item.videoUri ? (
-              <View style={styles.mediaWrap}>
-                <Video
-                  source={{ uri: item.videoUri }}
-                  style={styles.postImage}
-                  useNativeControls
-                  resizeMode={ResizeMode.COVER}
-                  isLooping
-                />
-                <View style={styles.mediaFloatingTag}>
-                  <Ionicons name="videocam" size={12} color="#FDE68A" />
-                  <Text style={styles.mediaFloatingTagText}>فيديو 🎬</Text>
+              lowDataMode && !unlockedVideoIds[item.id] ? (
+                <TouchableOpacity
+                  activeOpacity={0.88}
+                  onPress={() => setUnlockedVideoIds((prev) => ({ ...prev, [item.id]: true }))}
+                  style={[
+                    styles.mediaWrap,
+                    {
+                      height: 210,
+                      backgroundColor: theme.surface2,
+                      alignItems: "center",
+                      justifyContent: "center",
+                      gap: 8,
+                      borderWidth: 1,
+                      borderColor: theme.borderGlow,
+                      borderRadius: 18,
+                    },
+                  ]}
+                >
+                  <Ionicons name="play-circle" size={44} color={theme.primary} />
+                  <Text style={{ color: theme.text, fontSize: 13, fontWeight: "900" }}>
+                    ⚡ وضع توفير 4G نشط — اضغط لتشغيل الفيديو 🎬
+                  </Text>
+                  <Text style={{ color: theme.muted, fontSize: 11 }}>تم إيقاف التحميل التلقائي لتوفير رصيد الإنترنت</Text>
+                </TouchableOpacity>
+              ) : (
+                <View style={styles.mediaWrap}>
+                  <Video
+                    source={{ uri: item.videoUri }}
+                    style={styles.postImage}
+                    useNativeControls
+                    resizeMode={ResizeMode.COVER}
+                    isLooping
+                  />
+                  <View style={styles.mediaFloatingTag}>
+                    <Ionicons name="videocam" size={12} color="#FDE68A" />
+                    <Text style={styles.mediaFloatingTagText}>فيديو 🎬</Text>
+                  </View>
                 </View>
-              </View>
+              )
             ) : !!item.imageUri ? (
               <PostMediaWithDoubleTap
                 imageUri={item.imageUri}
