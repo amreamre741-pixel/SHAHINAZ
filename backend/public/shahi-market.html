@@ -532,7 +532,7 @@
 
         <div class="field">
           <div class="qty-bar">
-            <span style="font-size:13px;font-weight:700">الكمية (خصم 10% عند طلب 2 أو أكثر 🔥)</span>
+            <span style="font-size:13px;font-weight:700">الكمية</span>
             <div class="qty-btns">
               <button type="button" class="qty-btn" onclick="changeQty(-1)">−</button>
               <strong id="qtyVal" style="font-size:16px">1</strong>
@@ -769,13 +769,10 @@
         grid.innerHTML = `<div style="grid-column:1/-1;text-align:center;padding:40px;color:var(--muted)">لا توجد منتجات مطابقة حالياً.</div>`;
         return;
       }
-      grid.innerHTML = list.map(p => {
-        const disc = p.oldPrice > p.price ? Math.round(((p.oldPrice - p.price) / p.oldPrice) * 100) : 0;
-        return `
+      grid.innerHTML = list.map(p => `
           <article class="card">
             <div class="card-img-wrap">
               <img class="card-img" src="${p.image}" alt="${p.title}" loading="lazy" />
-              ${disc > 0 ? `<span class="tag-discount">-${disc}% 🔥</span>` : ""}
               <span class="tag-stock">متبقي ${p.stock} قطع</span>
             </div>
             <div class="card-body">
@@ -784,13 +781,11 @@
               <p class="card-desc">${p.desc}</p>
               <div class="price-row">
                 <span class="price-now">${fmt(p.price)}</span>
-                ${p.oldPrice > p.price ? `<span class="price-old">${fmt(p.oldPrice)}</span>` : ""}
               </div>
               <button class="buy-btn" onclick="openOrderModal('${p.id}')">🛒 اطلب الآن (الدفع عند الاستلام)</button>
             </div>
           </article>
-        `;
-      }).join("");
+        `).join("");
     }
 
     function initWilayas() {
@@ -837,21 +832,19 @@
       const wCode = document.getElementById("cWilaya").value;
       const w = WILAYAS_69.find(x => x.code === wCode) || WILAYAS_69[15];
       const subtotal = selectedProduct.price * qty;
-      const discount = qty >= 2 ? Math.round(subtotal * 0.1) : 0;
       const fee = deliveryType === "home" ? w.home : w.desk;
-      const total = subtotal - discount + fee;
+      const total = subtotal + fee;
       const commission = (Number(selectedProduct.commission) || 500) * qty;
-      return { w, subtotal, discount, fee, total, commission };
+      return { w, subtotal, fee, total, commission };
     }
 
     function updateOrderSummary() {
       if (!selectedProduct) return;
-      const { w, subtotal, discount, fee, total } = getOrderCalc();
+      const { w, subtotal, fee, total } = getOrderCalc();
       document.getElementById("feeHomeLabel").textContent = fmt(w.home);
       document.getElementById("feeDeskLabel").textContent = fmt(w.desk);
       document.getElementById("orderSummary").innerHTML = `
         <div class="sum-line"><span>سعر المنتج (${qty}×):</span><strong>${fmt(subtotal)}</strong></div>
-        ${discount > 0 ? `<div class="sum-line" style="color:var(--ok)"><span>خصم الكمية (10%):</span><strong>-${fmt(discount)}</strong></div>` : ""}
         <div class="sum-line"><span>التوصيل إلى ${w.name} (${deliveryType === "home" ? "المنزل" : "المكتب"}):</span><strong>${fmt(fee)}</strong></div>
         <div class="sum-line sum-total"><span>الإجمالي عند الاستلام:</span><span>${fmt(total)}</span></div>
       `;
@@ -1026,7 +1019,7 @@
       const title = document.getElementById("npTitle").value.trim();
       const category = document.getElementById("npCat").value.trim() || "عام";
       const price = Number(document.getElementById("npPrice").value);
-      const oldPrice = Number(document.getElementById("npOld").value) || 0;
+      const oldPrice = 0;
       const commission = Number(document.getElementById("npComm").value) || 500;
       const image = document.getElementById("npImg").value.trim() || "https://images.unsplash.com/photo-1523275335684-37898b6baf30?w=800&q=85";
       const desc = document.getElementById("npDesc").value.trim();
@@ -1103,10 +1096,7 @@
               <div class="field"><label>سعر البيع للزبون (دج) *</label><input id="npPrice" type="number" class="input" required placeholder="3500" /></div>
               <div class="field"><label>عمولتك للقطعة (دج) *</label><input id="npComm" type="number" class="input" required placeholder="700" /></div>
             </div>
-            <div class="row-2">
-              <div class="field"><label>السعر قبل التخفيض</label><input id="npOld" type="number" class="input" placeholder="4900" /></div>
-              <div class="field"><label>الفئة</label><input id="npCat" class="input" placeholder="ساعات / إلكترونيات / عطور" /></div>
-            </div>
+            <div class="field"><label>الفئة</label><input id="npCat" class="input" placeholder="ساعات / إلكترونيات / عطور" /></div>
             <div class="field"><label>رابط الصورة (URL)</label><input id="npImg" class="input" placeholder="https://..." /></div>
             <div class="field"><label>وصف مختصر</label><input id="npDesc" class="input" placeholder="أهم مميزات المنتج..." /></div>
             <button type="submit" class="buy-btn">➕ إضافة المنتج للمتجر الآن</button>
