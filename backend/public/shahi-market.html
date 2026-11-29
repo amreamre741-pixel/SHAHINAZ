@@ -561,19 +561,46 @@
     </div>
   </div>
 
-  <!-- Seller/Affiliate Cloud Dashboard Modal (PIN Protected) -->
-  <div class="backdrop" id="sellerBackdrop" onclick="if(event.target===this) closeSellerModal()">
-    <div class="modal" style="max-width:660px">
-      <div class="modal-head">
-        <h2>👑 لوحة المسوّق بالعمولة — Shahi Market</h2>
-        <button class="close-btn" onclick="closeSellerModal()">✕</button>
+  <!-- Custom Luxury Developer PIN Login Modal -->
+  <div class="backdrop" id="pinBackdrop" onclick="if(event.target===this) closePinModal()">
+    <div class="modal" style="max-width:400px;text-align:center">
+      <div style="width:58px;height:58px;border-radius:18px;margin:0 auto 12px;background:linear-gradient(135deg,#f5d061,#a67614);color:#090b10;display:flex;align-items:center;justify-content:center;font-size:26px;box-shadow:0 8px 24px rgba(245,208,97,0.3)">🔐</div>
+      <h2 style="color:var(--gold);font-size:18px;margin-bottom:4px">لوحة المطور والإدارة</h2>
+      <p style="color:var(--muted);font-size:12px;margin-bottom:16px">أدخل كلمة السر السرية للدخول إلى نظام SHAHI MARKET</p>
+      <form onsubmit="submitPinLogin(event)">
+        <input id="pinInput" type="password" class="input" required placeholder="أدخل كلمة السر (الافتراضي: 1994)" style="text-align:center;font-size:16px;letter-spacing:3px;margin-bottom:10px" />
+        <div id="pinErr" style="color:#fca5a5;font-size:12px;margin-bottom:10px;display:none">❌ كلمة السر غير صحيحة!</div>
+        <button id="pinLoginBtn" type="submit" class="buy-btn">🔓 فتح لوحة المطور</button>
+      </form>
+      <button class="pill-btn" style="margin-top:10px;width:100%;justify-content:center" onclick="closePinModal()">إلغاء</button>
+    </div>
+  </div>
+
+  <!-- Full-Screen Luxury Developer & Affiliate Console -->
+  <div class="backdrop" id="sellerBackdrop" style="padding:0;align-items:stretch" onclick="if(event.target===this) closeSellerModal()">
+    <div class="modal" style="max-width:100%;height:100vh;max-height:100vh;border-radius:0;border:none;display:flex;flex-direction:column;padding:0;background:#07090e">
+      <div style="padding:14px 18px;background:linear-gradient(90deg,#111624,#0a0d16);border-bottom:1px solid var(--border-strong);display:flex;align-items:center;justify-content:space-between;gap:10px">
+        <div style="display:flex;align-items:center;gap:10px">
+          <div style="width:38px;height:38px;border-radius:12px;background:linear-gradient(135deg,#f5d061,#b47d17);color:#090b10;display:flex;align-items:center;justify-content:center;font-size:19px">👑</div>
+          <div>
+            <div style="font-weight:900;font-size:15px;color:var(--gold)">SHAHI MARKET · Dev Console</div>
+            <div style="font-size:11px;color:var(--muted)">إدارة الطلبيات، العمولات، المنتجات وإعدادات المطور</div>
+          </div>
+        </div>
+        <div style="display:flex;gap:8px">
+          <button class="pill-btn" onclick="loadCloudOrders()">🔄</button>
+          <button class="close-btn" onclick="closeSellerModal()">✕</button>
+        </div>
       </div>
-      <div id="sellerTabsBar" style="display:flex;gap:8px;margin-bottom:14px;flex-wrap:wrap">
-        <button class="pill-btn gold" onclick="setSellerTab('orders')">📦 الطلبيات السحابية (<span id="sellerOrderCnt">0</span>)</button>
-        <button class="pill-btn" onclick="setSellerTab('products')">➕ إدارة المنتجات والعمولة</button>
-        <button class="pill-btn" onclick="loadCloudOrders()">🔄 تحديث</button>
+
+      <div id="sellerTabsBar" style="display:flex;gap:8px;padding:12px 16px;overflow-x:auto;border-bottom:1px solid var(--border);background:#0b0e17">
+        <button id="tabBtn_overview" class="pill-btn gold" onclick="setSellerTab('overview')">📊 الملخص</button>
+        <button id="tabBtn_orders" class="pill-btn" onclick="setSellerTab('orders')">📦 الطلبيات (<span id="sellerOrderCnt">0</span>)</button>
+        <button id="tabBtn_products" class="pill-btn" onclick="setSellerTab('products')">🛍️ المنتجات</button>
+        <button id="tabBtn_settings" class="pill-btn" onclick="setSellerTab('settings')">⚙️ إعدادات المطور</button>
       </div>
-      <div id="sellerBody"></div>
+
+      <div id="sellerBody" style="flex:1;overflow-y:auto;padding:16px;max-width:920px;width:100%;margin:0 auto"></div>
     </div>
   </div>
 
@@ -795,6 +822,10 @@
     }
 
     window.openOrderModal = (pid) => {
+      if (siteSettings.maintenanceMode) {
+        alert("🛠️ المتجر في وضع الصيانة المؤقتة حالياً — يرجى المحاولة لاحقاً.");
+        return;
+      }
       selectedProduct = store.products.find(p => p.id === pid);
       if (!selectedProduct) return;
       qty = 1;
@@ -914,36 +945,120 @@
 
     window.closeSuccessModal = () => document.getElementById("successBackdrop").classList.remove("open");
 
-    // --- PIN-Protected Affiliate Cloud Dashboard ---
+    // --- Pro Developer & Affiliate Cloud Console ---
+    const CLOUD_SETTINGS_API = "https://shahinaz.onrender.com/api/shahi-market/settings";
+    let siteSettings = {
+      storeName: "SHAHI MARKET",
+      announcement: "🚚 توصيل سريع لـ 69 ولاية عبر كامل الجزائر 🇩🇿 • الدفع عند الاستلام + المعاينة قبل الدفع ✅",
+      maintenanceMode: false,
+      stopDeskEnabled: true
+    };
+    let orderStatusFilter = "الكل";
+    let orderSearchQ = "";
+
+    function applySiteSettings() {
+      const ann = document.querySelector(".announce");
+      if (ann) ann.textContent = siteSettings.maintenanceMode ? "🛠️ المتجر في وضع الصيانة المؤقتة — سنعود قريباً!" : siteSettings.announcement;
+      const bt = document.querySelector(".brand-title");
+      if (bt && siteSettings.storeName) bt.textContent = siteSettings.storeName;
+      const deskCard = document.getElementById("delivDesk");
+      if (deskCard) deskCard.style.display = siteSettings.stopDeskEnabled ? "block" : "none";
+      if (!siteSettings.stopDeskEnabled && deliveryType === "desk") setDeliveryType("home");
+    }
+
+    async function loadCloudSettings() {
+      try {
+        const res = await fetch(CLOUD_SETTINGS_API);
+        const data = await res.json();
+        if (data?.settings) {
+          siteSettings = { ...siteSettings, ...data.settings };
+          applySiteSettings();
+        }
+      } catch {}
+    }
+
     window.openSellerModal = () => {
       if (!sellerPinUnlocked) {
-        const entered = prompt("🔐 أدخل الرمز السري للوحة المسوّق (الافتراضي: 1994):");
-        if (!entered) return;
-        sellerPinUnlocked = entered.trim();
+        document.getElementById("pinErr").style.display = "none";
+        document.getElementById("pinInput").value = "";
+        document.getElementById("pinBackdrop").classList.add("open");
+        setTimeout(() => document.getElementById("pinInput")?.focus(), 100);
+        return;
       }
       document.getElementById("sellerBackdrop").classList.add("open");
+      setSellerTab(sellerTab || "overview");
       loadCloudOrders();
     };
+    window.closePinModal = () => document.getElementById("pinBackdrop").classList.remove("open");
     window.closeSellerModal = () => document.getElementById("sellerBackdrop").classList.remove("open");
-    window.setSellerTab = (t) => { sellerTab = t; renderSellerBody(); };
+
+    window.submitPinLogin = async (e) => {
+      e.preventDefault();
+      const pin = document.getElementById("pinInput").value.trim();
+      const btn = document.getElementById("pinLoginBtn");
+      const errEl = document.getElementById("pinErr");
+      errEl.style.display = "none";
+      btn.disabled = true;
+      btn.textContent = "⏳ جاري التحقق...";
+      try {
+        const res = await fetch(CLOUD_API, { headers: { "x-admin-pin": pin } });
+        if (res.status === 403) {
+          errEl.style.display = "block";
+          btn.disabled = false;
+          btn.textContent = "🔓 فتح لوحة المطور";
+          return;
+        }
+        const data = await res.json();
+        sellerPinUnlocked = pin;
+        if (Array.isArray(data?.orders)) cloudOrders = data.orders;
+        document.getElementById("sellerOrderCnt").textContent = cloudOrders.length;
+        closePinModal();
+        document.getElementById("sellerBackdrop").classList.add("open");
+        setSellerTab("overview");
+      } catch {
+        // Offline fallback check
+        if (pin === "1994") {
+          sellerPinUnlocked = pin;
+          cloudOrders = store.orders;
+          closePinModal();
+          document.getElementById("sellerBackdrop").classList.add("open");
+          setSellerTab("overview");
+        } else {
+          errEl.style.display = "block";
+        }
+      } finally {
+        btn.disabled = false;
+        btn.textContent = "🔓 فتح لوحة المطور";
+      }
+    };
+
+    window.logoutDevConsole = () => {
+      sellerPinUnlocked = "";
+      closeSellerModal();
+    };
+
+    window.setSellerTab = (t) => {
+      sellerTab = t;
+      ["overview", "orders", "products", "settings"].forEach(k => {
+        const el = document.getElementById("tabBtn_" + k);
+        if (el) el.className = "pill-btn" + (k === t ? " gold" : "");
+      });
+      renderSellerBody();
+    };
 
     window.loadCloudOrders = async () => {
+      if (!sellerPinUnlocked) return;
       cloudLoading = true;
       renderSellerBody();
       try {
-        const res = await fetch(CLOUD_API, {
-          headers: { "x-admin-pin": sellerPinUnlocked }
-        });
+        const res = await fetch(CLOUD_API, { headers: { "x-admin-pin": sellerPinUnlocked } });
         if (res.status === 403) {
           sellerPinUnlocked = "";
-          alert("❌ الرمز السري غير صحيح!");
           closeSellerModal();
           return;
         }
         const data = await res.json();
-        if (Array.isArray(data?.orders)) {
-          cloudOrders = data.orders;
-        }
+        if (Array.isArray(data?.orders)) cloudOrders = data.orders;
       } catch {
         cloudOrders = store.orders;
       } finally {
@@ -953,8 +1068,8 @@
       }
     };
 
-    window.copyForSupplier = (idx) => {
-      const o = cloudOrders[idx];
+    window.copyForSupplier = (orderId) => {
+      const o = cloudOrders.find(x => x.id === orderId);
       if (!o) return;
       const text =
         `📦 طلب جديد (${o.orderCode || o.id})\n` +
@@ -968,6 +1083,23 @@
         () => alert("✅ تم نسخ بيانات الطلب! الصقها الآن للمورّد أو منصة التوصيل."),
         () => prompt("انسخ بيانات الطلب للمورّد:", text)
       );
+    };
+
+    window.exportOrdersCsv = () => {
+      if (cloudOrders.length === 0) { alert("لا توجد طلبيات لتصديرها حالياً."); return; }
+      const headers = ["رقم الطلب", "الزبون", "الهاتف", "الولاية", "البلدية", "المنتج", "الكمية", "التوصيل", "الإجمالي", "العمولة", "الحالة"];
+      const rows = cloudOrders.map(o => [
+        o.orderCode || o.id, o.customerName, o.customerPhone, o.wilaya, o.commune,
+        o.productTitle, o.qty, o.deliveryType, o.total, o.commission || 0, o.status
+      ].map(v => `"${String(v ?? "").replace(/"/g, '""')}"`).join(","));
+      const csv = "\uFEFF" + [headers.join(","), ...rows].join("\n");
+      const blob = new Blob([csv], { type: "text/csv;charset=utf-8;" });
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement("a");
+      a.href = url;
+      a.download = `shahi-market-orders-${new Date().toISOString().slice(0, 10)}.csv`;
+      a.click();
+      URL.revokeObjectURL(url);
     };
 
     window.updateOrderStatus = async (id, status) => {
@@ -1019,7 +1151,6 @@
       const title = document.getElementById("npTitle").value.trim();
       const category = document.getElementById("npCat").value.trim() || "عام";
       const price = Number(document.getElementById("npPrice").value);
-      const oldPrice = 0;
       const commission = Number(document.getElementById("npComm").value) || 500;
       const image = document.getElementById("npImg").value.trim() || "https://images.unsplash.com/photo-1523275335684-37898b6baf30?w=800&q=85";
       const desc = document.getElementById("npDesc").value.trim();
@@ -1028,88 +1159,201 @@
         const res = await fetch(CLOUD_PRODUCTS_API, {
           method: "POST",
           headers: { "Content-Type": "application/json", "x-admin-pin": sellerPinUnlocked },
-          body: JSON.stringify({ title, category, price, oldPrice, commission, stock: 15, image, desc })
+          body: JSON.stringify({ title, category, price, oldPrice: 0, commission, stock: 15, image, desc })
         });
         const data = await res.json();
         if (data?.id) newId = data.id;
       } catch {}
-      store.products.unshift({ id: newId, title, category, price, oldPrice, commission, stock: 15, image, desc });
+      store.products.unshift({ id: newId, title, category, price, oldPrice: 0, commission, stock: 15, image, desc });
       saveStore();
       renderCats();
       renderProducts();
       alert("✅ تم نشر المنتج أونلاين لجميع زبائن Shahi Market!");
-      sellerTab = "orders";
       renderSellerBody();
     };
 
+    window.saveDevSettings = async (e) => {
+      e.preventDefault();
+      const storeName = document.getElementById("setStoreName").value.trim() || "SHAHI MARKET";
+      const announcement = document.getElementById("setAnnouncement").value.trim();
+      const maintenanceMode = document.getElementById("setMaint").checked;
+      const stopDeskEnabled = document.getElementById("setDesk").checked;
+      const newPin = document.getElementById("setNewPin").value.trim();
+      if (newPin && newPin.length < 4) {
+        alert("يجب أن تكون كلمة السر الجديدة 4 أحرف أو أرقام على الأقل.");
+        return;
+      }
+      try {
+        const res = await fetch(CLOUD_SETTINGS_API, {
+          method: "PUT",
+          headers: { "Content-Type": "application/json", "x-admin-pin": sellerPinUnlocked },
+          body: JSON.stringify({ storeName, announcement, maintenanceMode, stopDeskEnabled, ...(newPin ? { newPin } : {}) })
+        });
+        if (!res.ok) { alert("تعذر حفظ الإعدادات."); return; }
+        siteSettings = { storeName, announcement, maintenanceMode, stopDeskEnabled };
+        applySiteSettings();
+        if (newPin) {
+          sellerPinUnlocked = newPin;
+          document.getElementById("setNewPin").value = "";
+          alert("✅ تم حفظ الإعدادات وتغيير كلمة سر المطور بنجاح!");
+        } else {
+          alert("✅ تم حفظ إعدادات المتجر بنجاح!");
+        }
+      } catch {
+        alert("تعذر الاتصال بالسحابة، حاول مرة أخرى.");
+      }
+    };
+
+    window.setOrderFilter = (f) => { orderStatusFilter = f; renderSellerBody(); };
+    window.setOrderSearch = (v) => { orderSearchQ = v; renderSellerBody(); };
+
     function renderSellerBody() {
       const box = document.getElementById("sellerBody");
-      if (sellerTab === "orders") {
-        if (cloudLoading) {
-          box.innerHTML = `<div style="text-align:center;padding:28px;color:var(--gold)">⏳ جاري جلب الطلبيات السحابية من Neon...</div>`;
-          return;
-        }
-        const totalComm = cloudOrders.filter(o => o.status !== "ملغى").reduce((s, o) => s + (Number(o.commission) || 0), 0);
-        const deliveredComm = cloudOrders.filter(o => o.status === "تم التوصيل ✅").reduce((s, o) => s + (Number(o.commission) || 0), 0);
-        const statsBar = `
-          <div style="display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-bottom:12px">
-            <div style="background:rgba(245,208,97,0.1);border:1px solid var(--border);border-radius:12px;padding:10px;text-align:center">
-              <div style="font-size:11px;color:var(--muted)">العمولة المتوقعة</div>
-              <strong style="color:var(--gold);font-size:16px">${fmt(totalComm)}</strong>
+      const totalComm = cloudOrders.filter(o => o.status !== "ملغى").reduce((s, o) => s + (Number(o.commission) || 0), 0);
+      const deliveredComm = cloudOrders.filter(o => o.status === "تم التوصيل ✅").reduce((s, o) => s + (Number(o.commission) || 0), 0);
+      const newCount = cloudOrders.filter(o => o.status === "طلب جديد").length;
+      const deliveredCount = cloudOrders.filter(o => o.status === "تم التوصيل ✅").length;
+      const rate = cloudOrders.length > 0 ? Math.round((deliveredCount / cloudOrders.length) * 100) : 0;
+
+      if (sellerTab === "overview") {
+        box.innerHTML = `
+          <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(160px,1fr));gap:10px;margin-bottom:16px">
+            <div class="order-item" style="text-align:center;margin:0;padding:16px">
+              <div style="font-size:11.5px;color:var(--muted)">إجمالي الطلبيات</div>
+              <strong style="font-size:24px;color:var(--text)">${cloudOrders.length}</strong>
             </div>
-            <div style="background:rgba(34,197,94,0.1);border:1px solid rgba(34,197,94,0.35);border-radius:12px;padding:10px;text-align:center">
-              <div style="font-size:11px;color:var(--muted)">عمولة مؤكدة (مُسلّمة)</div>
-              <strong style="color:#4ade80;font-size:16px">${fmt(deliveredComm)}</strong>
+            <div class="order-item" style="text-align:center;margin:0;padding:16px;border-color:rgba(245,208,97,0.45)">
+              <div style="font-size:11.5px;color:var(--muted)">طلبيات جديدة</div>
+              <strong style="font-size:24px;color:var(--gold)">${newCount}</strong>
+            </div>
+            <div class="order-item" style="text-align:center;margin:0;padding:16px">
+              <div style="font-size:11.5px;color:var(--muted)">العمولة المتوقعة</div>
+              <strong style="font-size:20px;color:var(--gold)">${fmt(totalComm)}</strong>
+            </div>
+            <div class="order-item" style="text-align:center;margin:0;padding:16px;border-color:rgba(34,197,94,0.4)">
+              <div style="font-size:11.5px;color:var(--muted)">عمولة مؤكدة (${rate}%)</div>
+              <strong style="font-size:20px;color:#4ade80">${fmt(deliveredComm)}</strong>
+            </div>
+          </div>
+
+          <div class="order-item" style="padding:16px;gap:10px">
+            <div style="font-weight:900;color:var(--gold);font-size:14px">⚡ إجراءات سريعة للمطور</div>
+            <div style="display:flex;gap:8px;flex-wrap:wrap">
+              <button class="pill-btn gold" onclick="setSellerTab('orders')">📦 عرض كل الطلبيات</button>
+              <button class="pill-btn" onclick="setSellerTab('products')">➕ إضافة منتج جديد</button>
+              <button class="pill-btn" onclick="exportOrdersCsv()">📥 تصدير الطلبيات Excel</button>
+              <button class="pill-btn" onclick="setSellerTab('settings')">🔐 تغيير كلمة السر</button>
+              <button class="pill-btn" style="color:#fca5a5" onclick="logoutDevConsole()">🚪 قفل وتسجيل الخروج</button>
             </div>
           </div>
         `;
-        if (cloudOrders.length === 0) {
-          box.innerHTML = statsBar + `<div style="text-align:center;padding:24px;color:var(--muted)">لا توجد طلبيات مسجلة بعد — أي زبون يطلب من رابط المتجر سيصل طلبه هنا أونلاين فوراً بدون أن يرى رقمك! 🔒📦</div>`;
+      } else if (sellerTab === "orders") {
+        if (cloudLoading) {
+          box.innerHTML = `<div style="text-align:center;padding:34px;color:var(--gold)">⏳ جاري جلب الطلبيات السحابية من Neon...</div>`;
           return;
         }
-        box.innerHTML = statsBar + cloudOrders.map((o, idx) => `
-          <div class="order-item">
-            <div style="display:flex;justify-content:space-between;align-items:center;gap:6px;flex-wrap:wrap">
-              <strong style="color:var(--gold)">${o.orderCode || o.id} · ${o.customerName}</strong>
-              <select class="select" style="width:auto;padding:4px 8px;font-size:11px" onchange="updateOrderStatus('${o.id}', this.value)">
-                ${["طلب جديد", "تم الإرسال للمورّد", "تم التوصيل ✅", "ملغى"].map(st =>
-                  `<option value="${st}" ${o.status === st ? "selected" : ""}>${st}</option>`
-                ).join("")}
-              </select>
-            </div>
-            <div>🛍️ ${o.productTitle} (×${o.qty})</div>
-            <div>📞 <strong style="color:var(--gold)">${o.customerPhone}</strong> · 📍 ${o.wilaya} (${o.commune})</div>
-            <div style="display:flex;justify-content:space-between;align-items:center;margin-top:6px;flex-wrap:wrap;gap:6px">
-              <strong>💰 ${fmt(o.total)} · <span style="color:#4ade80">عمولتك: ${fmt(o.commission || 0)}</span></strong>
-              <div style="display:flex;gap:6px">
-                <button class="pill-btn gold" style="padding:4px 10px;font-size:11px" onclick="copyForSupplier(${idx})">📋 نسخ للمورّد</button>
-                <button class="pill-btn" style="padding:4px 10px;font-size:11px;color:#fca5a5" onclick="deleteOrder('${o.id}')">حذف</button>
-              </div>
-            </div>
-          </div>
-        `).join("");
-      } else {
+        const q = orderSearchQ.trim().toLowerCase();
+        const filtered = cloudOrders.filter(o => {
+          const matchSt = orderStatusFilter === "الكل" || o.status === orderStatusFilter;
+          const matchQ = !q || (o.customerName || "").toLowerCase().includes(q) || (o.customerPhone || "").includes(q) || (o.wilaya || "").toLowerCase().includes(q) || (o.productTitle || "").toLowerCase().includes(q);
+          return matchSt && matchQ;
+        });
         box.innerHTML = `
-          <form onsubmit="addProductSubmit(event)">
-            <div class="field"><label>اسم المنتج *</label><input id="npTitle" class="input" required placeholder="مثال: ساعة كاسيو أصلية" /></div>
-            <div class="row-2">
-              <div class="field"><label>سعر البيع للزبون (دج) *</label><input id="npPrice" type="number" class="input" required placeholder="3500" /></div>
-              <div class="field"><label>عمولتك للقطعة (دج) *</label><input id="npComm" type="number" class="input" required placeholder="700" /></div>
-            </div>
-            <div class="field"><label>الفئة</label><input id="npCat" class="input" placeholder="ساعات / إلكترونيات / عطور" /></div>
-            <div class="field"><label>رابط الصورة (URL)</label><input id="npImg" class="input" placeholder="https://..." /></div>
-            <div class="field"><label>وصف مختصر</label><input id="npDesc" class="input" placeholder="أهم مميزات المنتج..." /></div>
-            <button type="submit" class="buy-btn">➕ إضافة المنتج للمتجر الآن</button>
-          </form>
-          <div style="margin-top:16px">
-            <div style="font-size:12.5px;font-weight:800;color:var(--muted);margin-bottom:8px">المنتجات الحالية (${store.products.length}):</div>
-            ${store.products.map(p => `
-              <div class="order-item" style="flex-direction:row;justify-content:space-between;align-items:center">
-                <span>${p.title} — <strong style="color:var(--gold)">${fmt(p.price)}</strong> (عمولة: ${fmt(p.commission || 0)})</span>
-                <button class="pill-btn" style="padding:4px 10px;font-size:11px;color:#fca5a5" onclick="deleteProduct('${p.id}')">حذف</button>
+          <div style="display:flex;gap:8px;margin-bottom:10px;flex-wrap:wrap">
+            <input class="input" style="flex:1;min-width:180px" placeholder="🔍 ابحث بالاسم، الهاتف، الولاية أو المنتج..." value="${orderSearchQ}" oninput="setOrderSearch(this.value)" />
+            <button class="pill-btn gold" onclick="exportOrdersCsv()">📥 تصدير Excel</button>
+          </div>
+          <div style="display:flex;gap:6px;overflow-x:auto;margin-bottom:12px;padding-bottom:4px">
+            ${["الكل", "طلب جديد", "تم الإرسال للمورّد", "تم التوصيل ✅", "ملغى"].map(st =>
+              `<button class="pill-btn ${orderStatusFilter === st ? "gold" : ""}" style="white-space:nowrap;font-size:11.5px" onclick="setOrderFilter('${st}')">${st}</button>`
+            ).join("")}
+          </div>
+          ${filtered.length === 0 ? `<div style="text-align:center;padding:32px;color:var(--muted)">لا توجد طلبيات مطابقة حالياً 📦</div>` :
+            filtered.map(o => `
+              <div class="order-item">
+                <div style="display:flex;justify-content:space-between;align-items:center;gap:6px;flex-wrap:wrap">
+                  <strong style="color:var(--gold)">${o.orderCode || o.id} · ${o.customerName}</strong>
+                  <select class="select" style="width:auto;padding:4px 8px;font-size:11px" onchange="updateOrderStatus('${o.id}', this.value)">
+                    ${["طلب جديد", "تم الإرسال للمورّد", "تم التوصيل ✅", "ملغى"].map(st =>
+                      `<option value="${st}" ${o.status === st ? "selected" : ""}>${st}</option>`
+                    ).join("")}
+                  </select>
+                </div>
+                <div>🛍️ ${o.productTitle} (×${o.qty})</div>
+                <div>📞 <strong style="color:var(--gold)">${o.customerPhone}</strong> · 📍 ${o.wilaya} (${o.commune})</div>
+                <div style="display:flex;justify-content:space-between;align-items:center;margin-top:6px;flex-wrap:wrap;gap:6px">
+                  <strong>💰 ${fmt(o.total)} · <span style="color:#4ade80">عمولتك: ${fmt(o.commission || 0)}</span></strong>
+                  <div style="display:flex;gap:6px">
+                    <button class="pill-btn gold" style="padding:5px 11px;font-size:11px" onclick="copyForSupplier('${o.id}')">📋 نسخ للمورّد</button>
+                    <button class="pill-btn" style="padding:5px 11px;font-size:11px;color:#fca5a5" onclick="deleteOrder('${o.id}')">حذف</button>
+                  </div>
+                </div>
               </div>
             `).join("")}
+        `;
+      } else if (sellerTab === "products") {
+        box.innerHTML = `
+          <div class="order-item" style="padding:16px;margin-bottom:16px">
+            <div style="font-weight:900;color:var(--gold);margin-bottom:10px">➕ إضافة منتج جديد (يظهر فوراً لكل الزبائن)</div>
+            <form onsubmit="addProductSubmit(event)">
+              <div class="field"><label>اسم المنتج *</label><input id="npTitle" class="input" required placeholder="مثال: ساعة كاسيو أصلية" /></div>
+              <div class="row-2">
+                <div class="field"><label>سعر البيع للزبون (دج) *</label><input id="npPrice" type="number" class="input" required placeholder="3500" /></div>
+                <div class="field"><label>عمولتك للقطعة (دج) *</label><input id="npComm" type="number" class="input" required placeholder="700" /></div>
+              </div>
+              <div class="field"><label>الفئة</label><input id="npCat" class="input" placeholder="ساعات / إلكترونيات / عطور" /></div>
+              <div class="field"><label>رابط الصورة (URL)</label><input id="npImg" class="input" placeholder="https://..." /></div>
+              <div class="field"><label>وصف مختصر</label><input id="npDesc" class="input" placeholder="أهم مميزات المنتج..." /></div>
+              <button type="submit" class="buy-btn">🚀 نشر المنتج في المتجر</button>
+            </form>
           </div>
+          <div style="font-size:13px;font-weight:800;color:var(--gold);margin-bottom:10px">🛍️ المنتجات المنشورة (${store.products.length})</div>
+          ${store.products.map(p => `
+            <div class="order-item" style="flex-direction:row;align-items:center;gap:10px">
+              <img src="${p.image}" style="width:52px;height:52px;border-radius:10px;object-fit:cover" />
+              <div style="flex:1">
+                <div style="font-weight:800">${p.title}</div>
+                <div style="font-size:12px;color:var(--muted)">السعر: <strong style="color:var(--gold)">${fmt(p.price)}</strong> · عمولتك: <strong style="color:#4ade80">${fmt(p.commission || 0)}</strong></div>
+              </div>
+              <button class="pill-btn" style="padding:5px 11px;font-size:11px;color:#fca5a5" onclick="deleteProduct('${p.id}')">حذف</button>
+            </div>
+          `).join("")}
+        `;
+      } else {
+        box.innerHTML = `
+          <form onsubmit="saveDevSettings(event)">
+            <div class="order-item" style="padding:16px;margin-bottom:14px">
+              <div style="font-weight:900;color:var(--gold);font-size:14px;margin-bottom:10px">🔐 الأمان وكلمة سر المطور</div>
+              <div class="field">
+                <label>تغيير كلمة سر الدخول (اتركها فارغة إن لم ترد التغيير — 4 أحرف/أرقام فأكثر)</label>
+                <input id="setNewPin" type="password" class="input" placeholder="أدخل كلمة السر الجديدة..." />
+              </div>
+            </div>
+
+            <div class="order-item" style="padding:16px;margin-bottom:14px">
+              <div style="font-weight:900;color:var(--gold);font-size:14px;margin-bottom:10px">🏪 إعدادات المتجر والتوصيل</div>
+              <div class="field">
+                <label>اسم المتجر</label>
+                <input id="setStoreName" class="input" value="${siteSettings.storeName}" />
+              </div>
+              <div class="field">
+                <label>نص الشريط الإعلاني العلوي</label>
+                <input id="setAnnouncement" class="input" value="${siteSettings.announcement}" />
+              </div>
+              <label style="display:flex;align-items:center;justify-content:space-between;padding:10px 0;border-top:1px solid var(--border);cursor:pointer">
+                <span>🏢 تفعيل خيار التوصيل للمكتب (Stop Desk)</span>
+                <input id="setDesk" type="checkbox" ${siteSettings.stopDeskEnabled ? "checked" : ""} style="width:18px;height:18px" />
+              </label>
+              <label style="display:flex;align-items:center;justify-content:space-between;padding:10px 0;border-top:1px solid var(--border);cursor:pointer">
+                <span>🛠️ وضع الصيانة (إيقاف استقبال الطلبيات مؤقتاً)</span>
+                <input id="setMaint" type="checkbox" ${siteSettings.maintenanceMode ? "checked" : ""} style="width:18px;height:18px" />
+              </label>
+            </div>
+
+            <button type="submit" class="buy-btn" style="padding:13px;font-size:14.5px">💾 حفظ جميع إعدادات المطور في السحابة</button>
+          </form>
+
+          <button class="pill-btn" style="margin-top:14px;width:100%;justify-content:center;color:#fca5a5;padding:12px" onclick="logoutDevConsole()">🚪 تسجيل الخروج وقفل لوحة المطور</button>
         `;
       }
     }
@@ -1119,6 +1363,7 @@
     renderProducts();
     saveStore();
     loadCloudProducts();
+    loadCloudSettings();
   </script>
 </body>
 </html>

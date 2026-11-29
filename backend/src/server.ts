@@ -170,6 +170,11 @@ async function ensureDatabaseSchema() {
       "description" TEXT NOT NULL DEFAULT '',
       "createdAt" TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP
     )`,
+    `CREATE TABLE IF NOT EXISTS "ShahiConfig" (
+      "key" TEXT NOT NULL PRIMARY KEY,
+      "value" TEXT NOT NULL,
+      "updatedAt" TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP
+    )`,
   ];
 
   for (const sql of statements) {
@@ -999,7 +1004,72 @@ app.post("/api/shahi-market/orders", async (req: Request, res: Response) => {
   }
 });
 
-app.get("/api/shahi-market/orders", requireAdminPin, async (_req: Request, res: Response) => {
+async function getShahiConfigMap(): Promise<Record<string, string>> {
+  try {
+    const rows = await prisma.$queryRawUnsafe<{ key: string; value: string }[]>(`SELECT "key","value" FROM "ShahiConfig"`);
+    const map: Record<string, string> = {};
+    for (const r of rows) map[r.key] = r.value;
+    return map;
+  } catch {
+    return {};
+  }
+}
+
+async function setShahiConfigKey(key: string, value: string) {
+  await prisma.$executeRawUnsafe(
+    `INSERT INTO "ShahiConfig" ("key","value","updatedAt") VALUES ($1,$2,CURRENT_TIMESTAMP) ON CONFLICT ("key") DO UPDATE SET "value" = $2, "updatedAt" = CURRENT_TIMESTAMP`,
+    key,
+    value
+  );
+}
+
+async function requireShahiAdminPin(req: Request, res: Response, next: NextFunction) {
+  const pin = String(req.headers["x-admin-pin"] || "").trim();
+  const cfg = await getShahiConfigMap();
+  const expectedPin = cfg.adminPin || ADMIN_SECRET_PIN;
+  if (!pin || pin !== expectedPin) {
+    return res.status(403).json({ error: "كلمة السر غير صحيحة" });
+  }
+  next();
+}
+
+app.get("/api/shahi-market/settings", async (_req: Request, res: Response) => {
+  const cfg = await getShahiConfigMap();
+  res.json({
+    ok: true,
+    settings: {
+      storeName: cfg.storeName || "SHAHI MARKET",
+      announcement: cfg.announcement || "🚚 توصيل سريع لـ 69 ولاية عبر كامل الجزائر 🇩🇿 • الدفع عند الاستلام + المعاينة قبل الدفع ✅",
+      maintenanceMode: cfg.maintenanceMode === "true",
+      stopDeskEnabled: cfg.stopDeskEnabled !== "false",
+    },
+  });
+});
+
+app.put("/api/shahi-market/settings", requireShahiAdminPin, async (req: Request, res: Response) => {
+  try {
+    if (typeof req.body.storeName === "string" && req.body.storeName.trim()) {
+      await setShahiConfigKey("storeName", req.body.storeName.trim());
+    }
+    if (typeof req.body.announcement === "string") {
+      await setShahiConfigKey("announcement", req.body.announcement.trim());
+    }
+    if (typeof req.body.maintenanceMode === "boolean") {
+      await setShahiConfigKey("maintenanceMode", String(req.body.maintenanceMode));
+    }
+    if (typeof req.body.stopDeskEnabled === "boolean") {
+      await setShahiConfigKey("stopDeskEnabled", String(req.body.stopDeskEnabled));
+    }
+    if (typeof req.body.newPin === "string" && req.body.newPin.trim().length >= 4) {
+      await setShahiConfigKey("adminPin", req.body.newPin.trim());
+    }
+    res.json({ ok: true });
+  } catch (err) {
+    res.status(500).json({ error: err instanceof Error ? err.message : "Failed to save settings" });
+  }
+});
+
+app.get("/api/shahi-market/orders", requireShahiAdminPin, async (_req: Request, res: Response) => {
   try {
     const rows = await prisma.$queryRawUnsafe<any[]>(
       `SELECT * FROM "ShahiOrder" ORDER BY "createdAt" DESC LIMIT 200`
@@ -1010,7 +1080,7 @@ app.get("/api/shahi-market/orders", requireAdminPin, async (_req: Request, res: 
   }
 });
 
-app.patch("/api/shahi-market/orders/:id", requireAdminPin, async (req: Request, res: Response) => {
+app.patch("/api/shahi-market/orders/:id", requireShahiAdminPin, async (req: Request, res: Response) => {
   try {
     const status = String(req.body.status || "طلب جديد").trim();
     const commission = req.body.commission !== undefined ? Math.max(0, Number(req.body.commission) || 0) : null;
@@ -1034,7 +1104,7 @@ app.patch("/api/shahi-market/orders/:id", requireAdminPin, async (req: Request, 
   }
 });
 
-app.delete("/api/shahi-market/orders/:id", requireAdminPin, async (req: Request, res: Response) => {
+app.delete("/api/shahi-market/orders/:id", requireShahiAdminPin, async (req: Request, res: Response) => {
   try {
     await prisma.$executeRawUnsafe(`DELETE FROM "ShahiOrder" WHERE "id" = $1`, req.params.id);
     res.json({ ok: true });
@@ -1054,7 +1124,7 @@ app.get("/api/shahi-market/products", async (_req: Request, res: Response) => {
   }
 });
 
-app.post("/api/shahi-market/products", requireAdminPin, async (req: Request, res: Response) => {
+app.post("/api/shahi-market/products", requireShahiAdminPin, async (req: Request, res: Response) => {
   try {
     const title = String(req.body.title || "").trim();
     const category = String(req.body.category || "عام").trim();
@@ -1084,7 +1154,7 @@ app.post("/api/shahi-market/products", requireAdminPin, async (req: Request, res
   }
 });
 
-app.delete("/api/shahi-market/products/:id", requireAdminPin, async (req: Request, res: Response) => {
+app.delete("/api/shahi-market/products/:id", requireShahiAdminPin, async (req: Request, res: Response) => {
   try {
     await prisma.$executeRawUnsafe(`DELETE FROM "ShahiProduct" WHERE "id" = $1`, req.params.id);
     res.json({ ok: true });
