@@ -523,14 +523,6 @@
         </div>
 
         <div class="field">
-          <label>طريقة التوصيل</label>
-          <div class="deliv-opts">
-            <div id="delivHome" class="deliv-card active" onclick="setDeliveryType('home')">🏠 لباب المنزل<div id="feeHomeLabel" style="font-size:11px;margin-top:3px"></div></div>
-            <div id="delivDesk" class="deliv-card" onclick="setDeliveryType('desk')">🏢 للمكتب (Stop Desk)<div id="feeDeskLabel" style="font-size:11px;margin-top:3px"></div></div>
-          </div>
-        </div>
-
-        <div class="field">
           <div class="qty-bar">
             <span style="font-size:13px;font-weight:700">الكمية</span>
             <div class="qty-btns">
@@ -827,10 +819,7 @@
       selectedProduct = store.products.find(p => p.id === pid);
       if (!selectedProduct) return;
       qty = 1;
-      deliveryType = "home";
       document.getElementById("qtyVal").textContent = "1";
-      document.getElementById("delivHome").classList.add("active");
-      document.getElementById("delivDesk").classList.remove("active");
       const gallery = Array.isArray(selectedProduct.gallery) && selectedProduct.gallery.length > 0
         ? selectedProduct.gallery
         : [selectedProduct.image];
@@ -857,13 +846,6 @@
 
     window.closeOrderModal = () => document.getElementById("orderBackdrop").classList.remove("open");
 
-    window.setDeliveryType = (t) => {
-      deliveryType = t;
-      document.getElementById("delivHome").classList.toggle("active", t === "home");
-      document.getElementById("delivDesk").classList.toggle("active", t === "desk");
-      updateOrderSummary();
-    };
-
     window.changeQty = (d) => {
       qty = Math.max(1, Math.min(10, qty + d));
       document.getElementById("qtyVal").textContent = String(qty);
@@ -874,21 +856,19 @@
       const wCode = document.getElementById("cWilaya").value;
       const w = WILAYAS_69.find(x => x.code === wCode) || WILAYAS_69[15];
       const subtotal = selectedProduct.price * qty;
-      const fee = deliveryType === "home" ? w.home : w.desk;
-      const total = subtotal + fee;
+      const fee = 0;
+      const total = subtotal;
       const commission = (Number(selectedProduct.commission) || 500) * qty;
       return { w, subtotal, fee, total, commission };
     }
 
     function updateOrderSummary() {
       if (!selectedProduct) return;
-      const { w, subtotal, fee, total } = getOrderCalc();
-      document.getElementById("feeHomeLabel").textContent = fmt(w.home);
-      document.getElementById("feeDeskLabel").textContent = fmt(w.desk);
+      const { w, subtotal, total } = getOrderCalc();
       document.getElementById("orderSummary").innerHTML = `
         <div class="sum-line"><span>سعر المنتج (${qty}×):</span><strong>${fmt(subtotal)}</strong></div>
-        <div class="sum-line"><span>التوصيل إلى ${w.name} (${deliveryType === "home" ? "المنزل" : "المكتب"}):</span><strong>${fmt(fee)}</strong></div>
-        <div class="sum-line sum-total"><span>الإجمالي عند الاستلام:</span><span>${fmt(total)}</span></div>
+        <div class="sum-line"><span>التوصيل إلى ${w.name}:</span><strong style="color:var(--gold)">يُحدّد عند التأكيد الهاتفي 📞</strong></div>
+        <div class="sum-line sum-total"><span>إجمالي الطلب:</span><span>${fmt(total)}</span></div>
       `;
     }
 
@@ -914,7 +894,7 @@
         customerPhone: phone,
         wilaya: `${w.code} - ${w.name}`,
         commune,
-        deliveryType: deliveryType === "home" ? "باب المنزل" : "المكتب (Stop Desk)",
+        deliveryType: "يُحدّد عند الاتصال",
         fee,
         total,
         commission
