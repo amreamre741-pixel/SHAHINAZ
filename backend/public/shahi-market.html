@@ -959,7 +959,7 @@
       announcement: "🚚 توصيل سريع لـ 69 ولاية عبر كامل الجزائر 🇩🇿 • الدفع عند الاستلام + المعاينة قبل الدفع ✅",
       maintenanceMode: false,
       stopDeskEnabled: true,
-      metaPixelId: ""
+      metaPixelId: "1510769014254287"
     };
     let metaPixelReady = false;
     function initMetaPixel(pixelId) {
@@ -973,6 +973,7 @@
       window.fbq('init', pixelId);
       window.fbq('track', 'PageView');
     }
+    initMetaPixel(siteSettings.metaPixelId);
 
     let orderStatusFilter = "الكل";
     let orderSearchQ = "";

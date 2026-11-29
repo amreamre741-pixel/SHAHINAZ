@@ -1046,7 +1046,7 @@ app.get("/api/shahi-market/settings", async (_req: Request, res: Response) => {
       announcement: cfg.announcement || "🚚 توصيل سريع لـ 69 ولاية عبر كامل الجزائر 🇩🇿 • الدفع عند الاستلام + المعاينة قبل الدفع ✅",
       maintenanceMode: cfg.maintenanceMode === "true",
       stopDeskEnabled: cfg.stopDeskEnabled !== "false",
-      metaPixelId: cfg.metaPixelId || "",
+      metaPixelId: cfg.metaPixelId ?? "1510769014254287",
     },
   });
 });

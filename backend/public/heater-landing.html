@@ -474,6 +474,8 @@
       }
     });
 
+    initMetaPixel("1510769014254287");
+
     async function syncLiveProduct() {
       try {
         const [pRes, sRes] = await Promise.all([fetch(PRODUCTS_API), fetch(SETTINGS_API)]);
