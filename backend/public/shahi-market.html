@@ -726,19 +726,25 @@
         const res = await fetch(CLOUD_PRODUCTS_API);
         const data = await res.json();
         if (Array.isArray(data?.products) && data.products.length > 0) {
-          const cloudList = data.products.map(p => ({
-            id: p.id,
-            title: p.title,
-            category: p.category || "عام",
-            price: Number(p.price) || 0,
-            oldPrice: 0,
-            commission: Number(p.commission) || 500,
-            stock: Number(p.stock) || 15,
-            image: p.image || "https://shahinaz.onrender.com/products/heater-1.jpg",
-            gallery: [p.image || "https://shahinaz.onrender.com/products/heater-1.jpg"],
-            desc: p.description || ""
-          }));
-          store.products = [...cloudList, ...DEFAULT_PRODUCTS];
+          const cloudMap = new Map();
+          data.products.forEach(p => {
+            const defMatch = DEFAULT_PRODUCTS.find(d => d.id === p.id);
+            cloudMap.set(p.id, {
+              id: p.id,
+              title: p.title,
+              category: p.category || "عام",
+              price: Number(p.price) || 0,
+              oldPrice: 0,
+              commission: Number(p.commission) || 0,
+              stock: Number(p.stock) ?? 15,
+              image: p.image || defMatch?.image || "https://shahinaz.onrender.com/products/heater-1.jpg",
+              gallery: defMatch?.gallery ? [p.image || defMatch.image, ...defMatch.gallery.filter(u => u !== (p.image || defMatch.image))] : [p.image || "https://shahinaz.onrender.com/products/heater-1.jpg"],
+              desc: p.description || "",
+              specs: defMatch?.specs || []
+            });
+          });
+          const remainingDefaults = DEFAULT_PRODUCTS.filter(d => !cloudMap.has(d.id));
+          store.products = [...Array.from(cloudMap.values()), ...remainingDefaults];
           saveStore();
           renderCats();
           renderProducts();
@@ -1213,6 +1219,96 @@
       renderSellerBody();
     };
 
+    let pendingEditImageBase64 = "";
+    window.startEditProduct = (id) => {
+      window._editingProductId = id;
+      pendingEditImageBase64 = "";
+      renderSellerBody();
+      document.getElementById("sellerBody")?.scrollTo({ top: 0, behavior: "smooth" });
+    };
+    window.cancelEditProduct = () => {
+      window._editingProductId = null;
+      pendingEditImageBase64 = "";
+      renderSellerBody();
+    };
+    window.handleEditProductFilePick = (input) => {
+      const file = input.files && input.files[0];
+      if (!file) return;
+      const reader = new FileReader();
+      reader.onload = (ev) => {
+        const img = new Image();
+        img.onload = () => {
+          const maxW = 900;
+          const scale = img.width > maxW ? maxW / img.width : 1;
+          const canvas = document.createElement("canvas");
+          canvas.width = Math.round(img.width * scale);
+          canvas.height = Math.round(img.height * scale);
+          canvas.getContext("2d").drawImage(img, 0, 0, canvas.width, canvas.height);
+          pendingEditImageBase64 = canvas.toDataURL("image/jpeg", 0.82);
+          const prev = document.getElementById("epImgPreview");
+          if (prev) prev.src = pendingEditImageBase64;
+          const lbl = document.getElementById("epImgLabel");
+          if (lbl) lbl.textContent = "✅ تم اختيار صورة جديدة — اضغط حفظ";
+        };
+        img.src = ev.target.result;
+      };
+      reader.readAsDataURL(file);
+    };
+    window.saveEditProductSubmit = async (e) => {
+      e.preventDefault();
+      const id = window._editingProductId;
+      const cur = store.products.find(x => x.id === id);
+      if (!cur) return;
+      const title = document.getElementById("epTitle").value.trim();
+      const price = Math.max(1, Number(document.getElementById("epPrice").value) || cur.price);
+      const commission = Math.max(0, Number(document.getElementById("epComm").value) || 0);
+      const stock = Math.max(0, Number(document.getElementById("epStock").value) || 0);
+      const category = document.getElementById("epCat").value.trim() || "عام";
+      const desc = document.getElementById("epDesc").value.trim();
+      const btn = document.getElementById("epSubmitBtn");
+      if (btn) { btn.disabled = true; btn.textContent = "⏳ جاري حفظ التعديلات..."; }
+
+      let finalImage = cur.image;
+      if (pendingEditImageBase64) {
+        try {
+          const upRes = await fetch(CLOUD_UPLOAD_API, {
+            method: "POST",
+            headers: { "Content-Type": "application/json", "x-admin-pin": sellerPinUnlocked },
+            body: JSON.stringify({ mimeType: "image/jpeg", dataBase64: pendingEditImageBase64 })
+          });
+          const upData = await upRes.json();
+          if (upData?.url) finalImage = upData.url;
+        } catch {}
+      }
+
+      try {
+        await fetch(`${CLOUD_PRODUCTS_API}/${id}`, {
+          method: "PUT",
+          headers: { "Content-Type": "application/json", "x-admin-pin": sellerPinUnlocked },
+          body: JSON.stringify({ title, category, price, commission, stock, image: finalImage, desc })
+        });
+      } catch {}
+
+      store.products = store.products.map(p => p.id === id ? {
+        ...p,
+        title,
+        category,
+        price,
+        commission,
+        stock,
+        image: finalImage,
+        gallery: Array.isArray(p.gallery) ? [finalImage, ...p.gallery.filter(u => u !== finalImage)] : [finalImage],
+        desc
+      } : p);
+      saveStore();
+      window._editingProductId = null;
+      pendingEditImageBase64 = "";
+      renderCats();
+      renderProducts();
+      alert("✅ تم حفظ تعديلات المنتج أونلاين لجميع الزبائن!");
+      renderSellerBody();
+    };
+
     window.saveDevSettings = async (e) => {
       e.preventDefault();
       const storeName = document.getElementById("setStoreName").value.trim() || "SHAHI MARKET";
@@ -1333,7 +1429,37 @@
             `).join("")}
         `;
       } else if (sellerTab === "products") {
+        const ep = window._editingProductId ? store.products.find(x => x.id === window._editingProductId) : null;
         box.innerHTML = `
+          ${ep ? `
+          <div class="order-item" style="padding:16px;margin-bottom:16px;border-color:var(--gold);background:rgba(245,208,97,0.06)">
+            <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:10px">
+              <div style="font-weight:900;color:var(--gold)">✏️ تعديل إعدادات المنتج</div>
+              <button class="pill-btn" style="padding:4px 10px;font-size:11px" onclick="cancelEditProduct()">إلغاء</button>
+            </div>
+            <form onsubmit="saveEditProductSubmit(event)">
+              <div class="field"><label>اسم المنتج *</label><input id="epTitle" class="input" required value="${String(ep.title || "").replace(/"/g, "&quot;")}" /></div>
+              <div class="row-2">
+                <div class="field"><label>سعر البيع للزبون (دج) *</label><input id="epPrice" type="number" class="input" required value="${ep.price}" /></div>
+                <div class="field"><label>عمولتك للقطعة (دج) *</label><input id="epComm" type="number" class="input" required value="${ep.commission || 0}" /></div>
+              </div>
+              <div class="row-2">
+                <div class="field"><label>الكمية المتوفرة (المخزون)</label><input id="epStock" type="number" class="input" value="${ep.stock ?? 15}" /></div>
+                <div class="field"><label>الفئة</label><input id="epCat" class="input" value="${String(ep.category || "").replace(/"/g, "&quot;")}" /></div>
+              </div>
+              <div class="field">
+                <label>تغيير الصورة الرئيسية (اختياري)</label>
+                <label style="display:flex;align-items:center;gap:10px;padding:10px 12px;border-radius:12px;border:1px dashed var(--border-strong);background:var(--surface);cursor:pointer">
+                  <img id="epImgPreview" src="${ep.image}" style="width:46px;height:46px;border-radius:8px;object-fit:cover" />
+                  <span id="epImgLabel" style="color:var(--gold);font-weight:700;font-size:12px">📸 اضغط لتغيير الصورة من هاتفك</span>
+                  <input type="file" accept="image/*" style="display:none" onchange="handleEditProductFilePick(this)" />
+                </label>
+              </div>
+              <div class="field"><label>الوصف المختصر</label><textarea id="epDesc" class="input" rows="2">${ep.desc || ""}</textarea></div>
+              <button id="epSubmitBtn" type="submit" class="buy-btn">💾 حفظ تعديلات المنتج أونلاين</button>
+            </form>
+          </div>
+          ` : `
           <div class="order-item" style="padding:16px;margin-bottom:16px">
             <div style="font-weight:900;color:var(--gold);margin-bottom:10px">➕ إضافة منتج جديد (يظهر فوراً لكل الزبائن)</div>
             <form onsubmit="addProductSubmit(event)">
@@ -1355,15 +1481,19 @@
               <button id="npSubmitBtn" type="submit" class="buy-btn">🚀 نشر المنتج في المتجر</button>
             </form>
           </div>
+          `}
           <div style="font-size:13px;font-weight:800;color:var(--gold);margin-bottom:10px">🛍️ المنتجات المنشورة (${store.products.length})</div>
           ${store.products.map(p => `
             <div class="order-item" style="flex-direction:row;align-items:center;gap:10px">
               <img src="${p.image}" style="width:52px;height:52px;border-radius:10px;object-fit:cover" />
               <div style="flex:1">
                 <div style="font-weight:800">${p.title}</div>
-                <div style="font-size:12px;color:var(--muted)">السعر: <strong style="color:var(--gold)">${fmt(p.price)}</strong> · عمولتك: <strong style="color:#4ade80">${fmt(p.commission || 0)}</strong></div>
+                <div style="font-size:12px;color:var(--muted)">السعر: <strong style="color:var(--gold)">${fmt(p.price)}</strong> · عمولتك: <strong style="color:#4ade80">${fmt(p.commission || 0)}</strong> · مخزون: ${p.stock ?? 15}</div>
               </div>
-              <button class="pill-btn" style="padding:5px 11px;font-size:11px;color:#fca5a5" onclick="deleteProduct('${p.id}')">حذف</button>
+              <div style="display:flex;gap:6px;flex-wrap:wrap">
+                <button class="pill-btn gold" style="padding:5px 10px;font-size:11px" onclick="startEditProduct('${p.id}')">✏️ تعديل</button>
+                <button class="pill-btn" style="padding:5px 10px;font-size:11px;color:#fca5a5" onclick="deleteProduct('${p.id}')">حذف</button>
+              </div>
             </div>
           `).join("")}
         `;

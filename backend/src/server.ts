@@ -1155,6 +1155,43 @@ app.post("/api/shahi-market/products", requireShahiAdminPin, async (req: Request
   }
 });
 
+app.put("/api/shahi-market/products/:id", requireShahiAdminPin, async (req: Request, res: Response) => {
+  try {
+    const id = req.params.id;
+    const title = String(req.body.title || "").trim();
+    const category = String(req.body.category || "عام").trim();
+    const price = Math.max(1, Number(req.body.price) || 0);
+    const commission = Math.max(0, Number(req.body.commission) || 0);
+    const stock = Math.max(0, Number(req.body.stock) || 15);
+    const image = String(req.body.image || "").trim();
+    const description = String(req.body.desc || req.body.description || "").trim();
+    if (!title || price <= 0) return res.status(400).json({ error: "اسم المنتج والسعر مطلوبان" });
+    await prisma.$executeRawUnsafe(
+      `INSERT INTO "ShahiProduct" ("id","title","category","price","oldPrice","commission","stock","image","description")
+       VALUES ($1,$2,$3,$4,0,$5,$6,$7,$8)
+       ON CONFLICT ("id") DO UPDATE SET
+         "title" = $2,
+         "category" = $3,
+         "price" = $4,
+         "commission" = $5,
+         "stock" = $6,
+         "image" = CASE WHEN $7 <> '' THEN $7 ELSE "ShahiProduct"."image" END,
+         "description" = $8`,
+      id,
+      title,
+      category,
+      price,
+      commission,
+      stock,
+      image,
+      description
+    );
+    res.json({ ok: true, id });
+  } catch (err) {
+    res.status(500).json({ error: err instanceof Error ? err.message : "Failed to update product" });
+  }
+});
+
 app.delete("/api/shahi-market/products/:id", requireShahiAdminPin, async (req: Request, res: Response) => {
   try {
     await prisma.$executeRawUnsafe(`DELETE FROM "ShahiProduct" WHERE "id" = $1`, req.params.id);
