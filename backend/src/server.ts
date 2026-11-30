@@ -29,6 +29,18 @@ app.get(["/p/heater", "/shahi-market/heater"], (_req: Request, res: Response) =>
 app.get(["/download", "/download.html"], (_req: Request, res: Response) => {
   res.sendFile(path.join(__dirname, "..", "public", "download.html"));
 });
+app.get(["/mizaniya", "/mizaniya.html", "/masrouf"], (_req: Request, res: Response) => {
+  res.sendFile(path.join(__dirname, "..", "public", "mizaniya.html"));
+});
+app.get("/mizaniya-sw.js", (_req: Request, res: Response) => {
+  res.sendFile(path.join(__dirname, "..", "public", "mizaniya-sw.js"));
+});
+app.get("/mizaniya.webmanifest", (_req: Request, res: Response) => {
+  res.sendFile(path.join(__dirname, "..", "public", "mizaniya.webmanifest"));
+});
+app.get("/mizaniya-icon.svg", (_req: Request, res: Response) => {
+  res.sendFile(path.join(__dirname, "..", "public", "mizaniya-icon.svg"));
+});
 
 const JWT_SECRET = process.env.JWT_SECRET || "shahinaz-dev-secret-change-me";
 const ADMIN_SECRET_PIN = process.env.ADMIN_PIN || "1994";
