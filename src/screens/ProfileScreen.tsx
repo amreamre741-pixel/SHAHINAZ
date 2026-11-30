@@ -1,4 +1,4 @@
-import React, { useMemo, useRef, useState } from "react";
+import React, { useEffect, useMemo, useRef, useState } from "react";
 import {
   Alert,
   Dimensions,
@@ -23,6 +23,12 @@ import DailyStreakModal from "../components/DailyStreakModal";
 import ThemeStudioModal from "../components/ThemeStudioModal";
 import WalletModal from "../components/WalletModal";
 import FriendsModal from "../components/FriendsModal";
+import VipShopModal, {
+  EquippedCosmetics,
+  loadVipCosmetics,
+  VIP_FRAMES,
+  VIP_TITLES,
+} from "../components/VipShopModal";
 import { uploadMediaFile } from "../services/mediaUpload";
 import { computeCreatorLevel } from "../services/creatorLevels";
 
@@ -62,12 +68,26 @@ export default function ProfileScreen() {
   const [themeOpen, setThemeOpen] = useState(false);
   const [walletOpen, setWalletOpen] = useState(false);
   const [friendsOpen, setFriendsOpen] = useState(false);
+  const [vipShopOpen, setVipShopOpen] = useState(false);
+  const [cosmetics, setCosmetics] = useState<EquippedCosmetics>({
+    ownedFrames: [],
+    ownedTitles: [],
+    activeFrameId: "",
+    activeTitleId: "",
+  });
   const [editing, setEditing] = useState(false);
   const [editName, setEditName] = useState(currentUser?.name || "");
   const [editBio, setEditBio] = useState(currentUser?.bio || "");
   const [selectedPostId, setSelectedPostId] = useState<string | null>(null);
   const tapCountRef = useRef(0);
   const tapTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+
+  useEffect(() => {
+    loadVipCosmetics().then(setCosmetics);
+  }, []);
+
+  const activeFrame = VIP_FRAMES.find((f) => f.id === cosmetics.activeFrameId);
+  const activeTitle = VIP_TITLES.find((t) => t.id === cosmetics.activeTitleId);
 
   const selectedPost = useMemo(
     () => posts.find((p) => p.id === selectedPostId) || null,
@@ -208,7 +228,7 @@ export default function ProfileScreen() {
       {/* Overlapping Crowned Squircle Avatar & Identity */}
       <View style={styles.identityWrap}>
         <TouchableOpacity onPress={pickAvatar} activeOpacity={0.88} style={styles.avatarOverlap}>
-          <LinearGradient colors={theme.storyGrad} style={[styles.avatarRing, { borderColor: theme.bg }]}>
+          <LinearGradient colors={activeFrame ? activeFrame.colors : theme.storyGrad} style={[styles.avatarRing, { borderColor: theme.bg }]}>
             <View style={[styles.avatarInner, { backgroundColor: theme.bg }]}>
               {currentUser.avatarUri ? (
                 <Image source={{ uri: currentUser.avatarUri }} style={styles.avatarImg} />
@@ -230,6 +250,11 @@ export default function ProfileScreen() {
         </View>
 
         <View style={{ flexDirection: "row-reverse", alignItems: "center", flexWrap: "wrap", justifyContent: "center", gap: 8, marginTop: 6 }}>
+          {activeTitle && (
+            <View style={[styles.badgePill, { backgroundColor: activeTitle.bg, borderColor: activeTitle.color }]}>
+              <Text style={{ color: activeTitle.color, fontSize: 11.5, fontWeight: "900" }}>{activeTitle.label}</Text>
+            </View>
+          )}
           {roleBadge && (
             <View style={[styles.badgePill, { backgroundColor: theme.primarySoft, borderColor: theme.borderGlow }]}>
               <Text style={{ color: roleBadge.color, fontSize: 11, fontWeight: "800" }}>{roleBadge.label}</Text>
@@ -243,9 +268,12 @@ export default function ProfileScreen() {
               🪙 {pts.toLocaleString("fr-DZ")} نقطة · المتجر 🎁
             </Text>
           </TouchableOpacity>
-          <View style={[styles.badgePill, { backgroundColor: theme.surface, borderColor: theme.border }]}>
-            <Text style={{ color: theme.muted, fontSize: 11, fontWeight: "700" }}>{creatorLevel.title}</Text>
-          </View>
+          <TouchableOpacity
+            style={[styles.badgePill, { backgroundColor: "rgba(245,158,11,0.18)", borderColor: "#F59E0B" }]}
+            onPress={() => setVipShopOpen(true)}
+          >
+            <Text style={{ color: "#FDE68A", fontSize: 11.5, fontWeight: "900" }}>👑 إطارات وألقاب VIP</Text>
+          </TouchableOpacity>
         </View>
 
         <Text style={[styles.bio, { color: theme.muted }]}>{currentUser.bio}</Text>
@@ -710,6 +738,11 @@ export default function ProfileScreen() {
       <ThemeStudioModal visible={themeOpen} onClose={() => setThemeOpen(false)} />
       <WalletModal visible={walletOpen} onClose={() => setWalletOpen(false)} />
       <FriendsModal visible={friendsOpen} onClose={() => setFriendsOpen(false)} />
+      <VipShopModal
+        visible={vipShopOpen}
+        onClose={() => setVipShopOpen(false)}
+        onEquippedChange={(next) => setCosmetics(next)}
+      />
 
       <DevVaultModal
         visible={devVaultOpen}

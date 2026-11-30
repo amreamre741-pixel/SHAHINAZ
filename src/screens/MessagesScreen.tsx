@@ -17,6 +17,7 @@ import { Ionicons } from "@expo/vector-icons";
 import { LinearGradient } from "expo-linear-gradient";
 import { useApp } from "../store/AppContext";
 import { uploadMediaFile } from "../services/mediaUpload";
+import { apiFetch } from "../services/api";
 import type { NoteItem } from "../types";
 import AuroraBackground from "../components/AuroraBackground";
 import VoiceMessagePlayer from "../components/VoiceMessagePlayer";
@@ -61,10 +62,35 @@ export default function MessagesScreen() {
   const [msgReactions, setMsgReactions] = useState<Record<string, string>>({});
   const [reactingMsgId, setReactingMsgId] = useState<string | null>(null);
   const [replyToMsg, setReplyToMsg] = useState<{ id: string; text: string; sender: string } | null>(null);
+  const [editingMsg, setEditingMsg] = useState<{ id: string; text: string } | null>(null);
+  const [editedTextMap, setEditedTextMap] = useState<Record<string, string>>({});
+  const [deletedMsgIds, setDeletedMsgIds] = useState<Record<string, boolean>>({});
   const recTimerRef = useRef<ReturnType<typeof setInterval> | null>(null);
   const recordingObjRef = useRef<Audio.Recording | null>(null);
 
   const MSG_REACTION_EMOJIS = ["❤️", "😂", "🔥", "😮", "👏", "😢"];
+
+  async function handleDeleteSentMessage(msgId: string) {
+    setDeletedMsgIds((prev) => ({ ...prev, [msgId]: true }));
+    setReactingMsgId(null);
+    if (token) {
+      apiFetch(`/api/messages/${msgId}`, token, { method: "DELETE" }).catch(() => {});
+    }
+  }
+
+  async function handleSaveEditedMessage(msgId: string, nextText: string) {
+    const clean = nextText.trim();
+    if (!clean) return;
+    setEditedTextMap((prev) => ({ ...prev, [msgId]: clean }));
+    setEditingMsg(null);
+    setText("");
+    if (token) {
+      apiFetch(`/api/messages/${msgId}`, token, {
+        method: "PATCH",
+        body: JSON.stringify({ text: clean }),
+      }).catch(() => {});
+    }
+  }
 
   async function handleCancelVoiceRecord() {
     if (recTimerRef.current) clearInterval(recTimerRef.current);
@@ -273,9 +299,12 @@ export default function MessagesScreen() {
             </View>
           }
           renderItem={({ item }) => {
+            if (deletedMsgIds[item.id]) return null;
+            const displayText = editedTextMap[item.id] ?? item.text;
+            const wasEdited = editedTextMap[item.id] !== undefined;
             const reaction = msgReactions[item.id];
             const isReacting = reactingMsgId === item.id;
-            const snippet = item.text || (item.audioUri ? "🎙️ رسالة صوتية" : item.imageUri ? "📷 صورة" : "");
+            const snippet = displayText || (item.audioUri ? "🎙️ رسالة صوتية" : item.imageUri ? "📷 صورة" : "");
             return (
               <View style={{ marginBottom: 4 }}>
                 <TouchableOpacity
@@ -302,13 +331,13 @@ export default function MessagesScreen() {
                           textColor={theme.btnText}
                         />
                       )}
-                      {!!item.text && (
+                      {!!displayText && (
                         <Text style={{ color: theme.btnText, fontSize: 14, fontWeight: "700", lineHeight: 20, textAlign: "right" }}>
-                          {item.text}
+                          {displayText}
                         </Text>
                       )}
                       <Text style={{ color: theme.btnText, opacity: 0.72, fontSize: 10, marginTop: 4, textAlign: "left" }}>
-                        {item.time} ✓✓
+                        {wasEdited ? "(معدّلة) · " : ""}{item.time} ✓✓
                       </Text>
                     </LinearGradient>
                   ) : (
@@ -326,8 +355,8 @@ export default function MessagesScreen() {
                           textColor={theme.text}
                         />
                       )}
-                      {!!item.text && (
-                        <Text style={{ color: theme.text, fontSize: 14, lineHeight: 20, textAlign: "right" }}>{item.text}</Text>
+                      {!!displayText && (
+                        <Text style={{ color: theme.text, fontSize: 14, lineHeight: 20, textAlign: "right" }}>{displayText}</Text>
                       )}
                       <Text style={{ color: theme.muted, fontSize: 10, marginTop: 4, textAlign: "left" }}>
                         {item.time}
@@ -358,12 +387,13 @@ export default function MessagesScreen() {
                   <View
                     style={{
                       flexDirection: "row-reverse",
+                      flexWrap: "wrap",
                       alignItems: "center",
                       alignSelf: item.fromMe ? "flex-end" : "flex-start",
                       gap: 6,
                       paddingHorizontal: 10,
                       paddingVertical: 6,
-                      borderRadius: 999,
+                      borderRadius: 18,
                       backgroundColor: theme.bgAlt,
                       borderWidth: 1,
                       borderColor: theme.borderGlow,
@@ -388,6 +418,7 @@ export default function MessagesScreen() {
                           text: snippet,
                           sender: item.fromMe ? "أنت" : activeChat.user.name,
                         });
+                        setEditingMsg(null);
                         setReactingMsgId(null);
                       }}
                       style={{
@@ -399,6 +430,37 @@ export default function MessagesScreen() {
                     >
                       <Text style={{ color: theme.primary, fontSize: 11, fontWeight: "800" }}>↩️ رد</Text>
                     </TouchableOpacity>
+                    {item.fromMe && !!displayText && (
+                      <TouchableOpacity
+                        onPress={() => {
+                          setEditingMsg({ id: item.id, text: displayText });
+                          setReplyToMsg(null);
+                          setText(displayText);
+                          setReactingMsgId(null);
+                        }}
+                        style={{
+                          paddingHorizontal: 8,
+                          paddingVertical: 3,
+                          borderRadius: 999,
+                          backgroundColor: "rgba(56,189,248,0.2)",
+                        }}
+                      >
+                        <Text style={{ color: "#38BDF8", fontSize: 11, fontWeight: "800" }}>✏️ تعديل</Text>
+                      </TouchableOpacity>
+                    )}
+                    {item.fromMe && (
+                      <TouchableOpacity
+                        onPress={() => handleDeleteSentMessage(item.id)}
+                        style={{
+                          paddingHorizontal: 8,
+                          paddingVertical: 3,
+                          borderRadius: 999,
+                          backgroundColor: "rgba(239,68,68,0.2)",
+                        }}
+                      >
+                        <Text style={{ color: "#FCA5A5", fontSize: 11, fontWeight: "800" }}>🗑️ حذف</Text>
+                      </TouchableOpacity>
+                    )}
                   </View>
                 )}
               </View>
@@ -448,7 +510,31 @@ export default function MessagesScreen() {
           </View>
         )}
 
-        {replyToMsg && (
+        {editingMsg && (
+          <View
+            style={[
+              styles.recBar,
+              { backgroundColor: "rgba(56,189,248,0.16)", borderColor: "#38BDF8", justifyContent: "space-between" },
+            ]}
+          >
+            <TouchableOpacity
+              onPress={() => {
+                setEditingMsg(null);
+                setText("");
+              }}
+            >
+              <Ionicons name="close-circle" size={18} color="#38BDF8" />
+            </TouchableOpacity>
+            <View style={{ flex: 1, alignItems: "flex-end", marginRight: 8 }}>
+              <Text style={{ color: "#38BDF8", fontSize: 11, fontWeight: "900" }}>✏️ تعديل رسالتك الآن</Text>
+              <Text style={{ color: theme.muted, fontSize: 11 }} numberOfLines={1}>
+                {editingMsg.text}
+              </Text>
+            </View>
+          </View>
+        )}
+
+        {replyToMsg && !editingMsg && (
           <View
             style={[
               styles.recBar,
@@ -484,12 +570,16 @@ export default function MessagesScreen() {
           </TouchableOpacity>
           <TextInput
             style={[styles.input, { color: theme.text }]}
-            placeholder="اكتب رسالة أو سجّل فويس..."
+            placeholder={editingMsg ? "عدّل نص الرسالة..." : "اكتب رسالة أو سجّل فويس..."}
             placeholderTextColor={theme.muted}
             value={text}
             onChangeText={setText}
             onSubmitEditing={() => {
               if (!text.trim()) return;
+              if (editingMsg) {
+                handleSaveEditedMessage(editingMsg.id, text);
+                return;
+              }
               const finalMsg = replyToMsg ? `↩️ "${replyToMsg.text.slice(0, 40)}"\n${text.trim()}` : text;
               sendMessage(activeChat.id, finalMsg);
               setText("");
@@ -500,6 +590,10 @@ export default function MessagesScreen() {
             activeOpacity={0.85}
             onPress={() => {
               if (!text.trim()) return;
+              if (editingMsg) {
+                handleSaveEditedMessage(editingMsg.id, text);
+                return;
+              }
               const finalMsg = replyToMsg ? `↩️ "${replyToMsg.text.slice(0, 40)}"\n${text.trim()}` : text;
               sendMessage(activeChat.id, finalMsg);
               setText("");
@@ -507,7 +601,7 @@ export default function MessagesScreen() {
             }}
           >
             <LinearGradient colors={theme.btnGrad} style={styles.sendBtn}>
-              <Ionicons name="send" size={17} color={theme.btnText} />
+              <Ionicons name={editingMsg ? "checkmark" : "send"} size={17} color={theme.btnText} />
             </LinearGradient>
           </TouchableOpacity>
         </View>

@@ -732,6 +732,36 @@ app.post("/api/messages/:userId", requireAuth, async (req: AuthReq, res) => {
   }
 });
 
+// Edit your own sent message (v2.8.0)
+app.patch("/api/messages/:id", requireAuth, async (req: AuthReq, res) => {
+  try {
+    const msgId = String(req.params.id);
+    const nextText = String(req.body?.text || "").trim();
+    if (!nextText) return res.status(400).json({ error: "نص الرسالة مطلوب" });
+    const existing = await prisma.message.findUnique({ where: { id: msgId } });
+    if (!existing) return res.status(404).json({ error: "الرسالة غير موجودة" });
+    if (existing.senderId !== req.userId) return res.status(403).json({ error: "لا يمكنك تعديل رسالة شخص آخر" });
+    const updated = await prisma.message.update({ where: { id: msgId }, data: { text: nextText } });
+    res.json({ ok: true, message: updated });
+  } catch (err) {
+    res.status(500).json({ error: err instanceof Error ? err.message : "Failed to edit message" });
+  }
+});
+
+// Delete your own sent message (v2.8.0)
+app.delete("/api/messages/:id", requireAuth, async (req: AuthReq, res) => {
+  try {
+    const msgId = String(req.params.id);
+    const existing = await prisma.message.findUnique({ where: { id: msgId } });
+    if (!existing) return res.status(404).json({ error: "الرسالة غير موجودة" });
+    if (existing.senderId !== req.userId) return res.status(403).json({ error: "لا يمكنك حذف رسالة شخص آخر" });
+    await prisma.message.delete({ where: { id: msgId } });
+    res.json({ ok: true, deletedId: msgId });
+  } catch (err) {
+    res.status(500).json({ error: err instanceof Error ? err.message : "Failed to delete message" });
+  }
+});
+
 // ============================================================
 // REAL LIVE STREAMS & REAL VOICE CHAT ROOMS (Neon PostgreSQL)
 // ============================================================
