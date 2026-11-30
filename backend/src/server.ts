@@ -8,6 +8,7 @@ import { PrismaClient } from "@prisma/client";
 import { S3Client, PutObjectCommand } from "@aws-sdk/client-s3";
 import { getSignedUrl } from "@aws-sdk/s3-request-presigner";
 import { ensureArenaTables, mountArenaRoutes } from "./arena";
+import { ensureArenaSocialTables, mountArenaSocialRoutes } from "./arenaSocial";
 
 const prisma = new PrismaClient();
 const app = express();
@@ -1316,15 +1317,16 @@ app.post("/api/shahi-market/upload", requireShahiAdminPin, async (req: Request, 
   }
 });
 
-// SHAHINAZ 1v1 PvP Arena (10% Platform Fee Treasury + 3 Server-Adjudicated Games)
+// SHAHINAZ 1v1 PvP Arena (10% Platform Fee Treasury + 14 Server-Adjudicated Games + Tournaments + Clans)
 mountArenaRoutes(app, prisma, requireAuth);
+mountArenaSocialRoutes(app, prisma, requireAuth);
 
 // Clean JSON 404 Fallback
 app.use((req: Request, res: Response) => {
   res.status(404).json({
     ok: false,
     error: `المسار أو نوع الطلب غير مدعوم: ${req.method} ${req.path}`,
-    hint: "استخدم GET لقراءة البيانات (/api/health, /api/users, /api/friends, /api/rooms, /api/arena/lobby) و POST/DELETE للعمليات المخصصة.",
+    hint: "استخدم GET لقراءة البيانات (/api/health, /api/users, /api/friends, /api/rooms, /api/arena/lobby, /api/tournaments, /api/clans) و POST/DELETE للعمليات المخصصة.",
   });
 });
 
@@ -1336,8 +1338,9 @@ app.use((err: Error, req: Request, res: Response, _next: NextFunction) => {
 
 const port = Number(process.env.PORT) || 4000;
 app.listen(port, () => {
-  console.log(`SHAHINAZ API v2.5 running on port ${port}`);
+  console.log(`SHAHINAZ API v3.0 running on port ${port}`);
   ensureDatabaseSchema()
     .then(() => ensureArenaTables(prisma))
+    .then(() => ensureArenaSocialTables(prisma))
     .catch((err) => console.error("Schema bootstrap error:", err));
 });

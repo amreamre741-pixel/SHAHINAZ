@@ -43,6 +43,7 @@ import WalletModal from "../components/WalletModal";
 import FriendsModal from "../components/FriendsModal";
 import ReelsModal from "../components/ReelsModal";
 import ArenaModal from "../components/ArenaModal";
+import TournamentsClansModal from "../components/TournamentsClansModal";
 import { uploadMediaFile } from "../services/mediaUpload";
 import { PulseDot } from "../components/LuxuryMotion";
 
@@ -189,6 +190,7 @@ export default function FeedScreen({
   const [friendsOpen, setFriendsOpen] = useState(false);
   const [reelsOpen, setReelsOpen] = useState(false);
   const [arenaOpen, setArenaOpen] = useState(false);
+  const [tournamentsOpen, setTournamentsOpen] = useState(false);
   const [devVaultOpen, setDevVaultOpen] = useState(false);
   const [adminOpen, setAdminOpen] = useState(false);
   const [selectedAuthorId, setSelectedAuthorId] = useState<string | null>(null);
@@ -555,6 +557,13 @@ export default function FeedScreen({
               >
                 <Ionicons name="game-controller" size={14} color="#FBBF24" />
                 <Text style={{ color: "#FDE68A", fontSize: 11.5, fontWeight: "900" }}>🎮 تحدّي 1v1</Text>
+              </TouchableOpacity>
+              <TouchableOpacity
+                style={[styles.quickHubPill, { backgroundColor: "rgba(16,185,129,0.2)", borderColor: "#10B981" }]}
+                onPress={() => setTournamentsOpen(true)}
+              >
+                <Ionicons name="trophy" size={14} color="#34D399" />
+                <Text style={{ color: "#6EE7B7", fontSize: 11.5, fontWeight: "900" }}>🏆 بطولات وقبائل</Text>
               </TouchableOpacity>
               <TouchableOpacity
                 style={[styles.quickHubPill, { backgroundColor: theme.primarySoft, borderColor: theme.borderGlow }]}
@@ -1322,6 +1331,7 @@ export default function FeedScreen({
       <FriendsModal visible={friendsOpen} onClose={() => setFriendsOpen(false)} onStartChat={() => onOpenMessages?.()} />
       <ReelsModal visible={reelsOpen} onClose={() => setReelsOpen(false)} onCreateReel={() => onOpenCreate?.()} />
       <ArenaModal visible={arenaOpen} onClose={() => setArenaOpen(false)} />
+      <TournamentsClansModal visible={tournamentsOpen} onClose={() => setTournamentsOpen(false)} />
 
       <DevVaultModal
         visible={devVaultOpen}

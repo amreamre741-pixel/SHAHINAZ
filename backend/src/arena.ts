@@ -2,6 +2,7 @@ import type { Express, NextFunction, Request, Response } from "express";
 import type { PrismaClient } from "@prisma/client";
 import crypto from "crypto";
 import { applyProMove, buildProInitialState, isProGame, sanitizeProState } from "./arenaProGames";
+import { awardClanWinTrophies } from "./arenaSocial";
 
 interface AuthReq extends Request {
   userId?: string;
@@ -352,6 +353,7 @@ async function settleMatch(
       WHERE "id" = 'main'
     `,
   ]);
+  await awardClanWinTrophies(prisma, winnerId);
 }
 
 export function mountArenaRoutes(
