@@ -45,6 +45,7 @@ const PERMISSION_META: { key: keyof RolePermissions; title: string; sub: string 
 export default function AdminScreen({ onClose }: { onClose: () => void }) {
   const {
     currentUser,
+    token,
     allPosts,
     allUsers,
     marketItems,
@@ -91,6 +92,23 @@ export default function AdminScreen({ onClose }: { onClose: () => void }) {
   const toastTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const [cloudUsers, setCloudUsers] = useState<(User & { email?: string; createdAt?: string; isCloud?: boolean })[]>([]);
   const [loadingCloudUsers, setLoadingCloudUsers] = useState(false);
+  const [empireStats, setEmpireStats] = useState<{
+    stories: number;
+    marketItems: number;
+    orders: number;
+    gifts: { count: number; coins: number };
+    wheelSpins: number;
+    questsClaimed: number;
+  } | null>(null);
+
+  useEffect(() => {
+    if (!token) return;
+    apiFetch<any>("/api/admin/empire-stats", token)
+      .then((res) => {
+        if (res?.stats) setEmpireStats(res.stats);
+      })
+      .catch(() => {});
+  }, [token]);
 
   async function loadCloudUsers(silent = false) {
     setLoadingCloudUsers(true);
@@ -303,6 +321,29 @@ export default function AdminScreen({ onClose }: { onClose: () => void }) {
                 <Text style={styles.kpiLabel}>🛍️ طلبات 58 ولاية</Text>
               </TouchableOpacity>
             </View>
+
+            {empireStats ? (
+              <View style={[styles.kpiGrid, { marginTop: 8 }]}>
+                <View style={styles.kpiCard}>
+                  <Text style={[styles.kpiNum, { color: "#F59E0B" }]}>{empireStats.gifts.count}</Text>
+                  <Text style={styles.kpiLabel}>🎁 هدايا ({empireStats.gifts.coins}🪙)</Text>
+                </View>
+                <View style={styles.kpiCard}>
+                  <Text style={[styles.kpiNum, { color: "#F472B6" }]}>{empireStats.wheelSpins}</Text>
+                  <Text style={styles.kpiLabel}>🎡 دورات عجلة الحظ</Text>
+                </View>
+                <View style={styles.kpiCard}>
+                  <Text style={[styles.kpiNum, { color: "#38BDF8" }]}>{empireStats.questsClaimed}</Text>
+                  <Text style={styles.kpiLabel}>🎯 مهام مستلمة</Text>
+                </View>
+                <View style={styles.kpiCard}>
+                  <Text style={[styles.kpiNum, { color: "#10B981" }]}>
+                    {empireStats.stories}/{empireStats.marketItems}
+                  </Text>
+                  <Text style={styles.kpiLabel}>✨ قصص / منتجات سحابية</Text>
+                </View>
+              </View>
+            ) : null}
 
             {/* Quick Action Launchpad */}
             <View style={styles.row}>

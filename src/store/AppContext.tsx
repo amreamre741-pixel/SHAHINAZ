@@ -152,6 +152,7 @@ interface AppContextValue {
   setMyNote: (text: string) => void;
   createAudioRoom: (title: string, topic: string) => Promise<AudioRoom | null>;
   placeCodOrder: (order: Omit<CodOrder, "id" | "createdAt"> & { listingId?: string; sellerId?: string }) => void;
+  updateCodOrderStatus: (orderId: string, status: string) => void;
   reportPost: (postId: string, reason: string) => void;
   blockUser: (userId: string) => void;
   unblockUser: (userId: string) => void;
@@ -970,6 +971,9 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
     if (target && !target.savedByMe) {
       setDailyMissions((m) => ({ ...m, savesCount: m.savesCount + 1 }));
     }
+    if (token && !postId.startsWith("p_")) {
+      apiFetch(`/api/bookmarks/${postId}`, token, { method: "POST" }).catch(() => {});
+    }
     setPosts((prev) => prev.map((p) => (p.id === postId ? { ...p, savedByMe: !p.savedByMe } : p)));
   }
 
@@ -1463,6 +1467,18 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
     ]);
   }
 
+  function updateCodOrderStatus(orderId: string, status: string) {
+    setCodOrders((prev) =>
+      prev.map((o) => (o.id === orderId ? { ...o, status } : o))
+    );
+    if (token && !orderId.startsWith("ord_")) {
+      apiFetch(`/api/market/orders/${orderId}/status`, token, {
+        method: "PATCH",
+        body: JSON.stringify({ status }),
+      }).catch(() => {});
+    }
+  }
+
   function adminSetUserRole(userId: string, role: UserRole) {
     setUsers((prev) => prev.map((u) => (u.id === userId ? { ...u, role } : u)));
     setCurrentUser((prev) => {
@@ -1854,6 +1870,7 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
         setMyNote,
         createAudioRoom,
         placeCodOrder,
+        updateCodOrderStatus,
         reportPost,
         blockUser,
         unblockUser,

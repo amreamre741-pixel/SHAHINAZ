@@ -111,6 +111,7 @@ export default function ExploreScreen() {
     deleteMarketItem,
     createAudioRoom,
     placeCodOrder,
+    updateCodOrderStatus,
     toggleLike,
     toggleSave,
   } = useApp();
@@ -1441,7 +1442,35 @@ export default function ExploreScreen() {
                         </Text>
                       </View>
                     </View>
-                    <Text style={{ color: theme.muted, fontSize: 10.5, textAlign: "left" }}>🕒 {ord.createdAt} · الدفع عند الاستلام</Text>
+                    <View style={{ flexDirection: "row-reverse", alignItems: "center", justifyContent: "space-between", marginTop: 4 }}>
+                      <Text style={{ color: theme.primary, fontSize: 11, fontWeight: "900" }}>
+                        الحالة: {ord.status || "قيد المراجعة"}
+                      </Text>
+                      <Text style={{ color: theme.muted, fontSize: 10.5 }}>🕒 {ord.createdAt} · COD</Text>
+                    </View>
+                    <View style={{ flexDirection: "row-reverse", flexWrap: "wrap", gap: 6, marginTop: 4 }}>
+                      {(["تم التأكيد", "جاري التوصيل", "تم التسليم", "ملغى"] as const).map((st) => {
+                        const active = ord.status === st;
+                        return (
+                          <TouchableOpacity
+                            key={st}
+                            onPress={() => updateCodOrderStatus(ord.id, st)}
+                            style={{
+                              paddingHorizontal: 9,
+                              paddingVertical: 5,
+                              borderRadius: 99,
+                              borderWidth: 1,
+                              backgroundColor: active ? theme.primarySoft : theme.surface2,
+                              borderColor: active ? theme.primary : theme.border,
+                            }}
+                          >
+                            <Text style={{ color: active ? theme.primary : theme.muted, fontSize: 10, fontWeight: "800" }}>
+                              {st}
+                            </Text>
+                          </TouchableOpacity>
+                        );
+                      })}
+                    </View>
                   </View>
                 ))}
               </ScrollView>

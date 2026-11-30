@@ -93,6 +93,38 @@ export async function ensureEmpireTables(prisma: PrismaClient) {
       "createdAt" TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP,
       PRIMARY KEY ("postId", "userId")
     )`,
+    `CREATE TABLE IF NOT EXISTS "PostGift" (
+      "id" TEXT NOT NULL PRIMARY KEY,
+      "postId" TEXT NOT NULL,
+      "senderId" TEXT NOT NULL,
+      "receiverId" TEXT NOT NULL,
+      "giftId" TEXT NOT NULL,
+      "giftEmoji" TEXT NOT NULL,
+      "giftName" TEXT NOT NULL,
+      "coins" INTEGER NOT NULL,
+      "createdAt" TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP
+    )`,
+    `CREATE TABLE IF NOT EXISTS "DailyQuestClaim" (
+      "userId" TEXT NOT NULL,
+      "dateKey" TEXT NOT NULL,
+      "questId" TEXT NOT NULL,
+      "rewardCoins" INTEGER NOT NULL DEFAULT 0,
+      "rewardXp" INTEGER NOT NULL DEFAULT 0,
+      "claimedAt" TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP,
+      PRIMARY KEY ("userId", "dateKey", "questId")
+    )`,
+    `CREATE TABLE IF NOT EXISTS "UserXpProfile" (
+      "userId" TEXT NOT NULL PRIMARY KEY,
+      "xp" INTEGER NOT NULL DEFAULT 0,
+      "level" INTEGER NOT NULL DEFAULT 1,
+      "updatedAt" TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP
+    )`,
+    `CREATE TABLE IF NOT EXISTS "SocialBookmark" (
+      "userId" TEXT NOT NULL,
+      "postId" TEXT NOT NULL,
+      "createdAt" TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP,
+      PRIMARY KEY ("userId", "postId")
+    )`,
   ];
 
   for (const sql of stmts) {
@@ -661,5 +693,394 @@ export function mountEmpireRoutes(
       reply = `✨ أهلاً بك في **SHAHINAZ AI Pro**!\n\nسؤالك: «${topic}»\n\nإليك توصية سريعة لك:\n• إذا كنت تبني جمهورك: ركّز على فيديوهات قصيرة واضحة في أول 3 ثوانٍ ونشر منتظم يومياً في وقت المساء (19:00 – 22:00 بتوقيت الجزائر 🇩🇿).\n• إذا كنت تبيع منتجاً: اذكر السعر والتوصيل لـ 58 ولاية بوضوح واربطه بسوق شاهيناز.\n\n💡 جرّب أيضاً أدوات الاستوديو في الأعلى (كاتب إعلانات، أفكار ريلز، حاسبة ربح، وصانع البايو)!`;
     }
     res.json({ ok: true, reply });
+  });
+
+  // ==========================================
+  // 8) POST ROYAL GIFTS (SUPER TIPS)
+  // ==========================================
+  const GIFT_CATALOG = [
+    { id: "rose", emoji: "🌹", name: "وردة ملكية", coins: 15 },
+    { id: "coffee", emoji: "☕", name: "قهوة جزائرية", coins: 30 },
+    { id: "fire", emoji: "🔥", name: "شعلة حماس", coins: 60 },
+    { id: "crown", emoji: "👑", name: "تاج الإمبراطور", coins: 150 },
+    { id: "diamond", emoji: "💎", name: "ماسة شاهيناز", coins: 300 },
+  ];
+
+  function computeLevelInfo(xp: number) {
+    const safeXp = Math.max(0, Math.floor(xp || 0));
+    const level = Math.floor(safeXp / 200) + 1;
+    const currentLevelXp = safeXp % 200;
+    const nextLevelXp = 200;
+    const rankTitle =
+      level >= 15
+        ? "إمبراطور أسطوري 👑"
+        : level >= 10
+        ? "ملك شاهيناز 💎"
+        : level >= 6
+        ? "نجم ماسي ✨"
+        : level >= 3
+        ? "مبدع نشط 🔥"
+        : "عضو صاعد 🌱";
+    return { xp: safeXp, level, currentLevelXp, nextLevelXp, rankTitle };
+  }
+
+  async function addXp(userId: string, deltaXp: number) {
+    await prisma.$executeRaw`
+      INSERT INTO "UserXpProfile" ("userId", "xp", "level", "updatedAt")
+      VALUES (${userId}, ${deltaXp}, ${Math.floor(deltaXp / 200) + 1}, CURRENT_TIMESTAMP)
+      ON CONFLICT ("userId") DO UPDATE SET
+        "xp" = "UserXpProfile"."xp" + ${deltaXp},
+        "level" = (("UserXpProfile"."xp" + ${deltaXp}) / 200) + 1,
+        "updatedAt" = CURRENT_TIMESTAMP
+    `;
+    const rows = await prisma.$queryRaw<{ xp: number }[]>`
+      SELECT "xp" FROM "UserXpProfile" WHERE "userId" = ${userId} LIMIT 1
+    `;
+    return computeLevelInfo(rows[0]?.xp ?? deltaXp);
+  }
+
+  app.get("/api/posts/gifts/summary", async (_req: Request, res: Response) => {
+    try {
+      const rows = await prisma.$queryRaw<
+        { postId: string; totalCoins: any; count: any; emojis: string }[]
+      >`
+        SELECT "postId",
+               SUM("coins")::int AS "totalCoins",
+               COUNT(*)::int AS "count",
+               STRING_AGG("giftEmoji", ',') AS "emojis"
+        FROM "PostGift"
+        GROUP BY "postId"
+        LIMIT 200
+      `;
+      const giftsByPost: Record<string, { totalCoins: number; count: number; topEmojis: string[] }> = {};
+      for (const r of rows) {
+        const list = String(r.emojis || "")
+          .split(",")
+          .filter(Boolean);
+        const uniq = Array.from(new Set(list)).slice(0, 3);
+        giftsByPost[r.postId] = {
+          totalCoins: Number(r.totalCoins || 0),
+          count: Number(r.count || 0),
+          topEmojis: uniq,
+        };
+      }
+      res.json({ ok: true, catalog: GIFT_CATALOG, giftsByPost });
+    } catch (err) {
+      res.status(500).json({ error: err instanceof Error ? err.message : "Failed to load gifts" });
+    }
+  });
+
+  app.post("/api/posts/:postId/gift", requireAuth, async (req: AuthReq, res: Response) => {
+    try {
+      const senderId = req.userId!;
+      const postId = String(req.params.postId || "");
+      const giftId = String(req.body?.giftId || "");
+      const gift = GIFT_CATALOG.find((g) => g.id === giftId);
+      if (!gift) return res.status(400).json({ error: "هدية غير صالحة" });
+
+      const post = await prisma.post.findUnique({
+        where: { id: postId },
+        select: { id: true, authorId: true },
+      });
+      if (!post) return res.status(404).json({ error: "المنشور غير موجود" });
+      if (post.authorId === senderId) {
+        return res.status(400).json({ error: "لا يمكنك إرسال هدية لمنشورك الخاص" });
+      }
+
+      const senderPoints = await getWalletPoints(prisma, senderId);
+      if (senderPoints < gift.coins) {
+        return res.status(400).json({ error: `رصيدك غير كافٍ (${senderPoints} 🪙) — تحتاج ${gift.coins} 🪙` });
+      }
+
+      await getWalletPoints(prisma, post.authorId);
+      const id = `gft_${crypto.randomBytes(6).toString("hex")}`;
+
+      await prisma.$transaction(async (tx) => {
+        await tx.$executeRaw`
+          UPDATE "ArenaWallet" SET "points" = "points" - ${gift.coins} WHERE "userId" = ${senderId}
+        `;
+        await tx.$executeRaw`
+          UPDATE "ArenaWallet" SET "points" = "points" + ${gift.coins} WHERE "userId" = ${post.authorId}
+        `;
+        await tx.$executeRaw`
+          INSERT INTO "PostGift" ("id", "postId", "senderId", "receiverId", "giftId", "giftEmoji", "giftName", "coins")
+          VALUES (${id}, ${postId}, ${senderId}, ${post.authorId}, ${gift.id}, ${gift.emoji}, ${gift.name}, ${gift.coins})
+        `;
+      });
+
+      const sender = await prisma.user.findUnique({ where: { id: senderId }, select: { name: true } });
+      await pushCloudNotification(
+        prisma,
+        post.authorId,
+        gift.emoji,
+        `${sender?.name || "عضو"} أهداك ${gift.name} (${gift.coins} 🪙) على منشورك!`
+      );
+
+      const xpProfile = await addXp(senderId, 20);
+      const updatedPoints = await getWalletPoints(prisma, senderId);
+      res.status(201).json({ ok: true, gift, points: updatedPoints, xpProfile });
+    } catch (err) {
+      res.status(500).json({ error: err instanceof Error ? err.message : "Failed to send gift" });
+    }
+  });
+
+  // ==========================================
+  // 9) DAILY QUESTS & XP LEVELING SYSTEM
+  // ==========================================
+  const QUEST_DEFS = [
+    { id: "login", title: "الحضور الملكي اليومي", desc: "افتح تطبيق شاهيناز اليوم", emoji: "☀️", target: 1, rewardCoins: 20, rewardXp: 30 },
+    { id: "post", title: "صانع محتوى نشط", desc: "انشر منشوراً جديداً اليوم", emoji: "📝", target: 1, rewardCoins: 40, rewardXp: 60 },
+    { id: "like", title: "داعم المجتمع", desc: "تفاعل بإعجاب مع 3 منشورات اليوم", emoji: "❤️", target: 3, rewardCoins: 25, rewardXp: 40 },
+    { id: "wheel", title: "حظك اليومي", desc: "أدر عجلة الحظ الملكية", emoji: "🎡", target: 1, rewardCoins: 30, rewardXp: 50 },
+    { id: "gift", title: "الكرم الملكي", desc: "أرسل هدية على أي منشور أو انشر منتجاً", emoji: "🎁", target: 1, rewardCoins: 45, rewardXp: 70 },
+    { id: "arena", title: "محارب الساحة", desc: "العب مباراة في الساحة أو أرسل رسالة", emoji: "⚔️", target: 1, rewardCoins: 50, rewardXp: 80 },
+  ];
+
+  async function computeUserDailyProgress(userId: string) {
+    const todayKey = new Date().toISOString().slice(0, 10);
+    const startOfDay = new Date(`${todayKey}T00:00:00.000Z`);
+
+    const [postsToday, likesToday, wheelToday, giftsToday, marketToday, msgToday, claimsRows, xpRows] =
+      await Promise.all([
+        prisma.post.count({ where: { authorId: userId, createdAt: { gte: startOfDay } } }).catch(() => 0),
+        prisma.like.count({ where: { userId, createdAt: { gte: startOfDay } } }).catch(() => 0),
+        prisma.$queryRaw<{ c: any }[]>`
+          SELECT COUNT(*)::int AS c FROM "LuckyWheelSpin" WHERE "userId" = ${userId} AND "dateKey" = ${todayKey}
+        `.then((r) => Number(r[0]?.c || 0)).catch(() => 0),
+        prisma.$queryRaw<{ c: any }[]>`
+          SELECT COUNT(*)::int AS c FROM "PostGift" WHERE "senderId" = ${userId} AND "createdAt" >= ${startOfDay}
+        `.then((r) => Number(r[0]?.c || 0)).catch(() => 0),
+        prisma.$queryRaw<{ c: any }[]>`
+          SELECT COUNT(*)::int AS c FROM "MarketListing" WHERE "sellerId" = ${userId} AND "createdAt" >= ${startOfDay}
+        `.then((r) => Number(r[0]?.c || 0)).catch(() => 0),
+        prisma.message.count({ where: { senderId: userId, createdAt: { gte: startOfDay } } }).catch(() => 0),
+        prisma.$queryRaw<{ questId: string }[]>`
+          SELECT "questId" FROM "DailyQuestClaim" WHERE "userId" = ${userId} AND "dateKey" = ${todayKey}
+        `.catch(() => [] as { questId: string }[]),
+        prisma.$queryRaw<{ xp: number }[]>`
+          SELECT "xp" FROM "UserXpProfile" WHERE "userId" = ${userId} LIMIT 1
+        `.catch(() => [] as { xp: number }[]),
+      ]);
+
+    const claimedSet = new Set(claimsRows.map((c: { questId: string }) => c.questId));
+    const progressMap: Record<string, number> = {
+      login: 1,
+      post: postsToday,
+      like: likesToday,
+      wheel: wheelToday,
+      gift: giftsToday + marketToday,
+      arena: msgToday > 0 ? 1 : 0,
+    };
+
+    const quests = QUEST_DEFS.map((q) => {
+      const current = Math.min(q.target, progressMap[q.id] || 0);
+      return {
+        ...q,
+        current,
+        completed: current >= q.target,
+        claimed: claimedSet.has(q.id),
+      };
+    });
+
+    const xpProfile = computeLevelInfo(xpRows[0]?.xp ?? 0);
+    return { todayKey, quests, xpProfile };
+  }
+
+  app.get("/api/quests/me", requireAuth, async (req: AuthReq, res: Response) => {
+    try {
+      const data = await computeUserDailyProgress(req.userId!);
+      res.json({ ok: true, ...data });
+    } catch (err) {
+      res.status(500).json({ error: err instanceof Error ? err.message : "Failed to load quests" });
+    }
+  });
+
+  app.post("/api/quests/claim", requireAuth, async (req: AuthReq, res: Response) => {
+    try {
+      const userId = req.userId!;
+      const questId = String(req.body?.questId || "");
+      const data = await computeUserDailyProgress(userId);
+      const quest = data.quests.find((q) => q.id === questId);
+      if (!quest) return res.status(404).json({ error: "المهمة غير موجودة" });
+      if (quest.claimed) return res.status(400).json({ error: "تم استلام مكافأة هذه المهمة اليوم" });
+      if (!quest.completed) return res.status(400).json({ error: "أكمل المهمة أولاً لاستلام المكافأة" });
+
+      await getWalletPoints(prisma, userId);
+      await prisma.$executeRaw`
+        INSERT INTO "DailyQuestClaim" ("userId", "dateKey", "questId", "rewardCoins", "rewardXp")
+        VALUES (${userId}, ${data.todayKey}, ${quest.id}, ${quest.rewardCoins}, ${quest.rewardXp})
+      `;
+      await prisma.$executeRaw`
+        UPDATE "ArenaWallet" SET "points" = "points" + ${quest.rewardCoins} WHERE "userId" = ${userId}
+      `;
+      const xpProfile = await addXp(userId, quest.rewardXp);
+      const points = await getWalletPoints(prisma, userId);
+
+      res.json({ ok: true, rewardCoins: quest.rewardCoins, rewardXp: quest.rewardXp, points, xpProfile });
+    } catch (err) {
+      res.status(500).json({ error: err instanceof Error ? err.message : "Failed to claim quest" });
+    }
+  });
+
+  // ==========================================
+  // 10) MARKET ORDER STATUS MANAGEMENT
+  // ==========================================
+  app.patch("/api/market/orders/:id/status", requireAuth, async (req: AuthReq, res: Response) => {
+    try {
+      const userId = req.userId!;
+      const orderId = String(req.params.id || "");
+      const status = String(req.body?.status || "").trim();
+      const allowed = ["قيد المراجعة", "تم التأكيد", "جاري التوصيل", "تم التسليم", "ملغى"];
+      if (!allowed.includes(status)) {
+        return res.status(400).json({ error: "حالة الطلب غير صالحة" });
+      }
+
+      const rows = await prisma.$queryRaw<any[]>`
+        SELECT * FROM "MarketOrder" WHERE "id" = ${orderId} LIMIT 1
+      `;
+      const order = rows[0];
+      if (!order) return res.status(404).json({ error: "الطلب غير موجود" });
+      if (order.sellerId !== userId && order.buyerId !== userId) {
+        return res.status(403).json({ error: "غير مصرح بتحديث هذا الطلب" });
+      }
+
+      await prisma.$executeRaw`
+        UPDATE "MarketOrder" SET "status" = ${status} WHERE "id" = ${orderId}
+      `;
+
+      if (order.buyerId && order.buyerId !== userId) {
+        await pushCloudNotification(
+          prisma,
+          order.buyerId,
+          status === "تم التسليم" ? "✅" : status === "جاري التوصيل" ? "🚚" : "📦",
+          `تحديث طلبك «${order.productTitle}»: ${status}`
+        );
+      }
+
+      res.json({ ok: true, id: orderId, status });
+    } catch (err) {
+      res.status(500).json({ error: err instanceof Error ? err.message : "Failed to update order status" });
+    }
+  });
+
+  // ==========================================
+  // 11) CLOUD BOOKMARKS
+  // ==========================================
+  app.get("/api/bookmarks", requireAuth, async (req: AuthReq, res: Response) => {
+    try {
+      const rows = await prisma.$queryRaw<{ postId: string }[]>`
+        SELECT "postId" FROM "SocialBookmark" WHERE "userId" = ${req.userId!} ORDER BY "createdAt" DESC
+      `;
+      res.json({ ok: true, postIds: rows.map((r) => r.postId) });
+    } catch (err) {
+      res.status(500).json({ error: err instanceof Error ? err.message : "Failed to load bookmarks" });
+    }
+  });
+
+  app.post("/api/bookmarks/:postId", requireAuth, async (req: AuthReq, res: Response) => {
+    try {
+      const userId = req.userId!;
+      const postId = String(req.params.postId || "");
+      const existing = await prisma.$queryRaw<{ postId: string }[]>`
+        SELECT "postId" FROM "SocialBookmark" WHERE "userId" = ${userId} AND "postId" = ${postId} LIMIT 1
+      `;
+      if (existing.length > 0) {
+        await prisma.$executeRaw`
+          DELETE FROM "SocialBookmark" WHERE "userId" = ${userId} AND "postId" = ${postId}
+        `;
+        return res.json({ ok: true, bookmarked: false });
+      }
+      await prisma.$executeRaw`
+        INSERT INTO "SocialBookmark" ("userId", "postId") VALUES (${userId}, ${postId}) ON CONFLICT DO NOTHING
+      `;
+      res.json({ ok: true, bookmarked: true });
+    } catch (err) {
+      res.status(500).json({ error: err instanceof Error ? err.message : "Failed to toggle bookmark" });
+    }
+  });
+
+  // ==========================================
+  // 12) ROYAL MEMBER PROFILE CARD
+  // ==========================================
+  app.get("/api/members/:userId/card", requireAuth, async (req: AuthReq, res: Response) => {
+    try {
+      const targetId = String(req.params.userId || "");
+      const user = await prisma.user.findUnique({
+        where: { id: targetId },
+        select: {
+          id: true,
+          name: true,
+          username: true,
+          bio: true,
+          avatarUrl: true,
+          verified: true,
+          createdAt: true,
+        },
+      });
+      if (!user) return res.status(404).json({ error: "المستخدم غير موجود" });
+
+      const [postsCount, followersCount, followingCount, walletRows, cosRows, xpRows, giftRows] = await Promise.all([
+        prisma.post.count({ where: { authorId: targetId } }).catch(() => 0),
+        prisma.friendRequest.count({ where: { receiverId: targetId, status: "ACCEPTED" } }).catch(() => 0),
+        prisma.friendRequest.count({ where: { senderId: targetId, status: "ACCEPTED" } }).catch(() => 0),
+        prisma.$queryRaw<{ points: number; wins: number; losses: number }[]>`
+          SELECT "points", "wins", "losses" FROM "ArenaWallet" WHERE "userId" = ${targetId} LIMIT 1
+        `.catch(() => []),
+        prisma.$queryRaw<{ activeFrameId: string; activeTitleId: string }[]>`
+          SELECT "activeFrameId", "activeTitleId" FROM "UserCosmetic" WHERE "userId" = ${targetId} LIMIT 1
+        `.catch(() => []),
+        prisma.$queryRaw<{ xp: number }[]>`
+          SELECT "xp" FROM "UserXpProfile" WHERE "userId" = ${targetId} LIMIT 1
+        `.catch(() => []),
+        prisma.$queryRaw<{ totalCoins: any; count: any }[]>`
+          SELECT COALESCE(SUM("coins"), 0)::int AS "totalCoins", COUNT(*)::int AS "count"
+          FROM "PostGift" WHERE "receiverId" = ${targetId}
+        `.catch(() => []),
+      ]);
+
+      res.json({
+        ok: true,
+        member: {
+          id: user.id,
+          name: user.name,
+          username: user.username,
+          bio: user.bio || "",
+          avatarUrl: user.avatarUrl || "",
+          verified: Boolean(user.verified),
+          postsCount,
+          followersCount,
+          followingCount,
+          isFollowing: false,
+          wallet: walletRows[0] || { points: 200, wins: 0, losses: 0 },
+          cosmetics: cosRows[0] || { activeFrameId: "", activeTitleId: "" },
+          xpProfile: computeLevelInfo(xpRows[0]?.xp ?? 0),
+          giftsReceived: {
+            totalCoins: Number(giftRows[0]?.totalCoins || 0),
+            count: Number(giftRows[0]?.count || 0),
+          },
+        },
+      });
+    } catch (err) {
+      res.status(500).json({ error: err instanceof Error ? err.message : "Failed to load member card" });
+    }
+  });
+
+  // ==========================================
+  // 13) ADMIN EMPIRE v4.5 STATS
+  // ==========================================
+  app.get("/api/admin/empire-stats", requireAuth, async (_req: AuthReq, res: Response) => {
+    try {
+      const [stories, marketItems, orders, gifts, wheelSpins, questsClaimed] = await Promise.all([
+        prisma.$queryRaw<{ c: any }[]>`SELECT COUNT(*)::int AS c FROM "SocialStory" WHERE "expiresAt" > CURRENT_TIMESTAMP`.then((r) => Number(r[0]?.c || 0)).catch(() => 0),
+        prisma.$queryRaw<{ c: any }[]>`SELECT COUNT(*)::int AS c FROM "MarketListing"`.then((r) => Number(r[0]?.c || 0)).catch(() => 0),
+        prisma.$queryRaw<{ c: any }[]>`SELECT COUNT(*)::int AS c FROM "MarketOrder"`.then((r) => Number(r[0]?.c || 0)).catch(() => 0),
+        prisma.$queryRaw<{ c: any; coins: any }[]>`SELECT COUNT(*)::int AS c, COALESCE(SUM("coins"), 0)::int AS coins FROM "PostGift"`.then((r) => ({ count: Number(r[0]?.c || 0), coins: Number(r[0]?.coins || 0) })).catch(() => ({ count: 0, coins: 0 })),
+        prisma.$queryRaw<{ c: any }[]>`SELECT COUNT(*)::int AS c FROM "LuckyWheelSpin"`.then((r) => Number(r[0]?.c || 0)).catch(() => 0),
+        prisma.$queryRaw<{ c: any }[]>`SELECT COUNT(*)::int AS c FROM "DailyQuestClaim"`.then((r) => Number(r[0]?.c || 0)).catch(() => 0),
+      ]);
+      res.json({ ok: true, stats: { stories, marketItems, orders, gifts, wheelSpins, questsClaimed } });
+    } catch (err) {
+      res.status(500).json({ error: err instanceof Error ? err.message : "Failed to load empire stats" });
+    }
   });
 }

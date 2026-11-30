@@ -45,6 +45,10 @@ import ReelsModal from "../components/ReelsModal";
 import ArenaModal from "../components/ArenaModal";
 import TournamentsClansModal from "../components/TournamentsClansModal";
 import LuckyWheelModal from "../components/LuckyWheelModal";
+import { QuestsModal } from "../components/QuestsModal";
+import { PostGiftModal } from "../components/PostGiftModal";
+import { MemberProfileModal } from "../components/MemberProfileModal";
+import { apiFetch } from "../services/api";
 import { VIP_FRAMES, VIP_TITLES } from "../components/VipShopModal";
 import { uploadMediaFile } from "../services/mediaUpload";
 import { PulseDot } from "../components/LuxuryMotion";
@@ -201,6 +205,10 @@ export default function FeedScreen({
   const [arenaOpen, setArenaOpen] = useState(false);
   const [tournamentsOpen, setTournamentsOpen] = useState(false);
   const [wheelOpen, setWheelOpen] = useState(false);
+  const [questsOpen, setQuestsOpen] = useState(false);
+  const [royalGiftTarget, setRoyalGiftTarget] = useState<{ postId: string; authorName: string } | null>(null);
+  const [giftsByPost, setGiftsByPost] = useState<Record<string, { totalCoins: number; count: number; topEmojis: string[] }>>({});
+  const [memberCardUserId, setMemberCardUserId] = useState<string | null>(null);
   const [devVaultOpen, setDevVaultOpen] = useState(false);
   const [adminOpen, setAdminOpen] = useState(false);
   const [selectedAuthorId, setSelectedAuthorId] = useState<string | null>(null);
@@ -217,6 +225,11 @@ export default function FeedScreen({
       if (c.length > 0) setCachedPosts(c);
     });
     loadLowDataMode().then((v) => setLowDataMode(v));
+    apiFetch<any>("/api/posts/gifts/summary")
+      .then((res) => {
+        if (res?.giftsByPost) setGiftsByPost(res.giftsByPost);
+      })
+      .catch(() => {});
   }, []);
 
   useEffect(() => {
@@ -632,6 +645,13 @@ export default function FeedScreen({
                 <Text style={{ color: "#FBCFE8", fontSize: 11.5, fontWeight: "900" }}>عجلة الحظ</Text>
               </TouchableOpacity>
               <TouchableOpacity
+                style={[styles.quickHubPill, { backgroundColor: "rgba(14,165,233,0.22)", borderColor: "#38BDF8" }]}
+                onPress={() => setQuestsOpen(true)}
+              >
+                <Text style={{ fontSize: 13 }}>🎯</Text>
+                <Text style={{ color: "#BAE6FD", fontSize: 11.5, fontWeight: "900" }}>المهام والرتب</Text>
+              </TouchableOpacity>
+              <TouchableOpacity
                 style={[styles.quickHubPill, { backgroundColor: "rgba(245,158,11,0.22)", borderColor: "#F59E0B" }]}
                 onPress={() => setArenaOpen(true)}
               >
@@ -765,7 +785,13 @@ export default function FeedScreen({
               <TouchableOpacity
                 style={styles.authorRow}
                 activeOpacity={0.8}
-                onPress={() => setSelectedAuthorId(item.author.id)}
+                onPress={() => {
+                  if (!item.author.id.startsWith("u_")) {
+                    setMemberCardUserId(item.author.id);
+                  } else {
+                    setSelectedAuthorId(item.author.id);
+                  }
+                }}
               >
                 <LinearGradient colors={frameObj ? frameObj.colors : theme.storyGrad} style={styles.miniRing}>
                   {item.author.avatarUri ? (
@@ -984,17 +1010,32 @@ export default function FeedScreen({
                 <TouchableOpacity
                   onPress={() => {
                     setReactionPostId(null);
-                    setGiftPostId(giftPostId === item.id ? null : item.id);
+                    if (!item.id.startsWith("p_") && item.author.id !== currentUser?.id) {
+                      setRoyalGiftTarget({ postId: item.id, authorName: item.author.name });
+                    } else {
+                      setGiftPostId(giftPostId === item.id ? null : item.id);
+                    }
                   }}
                   style={[
                     styles.actionPill,
                     {
-                      backgroundColor: giftPostId === item.id ? theme.primarySoft : theme.surface2,
-                      borderColor: giftPostId === item.id ? theme.borderGlow : theme.border,
+                      backgroundColor:
+                        giftPostId === item.id || giftsByPost[item.id]?.count
+                          ? "rgba(245,158,11,0.18)"
+                          : theme.surface2,
+                      borderColor:
+                        giftPostId === item.id || giftsByPost[item.id]?.count
+                          ? "#F59E0B88"
+                          : theme.border,
                     },
                   ]}
                 >
-                  <Ionicons name="gift-outline" size={17} color={theme.primary} />
+                  <Ionicons name="gift-outline" size={17} color="#F59E0B" />
+                  {giftsByPost[item.id]?.count ? (
+                    <Text style={{ color: "#F59E0B", fontSize: 11, fontWeight: "900" }}>
+                      {giftsByPost[item.id].topEmojis.join("")} {giftsByPost[item.id].totalCoins}🪙
+                    </Text>
+                  ) : null}
                 </TouchableOpacity>
 
                 <TouchableOpacity
@@ -1452,6 +1493,33 @@ export default function FeedScreen({
       <ArenaModal visible={arenaOpen} onClose={() => setArenaOpen(false)} />
       <TournamentsClansModal visible={tournamentsOpen} onClose={() => setTournamentsOpen(false)} />
       <LuckyWheelModal visible={wheelOpen} onClose={() => setWheelOpen(false)} />
+      <QuestsModal visible={questsOpen} onClose={() => setQuestsOpen(false)} />
+      <PostGiftModal
+        visible={Boolean(royalGiftTarget)}
+        postId={royalGiftTarget?.postId || null}
+        authorName={royalGiftTarget?.authorName || ""}
+        onClose={() => setRoyalGiftTarget(null)}
+        onGiftSent={(postId, giftEmoji, coins) => {
+          setGiftsByPost((prev) => {
+            const cur = prev[postId] || { totalCoins: 0, count: 0, topEmojis: [] };
+            const topEmojis = Array.from(new Set([giftEmoji, ...cur.topEmojis])).slice(0, 3);
+            return {
+              ...prev,
+              [postId]: {
+                totalCoins: cur.totalCoins + coins,
+                count: cur.count + 1,
+                topEmojis,
+              },
+            };
+          });
+        }}
+      />
+      <MemberProfileModal
+        visible={Boolean(memberCardUserId)}
+        userId={memberCardUserId}
+        onClose={() => setMemberCardUserId(null)}
+        onStartChat={() => onOpenMessages?.()}
+      />
 
       <DevVaultModal
         visible={devVaultOpen}
