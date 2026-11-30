@@ -1,44 +1,84 @@
 import React, { useState } from "react";
-import { Modal, ScrollView, Share, StyleSheet, Text, TextInput, TouchableOpacity, View } from "react-native";
+import { ActivityIndicator, Modal, ScrollView, Share, StyleSheet, Text, TextInput, TouchableOpacity, View } from "react-native";
 import { Ionicons } from "@expo/vector-icons";
 import { LinearGradient } from "expo-linear-gradient";
 import { useApp } from "../store/AppContext";
+import { apiFetch } from "../services/api";
 
-type AiTool = "ad" | "reels" | "hashtags" | "profit";
+type AiTool = "chat" | "ad" | "reels" | "hashtags" | "profit" | "bio";
 
-export default function ShahinazAiModal({ visible, onClose }: { visible: boolean; onClose: () => void }) {
-  const { theme } = useApp();
+const TONES = ["فخم", "حماسي", "مقنع"];
+
+export default function ShahinazAiModal({
+  visible,
+  onClose,
+  onPublishToFeed,
+}: {
+  visible: boolean;
+  onClose: () => void;
+  onPublishToFeed?: (text: string) => void;
+}) {
+  const { token, theme, setAiDraftForPost, setPendingNavTab } = useApp();
   const [tool, setTool] = useState<AiTool>("ad");
+  const [tone, setTone] = useState("فخم");
   const [topic, setTopic] = useState("");
   const [buyPrice, setBuyPrice] = useState("");
   const [sellPrice, setSellPrice] = useState("");
   const [deliveryCost, setDeliveryCost] = useState("600");
   const [output, setOutput] = useState("");
+  const [loading, setLoading] = useState(false);
 
-  function generateAi() {
+  async function generateAi() {
     const clean = topic.trim() || "ساعة ذكية Ultra";
-    if (tool === "ad") {
-      setOutput(
-        `🔥 عرض خاص وحصري في الجزائر 🇩🇿!\n✨ ${clean} — جودة ممتازة وسعر لا يُنافس!\n\n✅ التوصيل السريع متوفر لـ 58 ولاية 🚚\n💵 الدفع عند الاستلام بكل أمان وثقة\n⚡ الكمية محدودة — احجز طلبك الآن عبر زر الطلب أو في الرسائل الخاصة 👇\n\n#الجزائر #تسوق_أونلاين #توصيل_58_ولاية #SHAHINAZ`
-      );
-    } else if (tool === "reels") {
-      setOutput(
-        `🎬 3 أفكار ريلز ترند حول "${clean}":\n\n1️⃣ [أول 3 ثوانٍ خطّافة]: "أغلب الناس ما يعرفوش هذه الميزة في ${clean}!" ثم استعرض النتيجة بسرعة.\n2️⃣ [مقارنة سريعة]: قبل / بعد تجربة ${clean} مع موسيقى حماسية وسؤال للمتابعين في النهاية.\n3️⃣ [تحدي الولاية]: صوّر ${clean} في مكان مشهور بولايتك واطلب من الناس يكتبوا ولايتهم في التعليقات 👇`
-      );
-    } else if (tool === "hashtags") {
-      const slug = clean.replace(/\s+/g, "_");
-      setOutput(
-        `🏷️ أفضل هاشتاقات لزيادة المشاهدات في الجزائر:\n\n#${slug} #SHAHINAZ #الجزائر #وهران #سطيف #قسنطينة #تجارة_الكترونية_في_الجزائر #توصيل_58_ولاية #ترند_الجزائر #تحدي_الأسبوع`
-      );
+    setLoading(true);
+    try {
+      if (token) {
+        const res = await apiFetch<{ ok: boolean; reply?: string }>("/api/ai/assist", token, {
+          method: "POST",
+          body: JSON.stringify({
+            tool,
+            prompt: clean,
+            tone,
+            buyPrice: Number(buyPrice) || 0,
+            sellPrice: Number(sellPrice) || 0,
+            deliveryCost: Number(deliveryCost) || 600,
+          }),
+        });
+        if (res?.reply) {
+          setOutput(res.reply);
+          return;
+        }
+      }
+      // Graceful offline fallback
+      if (tool === "profit") {
+        const buy = Number(buyPrice) || 0;
+        const sell = Number(sellPrice) || 0;
+        const ship = Number(deliveryCost) || 600;
+        const net = sell - buy - ship;
+        const margin = sell > 0 ? Math.round((net / sell) * 100) : 0;
+        setOutput(
+          `💰 تحليل الربح لمنتج «${clean}»:\n• الشراء: ${buy.toLocaleString("fr-DZ")} دج\n• البيع: ${sell.toLocaleString("fr-DZ")} دج\n• التوصيل: ${ship.toLocaleString("fr-DZ")} دج\n✅ الصافي: ${net.toLocaleString("fr-DZ")} دج (${margin}%)`
+        );
+      } else {
+        setOutput(
+          `✨ إعلان جاهز لـ «${clean}» (${tone}):\n🔥 عرض حصري في الجزائر 🇩🇿!\n🚚 توصيل سريع لـ 58 ولاية مع الدفع عند الاستلام 💵\n👇 راسلنا أو اطلب مباشرة!\n#SHAHINAZ #الجزائر`
+        );
+      }
+    } catch {
+      setOutput(`✨ عرض خاص لـ «${clean}» — توصيل سريع لـ 58 ولاية مع SHAHINAZ 🇩🇿`);
+    } finally {
+      setLoading(false);
+    }
+  }
+
+  function handleSendToPost() {
+    if (!output.trim()) return;
+    setAiDraftForPost(output.trim());
+    onClose();
+    if (onPublishToFeed) {
+      onPublishToFeed(output.trim());
     } else {
-      const buy = Number(buyPrice) || 0;
-      const sell = Number(sellPrice) || 0;
-      const ship = Number(deliveryCost) || 0;
-      const net = sell - buy - ship;
-      const margin = sell > 0 ? Math.round((net / sell) * 100) : 0;
-      setOutput(
-        `💰 تحليل الربح لمنتج "${clean}":\n• سعر الشراء: ${buy.toLocaleString("fr-DZ")} دج\n• سعر البيع: ${sell.toLocaleString("fr-DZ")} دج\n• التوصيل/المصاريف: ${ship.toLocaleString("fr-DZ")} دج\n━━━━━━━━━━━━━━━\n${net >= 0 ? "✅" : "⚠️"} الربح الصافي للقطعة: ${net.toLocaleString("fr-DZ")} دج (${margin}%)\n📈 ربح 30 طلب شهرياً: ${(net * 30).toLocaleString("fr-DZ")} دج`
-      );
+      setPendingNavTab("create");
     }
   }
 
@@ -52,20 +92,25 @@ export default function ShahinazAiModal({ visible, onClose }: { visible: boolean
               <LinearGradient colors={theme.btnGrad} style={styles.aiIcon}>
                 <Ionicons name="sparkles" size={16} color={theme.btnText} />
               </LinearGradient>
-              <Text style={[styles.title, { color: theme.text }]}>استوديو SHAHINAZ AI الذكي</Text>
+              <View style={{ alignItems: "flex-end" }}>
+                <Text style={[styles.title, { color: theme.text }]}>SHAHINAZ AI Pro الذكي 🤖</Text>
+                <Text style={{ color: theme.muted, fontSize: 10.5 }}>مساعدك للمحتوى والتجارة الإلكترونية</Text>
+              </View>
             </View>
             <TouchableOpacity onPress={onClose} style={[styles.closeBtn, { backgroundColor: theme.surface2 }]}>
               <Ionicons name="close" size={20} color={theme.text} />
             </TouchableOpacity>
           </View>
 
-          <ScrollView showsVerticalScrollIndicator={false} contentContainerStyle={{ gap: 12, paddingBottom: 24 }}>
+          <ScrollView showsVerticalScrollIndicator={false} contentContainerStyle={{ gap: 12, paddingBottom: 26 }}>
             <View style={styles.toolsGrid}>
               {[
-                { key: "ad", label: "✍️ كاتب إعلانات" },
-                { key: "reels", label: "🎬 أفكار ريلز" },
+                { key: "ad", label: "✍️ إعلان 58 ولاية" },
+                { key: "chat", label: "💬 استشارة ذكية" },
+                { key: "reels", label: "🎬 سيناريو ريلز" },
+                { key: "profit", label: "💰 حاسبة ربح" },
                 { key: "hashtags", label: "🏷️ هاشتاقات" },
-                { key: "profit", label: "💰 حاسبة ربح دج" },
+                { key: "bio", label: "✨ بايو VIP" },
               ].map((t) => {
                 const active = tool === t.key;
                 return (
@@ -83,7 +128,7 @@ export default function ShahinazAiModal({ visible, onClose }: { visible: boolean
                       setOutput("");
                     }}
                   >
-                    <Text style={{ color: active ? theme.primary : theme.muted, fontSize: 12.5, fontWeight: "800" }}>
+                    <Text style={{ color: active ? theme.primary : theme.muted, fontSize: 12, fontWeight: "800" }}>
                       {t.label}
                     </Text>
                   </TouchableOpacity>
@@ -91,9 +136,41 @@ export default function ShahinazAiModal({ visible, onClose }: { visible: boolean
               })}
             </View>
 
+            {tool === "ad" && (
+              <View style={{ flexDirection: "row-reverse", gap: 7, alignItems: "center" }}>
+                <Text style={{ color: theme.muted, fontSize: 11.5, fontWeight: "800" }}>الأسلوب:</Text>
+                {TONES.map((tn) => {
+                  const act = tone === tn;
+                  return (
+                    <TouchableOpacity
+                      key={tn}
+                      onPress={() => setTone(tn)}
+                      style={[
+                        styles.tonePill,
+                        {
+                          backgroundColor: act ? theme.primarySoft : theme.surface,
+                          borderColor: act ? theme.primary : theme.border,
+                        },
+                      ]}
+                    >
+                      <Text style={{ color: act ? theme.primary : theme.muted, fontSize: 11.5, fontWeight: "800" }}>{tn}</Text>
+                    </TouchableOpacity>
+                  );
+                })}
+              </View>
+            )}
+
             <TextInput
               style={[styles.input, { backgroundColor: theme.surface, color: theme.text, borderColor: theme.border }]}
-              placeholder={tool === "profit" ? "اسم المنتج (مثال: ساعة ذكية)" : "اكتب اسم المنتج أو الفكرة هنا..."}
+              placeholder={
+                tool === "chat"
+                  ? "اسأل أي سؤال (مثال: كيف أزيد مبيعاتي أو نقاطي؟)"
+                  : tool === "profit"
+                  ? "اسم المنتج (مثال: مدفأة شتوية / ساعة ذكية)"
+                  : tool === "bio"
+                  ? "مجالك أو اسم متجرك (مثال: مصور من وهران)"
+                  : "اكتب اسم المنتج أو الفكرة هنا..."
+              }
               placeholderTextColor={theme.muted}
               value={topic}
               onChangeText={setTopic}
@@ -128,23 +205,38 @@ export default function ShahinazAiModal({ visible, onClose }: { visible: boolean
               </View>
             )}
 
-            <TouchableOpacity onPress={generateAi} activeOpacity={0.88}>
+            <TouchableOpacity onPress={generateAi} disabled={loading} activeOpacity={0.88}>
               <LinearGradient colors={theme.btnGrad} start={{ x: 0, y: 0 }} end={{ x: 1, y: 0 }} style={styles.genBtn}>
-                <Ionicons name="sparkles" size={17} color={theme.btnText} />
-                <Text style={{ color: theme.btnText, fontWeight: "900", fontSize: 13.5 }}>توليد النتيجة فوراً ⚡</Text>
+                {loading ? (
+                  <ActivityIndicator color={theme.btnText} />
+                ) : (
+                  <>
+                    <Ionicons name="sparkles" size={17} color={theme.btnText} />
+                    <Text style={{ color: theme.btnText, fontWeight: "900", fontSize: 13.5 }}>توليد النتيجة الآن ⚡</Text>
+                  </>
+                )}
               </LinearGradient>
             </TouchableOpacity>
 
             {!!output && (
               <View style={[styles.outCard, { backgroundColor: theme.surface, borderColor: theme.borderGlow }]}>
                 <Text style={[styles.outText, { color: theme.text }]}>{output}</Text>
-                <TouchableOpacity
-                  style={[styles.shareBtn, { backgroundColor: theme.primarySoft, borderColor: theme.borderGlow }]}
-                  onPress={() => Share.share({ message: output })}
-                >
-                  <Ionicons name="share-social-outline" size={16} color={theme.primary} />
-                  <Text style={{ color: theme.primary, fontWeight: "800", fontSize: 12.5 }}>نسخ / مشاركة النتيجة</Text>
-                </TouchableOpacity>
+                <View style={{ flexDirection: "row-reverse", gap: 8 }}>
+                  <TouchableOpacity
+                    style={[styles.shareBtn, { flex: 1, backgroundColor: theme.primarySoft, borderColor: theme.borderGlow }]}
+                    onPress={handleSendToPost}
+                  >
+                    <Ionicons name="rocket-outline" size={16} color={theme.primary} />
+                    <Text style={{ color: theme.primary, fontWeight: "900", fontSize: 12 }}>انشر في الرئيسية 🚀</Text>
+                  </TouchableOpacity>
+                  <TouchableOpacity
+                    style={[styles.shareBtn, { flex: 1, backgroundColor: theme.surface2, borderColor: theme.border }]}
+                    onPress={() => Share.share({ message: output })}
+                  >
+                    <Ionicons name="share-social-outline" size={16} color={theme.text} />
+                    <Text style={{ color: theme.text, fontWeight: "800", fontSize: 12 }}>مشاركة / نسخ</Text>
+                  </TouchableOpacity>
+                </View>
               </View>
             )}
           </ScrollView>
@@ -161,7 +253,7 @@ const styles = StyleSheet.create({
     borderTopRightRadius: 30,
     paddingHorizontal: 16,
     paddingTop: 10,
-    maxHeight: "86%",
+    maxHeight: "88%",
     borderTopWidth: 1.2,
   },
   handle: {
@@ -178,8 +270,8 @@ const styles = StyleSheet.create({
     alignItems: "center",
     marginBottom: 12,
   },
-  aiIcon: { width: 32, height: 32, borderRadius: 11, alignItems: "center", justifyContent: "center" },
-  title: { fontSize: 16, fontWeight: "900" },
+  aiIcon: { width: 34, height: 34, borderRadius: 12, alignItems: "center", justifyContent: "center" },
+  title: { fontSize: 15.5, fontWeight: "900" },
   closeBtn: {
     width: 34,
     height: 34,
@@ -187,14 +279,15 @@ const styles = StyleSheet.create({
     alignItems: "center",
     justifyContent: "center",
   },
-  toolsGrid: { flexDirection: "row-reverse", flexWrap: "wrap", gap: 8 },
+  toolsGrid: { flexDirection: "row-reverse", flexWrap: "wrap", gap: 7 },
   toolChip: {
-    width: "48.5%",
-    paddingVertical: 11,
-    borderRadius: 14,
+    width: "31.8%",
+    paddingVertical: 10,
+    borderRadius: 13,
     borderWidth: 1,
     alignItems: "center",
   },
+  tonePill: { paddingHorizontal: 12, paddingVertical: 5, borderRadius: 999, borderWidth: 1 },
   input: {
     borderRadius: 14,
     paddingHorizontal: 14,
@@ -223,7 +316,7 @@ const styles = StyleSheet.create({
     alignItems: "center",
     gap: 6,
     borderRadius: 12,
-    padding: 11,
+    padding: 10,
     borderWidth: 1,
   },
 });

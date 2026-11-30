@@ -44,6 +44,8 @@ import FriendsModal from "../components/FriendsModal";
 import ReelsModal from "../components/ReelsModal";
 import ArenaModal from "../components/ArenaModal";
 import TournamentsClansModal from "../components/TournamentsClansModal";
+import LuckyWheelModal from "../components/LuckyWheelModal";
+import { VIP_FRAMES, VIP_TITLES } from "../components/VipShopModal";
 import { uploadMediaFile } from "../services/mediaUpload";
 import { PulseDot } from "../components/LuxuryMotion";
 
@@ -151,12 +153,17 @@ export default function FeedScreen({
     rolePermissions,
     followingUserIds,
     blockedUserIds,
+    cosmeticsMap,
+    pendingArenaCode,
+    setExploreSearchSeed,
+    setPendingNavTab,
     toggleFollowUser,
     toggleLike,
     setReaction,
     sendPostGift,
     toggleSave,
     addComment,
+    deleteMyPost,
     votePoll,
     addStory,
     markStorySeen,
@@ -172,6 +179,8 @@ export default function FeedScreen({
 
   const [refreshing, setRefreshing] = useState(false);
   const [feedMode, setFeedMode] = useState<"foryou" | "following" | "trending">("foryou");
+  const [searchOpen, setSearchOpen] = useState(false);
+  const [feedQuery, setFeedQuery] = useState("");
   const [commentingPostId, setCommentingPostId] = useState<string | null>(null);
   const [reactionPostId, setReactionPostId] = useState<string | null>(null);
   const [giftPostId, setGiftPostId] = useState<string | null>(null);
@@ -191,6 +200,7 @@ export default function FeedScreen({
   const [reelsOpen, setReelsOpen] = useState(false);
   const [arenaOpen, setArenaOpen] = useState(false);
   const [tournamentsOpen, setTournamentsOpen] = useState(false);
+  const [wheelOpen, setWheelOpen] = useState(false);
   const [devVaultOpen, setDevVaultOpen] = useState(false);
   const [adminOpen, setAdminOpen] = useState(false);
   const [selectedAuthorId, setSelectedAuthorId] = useState<string | null>(null);
@@ -210,6 +220,12 @@ export default function FeedScreen({
   }, []);
 
   useEffect(() => {
+    if (pendingArenaCode) {
+      setArenaOpen(true);
+    }
+  }, [pendingArenaCode]);
+
+  useEffect(() => {
     if (posts.length > 0) {
       saveCachedFeed(posts);
     }
@@ -226,15 +242,25 @@ export default function FeedScreen({
   const effectivePosts = posts.length > 0 ? posts : cachedPosts;
 
   const displayedPosts = React.useMemo(() => {
+    let base: Post[];
     if (feedMode === "following") {
       const f = effectivePosts.filter((p) => followingUserIds.includes(p.author.id) || p.author.id === currentUser?.id);
-      return f.length > 0 ? f : effectivePosts;
+      base = f.length > 0 ? f : effectivePosts;
+    } else if (feedMode === "trending") {
+      base = rankTrendingPosts(effectivePosts);
+    } else {
+      base = rankForYouPosts(effectivePosts, followingUserIds, currentUser?.id);
     }
-    if (feedMode === "trending") {
-      return rankTrendingPosts(effectivePosts);
-    }
-    return rankForYouPosts(effectivePosts, followingUserIds, currentUser?.id);
-  }, [effectivePosts, feedMode, followingUserIds, currentUser]);
+    const q = feedQuery.trim().toLowerCase();
+    if (!q) return base;
+    return base.filter(
+      (p) =>
+        p.content.toLowerCase().includes(q) ||
+        p.author.name.toLowerCase().includes(q) ||
+        p.author.username.toLowerCase().includes(q) ||
+        (p.location || "").toLowerCase().includes(q)
+    );
+  }, [effectivePosts, feedMode, followingUserIds, currentUser, feedQuery]);
 
   const versionTapCountRef = useRef(0);
   const versionTapTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
@@ -311,6 +337,24 @@ export default function FeedScreen({
   }
 
   function openPostMenu(post: Post) {
+    if (currentUser && post.author.id === currentUser.id) {
+      Alert.alert("خيارات منشورك", "تحكم سريع في هذا المنشور", [
+        {
+          text: "🚀 مشاركة المنشور",
+          onPress: () => Share.share({ message: `${post.author.name} على SHAHINAZ:\n${post.content}` }),
+        },
+        {
+          text: "🗑️ حذف المنشور نهائياً",
+          style: "destructive",
+          onPress: () => {
+            deleteMyPost(post.id);
+            Alert.alert("تم الحذف", "تم حذف منشورك بنجاح.");
+          },
+        },
+        { text: "إلغاء", style: "cancel" },
+      ]);
+      return;
+    }
     Alert.alert("خيارات المنشور", `منشور بواسطة ${post.author.name}`, [
       {
         text: "🚩 إبلاغ عن محتوى مخالف",
@@ -375,7 +419,7 @@ export default function FeedScreen({
                 <View style={{ alignItems: "flex-end" }}>
                   <Text style={[styles.brand, { color: theme.text }]}>SHAHINAZ</Text>
                   <Text style={{ color: theme.primary, fontSize: 9, fontWeight: "900", letterSpacing: 1.5, marginTop: -2 }}>
-                    ROYAL 5.0
+                    EMPIRE 4.0
                   </Text>
                 </View>
               </TouchableOpacity>
@@ -393,6 +437,16 @@ export default function FeedScreen({
                 >
                   <Ionicons name="flame" size={13} color={theme.primary} />
                   <Text style={{ color: theme.primary, fontSize: 11.5, fontWeight: "900" }}>{streakDays}</Text>
+                </TouchableOpacity>
+
+                <TouchableOpacity
+                  style={[styles.glassIconBtn, { backgroundColor: searchOpen ? theme.primarySoft : theme.surface, borderColor: searchOpen ? theme.primary : theme.border }]}
+                  onPress={() => {
+                    if (searchOpen) setFeedQuery("");
+                    setSearchOpen((v) => !v);
+                  }}
+                >
+                  <Ionicons name="search" size={17} color={searchOpen ? theme.primary : theme.text} />
                 </TouchableOpacity>
 
                 <TouchableOpacity
@@ -430,6 +484,25 @@ export default function FeedScreen({
                 </TouchableOpacity>
               </View>
             </View>
+
+            {searchOpen && (
+              <View style={{ marginHorizontal: 14, marginBottom: 8, flexDirection: "row-reverse", alignItems: "center", gap: 8, backgroundColor: theme.surface, borderColor: theme.borderGlow, borderWidth: 1, borderRadius: 14, paddingHorizontal: 12, paddingVertical: 8 }}>
+                <Ionicons name="search" size={16} color={theme.primary} />
+                <TextInput
+                  style={{ flex: 1, color: theme.text, textAlign: "right", fontSize: 13 }}
+                  placeholder="ابحث داخل الرئيسية (منشور، ولاية، اسم)..."
+                  placeholderTextColor={theme.muted}
+                  value={feedQuery}
+                  onChangeText={setFeedQuery}
+                  autoFocus
+                />
+                {!!feedQuery && (
+                  <TouchableOpacity onPress={() => setFeedQuery("")}>
+                    <Ionicons name="close-circle" size={17} color={theme.muted} />
+                  </TouchableOpacity>
+                )}
+              </View>
+            )}
 
             {!!announcement && (
               <LinearGradient
@@ -552,6 +625,13 @@ export default function FeedScreen({
               contentContainerStyle={{ paddingHorizontal: 14, gap: 8, paddingTop: 4, paddingBottom: 4 }}
             >
               <TouchableOpacity
+                style={[styles.quickHubPill, { backgroundColor: "rgba(219,39,119,0.22)", borderColor: "#F472B6" }]}
+                onPress={() => setWheelOpen(true)}
+              >
+                <Text style={{ fontSize: 13 }}>🎡</Text>
+                <Text style={{ color: "#FBCFE8", fontSize: 11.5, fontWeight: "900" }}>عجلة الحظ</Text>
+              </TouchableOpacity>
+              <TouchableOpacity
                 style={[styles.quickHubPill, { backgroundColor: "rgba(245,158,11,0.22)", borderColor: "#F59E0B" }]}
                 onPress={() => setArenaOpen(true)}
               >
@@ -564,6 +644,13 @@ export default function FeedScreen({
               >
                 <Ionicons name="trophy" size={14} color="#34D399" />
                 <Text style={{ color: "#6EE7B7", fontSize: 11.5, fontWeight: "900" }}>🏆 بطولات وقبائل</Text>
+              </TouchableOpacity>
+              <TouchableOpacity
+                style={[styles.quickHubPill, { backgroundColor: theme.surface, borderColor: theme.borderGlow }]}
+                onPress={() => setAiOpen(true)}
+              >
+                <Ionicons name="sparkles" size={13} color={theme.primary} />
+                <Text style={{ color: theme.primary, fontSize: 11.5, fontWeight: "900" }}>AI برو 🤖</Text>
               </TouchableOpacity>
               <TouchableOpacity
                 style={[styles.quickHubPill, { backgroundColor: theme.primarySoft, borderColor: theme.borderGlow }]}
@@ -610,16 +697,8 @@ export default function FeedScreen({
               >
                 <Ionicons name="card-outline" size={14} color={theme.primary} />
                 <Text style={{ color: theme.text, fontSize: 11.5, fontWeight: "800" }}>
-                  محفظتي ({currentUser?.points ?? 150} 🪙)
+                  محفظتي ({(currentUser?.points ?? 150).toLocaleString("fr-DZ")} 🪙)
                 </Text>
-              </TouchableOpacity>
-
-              <TouchableOpacity
-                style={[styles.quickHubPill, { backgroundColor: theme.surface, borderColor: theme.border }]}
-                onPress={() => setAiOpen(true)}
-              >
-                <Ionicons name="sparkles" size={13} color={theme.primary} />
-                <Text style={{ color: theme.text, fontSize: 11.5, fontWeight: "800" }}>استوديو AI</Text>
               </TouchableOpacity>
 
               <TouchableOpacity
@@ -627,7 +706,7 @@ export default function FeedScreen({
                 onPress={() => setThemeOpen(true)}
               >
                 <Ionicons name="color-palette" size={14} color={theme.primary} />
-                <Text style={{ color: theme.text, fontSize: 11.5, fontWeight: "800" }}>6 ثيمات ملكية</Text>
+                <Text style={{ color: theme.text, fontSize: 11.5, fontWeight: "800" }}>6 ثيمات</Text>
               </TouchableOpacity>
             </ScrollView>
 
@@ -661,7 +740,17 @@ export default function FeedScreen({
             </View>
           </View>
         }
-        renderItem={({ item }) => (
+        renderItem={({ item }) => {
+          const authorCosm = cosmeticsMap[item.author.id];
+          const frameObj = authorCosm?.activeFrameId
+            ? VIP_FRAMES.find((f) => f.id === authorCosm.activeFrameId)
+            : undefined;
+          const titleObj = authorCosm?.activeTitleId
+            ? VIP_TITLES.find((t) => t.id === authorCosm.activeTitleId)
+            : undefined;
+          const postTags = Array.from(new Set(item.content.match(/#[\p{L}\p{N}_]+/gu) || [])).slice(0, 4);
+
+          return (
           <View
             style={[
               styles.postCard,
@@ -678,7 +767,7 @@ export default function FeedScreen({
                 activeOpacity={0.8}
                 onPress={() => setSelectedAuthorId(item.author.id)}
               >
-                <LinearGradient colors={theme.storyGrad} style={styles.miniRing}>
+                <LinearGradient colors={frameObj ? frameObj.colors : theme.storyGrad} style={styles.miniRing}>
                   {item.author.avatarUri ? (
                     <Image source={{ uri: item.author.avatarUri }} style={styles.postAvatar} />
                   ) : (
@@ -688,9 +777,14 @@ export default function FeedScreen({
                   )}
                 </LinearGradient>
                 <View style={{ alignItems: "flex-end" }}>
-                  <View style={{ flexDirection: "row-reverse", alignItems: "center", gap: 5 }}>
+                  <View style={{ flexDirection: "row-reverse", alignItems: "center", gap: 5, flexWrap: "wrap" }}>
                     <Text style={[styles.authorName, { color: theme.text }]}>{item.author.name}</Text>
                     {item.author.verified && <Ionicons name="checkmark-circle" size={14} color={theme.verified} />}
+                    {titleObj && (
+                      <View style={{ backgroundColor: titleObj.bg, paddingHorizontal: 6, paddingVertical: 1.5, borderRadius: 999 }}>
+                        <Text style={{ color: titleObj.color, fontSize: 9.5, fontWeight: "900" }}>{titleObj.label}</Text>
+                      </View>
+                    )}
                     {item.isPinned && (
                       <View style={[styles.pinnedPill, { backgroundColor: theme.primarySoft }]}>
                         <Text style={{ color: theme.primary, fontSize: 9.5, fontWeight: "900" }}>📌 مثبّت</Text>
@@ -773,7 +867,7 @@ export default function FeedScreen({
               </LinearGradient>
             ) : null}
 
-            {/* Caption & Interactive Poll */}
+            {/* Caption, Tappable Hashtags & Interactive Poll */}
             <View style={styles.captionWrap}>
               {!!item.content && !item.bgColor && (
                 <Text style={[styles.captionText, { color: theme.text }]}>
@@ -782,6 +876,30 @@ export default function FeedScreen({
                   )}
                   {item.content}
                 </Text>
+              )}
+
+              {postTags.length > 0 && (
+                <View style={{ flexDirection: "row-reverse", flexWrap: "wrap", gap: 6, marginTop: 6 }}>
+                  {postTags.map((tag) => (
+                    <TouchableOpacity
+                      key={tag}
+                      onPress={() => {
+                        setExploreSearchSeed(tag);
+                        setPendingNavTab("explore");
+                      }}
+                      style={{
+                        backgroundColor: theme.primarySoft,
+                        borderColor: theme.borderGlow,
+                        borderWidth: 0.8,
+                        paddingHorizontal: 9,
+                        paddingVertical: 3,
+                        borderRadius: 999,
+                      }}
+                    >
+                      <Text style={{ color: theme.primary, fontSize: 11, fontWeight: "800" }}>{tag}</Text>
+                    </TouchableOpacity>
+                  ))}
+                </View>
               )}
 
               {item.poll && (
@@ -980,7 +1098,8 @@ export default function FeedScreen({
               </View>
             )}
           </View>
-        )}
+          );
+        }}
       />
 
       {/* Full-Screen Animated Story Viewer */}
@@ -1316,7 +1435,7 @@ export default function FeedScreen({
 
               {/* Stealth 5-Tap Developer Entry Footer */}
               <TouchableOpacity activeOpacity={0.7} onPress={handleSecretVersionTap} style={styles.versionFooter}>
-                <Text style={[styles.versionText, { color: theme.muted }]}>SHAHINAZ v2.0.0 · Native Live & Friends</Text>
+                <Text style={[styles.versionText, { color: theme.muted }]}>SHAHINAZ 4.0 · Empire Platinum</Text>
               </TouchableOpacity>
             </ScrollView>
           </View>
@@ -1324,7 +1443,7 @@ export default function FeedScreen({
       </Modal>
 
       <DailyStreakModal visible={streakOpen} onClose={() => setStreakOpen(false)} />
-      <ShahinazAiModal visible={aiOpen} onClose={() => setAiOpen(false)} />
+      <ShahinazAiModal visible={aiOpen} onClose={() => setAiOpen(false)} onPublishToFeed={() => onOpenCreate?.()} />
       <ThemeStudioModal visible={themeOpen} onClose={() => setThemeOpen(false)} />
       <LiveStreamModal visible={liveOpen} onClose={() => setLiveOpen(false)} />
       <WalletModal visible={walletOpen} onClose={() => setWalletOpen(false)} />
@@ -1332,6 +1451,7 @@ export default function FeedScreen({
       <ReelsModal visible={reelsOpen} onClose={() => setReelsOpen(false)} onCreateReel={() => onOpenCreate?.()} />
       <ArenaModal visible={arenaOpen} onClose={() => setArenaOpen(false)} />
       <TournamentsClansModal visible={tournamentsOpen} onClose={() => setTournamentsOpen(false)} />
+      <LuckyWheelModal visible={wheelOpen} onClose={() => setWheelOpen(false)} />
 
       <DevVaultModal
         visible={devVaultOpen}

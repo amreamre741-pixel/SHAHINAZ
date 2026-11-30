@@ -22,7 +22,7 @@ import ProfileScreen from "./src/screens/ProfileScreen";
 type Tab = "feed" | "explore" | "create" | "messages" | "profile";
 
 function MainApp() {
-  const { currentUser, chats, theme, devHudEnabled, adminToggleDevHud } = useApp();
+  const { currentUser, chats, theme, devHudEnabled, adminToggleDevHud, pendingNavTab, setPendingNavTab } = useApp();
   const [tab, setTab] = useState<Tab>("feed");
   const [hudAdminOpen, setHudAdminOpen] = useState(false);
   const unreadMessages = chats.reduce((sum, c) => sum + c.unread, 0);
@@ -30,6 +30,13 @@ function MainApp() {
   useEffect(() => {
     devTelemetry.installGlobalHooks();
   }, []);
+
+  useEffect(() => {
+    if (pendingNavTab) {
+      setTab(pendingNavTab);
+      setPendingNavTab(null);
+    }
+  }, [pendingNavTab]);
 
   if (!currentUser) {
     return (

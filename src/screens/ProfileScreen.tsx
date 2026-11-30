@@ -23,6 +23,7 @@ import DailyStreakModal from "../components/DailyStreakModal";
 import ThemeStudioModal from "../components/ThemeStudioModal";
 import WalletModal from "../components/WalletModal";
 import FriendsModal from "../components/FriendsModal";
+import LuckyWheelModal from "../components/LuckyWheelModal";
 import VipShopModal, {
   EquippedCosmetics,
   loadVipCosmetics,
@@ -50,6 +51,7 @@ export default function ProfileScreen() {
     blockedUserIds,
     adminPin,
     theme,
+    cosmeticsMap,
     updateProfile,
     togglePrivateAccount,
     toggleLike,
@@ -65,6 +67,7 @@ export default function ProfileScreen() {
   const [devVaultOpen, setDevVaultOpen] = useState(false);
   const [analyticsOpen, setAnalyticsOpen] = useState(false);
   const [streakOpen, setStreakOpen] = useState(false);
+  const [wheelOpen, setWheelOpen] = useState(false);
   const [themeOpen, setThemeOpen] = useState(false);
   const [walletOpen, setWalletOpen] = useState(false);
   const [friendsOpen, setFriendsOpen] = useState(false);
@@ -86,8 +89,9 @@ export default function ProfileScreen() {
     loadVipCosmetics().then(setCosmetics);
   }, []);
 
-  const activeFrame = VIP_FRAMES.find((f) => f.id === cosmetics.activeFrameId);
-  const activeTitle = VIP_TITLES.find((t) => t.id === cosmetics.activeTitleId);
+  const cloudCosm = currentUser ? cosmeticsMap[currentUser.id] : undefined;
+  const activeFrame = VIP_FRAMES.find((f) => f.id === (cosmetics.activeFrameId || cloudCosm?.activeFrameId));
+  const activeTitle = VIP_TITLES.find((t) => t.id === (cosmetics.activeTitleId || cloudCosm?.activeTitleId));
 
   const selectedPost = useMemo(
     () => posts.find((p) => p.id === selectedPostId) || null,
@@ -273,6 +277,12 @@ export default function ProfileScreen() {
             onPress={() => setVipShopOpen(true)}
           >
             <Text style={{ color: "#FDE68A", fontSize: 11.5, fontWeight: "900" }}>👑 إطارات وألقاب VIP</Text>
+          </TouchableOpacity>
+          <TouchableOpacity
+            style={[styles.badgePill, { backgroundColor: "rgba(219,39,119,0.22)", borderColor: "#F472B6" }]}
+            onPress={() => setWheelOpen(true)}
+          >
+            <Text style={{ color: "#FBCFE8", fontSize: 11.5, fontWeight: "900" }}>🎡 عجلة الحظ</Text>
           </TouchableOpacity>
         </View>
 
@@ -566,7 +576,7 @@ export default function ProfileScreen() {
             onPress={handleSecretVersionTap}
             style={{ alignItems: "center", paddingTop: 14, paddingBottom: 6 }}
           >
-            <Text style={{ color: theme.muted, fontSize: 11.5 }}>SHAHINAZ Ultra 5.0 · Royal Platinum</Text>
+            <Text style={{ color: theme.muted, fontSize: 11.5 }}>SHAHINAZ 4.0 · Empire Platinum</Text>
           </TouchableOpacity>
         </View>
       )}
@@ -735,6 +745,7 @@ export default function ProfileScreen() {
       </Modal>
 
       <DailyStreakModal visible={streakOpen} onClose={() => setStreakOpen(false)} />
+      <LuckyWheelModal visible={wheelOpen} onClose={() => setWheelOpen(false)} />
       <ThemeStudioModal visible={themeOpen} onClose={() => setThemeOpen(false)} />
       <WalletModal visible={walletOpen} onClose={() => setWalletOpen(false)} />
       <FriendsModal visible={friendsOpen} onClose={() => setFriendsOpen(false)} />

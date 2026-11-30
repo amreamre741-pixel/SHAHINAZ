@@ -15,6 +15,7 @@ import {
   View,
 } from "react-native";
 import { Audio } from "expo-av";
+import * as ImagePicker from "expo-image-picker";
 import { Ionicons } from "@expo/vector-icons";
 import { LinearGradient } from "expo-linear-gradient";
 import { useApp } from "../store/AppContext";
@@ -31,6 +32,7 @@ const GRID_SIZE = (SCREEN_WIDTH - 36) / 3;
 
 const TRENDING_TAGS = ["#الجزائر", "#تحدي_الأسبوع", "#SHAHINAZ", "#وهران", "#تجارة"];
 const WILAYA_FILTERS = ["الكل", "الجزائر", "وهران", "سطيف", "قسنطينة", "عنابة"];
+const MARKET_CATEGORIES = ["الكل", "إلكترونيات 📱", "أزياء 👕", "منزل 🏠", "سيارات 🚗", "خدمات ⚡"];
 
 const SHOP_REELS = [
   {
@@ -100,8 +102,13 @@ export default function ExploreScreen() {
     audioRoomsEnabled,
     rolePermissions,
     theme,
+    exploreSearchSeed,
+    setExploreSearchSeed,
+    setPendingNavTab,
+    startChatWithUser,
     toggleFollowUser,
     addMarketItem,
+    deleteMarketItem,
     createAudioRoom,
     placeCodOrder,
     toggleLike,
@@ -111,6 +118,7 @@ export default function ExploreScreen() {
   const [mode, setMode] = useState<"explore" | "reels" | "rooms" | "market">("explore");
   const [q, setQ] = useState("");
   const [wilayaFilter, setWilayaFilter] = useState("الكل");
+  const [catFilter, setCatFilter] = useState("الكل");
   const [ordersOpen, setOrdersOpen] = useState(false);
   const [aiOpen, setAiOpen] = useState(false);
   const [fullReelsOpen, setFullReelsOpen] = useState(false);
@@ -120,13 +128,27 @@ export default function ExploreScreen() {
   const [commentReelId, setCommentReelId] = useState<string | null>(null);
   const [reelCommentDraft, setReelCommentDraft] = useState("");
 
+  useEffect(() => {
+    if (exploreSearchSeed) {
+      setMode("explore");
+      setQ(exploreSearchSeed);
+      setExploreSearchSeed("");
+    }
+  }, [exploreSearchSeed]);
+
   const previewPost = useMemo(
     () => posts.find((p) => p.id === previewPostId) || null,
     [posts, previewPostId]
   );
 
   const [challengeOpen, setChallengeOpen] = useState(false);
-  const [codProduct, setCodProduct] = useState<{ title: string; priceDzd: number; phone: string } | null>(null);
+  const [codProduct, setCodProduct] = useState<{
+    listingId?: string;
+    sellerId?: string;
+    title: string;
+    priceDzd: number;
+    phone: string;
+  } | null>(null);
   const [buyerName, setBuyerName] = useState("");
   const [buyerPhone, setBuyerPhone] = useState("");
   const [buyerWilaya, setBuyerWilaya] = useState("16 - الجزائر العاصمة");
@@ -151,6 +173,39 @@ export default function ExploreScreen() {
     };
   }, []);
 
+  // Poll real cloud voice clips when inside a real cloud AudioRoom
+  useEffect(() => {
+    if (!activeRoom || !token || !activeRoom.isReal) {
+      setRoomVoiceClips([]);
+      return;
+    }
+    let alive = true;
+    async function loadRoomClips() {
+      try {
+        const rows = await apiFetch<any[]>(`/api/rooms/${activeRoom!.id}/messages`, token);
+        if (alive && Array.isArray(rows)) {
+          setRoomVoiceClips(
+            rows
+              .filter((r) => !!r.audioUrl)
+              .map((r) => ({
+                id: r.id,
+                user: r.user?.name || "متحدث",
+                audioUri: r.audioUrl,
+                durationSec: Number(r.durationSec) || 1,
+                time: new Date(r.createdAt).toLocaleTimeString("ar-DZ", { hour: "2-digit", minute: "2-digit" }),
+              }))
+          );
+        }
+      } catch {}
+    }
+    loadRoomClips();
+    const timer = setInterval(loadRoomClips, 3200);
+    return () => {
+      alive = false;
+      clearInterval(timer);
+    };
+  }, [activeRoom?.id, token]);
+
   async function handleToggleRoomMic() {
     if (!activeRoom) return;
     if (!micOn) {
@@ -167,7 +222,7 @@ export default function ExploreScreen() {
         setRoomRecSec(1);
         roomTimerRef.current = setInterval(() => setRoomRecSec((s) => s + 1), 1000);
       } catch {
-        Alert.alert("تنبيه", "تعذر تشغيل الميكروفون — تأكد من تثبيت إصدار v2.0.0.");
+        Alert.alert("تنبيه", "تعذر تشغيل الميكروفون — تأكد من منح صلاحية الصوت.");
       }
     } else {
       if (roomTimerRef.current) clearInterval(roomTimerRef.current);
@@ -194,9 +249,7 @@ export default function ExploreScreen() {
               }).catch(() => {});
             }
           }
-        } catch {
-          // ignore
-        }
+        } catch {}
       }
     }
   }
@@ -206,6 +259,30 @@ export default function ExploreScreen() {
   const [pPrice, setPPrice] = useState("");
   const [pCity, setPCity] = useState("");
   const [pPhone, setPPhone] = useState("");
+  const [pCategory, setPCategory] = useState("إلكترونيات 📱");
+  const [pImageUri, setPImageUri] = useState<string | undefined>(undefined);
+  const [uploadingProductImg, setUploadingProductImg] = useState(false);
+
+  async function pickProductImage() {
+    const perm = await ImagePicker.requestMediaLibraryPermissionsAsync();
+    if (!perm.granted) {
+      Alert.alert("الصلاحية مطلوبة", "يرجى السماح بالوصول للصور لاختيار صورة المنتج.");
+      return;
+    }
+    const res = await ImagePicker.launchImageLibraryAsync({
+      mediaTypes: ImagePicker.MediaTypeOptions.Images,
+      quality: 0.72,
+    });
+    if (!res.canceled && res.assets[0]?.uri) {
+      setUploadingProductImg(true);
+      try {
+        const uploaded = await uploadMediaFile(res.assets[0].uri, "image/jpeg", token);
+        setPImageUri(uploaded);
+      } finally {
+        setUploadingProductImg(false);
+      }
+    }
+  }
 
   const filteredPosts = useMemo(() => {
     const s = q.trim().replace(/^#/, "").toLowerCase();
@@ -229,10 +306,18 @@ export default function ExploreScreen() {
     const s = q.trim().toLowerCase();
     return marketItems.filter((m) => {
       const matchWilaya = wilayaFilter === "الكل" || m.city.includes(wilayaFilter);
+      const matchCat = catFilter === "الكل" || (m.category || "عام") === catFilter;
       const matchQuery = !s || m.title.toLowerCase().includes(s) || m.city.toLowerCase().includes(s);
-      return matchWilaya && matchQuery;
+      return matchWilaya && matchCat && matchQuery;
     });
-  }, [marketItems, q, wilayaFilter]);
+  }, [marketItems, q, wilayaFilter, catFilter]);
+
+  function getEstimatedDelivery(wilaya: string) {
+    const w = wilaya.toLowerCase();
+    if (/الجزائر|البليدة|بومرداس|تيبازة/.test(w)) return 400;
+    if (/تمنراست|أدرار|إليزي|تندوف|بشار|الوادي/.test(w)) return 950;
+    return 600;
+  }
 
   function handleConfirmCod() {
     if (!codProduct) return;
@@ -240,22 +325,28 @@ export default function ExploreScreen() {
       Alert.alert("بيانات ناقصة", "يرجى إدخال اسمك ورقم هاتفك لتأكيد الطلب.");
       return;
     }
+    const fee = getEstimatedDelivery(buyerWilaya);
     placeCodOrder({
+      listingId: codProduct.listingId,
+      sellerId: codProduct.sellerId,
       productTitle: codProduct.title,
       priceDzd: codProduct.priceDzd,
+      deliveryFee: fee,
       buyerName: buyerName.trim(),
       phone: buyerPhone.trim(),
       wilaya: buyerWilaya.trim() || "الجزائر",
     });
     const sellerDigits = (codProduct.phone || "").replace(/\D/g, "");
     const intl = sellerDigits.startsWith("0") ? `213${sellerDigits.slice(1)}` : sellerDigits;
-    const msg = `🛍️ طلب جديد من SHAHINAZ:\nالمنتج: ${codProduct.title}\nالسعر: ${codProduct.priceDzd} دج (الدفع عند الاستلام)\nالاسم: ${buyerName}\nالهاتف: ${buyerPhone}\nالولاية: ${buyerWilaya}`;
+    const msg = `🛍️ طلب جديد من SHAHINAZ:\nالمنتج: ${codProduct.title}\nالسعر: ${codProduct.priceDzd} دج + توصيل ~${fee} دج\nالاسم: ${buyerName}\nالهاتف: ${buyerPhone}\nالولاية: ${buyerWilaya}`;
     setCodProduct(null);
     setBuyerName("");
     setBuyerPhone("");
     Alert.alert("🎉 تم تسجيل طلبك!", "هل تريد إرسال تفاصيل الطلب للتاجر على واتساب للتوصيل السريع؟", [
       { text: "لا، شكراً", style: "cancel" },
-      { text: "📲 إرسال لواتساب", onPress: () => Linking.openURL(`https://wa.me/${intl}?text=${encodeURIComponent(msg)}`) },
+      ...(intl.length >= 9
+        ? [{ text: "📲 إرسال لواتساب", onPress: () => Linking.openURL(`https://wa.me/${intl}?text=${encodeURIComponent(msg)}`) }]
+        : []),
     ]);
   }
 
@@ -267,15 +358,18 @@ export default function ExploreScreen() {
     }
     addMarketItem({
       title: pTitle.trim(),
+      category: pCategory,
       priceDzd: price,
       city: pCity.trim() || "الجزائر",
       phone: pPhone.trim(),
+      imageUri: pImageUri,
       emoji: "🛍️",
     });
     setPTitle("");
     setPPrice("");
     setPCity("");
     setPPhone("");
+    setPImageUri(undefined);
     setAddingProduct(false);
   }
 
@@ -746,7 +840,7 @@ export default function ExploreScreen() {
               <ScrollView
                 horizontal
                 showsHorizontalScrollIndicator={false}
-                style={{ maxHeight: 38, marginBottom: 10 }}
+                style={{ maxHeight: 38, marginBottom: 8 }}
                 contentContainerStyle={{ gap: 7 }}
               >
                 {WILAYA_FILTERS.map((w) => {
@@ -771,15 +865,73 @@ export default function ExploreScreen() {
                 })}
               </ScrollView>
 
+              <ScrollView
+                horizontal
+                showsHorizontalScrollIndicator={false}
+                style={{ maxHeight: 36, marginBottom: 10 }}
+                contentContainerStyle={{ gap: 7 }}
+              >
+                {MARKET_CATEGORIES.map((c) => {
+                  const active = catFilter === c;
+                  return (
+                    <TouchableOpacity
+                      key={c}
+                      style={[
+                        styles.tagChip,
+                        {
+                          backgroundColor: active ? theme.primarySoft : theme.surface2,
+                          borderColor: active ? theme.primary : theme.border,
+                        },
+                      ]}
+                      onPress={() => setCatFilter(c)}
+                    >
+                      <Text style={{ color: active ? theme.primary : theme.muted, fontSize: 11.5, fontWeight: "800" }}>
+                        {c === "الكل" ? "🏷️ كل الأقسام" : c}
+                      </Text>
+                    </TouchableOpacity>
+                  );
+                })}
+              </ScrollView>
+
               {addingProduct && (
                 <View style={[styles.formCard, { backgroundColor: theme.surface, borderColor: theme.borderGlow }]}>
+                  <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ gap: 6 }}>
+                    {MARKET_CATEGORIES.filter((c) => c !== "الكل").map((c) => (
+                      <TouchableOpacity
+                        key={c}
+                        onPress={() => setPCategory(c)}
+                        style={[
+                          styles.tagChip,
+                          {
+                            backgroundColor: pCategory === c ? theme.primarySoft : theme.surface2,
+                            borderColor: pCategory === c ? theme.primary : theme.border,
+                          },
+                        ]}
+                      >
+                        <Text style={{ color: pCategory === c ? theme.primary : theme.text, fontSize: 11, fontWeight: "800" }}>
+                          {c}
+                        </Text>
+                      </TouchableOpacity>
+                    ))}
+                  </ScrollView>
                   <TextInput style={[styles.input, { backgroundColor: theme.surface2, color: theme.text }]} placeholder="اسم المنتج" placeholderTextColor={theme.muted} value={pTitle} onChangeText={setPTitle} />
                   <TextInput style={[styles.input, { backgroundColor: theme.surface2, color: theme.text }]} placeholder="السعر (دج)" placeholderTextColor={theme.muted} keyboardType="number-pad" value={pPrice} onChangeText={setPPrice} />
                   <TextInput style={[styles.input, { backgroundColor: theme.surface2, color: theme.text }]} placeholder="الولاية (مثال: سطيف)" placeholderTextColor={theme.muted} value={pCity} onChangeText={setPCity} />
                   <TextInput style={[styles.input, { backgroundColor: theme.surface2, color: theme.text }]} placeholder="رقم الهاتف (لواتساب)" placeholderTextColor={theme.muted} keyboardType="phone-pad" value={pPhone} onChangeText={setPPhone} />
+                  <TouchableOpacity
+                    onPress={pickProductImage}
+                    style={[styles.input, { backgroundColor: theme.surface2, borderWidth: 1, borderColor: theme.borderGlow, alignItems: "center", justifyContent: "center" }]}
+                  >
+                    <Text style={{ color: theme.primary, fontWeight: "900", fontSize: 12.5 }}>
+                      {uploadingProductImg ? "⏳ جاري رفع الصورة..." : pImageUri ? "🖼️ تم إرفاق صورة المنتج ✓ (اضغط للتغيير)" : "📸 إرفاق صورة حقيقية للمنتج"}
+                    </Text>
+                  </TouchableOpacity>
+                  {!!pImageUri && (
+                    <Image source={{ uri: pImageUri }} style={{ width: "100%", height: 140, borderRadius: 12 }} resizeMode="cover" />
+                  )}
                   <TouchableOpacity activeOpacity={0.9} onPress={handleAddProduct}>
                     <LinearGradient colors={theme.btnGrad} style={[styles.sellBtn, { marginBottom: 0 }]}>
-                      <Text style={{ color: theme.btnText, fontWeight: "900" }}>نشر المنتج الآن</Text>
+                      <Text style={{ color: theme.btnText, fontWeight: "900" }}>نشر المنتج الآن أونلاين 🚀</Text>
                     </LinearGradient>
                   </TouchableOpacity>
                 </View>
@@ -810,7 +962,7 @@ export default function ExploreScreen() {
                       </View>
                     )}
                     <View style={{ padding: 14 }}>
-                      <View style={{ flexDirection: "row-reverse", justifyContent: "space-between", alignItems: "center" }}>
+                      <View style={{ flexDirection: "row-reverse", justifyContent: "space-between", alignItems: "center", gap: 8 }}>
                         <Text style={[styles.cardTitle, { color: theme.text, flex: 1 }]}>{item.title}</Text>
                         {!item.imageUri && (
                           <Text style={{ color: theme.primary, fontWeight: "900", fontSize: 15 }}>
@@ -818,27 +970,60 @@ export default function ExploreScreen() {
                           </Text>
                         )}
                       </View>
-                      <Text style={{ color: theme.muted, fontSize: 12, textAlign: "right", marginTop: 4 }}>
-                        🛍️ {item.sellerName} · 📍 {item.city} · {item.createdAt}
-                      </Text>
-                      <TouchableOpacity
-                        activeOpacity={0.9}
-                        style={{ marginTop: 12 }}
-                        onPress={() =>
-                          setCodProduct({
-                            title: item.title,
-                            priceDzd: item.priceDzd,
-                            phone: item.phone,
-                          })
-                        }
-                      >
-                        <LinearGradient colors={theme.btnGrad} start={{ x: 0, y: 0 }} end={{ x: 1, y: 0 }} style={styles.waBtn}>
-                          <Ionicons name="bag-handle" size={16} color={theme.btnText} />
-                          <Text style={{ color: theme.btnText, fontWeight: "900", fontSize: 12.5 }}>
-                            اطلب الآن — الدفع عند الاستلام (58 ولاية)
-                          </Text>
-                        </LinearGradient>
-                      </TouchableOpacity>
+                      <View style={{ flexDirection: "row-reverse", justifyContent: "space-between", alignItems: "center", marginTop: 4 }}>
+                        <Text style={{ color: theme.muted, fontSize: 12 }}>
+                          🛍️ {item.sellerName} · 📍 {item.city} {item.category ? `· ${item.category}` : ""}
+                        </Text>
+                        {item.sellerId === currentUser?.id && (
+                          <TouchableOpacity onPress={() => deleteMarketItem(item.id)}>
+                            <Text style={{ color: theme.danger, fontSize: 11.5, fontWeight: "800" }}>🗑️ حذف</Text>
+                          </TouchableOpacity>
+                        )}
+                      </View>
+                      <View style={{ flexDirection: "row-reverse", gap: 8, marginTop: 12 }}>
+                        <TouchableOpacity
+                          activeOpacity={0.9}
+                          style={{ flex: 1 }}
+                          onPress={() =>
+                            setCodProduct({
+                              listingId: item.id,
+                              sellerId: item.sellerId,
+                              title: item.title,
+                              priceDzd: item.priceDzd,
+                              phone: item.phone,
+                            })
+                          }
+                        >
+                          <LinearGradient colors={theme.btnGrad} start={{ x: 0, y: 0 }} end={{ x: 1, y: 0 }} style={styles.waBtn}>
+                            <Ionicons name="bag-handle" size={16} color={theme.btnText} />
+                            <Text style={{ color: theme.btnText, fontWeight: "900", fontSize: 12 }}>
+                              اطلب الآن (58 ولاية)
+                            </Text>
+                          </LinearGradient>
+                        </TouchableOpacity>
+                        {item.sellerId && item.sellerId !== currentUser?.id && (
+                          <TouchableOpacity
+                            style={[styles.cancelBtn, { backgroundColor: theme.surface2, borderWidth: 1, borderColor: theme.borderGlow, flexDirection: "row-reverse", gap: 5 }]}
+                            onPress={() => {
+                              startChatWithUser({
+                                id: item.sellerId!,
+                                name: item.sellerName,
+                                username: item.sellerUsername || "seller",
+                                bio: "",
+                                avatarEmoji: "🛍️",
+                                avatarUri: item.sellerAvatarUri,
+                                verified: item.sellerVerified,
+                                followers: 0,
+                                following: 0,
+                              });
+                              setPendingNavTab("messages");
+                            }}
+                          >
+                            <Ionicons name="chatbubble-ellipses-outline" size={15} color={theme.primary} />
+                            <Text style={{ color: theme.primary, fontWeight: "900", fontSize: 12 }}>راسل</Text>
+                          </TouchableOpacity>
+                        )}
+                      </View>
                     </View>
                   </View>
                 )}
@@ -854,8 +1039,11 @@ export default function ExploreScreen() {
           {codProduct && (
             <View style={[styles.modalSheet, { backgroundColor: theme.bgAlt, borderColor: theme.borderGlow }]}>
               <Text style={[styles.sheetTitle, { color: theme.text }]}>🛍️ طلب سريع — الدفع عند الاستلام</Text>
-              <Text style={{ color: theme.primary, fontWeight: "800", textAlign: "right", marginBottom: 10 }}>
+              <Text style={{ color: theme.primary, fontWeight: "800", textAlign: "right", marginBottom: 8 }}>
                 {codProduct.title} · {codProduct.priceDzd.toLocaleString("fr-DZ")} دج
+              </Text>
+              <Text style={{ color: theme.success, fontSize: 11.5, fontWeight: "800", textAlign: "right", marginBottom: 10 }}>
+                🚚 تكلفة التوصيل التقديرية لـ {buyerWilaya || "ولايتك"}: {getEstimatedDelivery(buyerWilaya)} دج · الإجمالي: {(codProduct.priceDzd + getEstimatedDelivery(buyerWilaya)).toLocaleString("fr-DZ")} دج
               </Text>
               <TextInput style={[styles.input, { backgroundColor: theme.surface2, color: theme.text }]} placeholder="الاسم واللقب" placeholderTextColor={theme.muted} value={buyerName} onChangeText={setBuyerName} />
               <TextInput style={[styles.input, { backgroundColor: theme.surface2, color: theme.text }]} placeholder="رقم الهاتف (مثال: 0550...)" placeholderTextColor={theme.muted} keyboardType="phone-pad" value={buyerPhone} onChangeText={setBuyerPhone} />
@@ -1006,28 +1194,30 @@ export default function ExploreScreen() {
             <View style={{ flexDirection: "row-reverse", gap: 8 }}>
               <TouchableOpacity
                 style={{ flex: 1 }}
-                onPress={() => {
+                onPress={async () => {
                   if (!roomTitle.trim()) {
                     Alert.alert("تنبيه", "يرجى كتابة عنوان للغرفة الصوتية.");
                     return;
                   }
                   const titleClean = roomTitle.trim();
                   const topicClean = roomTopic.trim() || "دردشة مباشرة";
-                  createAudioRoom(titleClean, topicClean);
+                  const createdRoom = await createAudioRoom(titleClean, topicClean);
                   setRoomTitle("");
                   setRoomTopic("");
                   setNewRoomOpen(false);
-                  setMicOn(true);
+                  setMicOn(false);
                   setHandRaised(false);
-                  setActiveRoom({
-                    id: `ar_now_${Date.now()}`,
-                    title: titleClean,
-                    hostName: currentUser?.name || "أنت",
-                    hostAvatarUri: currentUser?.avatarUri,
-                    topic: topicClean,
-                    listeners: 1,
-                    speakers: [{ name: currentUser?.name || "أنت", avatarUri: currentUser?.avatarUri, speaking: true }],
-                  });
+                  setActiveRoom(
+                    createdRoom || {
+                      id: `ar_now_${Date.now()}`,
+                      title: titleClean,
+                      hostName: currentUser?.name || "أنت",
+                      hostAvatarUri: currentUser?.avatarUri,
+                      topic: topicClean,
+                      listeners: 1,
+                      speakers: [{ name: currentUser?.name || "أنت", avatarUri: currentUser?.avatarUri, speaking: true }],
+                    }
+                  );
                 }}
               >
                 <LinearGradient colors={theme.btnGrad} style={[styles.sellBtn, { marginBottom: 0 }]}>

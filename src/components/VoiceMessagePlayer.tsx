@@ -12,6 +12,7 @@ interface VoiceMessagePlayerProps {
 }
 
 const WAVE_BARS = [10, 18, 14, 24, 16, 22, 12, 20, 15, 23, 13, 19, 11];
+const SPEEDS = [1, 1.5, 2] as const;
 
 export default function VoiceMessagePlayer({
   uri,
@@ -22,6 +23,8 @@ export default function VoiceMessagePlayer({
   const [playing, setPlaying] = useState(false);
   const [loading, setLoading] = useState(false);
   const [posSec, setPosSec] = useState(0);
+  const [totalSec, setTotalSec] = useState(durationSec);
+  const [speedIdx, setSpeedIdx] = useState(0);
   const soundRef = useRef<Audio.Sound | null>(null);
 
   useEffect(() => {
@@ -42,6 +45,15 @@ export default function VoiceMessagePlayer({
     return raw;
   }
 
+  async function cycleSpeed() {
+    const nextIdx = (speedIdx + 1) % SPEEDS.length;
+    setSpeedIdx(nextIdx);
+    const rate = SPEEDS[nextIdx];
+    if (soundRef.current) {
+      await soundRef.current.setRateAsync(rate, true).catch(() => {});
+    }
+  }
+
   async function togglePlay() {
     try {
       if (playing && soundRef.current) {
@@ -56,6 +68,7 @@ export default function VoiceMessagePlayer({
           if (status.didJustFinish || (status.durationMillis && status.positionMillis >= status.durationMillis - 150)) {
             await soundRef.current.setPositionAsync(0);
           }
+          await soundRef.current.setRateAsync(SPEEDS[speedIdx], true).catch(() => {});
           await soundRef.current.playAsync();
           setPlaying(true);
           return;
@@ -72,10 +85,13 @@ export default function VoiceMessagePlayer({
       const playableUri = await resolvePlayableUri(uri);
       const { sound } = await Audio.Sound.createAsync(
         { uri: playableUri },
-        { shouldPlay: true },
+        { shouldPlay: true, rate: SPEEDS[speedIdx], shouldCorrectPitch: true },
         (st) => {
           if (!st.isLoaded) return;
           setPosSec(Math.floor((st.positionMillis || 0) / 1000));
+          if (st.durationMillis) {
+            setTotalSec(Math.max(1, Math.round(st.durationMillis / 1000)));
+          }
           if (st.didJustFinish) {
             setPlaying(false);
             setPosSec(0);
@@ -92,21 +108,23 @@ export default function VoiceMessagePlayer({
     }
   }
 
-  const displaySec = playing ? posSec : durationSec;
+  const displaySec = playing ? posSec : totalSec || durationSec;
   const mins = Math.floor(displaySec / 60);
   const secs = String(displaySec % 60).padStart(2, "0");
+  const progressRatio = totalSec > 0 && playing ? Math.min(1, posSec / totalSec) : 0;
+  const activeBarsCount = Math.round(progressRatio * WAVE_BARS.length);
 
   return (
-    <TouchableOpacity style={styles.wrap} activeOpacity={0.85} onPress={togglePlay}>
-      <View style={[styles.playOrb, { backgroundColor: accentColor }]}>
+    <View style={styles.wrap}>
+      <TouchableOpacity style={[styles.playOrb, { backgroundColor: accentColor }]} activeOpacity={0.85} onPress={togglePlay}>
         {loading ? (
           <ActivityIndicator size="small" color="#090A0F" />
         ) : (
           <Ionicons name={playing ? "pause" : "play"} size={16} color="#090A0F" />
         )}
-      </View>
+      </TouchableOpacity>
 
-      <View style={styles.waveRow}>
+      <TouchableOpacity style={styles.waveRow} activeOpacity={0.85} onPress={togglePlay}>
         {WAVE_BARS.map((h, i) => (
           <View
             key={i}
@@ -114,18 +132,26 @@ export default function VoiceMessagePlayer({
               styles.bar,
               {
                 height: h,
-                backgroundColor: textColor,
-                opacity: playing ? (i % 2 === 0 ? 0.95 : 0.65) : 0.5,
+                backgroundColor: i < activeBarsCount ? accentColor : textColor,
+                opacity: i < activeBarsCount ? 1 : playing ? 0.55 : 0.45,
               },
             ]}
           />
         ))}
-      </View>
+      </TouchableOpacity>
 
       <Text style={[styles.dur, { color: textColor }]}>
         {mins}:{secs}
       </Text>
-    </TouchableOpacity>
+
+      <TouchableOpacity
+        onPress={cycleSpeed}
+        style={[styles.speedPill, { borderColor: textColor }]}
+        activeOpacity={0.8}
+      >
+        <Text style={[styles.speedTxt, { color: textColor }]}>{SPEEDS[speedIdx]}x</Text>
+      </TouchableOpacity>
+    </View>
   );
 }
 
@@ -133,8 +159,8 @@ const styles = StyleSheet.create({
   wrap: {
     flexDirection: "row-reverse",
     alignItems: "center",
-    gap: 10,
-    minWidth: 195,
+    gap: 8,
+    minWidth: 215,
     paddingVertical: 4,
   },
   playOrb: {
@@ -157,9 +183,20 @@ const styles = StyleSheet.create({
     borderRadius: 2,
   },
   dur: {
-    fontSize: 11.5,
+    fontSize: 11,
     fontWeight: "800",
-    minWidth: 34,
+    minWidth: 32,
     textAlign: "left",
+  },
+  speedPill: {
+    borderWidth: 1,
+    borderRadius: 999,
+    paddingHorizontal: 6,
+    paddingVertical: 2,
+    opacity: 0.85,
+  },
+  speedTxt: {
+    fontSize: 10,
+    fontWeight: "900",
   },
 });

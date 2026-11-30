@@ -1,0 +1,665 @@
+import type { Express, NextFunction, Request, Response } from "express";
+import type { PrismaClient } from "@prisma/client";
+import crypto from "crypto";
+
+interface AuthReq extends Request {
+  userId?: string;
+}
+
+export const WHEEL_SLICES = [
+  { index: 0, label: "30 🪙", rewardCoins: 30, weight: 28, color: "#334155" },
+  { index: 1, label: "75 🪙", rewardCoins: 75, weight: 22, color: "#0284C7" },
+  { index: 2, label: "150 🪙", rewardCoins: 150, weight: 16, color: "#7C3AED" },
+  { index: 3, label: "300 🪙", rewardCoins: 300, weight: 10, color: "#D97706" },
+  { index: 4, label: "10 🪙", rewardCoins: 10, weight: 12, color: "#475569" },
+  { index: 5, label: "500 🪙", rewardCoins: 500, weight: 6, color: "#059669" },
+  { index: 6, label: "200 🪙", rewardCoins: 200, weight: 5, color: "#DB2777" },
+  { index: 7, label: "1000 👑", rewardCoins: 1000, weight: 1, color: "#F59E0B" },
+];
+
+export async function ensureEmpireTables(prisma: PrismaClient) {
+  const stmts = [
+    `CREATE TABLE IF NOT EXISTS "SocialStory" (
+      "id" TEXT NOT NULL PRIMARY KEY,
+      "userId" TEXT NOT NULL REFERENCES "User"("id") ON DELETE CASCADE,
+      "text" TEXT NOT NULL DEFAULT '',
+      "imageUrl" TEXT NOT NULL DEFAULT '',
+      "bgColor" TEXT NOT NULL DEFAULT '',
+      "createdAt" TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP,
+      "expiresAt" TIMESTAMP(3) NOT NULL DEFAULT (CURRENT_TIMESTAMP + INTERVAL '24 hours')
+    )`,
+    `CREATE TABLE IF NOT EXISTS "MarketListing" (
+      "id" TEXT NOT NULL PRIMARY KEY,
+      "sellerId" TEXT NOT NULL REFERENCES "User"("id") ON DELETE CASCADE,
+      "title" TEXT NOT NULL,
+      "category" TEXT NOT NULL DEFAULT 'عام',
+      "priceDzd" INTEGER NOT NULL DEFAULT 0,
+      "city" TEXT NOT NULL DEFAULT 'الجزائر',
+      "phone" TEXT NOT NULL DEFAULT '',
+      "imageUrl" TEXT NOT NULL DEFAULT '',
+      "emoji" TEXT NOT NULL DEFAULT '🛍️',
+      "description" TEXT NOT NULL DEFAULT '',
+      "createdAt" TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP
+    )`,
+    `CREATE TABLE IF NOT EXISTS "MarketOrder" (
+      "id" TEXT NOT NULL PRIMARY KEY,
+      "listingId" TEXT NOT NULL DEFAULT '',
+      "productTitle" TEXT NOT NULL,
+      "priceDzd" INTEGER NOT NULL DEFAULT 0,
+      "deliveryFee" INTEGER NOT NULL DEFAULT 600,
+      "buyerId" TEXT NOT NULL DEFAULT '',
+      "sellerId" TEXT NOT NULL DEFAULT '',
+      "buyerName" TEXT NOT NULL,
+      "phone" TEXT NOT NULL,
+      "wilaya" TEXT NOT NULL,
+      "status" TEXT NOT NULL DEFAULT 'قيد المراجعة',
+      "createdAt" TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP
+    )`,
+    `CREATE TABLE IF NOT EXISTS "SocialNotification" (
+      "id" TEXT NOT NULL PRIMARY KEY,
+      "userId" TEXT NOT NULL REFERENCES "User"("id") ON DELETE CASCADE,
+      "emoji" TEXT NOT NULL DEFAULT '✨',
+      "text" TEXT NOT NULL,
+      "isRead" BOOLEAN NOT NULL DEFAULT false,
+      "createdAt" TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP
+    )`,
+    `CREATE TABLE IF NOT EXISTS "UserCosmetic" (
+      "userId" TEXT NOT NULL PRIMARY KEY,
+      "ownedFramesJson" TEXT NOT NULL DEFAULT '[]',
+      "ownedTitlesJson" TEXT NOT NULL DEFAULT '[]',
+      "activeFrameId" TEXT NOT NULL DEFAULT '',
+      "activeTitleId" TEXT NOT NULL DEFAULT '',
+      "updatedAt" TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP
+    )`,
+    `CREATE TABLE IF NOT EXISTS "LuckyWheelSpin" (
+      "id" TEXT NOT NULL PRIMARY KEY,
+      "userId" TEXT NOT NULL,
+      "dateKey" TEXT NOT NULL,
+      "sliceIndex" INTEGER NOT NULL,
+      "rewardCoins" INTEGER NOT NULL,
+      "label" TEXT NOT NULL,
+      "isFree" BOOLEAN NOT NULL DEFAULT true,
+      "createdAt" TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP
+    )`,
+    `CREATE TABLE IF NOT EXISTS "SocialPoll" (
+      "postId" TEXT NOT NULL PRIMARY KEY,
+      "optionsJson" TEXT NOT NULL DEFAULT '[]',
+      "createdAt" TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP
+    )`,
+    `CREATE TABLE IF NOT EXISTS "SocialPollVote" (
+      "postId" TEXT NOT NULL,
+      "userId" TEXT NOT NULL,
+      "optionId" TEXT NOT NULL,
+      "createdAt" TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP,
+      PRIMARY KEY ("postId", "userId")
+    )`,
+  ];
+
+  for (const sql of stmts) {
+    try {
+      await prisma.$executeRawUnsafe(sql);
+    } catch (err) {
+      console.error("Empire table init error:", err);
+    }
+  }
+}
+
+export async function pushCloudNotification(
+  prisma: PrismaClient,
+  userId: string,
+  emoji: string,
+  text: string
+) {
+  if (!userId || userId.startsWith("u_")) return;
+  try {
+    const id = `ntf_${crypto.randomBytes(6).toString("hex")}`;
+    await prisma.$executeRaw`
+      INSERT INTO "SocialNotification" ("id", "userId", "emoji", "text", "isRead")
+      VALUES (${id}, ${userId}, ${emoji}, ${text.slice(0, 220)}, false)
+    `;
+  } catch {
+    // non-fatal
+  }
+}
+
+async function getWalletPoints(prisma: PrismaClient, userId: string): Promise<number> {
+  await prisma.$executeRaw`
+    INSERT INTO "ArenaWallet" ("userId", "points", "wins", "losses", "draws")
+    VALUES (${userId}, 200, 0, 0, 0)
+    ON CONFLICT ("userId") DO NOTHING
+  `;
+  const rows = await prisma.$queryRaw<{ points: number }[]>`
+    SELECT "points" FROM "ArenaWallet" WHERE "userId" = ${userId} LIMIT 1
+  `;
+  return rows[0]?.points ?? 200;
+}
+
+function estimateDeliveryDzd(wilaya: string): number {
+  const w = wilaya.toLowerCase();
+  if (/الجزائر|البليدة|بومرداس|تيبازة|alger|blida/.test(w)) return 400;
+  if (/تمنراست|أدرار|إليزي|تندوف|تيميمون|برج باجي|إن صالح|جانت|بشار|أولاد جلال|الوادي/.test(w)) return 950;
+  return 600;
+}
+
+function pickWeightedSlice() {
+  const total = WHEEL_SLICES.reduce((s, sl) => s + sl.weight, 0);
+  let roll = Math.random() * total;
+  for (const sl of WHEEL_SLICES) {
+    roll -= sl.weight;
+    if (roll <= 0) return sl;
+  }
+  return WHEEL_SLICES[0];
+}
+
+export function mountEmpireRoutes(
+  app: Express,
+  prisma: PrismaClient,
+  requireAuth: (req: AuthReq, res: Response, next: NextFunction) => any
+) {
+  // ==========================================
+  // 1) CLOUD 24H STORIES
+  // ==========================================
+  app.get("/api/stories", requireAuth, async (_req: AuthReq, res: Response) => {
+    try {
+      const rows = await prisma.$queryRaw<any[]>`
+        SELECT s."id", s."userId", s."text", s."imageUrl", s."bgColor", s."createdAt", s."expiresAt",
+               u."name" AS "userName", u."username", u."avatarUrl", u."verified"
+        FROM "SocialStory" s
+        JOIN "User" u ON u."id" = s."userId"
+        WHERE s."expiresAt" > CURRENT_TIMESTAMP
+        ORDER BY s."createdAt" DESC
+        LIMIT 30
+      `;
+      res.json({ ok: true, stories: rows });
+    } catch (err) {
+      res.status(500).json({ error: err instanceof Error ? err.message : "Failed to load stories" });
+    }
+  });
+
+  app.post("/api/stories", requireAuth, async (req: AuthReq, res: Response) => {
+    try {
+      const userId = req.userId!;
+      const text = String(req.body?.text || "").trim().slice(0, 300);
+      const imageUrl = String(req.body?.imageUrl || "").trim();
+      const bgColor = String(req.body?.bgColor || "").trim();
+      if (!text && !imageUrl) {
+        return res.status(400).json({ error: "أضف نصاً أو صورة للقصة" });
+      }
+      const id = `sto_${crypto.randomBytes(6).toString("hex")}`;
+      await prisma.$executeRaw`
+        INSERT INTO "SocialStory" ("id", "userId", "text", "imageUrl", "bgColor")
+        VALUES (${id}, ${userId}, ${text}, ${imageUrl}, ${bgColor})
+      `;
+      res.status(201).json({ ok: true, id });
+    } catch (err) {
+      res.status(500).json({ error: err instanceof Error ? err.message : "Failed to create story" });
+    }
+  });
+
+  // ==========================================
+  // 2) CLOUD 58-WILAYA MARKETPLACE & ORDERS
+  // ==========================================
+  app.get("/api/market/items", async (_req: Request, res: Response) => {
+    try {
+      const rows = await prisma.$queryRaw<any[]>`
+        SELECT m.*, u."name" AS "sellerName", u."username" AS "sellerUsername", u."verified" AS "sellerVerified", u."avatarUrl" AS "sellerAvatarUrl"
+        FROM "MarketListing" m
+        JOIN "User" u ON u."id" = m."sellerId"
+        ORDER BY m."createdAt" DESC
+        LIMIT 80
+      `;
+      res.json({ ok: true, items: rows });
+    } catch (err) {
+      res.status(500).json({ error: err instanceof Error ? err.message : "Failed to load market items" });
+    }
+  });
+
+  app.post("/api/market/items", requireAuth, async (req: AuthReq, res: Response) => {
+    try {
+      const sellerId = req.userId!;
+      const title = String(req.body?.title || "").trim().slice(0, 120);
+      const category = String(req.body?.category || "عام").trim().slice(0, 40);
+      const priceDzd = Math.max(1, Math.round(Number(req.body?.priceDzd) || 0));
+      const city = String(req.body?.city || "الجزائر").trim().slice(0, 60);
+      const phone = String(req.body?.phone || "").trim().slice(0, 30);
+      const imageUrl = String(req.body?.imageUrl || "").trim();
+      const emoji = String(req.body?.emoji || "🛍️").slice(0, 8);
+      const description = String(req.body?.description || "").trim().slice(0, 500);
+      if (!title || priceDzd <= 0) {
+        return res.status(400).json({ error: "اسم المنتج والسعر مطلوبان" });
+      }
+      const id = `mkt_${crypto.randomBytes(6).toString("hex")}`;
+      await prisma.$executeRaw`
+        INSERT INTO "MarketListing" ("id", "sellerId", "title", "category", "priceDzd", "city", "phone", "imageUrl", "emoji", "description")
+        VALUES (${id}, ${sellerId}, ${title}, ${category}, ${priceDzd}, ${city}, ${phone}, ${imageUrl}, ${emoji}, ${description})
+      `;
+      res.status(201).json({ ok: true, id });
+    } catch (err) {
+      res.status(500).json({ error: err instanceof Error ? err.message : "Failed to create listing" });
+    }
+  });
+
+  app.delete("/api/market/items/:id", requireAuth, async (req: AuthReq, res: Response) => {
+    try {
+      await prisma.$executeRaw`
+        DELETE FROM "MarketListing" WHERE "id" = ${req.params.id} AND "sellerId" = ${req.userId!}
+      `;
+      res.json({ ok: true });
+    } catch (err) {
+      res.status(500).json({ error: err instanceof Error ? err.message : "Failed to delete listing" });
+    }
+  });
+
+  app.post("/api/market/orders", requireAuth, async (req: AuthReq, res: Response) => {
+    try {
+      const buyerId = req.userId!;
+      const listingId = String(req.body?.listingId || "");
+      const productTitle = String(req.body?.productTitle || "").trim();
+      const priceDzd = Math.max(0, Math.round(Number(req.body?.priceDzd) || 0));
+      const sellerId = String(req.body?.sellerId || "");
+      const buyerName = String(req.body?.buyerName || "").trim();
+      const phone = String(req.body?.phone || "").trim();
+      const wilaya = String(req.body?.wilaya || "الجزائر").trim();
+      if (!productTitle || !buyerName || !phone) {
+        return res.status(400).json({ error: "يرجى إكمال بيانات الطلب" });
+      }
+      const deliveryFee = estimateDeliveryDzd(wilaya);
+      const id = `mord_${crypto.randomBytes(6).toString("hex")}`;
+      await prisma.$executeRaw`
+        INSERT INTO "MarketOrder" ("id", "listingId", "productTitle", "priceDzd", "deliveryFee", "buyerId", "sellerId", "buyerName", "phone", "wilaya", "status")
+        VALUES (${id}, ${listingId}, ${productTitle}, ${priceDzd}, ${deliveryFee}, ${buyerId}, ${sellerId}, ${buyerName}, ${phone}, ${wilaya}, 'قيد التأكيد')
+      `;
+      if (sellerId && sellerId !== buyerId) {
+        await pushCloudNotification(
+          prisma,
+          sellerId,
+          "🛍️",
+          `طلب جديد على منتجك "${productTitle}" من ${buyerName} (${wilaya})`
+        );
+      }
+      res.status(201).json({ ok: true, id, deliveryFee });
+    } catch (err) {
+      res.status(500).json({ error: err instanceof Error ? err.message : "Failed to place order" });
+    }
+  });
+
+  app.get("/api/market/orders", requireAuth, async (req: AuthReq, res: Response) => {
+    try {
+      const myId = req.userId!;
+      const [purchases, sales] = await Promise.all([
+        prisma.$queryRaw<any[]>`
+          SELECT * FROM "MarketOrder" WHERE "buyerId" = ${myId} ORDER BY "createdAt" DESC LIMIT 40
+        `,
+        prisma.$queryRaw<any[]>`
+          SELECT * FROM "MarketOrder" WHERE "sellerId" = ${myId} ORDER BY "createdAt" DESC LIMIT 40
+        `,
+      ]);
+      res.json({ ok: true, purchases, sales });
+    } catch (err) {
+      res.status(500).json({ error: err instanceof Error ? err.message : "Failed to load orders" });
+    }
+  });
+
+  // ==========================================
+  // 3) CLOUD NOTIFICATIONS
+  // ==========================================
+  app.get("/api/notifications", requireAuth, async (req: AuthReq, res: Response) => {
+    try {
+      const rows = await prisma.$queryRaw<any[]>`
+        SELECT * FROM "SocialNotification"
+        WHERE "userId" = ${req.userId!}
+        ORDER BY "createdAt" DESC
+        LIMIT 35
+      `;
+      res.json({ ok: true, notifications: rows });
+    } catch (err) {
+      res.status(500).json({ error: err instanceof Error ? err.message : "Failed to load notifications" });
+    }
+  });
+
+  app.post("/api/notifications/read", requireAuth, async (req: AuthReq, res: Response) => {
+    try {
+      await prisma.$executeRaw`
+        UPDATE "SocialNotification" SET "isRead" = true WHERE "userId" = ${req.userId!} AND "isRead" = false
+      `;
+      res.json({ ok: true });
+    } catch {
+      res.json({ ok: false });
+    }
+  });
+
+  // ==========================================
+  // 4) VIP COSMETICS CLOUD SYNC
+  // ==========================================
+  app.get("/api/cosmetics/me", requireAuth, async (req: AuthReq, res: Response) => {
+    try {
+      const rows = await prisma.$queryRaw<any[]>`
+        SELECT * FROM "UserCosmetic" WHERE "userId" = ${req.userId!} LIMIT 1
+      `;
+      const row = rows[0];
+      res.json({
+        ok: true,
+        cosmetics: row
+          ? {
+              ownedFrames: JSON.parse(row.ownedFramesJson || "[]"),
+              ownedTitles: JSON.parse(row.ownedTitlesJson || "[]"),
+              activeFrameId: row.activeFrameId || "",
+              activeTitleId: row.activeTitleId || "",
+            }
+          : { ownedFrames: [], ownedTitles: [], activeFrameId: "", activeTitleId: "" },
+      });
+    } catch (err) {
+      res.status(500).json({ error: err instanceof Error ? err.message : "Failed to load cosmetics" });
+    }
+  });
+
+  app.post("/api/cosmetics/save", requireAuth, async (req: AuthReq, res: Response) => {
+    try {
+      const ownedFrames = Array.isArray(req.body?.ownedFrames) ? req.body.ownedFrames : [];
+      const ownedTitles = Array.isArray(req.body?.ownedTitles) ? req.body.ownedTitles : [];
+      const activeFrameId = String(req.body?.activeFrameId || "");
+      const activeTitleId = String(req.body?.activeTitleId || "");
+      await prisma.$executeRaw`
+        INSERT INTO "UserCosmetic" ("userId", "ownedFramesJson", "ownedTitlesJson", "activeFrameId", "activeTitleId", "updatedAt")
+        VALUES (${req.userId!}, ${JSON.stringify(ownedFrames)}, ${JSON.stringify(ownedTitles)}, ${activeFrameId}, ${activeTitleId}, CURRENT_TIMESTAMP)
+        ON CONFLICT ("userId") DO UPDATE SET
+          "ownedFramesJson" = EXCLUDED."ownedFramesJson",
+          "ownedTitlesJson" = EXCLUDED."ownedTitlesJson",
+          "activeFrameId" = EXCLUDED."activeFrameId",
+          "activeTitleId" = EXCLUDED."activeTitleId",
+          "updatedAt" = CURRENT_TIMESTAMP
+      `;
+      res.json({ ok: true });
+    } catch (err) {
+      res.status(500).json({ error: err instanceof Error ? err.message : "Failed to save cosmetics" });
+    }
+  });
+
+  app.post("/api/cosmetics/purchase", requireAuth, async (req: AuthReq, res: Response) => {
+    try {
+      const userId = req.userId!;
+      const kind = req.body?.kind === "title" ? "title" : "frame";
+      const itemId = String(req.body?.itemId || "").trim();
+      const cost = Math.max(0, Math.round(Number(req.body?.cost) || 0));
+      if (!itemId) return res.status(400).json({ error: "عنصر غير صالح" });
+
+      const pts = await getWalletPoints(prisma, userId);
+      if (pts < cost) {
+        return res.status(400).json({ error: `رصيدك الحالي (${pts} 🪙) لا يكفي (${cost} 🪙)` });
+      }
+
+      const existingRows = await prisma.$queryRaw<any[]>`
+        SELECT * FROM "UserCosmetic" WHERE "userId" = ${userId} LIMIT 1
+      `;
+      const existing = existingRows[0];
+      const ownedFrames: string[] = existing ? JSON.parse(existing.ownedFramesJson || "[]") : [];
+      const ownedTitles: string[] = existing ? JSON.parse(existing.ownedTitlesJson || "[]") : [];
+      let activeFrameId: string = existing?.activeFrameId || "";
+      let activeTitleId: string = existing?.activeTitleId || "";
+
+      if (kind === "frame") {
+        if (!ownedFrames.includes(itemId)) ownedFrames.push(itemId);
+        activeFrameId = itemId;
+      } else {
+        if (!ownedTitles.includes(itemId)) ownedTitles.push(itemId);
+        activeTitleId = itemId;
+      }
+
+      await prisma.$transaction([
+        prisma.$executeRaw`
+          UPDATE "ArenaWallet"
+          SET "points" = "points" - ${cost}, "updatedAt" = CURRENT_TIMESTAMP
+          WHERE "userId" = ${userId} AND "points" >= ${cost}
+        `,
+        prisma.$executeRaw`
+          INSERT INTO "UserCosmetic" ("userId", "ownedFramesJson", "ownedTitlesJson", "activeFrameId", "activeTitleId", "updatedAt")
+          VALUES (${userId}, ${JSON.stringify(ownedFrames)}, ${JSON.stringify(ownedTitles)}, ${activeFrameId}, ${activeTitleId}, CURRENT_TIMESTAMP)
+          ON CONFLICT ("userId") DO UPDATE SET
+            "ownedFramesJson" = EXCLUDED."ownedFramesJson",
+            "ownedTitlesJson" = EXCLUDED."ownedTitlesJson",
+            "activeFrameId" = EXCLUDED."activeFrameId",
+            "activeTitleId" = EXCLUDED."activeTitleId",
+            "updatedAt" = CURRENT_TIMESTAMP
+        `,
+      ]);
+
+      const updatedPts = await getWalletPoints(prisma, userId);
+      res.json({
+        ok: true,
+        points: updatedPts,
+        cosmetics: { ownedFrames, ownedTitles, activeFrameId, activeTitleId },
+      });
+    } catch (err) {
+      res.status(500).json({ error: err instanceof Error ? err.message : "Purchase failed" });
+    }
+  });
+
+  app.get("/api/cosmetics/map", async (_req: Request, res: Response) => {
+    try {
+      const rows = await prisma.$queryRaw<
+        { userId: string; activeFrameId: string; activeTitleId: string }[]
+      >`SELECT "userId", "activeFrameId", "activeTitleId" FROM "UserCosmetic"`;
+      const map: Record<string, { activeFrameId: string; activeTitleId: string }> = {};
+      for (const r of rows) {
+        if (r.activeFrameId || r.activeTitleId) {
+          map[r.userId] = { activeFrameId: r.activeFrameId, activeTitleId: r.activeTitleId };
+        }
+      }
+      res.json({ ok: true, map });
+    } catch {
+      res.json({ ok: true, map: {} });
+    }
+  });
+
+  // ==========================================
+  // 5) ROYAL DAILY LUCKY WHEEL (SERVER RNG)
+  // ==========================================
+  app.get("/api/wheel/status", requireAuth, async (req: AuthReq, res: Response) => {
+    try {
+      const userId = req.userId!;
+      const todayKey = new Date().toISOString().slice(0, 10);
+      const [points, freeRows, recentSpins] = await Promise.all([
+        getWalletPoints(prisma, userId),
+        prisma.$queryRaw<{ id: string }[]>`
+          SELECT "id" FROM "LuckyWheelSpin"
+          WHERE "userId" = ${userId} AND "dateKey" = ${todayKey} AND "isFree" = true
+          LIMIT 1
+        `,
+        prisma.$queryRaw<any[]>`
+          SELECT "label", "rewardCoins", "isFree", "createdAt"
+          FROM "LuckyWheelSpin"
+          WHERE "userId" = ${userId}
+          ORDER BY "createdAt" DESC
+          LIMIT 8
+        `,
+      ]);
+      res.json({
+        ok: true,
+        canFreeSpinToday: freeRows.length === 0,
+        paidSpinCost: 100,
+        points,
+        slices: WHEEL_SLICES.map(({ index, label, rewardCoins, color }) => ({ index, label, rewardCoins, color })),
+        recentSpins,
+      });
+    } catch (err) {
+      res.status(500).json({ error: err instanceof Error ? err.message : "Failed to load wheel status" });
+    }
+  });
+
+  app.post("/api/wheel/spin", requireAuth, async (req: AuthReq, res: Response) => {
+    try {
+      const userId = req.userId!;
+      const todayKey = new Date().toISOString().slice(0, 10);
+      const paid = Boolean(req.body?.paid);
+
+      const freeRows = await prisma.$queryRaw<{ id: string }[]>`
+        SELECT "id" FROM "LuckyWheelSpin"
+        WHERE "userId" = ${userId} AND "dateKey" = ${todayKey} AND "isFree" = true
+        LIMIT 1
+      `;
+      const canFree = freeRows.length === 0;
+      const isFree = canFree && !paid;
+      const spinCost = isFree ? 0 : 100;
+
+      const curPts = await getWalletPoints(prisma, userId);
+      if (!isFree && curPts < spinCost) {
+        return res.status(400).json({ error: `رصيدك (${curPts} 🪙) لا يكفي لدورة إضافية (${spinCost} 🪙). عد غداً لدورتك المجانية!` });
+      }
+
+      const won = pickWeightedSlice();
+      const netDelta = won.rewardCoins - spinCost;
+      const spinId = `whl_${crypto.randomBytes(6).toString("hex")}`;
+
+      await prisma.$transaction([
+        prisma.$executeRaw`
+          UPDATE "ArenaWallet"
+          SET "points" = GREATEST(0, "points" + ${netDelta}), "updatedAt" = CURRENT_TIMESTAMP
+          WHERE "userId" = ${userId}
+        `,
+        prisma.$executeRaw`
+          INSERT INTO "LuckyWheelSpin" ("id", "userId", "dateKey", "sliceIndex", "rewardCoins", "label", "isFree")
+          VALUES (${spinId}, ${userId}, ${todayKey}, ${won.index}, ${won.rewardCoins}, ${won.label}, ${isFree})
+        `,
+      ]);
+
+      const nextPts = await getWalletPoints(prisma, userId);
+      await pushCloudNotification(
+        prisma,
+        userId,
+        "🎡",
+        `ربحت +${won.rewardCoins} 🪙 من عجلة الحظ الملكية (${won.label})!`
+      );
+      res.json({
+        ok: true,
+        sliceIndex: won.index,
+        label: won.label,
+        rewardCoins: won.rewardCoins,
+        isFree,
+        points: nextPts,
+        canFreeSpinToday: false,
+      });
+    } catch (err) {
+      res.status(500).json({ error: err instanceof Error ? err.message : "Spin failed" });
+    }
+  });
+
+  // ==========================================
+  // 6) INTERACTIVE CLOUD POLLS ON POSTS
+  // ==========================================
+  app.post("/api/polls/:postId/vote", requireAuth, async (req: AuthReq, res: Response) => {
+    try {
+      const postId = String(req.params.postId);
+      const optionId = String(req.body?.optionId || "").trim();
+      if (!optionId) return res.status(400).json({ error: "اختر خياراً للتصويت" });
+      await prisma.$executeRaw`
+        INSERT INTO "SocialPollVote" ("postId", "userId", "optionId")
+        VALUES (${postId}, ${req.userId!}, ${optionId})
+        ON CONFLICT ("postId", "userId") DO UPDATE SET "optionId" = EXCLUDED."optionId"
+      `;
+      const counts = await prisma.$queryRaw<{ optionId: string; cnt: bigint }[]>`
+        SELECT "optionId", COUNT(*)::bigint AS "cnt"
+        FROM "SocialPollVote"
+        WHERE "postId" = ${postId}
+        GROUP BY "optionId"
+      `;
+      res.json({
+        ok: true,
+        votedOptionId: optionId,
+        tallies: counts.map((c) => ({ optionId: c.optionId, count: Number(c.cnt) })),
+      });
+    } catch (err) {
+      res.status(500).json({ error: err instanceof Error ? err.message : "Vote failed" });
+    }
+  });
+
+  // ==========================================
+  // 7) SHAHINAZ AI SMART ENGINE PRO
+  // ==========================================
+  app.post("/api/ai/assist", requireAuth, async (req: AuthReq, res: Response) => {
+    const tool = String(req.body?.tool || "chat");
+    const prompt = String(req.body?.prompt || "").trim();
+    const buyPrice = Number(req.body?.buyPrice) || 0;
+    const sellPrice = Number(req.body?.sellPrice) || 0;
+    const deliveryCost = Number(req.body?.deliveryCost) || 600;
+    const wilaya = String(req.body?.wilaya || "58 ولاية").trim();
+    const tone = String(req.body?.tone || "فخم").trim();
+    const topic = prompt || "منتج مميز";
+
+    if (tool === "profit") {
+      const shipping = deliveryCost || estimateDeliveryDzd(wilaya);
+      const net = sellPrice - buyPrice - shipping;
+      const margin = sellPrice > 0 ? Math.round((net / sellPrice) * 100) : 0;
+      const maxAdCpa = Math.max(0, Math.round(net * 0.45));
+      const reply = [
+        `💰 التحليل المالي الاحترافي لمنتج «${topic}»:`,
+        `• سعر الشراء بالجملة: ${buyPrice.toLocaleString("fr-DZ")} دج`,
+        `• سعر البيع للزبون: ${sellPrice.toLocaleString("fr-DZ")} دج`,
+        `• التوصيل والمصاريف: ${shipping.toLocaleString("fr-DZ")} دج`,
+        `━━━━━━━━━━━━━━`,
+        `${net > 0 ? "✅" : "⚠️"} الربح الصافي للقطعة: ${net.toLocaleString("fr-DZ")} دج (${margin}%)`,
+        `📢 أقصى تكلفة إعلان آمنة للطلب (CPA): ${maxAdCpa.toLocaleString("fr-DZ")} دج`,
+        `📈 توقع 30 طلب شهرياً: ${(net * 30).toLocaleString("fr-DZ")} دج صافي`,
+        `🚀 توقع 100 طلب شهرياً: ${(net * 100).toLocaleString("fr-DZ")} دج صافي`,
+      ].join("\n");
+      return res.json({ ok: true, reply });
+    }
+
+    if (tool === "ad") {
+      const opening =
+        tone === "حماسي"
+          ? `🔥 الحق ما تلحقش! الكمية محدودة في الجزائر 🇩🇿`
+          : tone === "مقنع"
+          ? `💡 لماذا يختار الجزائريون ${topic}؟ الجودة والضمان قبل كل شيء ✨`
+          : `👑 فخامة حصرية من SHAHINAZ — ${topic} بين يديك الآن ✨`;
+      const reply = `${opening}\n\n📦 ${topic}\n✅ جودة أصلية مضمونة 100%\n🚚 توصيل سريع لـ ${wilaya} مع معاينة المنتج قبل الدفع 💵\n🎁 عرض خاص لفترة محدودة — اطلب الآن أو راسلنا مباشرة في التطبيق!\n\n#SHAHINAZ #الجزائر #توصيل_سريع #دفع_عند_الاستلام`;
+      return res.json({ ok: true, reply });
+    }
+
+    if (tool === "reels") {
+      const reply = [
+        `🎬 سيناريو ريلز فيروسي لـ «${topic}» (مدة 22 ثانية):`,
+        ``,
+        `⏱️ [0-3 ثوانٍ - الخطّاف البصري]: ابدأ بسؤال صادم أو لقطة قريبة: "لو كنت تدير ${topic} بهذه الطريقة راك تخسر بزاف!"`,
+        `⏱️ [3-12 ثانية - الإثبات السريع]: صوّر التجربة الحقيقية أو قبل/بعد بإضاءة واضحة وموسيقى حماسية.`,
+        `⏱️ [12-18 ثانية - الميزة القوية]: ركّز على سرعة التوصيل لـ 58 ولاية + ضمان المعاينة.`,
+        `⏱️ [18-22 ثانية - النداء للعمل CTA]: "اكتب (السعر) أو اسم ولايتك في التعليقات وراح يوصلك الرد فوراً 👇🔥"`,
+      ].join("\n");
+      return res.json({ ok: true, reply });
+    }
+
+    if (tool === "bio") {
+      const reply = [
+        `✨ 3 خيارات بايو VIP احترافية لحسابك على SHAHINAZ:`,
+        ``,
+        `1️⃣ 👑 ${topic} | جودة أصلية 💎\n🚚 توصيل سريع 58 ولاية 🇩🇿 | الدفع عند الاستلام\n📩 الطلب في الخاص`,
+        ``,
+        `2️⃣ ⚡ صانع محتوى وتجارة من الجزائر 🇩🇿\n🎯 ${topic} · تحديثات وعروض يومية 🔥`,
+        ``,
+        `3️⃣ ✦ ${topic} ✦\nأفكار حصرية · تحديات 1v1 · تواصل مباشر 🤍`,
+      ].join("\n");
+      return res.json({ ok: true, reply });
+    }
+
+    if (tool === "hashtags") {
+      const slug = topic.replace(/[^\p{L}\p{N}_]+/gu, "_").replace(/^_|_$/g, "") || "SHAHINAZ";
+      return res.json({
+        ok: true,
+        reply: `🏷️ باقة هاشتاقات مضاعفة للوصول في الجزائر:\n\n#${slug} #SHAHINAZ #الجزائر #ترند_الجزائر #وهران #الجزائر_العاصمة #قسنطينة #سطيف #تجارة_الكترونية #توصيل_58_ولاية #عروض_الجزائر`,
+      });
+    }
+
+    // Conversational AI chat assistant for Darija/Arabic queries
+    const lower = topic.toLowerCase();
+    let reply = "";
+    if (/مبيعات|إعلان|منتج|زبائن|بيع|سوق/.test(lower)) {
+      reply = `🚀 خطة عملية لمضاعفة المبيعات على SHAHINAZ لـ «${topic}»:\n\n1️⃣ انشر ريلز قصير (أقل من 20 ثانية) يظهر المنتج وهو يُستعمل فعلياً.\n2️⃣ اعرض المنتج في **سوق شاهيناز** مع صورة واضحة وتفعيل ميزة الدفع عند الاستلام.\n3️⃣ قدّم عرضاً واضحاً: "التوصيل مجاني عند طلب قطعتين + المعاينة قبل الدفع".\n4️⃣ استخدم **حاسبة الربح** هنا للتأكد أن هامش الربح يغطي الإعلان ويبقي لك فائداً صافياً ممتازاً!`;
+    } else if (/فوز|لعبة|لودو|دومينو|نقاط|كوينز|تحدي/.test(lower)) {
+      reply = `🎮 أسرار جمع النقاط (الكوينز) بسرعة في SHAHINAZ:\n\n• 🎡 أدر **عجلة الحظ اليومية** مجاناً كل يوم (+10 إلى +1,000 🪙)!\n• 🔥 حافظ على **الستريك اليومي** (حتى +500 🪙 في اليوم السابع).\n• 🎯 أنجز **المهام اليومية** الثلاث (3 إعجابات + تعليق + حفظ).\n• ⚔️ العب في **ساحة 1v1** (الدومينو، اللودو، ركلات الترجيح) وانضم لقبيلة لتربح كؤوساً وجوائز مضاعفة!`;
+    } else if (/متابعين|مشاهدات|ريلز|تفاعل|محتوى/.test(lower)) {
+      reply = `📈 4 أسرار لتصدّر صفحة "ترند 🔥" وزيادة متابعيك في SHAHINAZ:\n\n1️⃣ انشر صورة عالية الجودة مع استطلاع رأي (Poll) — التعليقات والتصويت يرفعان تقييم المنشور 3 أضعاف.\n2️⃣ استخدم هاشتاق ولايتك (#وهران #الجزائر #سطيف) مع #SHAHINAZ.\n3️⃣ اطرح سؤالاً بسيطاً في نهاية المنشور لتشجيع النقاش.\n4️⃣ فعّل إطار VIP مميزاً على صورتك ليلفت الانتباه فوراً!`;
+    } else {
+      reply = `✨ أهلاً بك في **SHAHINAZ AI Pro**!\n\nسؤالك: «${topic}»\n\nإليك توصية سريعة لك:\n• إذا كنت تبني جمهورك: ركّز على فيديوهات قصيرة واضحة في أول 3 ثوانٍ ونشر منتظم يومياً في وقت المساء (19:00 – 22:00 بتوقيت الجزائر 🇩🇿).\n• إذا كنت تبيع منتجاً: اذكر السعر والتوصيل لـ 58 ولاية بوضوح واربطه بسوق شاهيناز.\n\n💡 جرّب أيضاً أدوات الاستوديو في الأعلى (كاتب إعلانات، أفكار ريلز، حاسبة ربح، وصانع البايو)!`;
+    }
+    res.json({ ok: true, reply });
+  });
+}

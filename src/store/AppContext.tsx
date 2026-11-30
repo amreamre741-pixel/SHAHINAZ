@@ -99,10 +99,22 @@ interface AppContextValue {
   bannedWords: string[];
   adminLogs: AdminLogItem[];
   rolePermissions: Record<UserRole, RolePermissions>;
+  cosmeticsMap: Record<string, { activeFrameId: string; activeTitleId: string }>;
+  aiDraftForPost: string;
+  setAiDraftForPost: (text: string) => void;
+  pendingArenaCode: string | null;
+  setPendingArenaCode: (code: string | null) => void;
+  pendingNavTab: "feed" | "explore" | "create" | "messages" | "profile" | null;
+  setPendingNavTab: (tab: "feed" | "explore" | "create" | "messages" | "profile" | null) => void;
+  exploreSearchSeed: string;
+  setExploreSearchSeed: (q: string) => void;
   login: (name: string, username: string) => void;
   loginWithApi: (email: string, password: string) => Promise<void>;
   registerWithApi: (name: string, username: string, email: string, password: string) => Promise<void>;
   refreshPosts: () => Promise<void>;
+  refreshCosmetics: () => Promise<void>;
+  refreshMarket: () => Promise<void>;
+  refreshAudioRooms: () => Promise<void>;
   logout: () => void;
   deleteAccount: () => void;
   updateProfile: (name: string, bio: string, avatarUri?: string) => void;
@@ -135,10 +147,11 @@ interface AppContextValue {
   markStorySeen: (storyId: string) => void;
   markAllNotificationsRead: () => void;
   addMarketItem: (item: Omit<MarketItem, "id" | "sellerName" | "createdAt">) => void;
+  deleteMarketItem: (itemId: string) => void;
   toggleJoinGroup: (groupId: string) => void;
   setMyNote: (text: string) => void;
-  createAudioRoom: (title: string, topic: string) => void;
-  placeCodOrder: (order: Omit<CodOrder, "id" | "createdAt">) => void;
+  createAudioRoom: (title: string, topic: string) => Promise<AudioRoom | null>;
+  placeCodOrder: (order: Omit<CodOrder, "id" | "createdAt"> & { listingId?: string; sellerId?: string }) => void;
   reportPost: (postId: string, reason: string) => void;
   blockUser: (userId: string) => void;
   unblockUser: (userId: string) => void;
@@ -461,8 +474,13 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
   const [bannedWords, setBannedWords] = useState<string[]>(["احتيال", "سبام"]);
   const [rolePermissions, setRolePermissions] = useState<Record<UserRole, RolePermissions>>(DEFAULT_ROLE_PERMISSIONS);
   const [adminLogs, setAdminLogs] = useState<AdminLogItem[]>([
-    { id: "lg_1", action: "تشغيل نظام إدارة SHAHINAZ DevOS v3.0", time: "اليوم" },
+    { id: "lg_1", action: "تشغيل نظام إدارة SHAHINAZ Empire v4.0", time: "اليوم" },
   ]);
+  const [cosmeticsMap, setCosmeticsMap] = useState<Record<string, { activeFrameId: string; activeTitleId: string }>>({});
+  const [aiDraftForPost, setAiDraftForPost] = useState<string>("");
+  const [pendingArenaCode, setPendingArenaCode] = useState<string | null>(null);
+  const [pendingNavTab, setPendingNavTab] = useState<"feed" | "explore" | "create" | "messages" | "profile" | null>(null);
+  const [exploreSearchSeed, setExploreSearchSeed] = useState<string>("");
   const adminLoadedRef = useRef(false);
 
   function pushAdminLog(action: string) {
@@ -475,6 +493,138 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
     const now = new Date();
     const t = `${String(now.getHours()).padStart(2, "0")}:${String(now.getMinutes()).padStart(2, "0")}`;
     setWalletTransactions((prev) => [{ id: `tx_${Date.now()}_${Math.random().toString(36).slice(2, 5)}`, title, deltaCoins, emoji, time: t }, ...prev.slice(0, 29)]);
+  }
+
+  async function refreshCosmetics() {
+    try {
+      const data = await apiFetch<{ ok: boolean; map?: Record<string, { activeFrameId: string; activeTitleId: string }> }>("/api/cosmetics/map");
+      if (data?.map) setCosmeticsMap(data.map);
+    } catch {}
+  }
+
+  async function refreshStories(activeToken?: string | null) {
+    const t = activeToken ?? token;
+    if (!t) return;
+    try {
+      const res = await apiFetch<{ ok: boolean; stories?: any[] }>("/api/stories", t);
+      if (Array.isArray(res?.stories) && res.stories.length > 0) {
+        const mapped: Story[] = res.stories.map((s) => ({
+          id: s.id,
+          userId: s.userId,
+          userName: s.userName || "عضو",
+          avatarEmoji: "🌟",
+          avatarUri: s.avatarUrl || undefined,
+          verified: Boolean(s.verified),
+          text: s.text || undefined,
+          imageUri: s.imageUrl || undefined,
+          bgColor: s.bgColor || undefined,
+          seen: false,
+        }));
+        setStories([...mapped, ...INITIAL_STORIES]);
+      }
+    } catch {}
+  }
+
+  async function refreshMarket(activeToken?: string | null) {
+    const t = activeToken ?? token;
+    try {
+      const res = await apiFetch<{ ok: boolean; items?: any[] }>("/api/market/items");
+      if (Array.isArray(res?.items) && res.items.length > 0) {
+        const mapped: MarketItem[] = res.items.map((m) => ({
+          id: m.id,
+          sellerId: m.sellerId,
+          sellerUsername: m.sellerUsername,
+          sellerAvatarUri: m.sellerAvatarUrl || undefined,
+          sellerVerified: Boolean(m.sellerVerified),
+          title: m.title,
+          category: m.category || "عام",
+          description: m.description || "",
+          priceDzd: Number(m.priceDzd) || 0,
+          city: m.city || "الجزائر",
+          sellerName: m.sellerName || "تاجر SHAHINAZ",
+          phone: m.phone || "",
+          imageUri: m.imageUrl || undefined,
+          emoji: m.emoji || "🛍️",
+          createdAt: new Date(m.createdAt).toLocaleDateString("ar-DZ"),
+        }));
+        setMarketItems([...mapped, ...INITIAL_MARKET]);
+      }
+    } catch {}
+    if (t) {
+      try {
+        const ord = await apiFetch<{ ok: boolean; purchases?: any[]; sales?: any[] }>("/api/market/orders", t);
+        const combined = [...(ord?.purchases || []), ...(ord?.sales || [])];
+        if (combined.length > 0) {
+          setCodOrders(
+            combined.map((o) => ({
+              id: o.id,
+              productTitle: o.productTitle,
+              priceDzd: Number(o.priceDzd) || 0,
+              deliveryFee: Number(o.deliveryFee) || 600,
+              status: o.status || "قيد التأكيد",
+              buyerName: o.buyerName,
+              phone: o.phone,
+              wilaya: o.wilaya,
+              createdAt: new Date(o.createdAt).toLocaleDateString("ar-DZ"),
+            }))
+          );
+        }
+      } catch {}
+    }
+  }
+
+  async function refreshNotifications(activeToken?: string | null) {
+    const t = activeToken ?? token;
+    if (!t) return;
+    try {
+      const res = await apiFetch<{ ok: boolean; notifications?: any[] }>("/api/notifications", t);
+      if (Array.isArray(res?.notifications) && res.notifications.length > 0) {
+        setNotifications(
+          res.notifications.map((n) => ({
+            id: n.id,
+            emoji: n.emoji || "✨",
+            text: n.text,
+            time: new Date(n.createdAt).toLocaleTimeString("ar-DZ", { hour: "2-digit", minute: "2-digit" }),
+            read: Boolean(n.isRead),
+          }))
+        );
+      }
+    } catch {}
+  }
+
+  async function refreshAudioRooms(activeToken?: string | null) {
+    const t = activeToken ?? token;
+    if (!t) return;
+    try {
+      const rows = await apiFetch<any[]>("/api/rooms?kind=AUDIO", t);
+      if (Array.isArray(rows) && rows.length > 0) {
+        const mapped: AudioRoom[] = rows.map((r) => ({
+          id: r.id,
+          title: r.title,
+          hostName: r.host?.name || "مضيف SHAHINAZ",
+          hostAvatarUri: r.host?.avatarUrl || undefined,
+          topic: r.topic || "دردشة صوتية",
+          listeners: r.viewers || 1,
+          isReal: true,
+          speakers: [{ name: r.host?.name || "المضيف", avatarUri: r.host?.avatarUrl || undefined, speaking: true }],
+        }));
+        setAudioRooms([...mapped, ...INITIAL_AUDIO_ROOMS]);
+      }
+    } catch {}
+  }
+
+  async function syncServerWallet(activeToken?: string | null, localPts?: number) {
+    const t = activeToken ?? token;
+    if (!t) return;
+    try {
+      const res = await apiFetch<{ ok: boolean; wallet?: { points: number } }>("/api/arena/wallet/sync", t, {
+        method: "POST",
+        body: JSON.stringify({ points: localPts ?? 150 }),
+      });
+      if (typeof res?.wallet?.points === "number") {
+        setMyPoints(res.wallet.points);
+      }
+    } catch {}
   }
 
   async function refreshPosts(activeToken?: string | null) {
@@ -502,6 +652,8 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
             imageUri: p.imageUrl || undefined,
             videoUri: p.videoUrl || undefined,
             location: p.location || undefined,
+            bgColor: p.bgColor || undefined,
+            poll: p.poll || undefined,
             likes: p._count?.likes ?? 0,
             likedByMe: Array.isArray(p.likes) && p.likes.length > 0,
             savedByMe: false,
@@ -531,6 +683,11 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
     } catch {
       // keep existing posts if offline or Render cold-starting
     }
+    refreshStories(t);
+    refreshMarket(t);
+    refreshNotifications(t);
+    refreshAudioRooms(t);
+    refreshCosmetics();
   }
 
   useEffect(() => {
@@ -570,9 +727,14 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
           if (cfg.rolePermissions) setRolePermissions({ ...DEFAULT_ROLE_PERMISSIONS, ...cfg.rolePermissions });
         }
         if (savedToken && savedUser) {
+          const parsedUser = JSON.parse(savedUser);
           setToken(savedToken);
-          setCurrentUser(JSON.parse(savedUser));
+          setCurrentUser(parsedUser);
           refreshPosts(savedToken);
+          syncServerWallet(savedToken, parsedUser?.points);
+        } else {
+          refreshMarket(null);
+          refreshCosmetics();
         }
       } catch {
         // ignore storage errors
@@ -648,9 +810,9 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
       bio: data.user.bio || "عضو جديد في مجتمع SHAHINAZ ✨",
       avatarEmoji: "🌟",
       avatarUri: data.user.avatarUrl || undefined,
-      verified: false,
+      verified: Boolean(data.user.verified),
       isPrivate: false,
-      points: 100,
+      points: 200,
       followers: 0,
       following: 0,
     };
@@ -658,7 +820,7 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
     setCurrentUser(u);
     await AsyncStorage.setItem("shahinaz_token", data.token);
     await AsyncStorage.setItem("shahinaz_user", JSON.stringify(u));
-    await refreshPosts(data.token);
+    await Promise.all([refreshPosts(data.token), syncServerWallet(data.token, 200)]);
   }
 
   async function loginWithApi(email: string, password: string) {
@@ -673,9 +835,9 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
       bio: data.user.bio || "عضو في مجتمع SHAHINAZ ✨",
       avatarEmoji: "🌟",
       avatarUri: data.user.avatarUrl || undefined,
-      verified: false,
+      verified: Boolean(data.user.verified),
       isPrivate: false,
-      points: 150,
+      points: 200,
       followers: 0,
       following: 0,
     };
@@ -683,7 +845,7 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
     setCurrentUser(u);
     await AsyncStorage.setItem("shahinaz_token", data.token);
     await AsyncStorage.setItem("shahinaz_user", JSON.stringify(u));
-    await refreshPosts(data.token);
+    await Promise.all([refreshPosts(data.token), syncServerWallet(data.token, 200)]);
   }
 
   function togglePrivateAccount() {
@@ -850,6 +1012,7 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
     videoUri?: string
   ) {
     if (!currentUser || (!content.trim() && !imageUri && !videoUri)) return;
+    const cleanOpts = (pollOptions || []).map((o) => o.trim()).filter(Boolean);
     if (token) {
       apiFetch("/api/posts", token, {
         method: "POST",
@@ -858,12 +1021,13 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
           imageUrl: imageUri || "",
           videoUrl: videoUri || "",
           location: location?.trim() || "",
+          bgColor: !imageUri && !videoUri ? bgColor || "" : "",
+          pollOptions: cleanOpts.length >= 2 ? cleanOpts : undefined,
         }),
       })
         .then(() => refreshPosts(token))
         .catch(() => {});
     }
-    const cleanOpts = (pollOptions || []).map((o) => o.trim()).filter(Boolean);
     const newPost: Post = {
       id: `p_${Date.now()}`,
       author: currentUser,
@@ -888,6 +1052,12 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
   }
 
   function votePoll(postId: string, optionId: string) {
+    if (token && !postId.startsWith("p_")) {
+      apiFetch(`/api/polls/${postId}/vote`, token, {
+        method: "POST",
+        body: JSON.stringify({ optionId }),
+      }).catch(() => {});
+    }
     setPosts((prev) =>
       prev.map((p) => {
         if (p.id !== postId || !p.poll || p.poll.votedOptionId) return p;
@@ -904,10 +1074,21 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
 
   function addStory(text: string, imageUri?: string) {
     if (!currentUser || (!text.trim() && !imageUri)) return;
+    if (token) {
+      apiFetch("/api/stories", token, {
+        method: "POST",
+        body: JSON.stringify({ text: text.trim(), imageUrl: imageUri || "" }),
+      })
+        .then(() => refreshStories(token))
+        .catch(() => {});
+    }
     const newStory: Story = {
       id: `st_${Date.now()}`,
+      userId: currentUser.id,
       userName: currentUser.name,
       avatarEmoji: currentUser.avatarEmoji,
+      avatarUri: currentUser.avatarUri,
+      verified: currentUser.verified,
       text: text.trim() || undefined,
       imageUri,
       seen: false,
@@ -921,19 +1102,49 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
 
   function markAllNotificationsRead() {
     setNotifications((prev) => prev.map((n) => ({ ...n, read: true })));
+    if (token) {
+      apiFetch("/api/notifications/read", token, { method: "POST" }).catch(() => {});
+    }
   }
 
   function addMarketItem(item: Omit<MarketItem, "id" | "sellerName" | "createdAt">) {
     if (!currentUser) return;
+    if (token) {
+      apiFetch("/api/market/items", token, {
+        method: "POST",
+        body: JSON.stringify({
+          title: item.title,
+          category: item.category || "عام",
+          priceDzd: item.priceDzd,
+          city: item.city,
+          phone: item.phone,
+          imageUrl: item.imageUri || "",
+          emoji: item.emoji || "🛍️",
+          description: item.description || "",
+        }),
+      })
+        .then(() => refreshMarket(token))
+        .catch(() => {});
+    }
     setMarketItems((prev) => [
       {
         ...item,
         id: `mk_${Date.now()}`,
+        sellerId: currentUser.id,
         sellerName: currentUser.name,
+        sellerAvatarUri: currentUser.avatarUri,
+        sellerVerified: currentUser.verified,
         createdAt: "الآن",
       },
       ...prev,
     ]);
+  }
+
+  function deleteMarketItem(itemId: string) {
+    if (token && !itemId.startsWith("mk_")) {
+      apiFetch(`/api/market/items/${itemId}`, token, { method: "DELETE" }).catch(() => {});
+    }
+    setMarketItems((prev) => prev.filter((m) => m.id !== itemId));
   }
 
   function reportPost(postId: string, reason: string) {
@@ -1197,22 +1408,49 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
     });
   }
 
-  function createAudioRoom(title: string, topic: string) {
-    if (!currentUser || !title.trim()) return;
+  async function createAudioRoom(title: string, topic: string): Promise<AudioRoom | null> {
+    if (!currentUser || !title.trim()) return null;
+    let realId = `ar_${Date.now()}`;
+    let isReal = false;
+    if (token) {
+      try {
+        const created = await apiFetch<{ id: string }>("/api/rooms", token, {
+          method: "POST",
+          body: JSON.stringify({ title: title.trim(), topic: topic.trim() || "دردشة مباشرة", kind: "AUDIO" }),
+        });
+        if (created?.id) {
+          realId = created.id;
+          isReal = true;
+        }
+      } catch {}
+    }
     const room: AudioRoom = {
-      id: `ar_${Date.now()}`,
+      id: realId,
       title: title.trim(),
       hostName: currentUser.name,
       hostAvatarUri: currentUser.avatarUri,
       topic: topic.trim() || "دردشة مباشرة",
       listeners: 1,
+      isReal,
       speakers: [{ name: currentUser.name, avatarUri: currentUser.avatarUri, speaking: true }],
     };
     setAudioRooms((prev) => [room, ...prev]);
+    return room;
   }
 
-  function placeCodOrder(order: Omit<CodOrder, "id" | "createdAt">) {
-    setCodOrders((prev) => [{ ...order, id: `ord_${Date.now()}`, createdAt: "الآن" }, ...prev]);
+  function placeCodOrder(order: Omit<CodOrder, "id" | "createdAt"> & { listingId?: string; sellerId?: string }) {
+    if (token) {
+      apiFetch("/api/market/orders", token, {
+        method: "POST",
+        body: JSON.stringify(order),
+      })
+        .then(() => refreshMarket(token))
+        .catch(() => {});
+    }
+    setCodOrders((prev) => [
+      { ...order, id: `ord_${Date.now()}`, status: "قيد التأكيد", createdAt: "الآن" },
+      ...prev,
+    ]);
     setNotifications((prev) => [
       {
         id: `n_ord_${Date.now()}`,
@@ -1570,10 +1808,22 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
         bannedWords,
         adminLogs,
         rolePermissions,
+        cosmeticsMap,
+        aiDraftForPost,
+        setAiDraftForPost,
+        pendingArenaCode,
+        setPendingArenaCode,
+        pendingNavTab,
+        setPendingNavTab,
+        exploreSearchSeed,
+        setExploreSearchSeed,
         login,
         loginWithApi,
         registerWithApi,
         refreshPosts,
+        refreshCosmetics,
+        refreshMarket,
+        refreshAudioRooms,
         logout,
         deleteAccount,
         updateProfile,
@@ -1599,6 +1849,7 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
         markStorySeen,
         markAllNotificationsRead,
         addMarketItem,
+        deleteMarketItem,
         toggleJoinGroup,
         setMyNote,
         createAudioRoom,

@@ -17,6 +17,7 @@ import { useApp } from "../store/AppContext";
 import { apiFetch } from "../services/api";
 import ArenaExtraBoards from "./ArenaExtraBoards";
 import ArenaProBoards from "./ArenaProBoards";
+import ArenaBotPractice from "./ArenaBotPractice";
 
 type GameType =
   | "xo"
@@ -87,7 +88,7 @@ const RPS_LABELS: Record<string, string> = {
 };
 
 export default function ArenaModal({ visible, onClose }: { visible: boolean; onClose: () => void }) {
-  const { currentUser, token, theme, setMyPoints } = useApp();
+  const { currentUser, token, theme, setMyPoints, pendingArenaCode, setPendingArenaCode } = useApp();
   const [wallet, setWallet] = useState<ArenaWallet>({
     userId: currentUser?.id || "",
     points: currentUser?.points ?? 150,
@@ -98,8 +99,9 @@ export default function ArenaModal({ visible, onClose }: { visible: boolean; onC
   const [treasury, setTreasury] = useState({ totalEarned: 0, totalMatches: 0 });
   const [openMatches, setOpenMatches] = useState<ArenaMatch[]>([]);
   const [myMatches, setMyMatches] = useState<ArenaMatch[]>([]);
-  const [leaders, setLeaders] = useState<{ userId: string; name: string; username: string; wins: number; points: number }[]>([]);
+  const [leaders, setLeaders] = useState<{ userId: string; name: string; username: string; wins: number; points: number; verified?: boolean }[]>([]);
   const [activeMatch, setActiveMatch] = useState<ArenaMatch | null>(null);
+  const [botOpen, setBotOpen] = useState(false);
 
   const [selectedGame, setSelectedGame] = useState<GameType>("ludo");
   const [selectedFee, setSelectedFee] = useState<number>(100);
@@ -180,9 +182,14 @@ export default function ArenaModal({ visible, onClose }: { visible: boolean; onC
       setWallet((prev) => ({ ...prev, points: currentUser.points! }));
     }
     syncAndRefreshLobby(true);
+    if (pendingArenaCode) {
+      const code = pendingArenaCode;
+      setPendingArenaCode(null);
+      handleJoinMatch({ roomCode: code });
+    }
     const t = setInterval(() => syncAndRefreshLobby(false), 5000);
     return () => clearInterval(t);
-  }, [visible, token]);
+  }, [visible, token, pendingArenaCode]);
 
   // Poll active match every 1.6s when WAITING or PLAYING
   useEffect(() => {
@@ -601,6 +608,37 @@ export default function ArenaModal({ visible, onClose }: { visible: boolean; onC
           renderActiveMatch()
         ) : (
           <ScrollView contentContainerStyle={{ padding: 14, gap: 14, paddingBottom: 36 }} showsVerticalScrollIndicator={false}>
+            {/* Instant AI Bot Solo Practice Card (Always Playable 24/7!) */}
+            {botOpen ? (
+              <ArenaBotPractice
+                theme={theme}
+                token={token}
+                onPointsUpdated={(pts) => setMyPoints(pts)}
+                onClose={() => setBotOpen(false)}
+              />
+            ) : (
+              <TouchableOpacity activeOpacity={0.9} onPress={() => setBotOpen(true)}>
+                <LinearGradient
+                  colors={["#1E1B4B", "#312E81"]}
+                  start={{ x: 0, y: 0 }}
+                  end={{ x: 1, y: 0 }}
+                  style={[styles.card, { borderColor: "#818CF8", flexDirection: "row-reverse", alignItems: "center", justifyContent: "space-between" }]}
+                >
+                  <View style={{ alignItems: "flex-end", flex: 1 }}>
+                    <Text style={{ color: "#E0E7FF", fontWeight: "900", fontSize: 13.5 }}>
+                      🤖 تحدّى روبوت شاهيناز الآن (لعب فوري!)
+                    </Text>
+                    <Text style={{ color: "#A5B4FC", fontSize: 11, marginTop: 2 }}>
+                      العب وحدك ضد الذكاء الاصطناعي في أي وقت · كل فوز = +25 🪙
+                    </Text>
+                  </View>
+                  <View style={{ backgroundColor: "#F5C65C", paddingHorizontal: 12, paddingVertical: 7, borderRadius: 999 }}>
+                    <Text style={{ color: "#090A0F", fontWeight: "900", fontSize: 11.5 }}>العب الآن ▶</Text>
+                  </View>
+                </LinearGradient>
+              </TouchableOpacity>
+            )}
+
             {/* Transparent 1v1 Economics Banner */}
             <LinearGradient colors={[theme.surface, theme.bgAlt]} style={[styles.card, { borderColor: theme.borderGlow }]}>
               <Text style={{ color: theme.primary, fontWeight: "900", fontSize: 13.5, textAlign: "right", marginBottom: 4 }}>

@@ -41,7 +41,7 @@ const STUDIO_FILTERS: { id: string; label: string; tint: string }[] = [
 const STUDIO_STICKERS = ["🔥 حصري", "👑 VIP", "✨ SHAHINAZ", "🇩🇿 الجزائر", "❤️", "🎵 ريلز"];
 
 export default function CreatePostScreen({ onDone }: { onDone: () => void }) {
-  const { currentUser, token, theme, createPost, maintenanceMode, bannedWords, rolePermissions } = useApp();
+  const { currentUser, token, theme, createPost, maintenanceMode, bannedWords, rolePermissions, aiDraftForPost, setAiDraftForPost } = useApp();
   const [content, setContent] = useState("");
   const [location, setLocation] = useState("");
   const [imageUri, setImageUri] = useState<string | undefined>(undefined);
@@ -56,6 +56,13 @@ export default function CreatePostScreen({ onDone }: { onDone: () => void }) {
   const [opt1, setOpt1] = useState("");
   const [opt2, setOpt2] = useState("");
   const [opt3, setOpt3] = useState("");
+
+  React.useEffect(() => {
+    if (aiDraftForPost) {
+      setContent(aiDraftForPost);
+      setAiDraftForPost("");
+    }
+  }, [aiDraftForPost]);
 
   const activeSwatch = BG_SWATCHES.find((s) => s.id === bgColor) || BG_SWATCHES[0];
   const activeFilterObj = STUDIO_FILTERS.find((f) => f.id === studioFilter) || STUDIO_FILTERS[0];

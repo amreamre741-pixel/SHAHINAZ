@@ -11,6 +11,8 @@ export interface User {
   isPrivate?: boolean;
   role?: UserRole;
   points?: number;
+  frameId?: string;
+  titleId?: string;
   followers: number;
   following: number;
 }
@@ -78,11 +80,14 @@ export interface GroupItem {
 
 export interface Story {
   id: string;
+  userId?: string;
   userName: string;
   avatarEmoji: string;
   avatarUri?: string;
+  verified?: boolean;
   text?: string;
   imageUri?: string;
+  bgColor?: string;
   seen: boolean;
 }
 
@@ -96,7 +101,13 @@ export interface NotificationItem {
 
 export interface MarketItem {
   id: string;
+  sellerId?: string;
+  sellerUsername?: string;
+  sellerAvatarUri?: string;
+  sellerVerified?: boolean;
   title: string;
+  category?: string;
+  description?: string;
   priceDzd: number;
   city: string;
   sellerName: string;
@@ -141,6 +152,7 @@ export interface AudioRoom {
   hostAvatarUri?: string;
   topic: string;
   listeners: number;
+  isReal?: boolean;
   speakers: { name: string; avatarUri?: string; speaking?: boolean }[];
 }
 
@@ -148,6 +160,8 @@ export interface CodOrder {
   id: string;
   productTitle: string;
   priceDzd: number;
+  deliveryFee?: number;
+  status?: string;
   buyerName: string;
   phone: string;
   wilaya: string;

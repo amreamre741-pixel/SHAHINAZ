@@ -75,7 +75,7 @@ export default function VipShopModal({
   onClose: () => void;
   onEquippedChange?: (next: EquippedCosmetics) => void;
 }) {
-  const { currentUser, token, theme, setMyPoints } = useApp();
+  const { currentUser, token, theme, setMyPoints, refreshCosmetics } = useApp();
   const [cosmetics, setCosmetics] = useState<EquippedCosmetics>(DEFAULT_COSMETICS);
   const [tab, setTab] = useState<"frames" | "titles">("frames");
 
@@ -84,23 +84,58 @@ export default function VipShopModal({
   useEffect(() => {
     if (!visible) return;
     loadVipCosmetics().then(setCosmetics);
-  }, [visible]);
+    if (token) {
+      apiFetch<{ ok: boolean; cosmetics?: EquippedCosmetics }>("/api/cosmetics/me", token)
+        .then((res) => {
+          if (res?.cosmetics) {
+            const merged = { ...DEFAULT_COSMETICS, ...res.cosmetics };
+            setCosmetics(merged);
+            onEquippedChange?.(merged);
+            AsyncStorage.setItem(STORAGE_KEY, JSON.stringify(merged)).catch(() => {});
+          }
+        })
+        .catch(() => {});
+    }
+  }, [visible, token]);
 
   async function saveCosmetics(next: EquippedCosmetics) {
     setCosmetics(next);
     onEquippedChange?.(next);
     await AsyncStorage.setItem(STORAGE_KEY, JSON.stringify(next)).catch(() => {});
+    if (token) {
+      await apiFetch("/api/cosmetics/save", token, {
+        method: "POST",
+        body: JSON.stringify(next),
+      }).catch(() => {});
+      refreshCosmetics();
+    }
   }
 
-  async function deductCoins(cost: number) {
-    const nextPts = Math.max(0, coins - cost);
-    setMyPoints(nextPts);
-    if (token && currentUser?.id) {
-      apiFetch(`/api/admin/users/${currentUser.id}/points`, null, {
-        method: "POST",
-        headers: { "x-admin-pin": "1994" },
-        body: JSON.stringify({ delta: -cost }),
-      }).catch(() => {});
+  async function purchaseCloud(kind: "frame" | "title", itemId: string, cost: number): Promise<boolean> {
+    if (!token) {
+      setMyPoints(Math.max(0, coins - cost));
+      return true;
+    }
+    try {
+      const res = await apiFetch<{ ok: boolean; points?: number; cosmetics?: EquippedCosmetics }>(
+        "/api/cosmetics/purchase",
+        token,
+        {
+          method: "POST",
+          body: JSON.stringify({ kind, itemId, cost }),
+        }
+      );
+      if (typeof res?.points === "number") setMyPoints(res.points);
+      if (res?.cosmetics) {
+        setCosmetics(res.cosmetics);
+        onEquippedChange?.(res.cosmetics);
+        AsyncStorage.setItem(STORAGE_KEY, JSON.stringify(res.cosmetics)).catch(() => {});
+      }
+      refreshCosmetics();
+      return true;
+    } catch (err) {
+      Alert.alert("تعذر الشراء", err instanceof Error ? err.message : "تحقق من رصيدك");
+      return false;
     }
   }
 
@@ -112,16 +147,19 @@ export default function VipShopModal({
       return;
     }
     if (coins < f.cost) {
-      Alert.alert("رصيد غير كافٍ", `تحتاج ${f.cost} 🪙 لشراء إطار "${f.label}". العب في ساحة 1v1 لكسب المزيد!`);
+      Alert.alert("رصيد غير كافٍ", `تحتاج ${f.cost} 🪙 لشراء إطار "${f.label}". العب في ساحة 1v1 أو عجلة الحظ لكسب المزيد!`);
       return;
     }
-    await deductCoins(f.cost);
-    await saveCosmetics({
-      ...cosmetics,
-      ownedFrames: [...cosmetics.ownedFrames, f.id],
-      activeFrameId: f.id,
-    });
-    Alert.alert("🎉 مبروك!", `تم شراء وتفعيل إطار "${f.label}" على صورتك الشخصية!`);
+    const ok = await purchaseCloud("frame", f.id, f.cost);
+    if (!ok) return;
+    if (!token) {
+      await saveCosmetics({
+        ...cosmetics,
+        ownedFrames: [...cosmetics.ownedFrames, f.id],
+        activeFrameId: f.id,
+      });
+    }
+    Alert.alert("🎉 مبروك!", `تم شراء وتفعيل إطار "${f.label}" ليظهر لكل المستخدمين!`);
   }
 
   async function handleTitleAction(t: VipTitle) {
@@ -135,13 +173,16 @@ export default function VipShopModal({
       Alert.alert("رصيد غير كافٍ", `تحتاج ${t.cost} 🪙 لشراء لقب "${t.label}".`);
       return;
     }
-    await deductCoins(t.cost);
-    await saveCosmetics({
-      ...cosmetics,
-      ownedTitles: [...cosmetics.ownedTitles, t.id],
-      activeTitleId: t.id,
-    });
-    Alert.alert("👑 مبروك!", `تم شراء وتفعيل لقب "${t.label}" على ملفك الشخصي!`);
+    const ok = await purchaseCloud("title", t.id, t.cost);
+    if (!ok) return;
+    if (!token) {
+      await saveCosmetics({
+        ...cosmetics,
+        ownedTitles: [...cosmetics.ownedTitles, t.id],
+        activeTitleId: t.id,
+      });
+    }
+    Alert.alert("👑 مبروك!", `تم شراء وتفعيل لقب "${t.label}" ليظهر في ملفك الشخصي ومنشوراتك!`);
   }
 
   return (

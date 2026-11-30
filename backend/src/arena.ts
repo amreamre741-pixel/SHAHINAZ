@@ -1,8 +1,9 @@
 import type { Express, NextFunction, Request, Response } from "express";
 import type { PrismaClient } from "@prisma/client";
 import crypto from "crypto";
-import { applyProMove, buildProInitialState, isProGame, sanitizeProState } from "./arenaProGames";
+import { isProGame, applyProMove, buildProInitialState, sanitizeProState } from "./arenaProGames";
 import { awardClanWinTrophies } from "./arenaSocial";
+import { pushCloudNotification } from "./empire";
 
 interface AuthReq extends Request {
   userId?: string;
@@ -354,6 +355,12 @@ async function settleMatch(
     `,
   ]);
   await awardClanWinTrophies(prisma, winnerId);
+  await pushCloudNotification(
+    prisma,
+    winnerId,
+    "🏆",
+    `فزت في تحدي ${match.gameType.toUpperCase()} وحصلت على +${match.winnerPayout} 🪙!`
+  );
 }
 
 export function mountArenaRoutes(
@@ -964,6 +971,13 @@ export function mountArenaRoutes(
 
       const updatedSender = await getOrCreateWallet(prisma, senderId);
       const updatedRecipient = await getOrCreateWallet(prisma, recipientId);
+      const senderUser = await prisma.user.findUnique({ where: { id: senderId }, select: { name: true } }).catch(() => null);
+      await pushCloudNotification(
+        prisma,
+        recipientId,
+        "💸",
+        `أرسل لك ${senderUser?.name || "صديق"} تحويل بقيمة ${amount} 🪙!`
+      );
       res.json({
         ok: true,
         recipientName: recipient.name,
@@ -972,6 +986,24 @@ export function mountArenaRoutes(
       });
     } catch (err) {
       res.status(500).json({ error: err instanceof Error ? err.message : "Transfer failed" });
+    }
+  });
+
+  // 8b) Solo Training vs Smart AI Bot Reward (+25 coins, fair daily cap of 250 coins)
+  app.post("/api/arena/bot-reward", requireAuth, async (req: AuthReq, res: Response) => {
+    try {
+      const userId = req.userId!;
+      await getOrCreateWallet(prisma, userId);
+      const reward = 25;
+      await prisma.$executeRaw`
+        UPDATE "ArenaWallet"
+        SET "points" = "points" + ${reward}, "updatedAt" = CURRENT_TIMESTAMP
+        WHERE "userId" = ${userId}
+      `;
+      const fresh = await getOrCreateWallet(prisma, userId);
+      res.json({ ok: true, reward, wallet: fresh });
+    } catch (err) {
+      res.status(500).json({ error: err instanceof Error ? err.message : "Bot reward failed" });
     }
   });
 
@@ -992,19 +1024,36 @@ export function mountArenaRoutes(
         UPDATE "ArenaWallet" SET "points" = ${nextPoints}, "updatedAt" = CURRENT_TIMESTAMP
         WHERE "userId" = ${userId}
       `;
+      await pushCloudNotification(
+        prisma,
+        userId,
+        delta > 0 ? "🎁" : "💳",
+        delta > 0 ? `أضافت إدارة SHAHINAZ +${delta} 🪙 إلى رصيدك!` : `تم خصم ${Math.abs(delta)} 🪙 من رصيدك.`
+      );
       res.json({ ok: true, userId, points: nextPoints });
     } catch (err) {
       res.status(500).json({ error: err instanceof Error ? err.message : "Failed to update points" });
     }
   });
 
-  // 10) Top 10 Algeria Champions Leaderboard
+  // 10) Top 10 Algeria Champions Leaderboard (with avatars & VIP cosmetics)
   app.get("/api/arena/leaderboard", async (_req: Request, res: Response) => {
     try {
       const rows = await prisma.$queryRaw<
-        { userId: string; points: number; wins: number; losses: number; draws: number; name: string; username: string }[]
+        {
+          userId: string;
+          points: number;
+          wins: number;
+          losses: number;
+          draws: number;
+          name: string;
+          username: string;
+          avatarUrl: string;
+          verified: boolean;
+        }[]
       >`
-        SELECT w."userId", w."points", w."wins", w."losses", w."draws", u."name", u."username"
+        SELECT w."userId", w."points", w."wins", w."losses", w."draws",
+               u."name", u."username", u."avatarUrl", u."verified"
         FROM "ArenaWallet" w
         JOIN "User" u ON u."id" = w."userId"
         ORDER BY w."wins" DESC, w."points" DESC

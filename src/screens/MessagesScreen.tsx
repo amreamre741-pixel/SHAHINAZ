@@ -12,6 +12,7 @@ import {
   View,
 } from "react-native";
 import * as ImagePicker from "expo-image-picker";
+import AsyncStorage from "@react-native-async-storage/async-storage";
 import { Audio } from "expo-av";
 import { Ionicons } from "@expo/vector-icons";
 import { LinearGradient } from "expo-linear-gradient";
@@ -26,11 +27,22 @@ import FriendsModal from "../components/FriendsModal";
 const QUICK_REPLIES = [
   "سلام 👋",
   "واش راك؟ 😊",
+  "صحيت 👏",
+  "الله يبارك 🤲",
+  "مبروك 👑",
+  "بصحتك 🔥",
   "السعر من فضلك؟ 💰",
-  "هل التوصيل متوفر لولايتي؟ 🚚",
-  "يعطيك الصحة 🔥",
-  "تم التأكيد، شكراً! ✨",
+  "تم التأكيد ✨",
 ];
+
+const CHALLENGE_GAMES = [
+  { id: "ludo", label: "🎲 لودو" },
+  { id: "domino", label: "🀄 دومينو" },
+  { id: "penalty", label: "⚽ ركلات" },
+  { id: "xo", label: "❌⭕ إكس-أو" },
+];
+
+const REACTIONS_KEY = "shahinaz_msg_reactions_v1";
 
 export default function MessagesScreen() {
   const {
@@ -40,6 +52,9 @@ export default function MessagesScreen() {
     chats,
     notes,
     theme,
+    setPendingArenaCode,
+    setPendingNavTab,
+    setMyPoints,
     markChatRead,
     startChatWithUser,
     sendMessage,
@@ -53,6 +68,7 @@ export default function MessagesScreen() {
   const [noteModal, setNoteModal] = useState(false);
   const [noteDraft, setNoteDraft] = useState("");
   const [friendsModalOpen, setFriendsModalOpen] = useState(false);
+  const [challengePickerOpen, setChallengePickerOpen] = useState(false);
   const [replyNote, setReplyNote] = useState<NoteItem | null>(null);
   const [replyText, setReplyText] = useState("");
   const [recording, setRecording] = useState(false);
@@ -69,6 +85,44 @@ export default function MessagesScreen() {
   const recordingObjRef = useRef<Audio.Recording | null>(null);
 
   const MSG_REACTION_EMOJIS = ["❤️", "😂", "🔥", "😮", "👏", "😢"];
+
+  useEffect(() => {
+    AsyncStorage.getItem(REACTIONS_KEY)
+      .then((raw) => {
+        if (raw) setMsgReactions(JSON.parse(raw));
+      })
+      .catch(() => {});
+  }, []);
+
+  function updateReaction(msgId: string, emoji: string) {
+    setMsgReactions((prev) => {
+      const next = { ...prev, [msgId]: prev[msgId] === emoji ? "" : emoji };
+      AsyncStorage.setItem(REACTIONS_KEY, JSON.stringify(next)).catch(() => {});
+      return next;
+    });
+  }
+
+  async function handleSendChatChallenge(gameId: string, fee = 100) {
+    if (!activeChat) return;
+    setChallengePickerOpen(false);
+    if (!token) {
+      Alert.alert("تسجيل الدخول", "سجّل الدخول أونلاين لإرسال تحديات 1v1 حقيقية.");
+      return;
+    }
+    try {
+      const res = await apiFetch<any>("/api/arena/create", token, {
+        method: "POST",
+        body: JSON.stringify({ gameType: gameId, entryFee: fee, isPrivate: true }),
+      });
+      if (res?.wallet?.points !== undefined) setMyPoints(res.wallet.points);
+      const code = res?.match?.roomCode;
+      if (code) {
+        sendMessage(activeChat.id, `[CHALLENGE:${gameId}:${code}:${fee}]`);
+      }
+    } catch (err) {
+      Alert.alert("تعذر إرسال التحدي", err instanceof Error ? err.message : "تحقق من رصيدك");
+    }
+  }
 
   async function handleDeleteSentMessage(msgId: string) {
     setDeletedMsgIds((prev) => ({ ...prev, [msgId]: true }));
@@ -251,22 +305,22 @@ export default function MessagesScreen() {
     return (
       <View style={[styles.container, { backgroundColor: theme.bg }]}>
         <AuroraBackground theme={theme} height={180} />
-        <View style={[styles.chatHeader, { backgroundColor: theme.glass, borderBottomColor: theme.border }]}>
-          <TouchableOpacity
-            onPress={() => {
-              if (recTimerRef.current) clearInterval(recTimerRef.current);
-              if (recordingObjRef.current) {
-                recordingObjRef.current.stopAndUnloadAsync().catch(() => {});
-                recordingObjRef.current = null;
-              }
-              setRecording(false);
-              setActiveChatId(null);
-            }}
-            style={[styles.iconCircle, { backgroundColor: theme.surface2, borderColor: theme.border }]}
-          >
-            <Ionicons name="arrow-forward" size={20} color={theme.text} />
-          </TouchableOpacity>
+        <View style={[styles.chatHeader, { backgroundColor: theme.glass, borderBottomColor: theme.border, justifyContent: "space-between" }]}>
           <View style={{ flexDirection: "row-reverse", alignItems: "center", gap: 10 }}>
+            <TouchableOpacity
+              onPress={() => {
+                if (recTimerRef.current) clearInterval(recTimerRef.current);
+                if (recordingObjRef.current) {
+                  recordingObjRef.current.stopAndUnloadAsync().catch(() => {});
+                  recordingObjRef.current = null;
+                }
+                setRecording(false);
+                setActiveChatId(null);
+              }}
+              style={[styles.iconCircle, { backgroundColor: theme.surface2, borderColor: theme.border }]}
+            >
+              <Ionicons name="arrow-forward" size={20} color={theme.text} />
+            </TouchableOpacity>
             <View style={{ position: "relative" }}>
               {activeChat.user.avatarUri ? (
                 <Image source={{ uri: activeChat.user.avatarUri }} style={[styles.chatAvatar, { borderColor: theme.primary }]} />
@@ -285,7 +339,51 @@ export default function MessagesScreen() {
               <Text style={{ color: theme.success, fontSize: 11, fontWeight: "700" }}>متصل أونلاين ●</Text>
             </View>
           </View>
+
+          <TouchableOpacity
+            onPress={() => setChallengePickerOpen((v) => !v)}
+            style={{
+              flexDirection: "row-reverse",
+              alignItems: "center",
+              gap: 5,
+              backgroundColor: "rgba(245,158,11,0.2)",
+              borderColor: "#F59E0B",
+              borderWidth: 1,
+              paddingHorizontal: 11,
+              paddingVertical: 6,
+              borderRadius: 999,
+            }}
+          >
+            <Ionicons name="game-controller" size={15} color="#FBBF24" />
+            <Text style={{ color: "#FDE68A", fontSize: 11.5, fontWeight: "900" }}>تحدي 1v1</Text>
+          </TouchableOpacity>
         </View>
+
+        {challengePickerOpen && (
+          <View style={{ backgroundColor: theme.surface, borderBottomWidth: 1, borderBottomColor: theme.borderGlow, padding: 10, gap: 8 }}>
+            <Text style={{ color: theme.primary, fontSize: 11.5, fontWeight: "900", textAlign: "right" }}>
+              🎮 اختر لعبة لإرسال دعوة تحدي بـ 100 🪙 إلى {activeChat.user.name}:
+            </Text>
+            <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ gap: 8 }}>
+              {CHALLENGE_GAMES.map((g) => (
+                <TouchableOpacity
+                  key={g.id}
+                  onPress={() => handleSendChatChallenge(g.id, 100)}
+                  style={{
+                    backgroundColor: theme.primarySoft,
+                    borderColor: theme.borderGlow,
+                    borderWidth: 1,
+                    paddingHorizontal: 13,
+                    paddingVertical: 7,
+                    borderRadius: 12,
+                  }}
+                >
+                  <Text style={{ color: theme.primary, fontWeight: "900", fontSize: 12 }}>{g.label}</Text>
+                </TouchableOpacity>
+              ))}
+            </ScrollView>
+          </View>
+        )}
 
         <FlatList
           style={{ flex: 1, paddingHorizontal: 14 }}
@@ -305,6 +403,39 @@ export default function MessagesScreen() {
             const reaction = msgReactions[item.id];
             const isReacting = reactingMsgId === item.id;
             const snippet = displayText || (item.audioUri ? "🎙️ رسالة صوتية" : item.imageUri ? "📷 صورة" : "");
+            const chMatch = displayText.match(/^\[CHALLENGE:([^:]+):([^:]+):(\d+)\]$/);
+
+            if (chMatch) {
+              const [, gameId, code, fee] = chMatch;
+              const gameLabel = CHALLENGE_GAMES.find((x) => x.id === gameId)?.label || `🎮 ${gameId.toUpperCase()}`;
+              return (
+                <View style={{ alignItems: item.fromMe ? "flex-end" : "flex-start", marginBottom: 10 }}>
+                  <LinearGradient
+                    colors={["#312E81", "#1E1B4B"]}
+                    style={{ borderRadius: 18, padding: 13, borderWidth: 1.2, borderColor: "#F59E0B", minWidth: 230, gap: 7 }}
+                  >
+                    <Text style={{ color: "#FDE68A", fontWeight: "900", fontSize: 13.5, textAlign: "right" }}>
+                      ⚔️ تحدي مباشر: {gameLabel}
+                    </Text>
+                    <Text style={{ color: "#E0E7FF", fontSize: 12, textAlign: "right" }}>
+                      الرهان: {fee} 🪙 · كود الغرفة: #{code}
+                    </Text>
+                    <TouchableOpacity
+                      onPress={() => {
+                        setPendingArenaCode(code);
+                        setPendingNavTab("feed");
+                      }}
+                      style={{ backgroundColor: "#F5C65C", paddingVertical: 8, borderRadius: 11, alignItems: "center", marginTop: 2 }}
+                    >
+                      <Text style={{ color: "#090A0F", fontWeight: "900", fontSize: 12.5 }}>
+                        🎮 ادخل والعب الآن (#{code})
+                      </Text>
+                    </TouchableOpacity>
+                  </LinearGradient>
+                </View>
+              );
+            }
+
             return (
               <View style={{ marginBottom: 4 }}>
                 <TouchableOpacity
@@ -404,7 +535,7 @@ export default function MessagesScreen() {
                       <TouchableOpacity
                         key={em}
                         onPress={() => {
-                          setMsgReactions((prev) => ({ ...prev, [item.id]: prev[item.id] === em ? "" : em }));
+                          updateReaction(item.id, em);
                           setReactingMsgId(null);
                         }}
                       >

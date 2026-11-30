@@ -9,6 +9,7 @@ import { S3Client, PutObjectCommand } from "@aws-sdk/client-s3";
 import { getSignedUrl } from "@aws-sdk/s3-request-presigner";
 import { ensureArenaTables, mountArenaRoutes } from "./arena";
 import { ensureArenaSocialTables, mountArenaSocialRoutes } from "./arenaSocial";
+import { ensureEmpireTables, mountEmpireRoutes, pushCloudNotification } from "./empire";
 
 const prisma = new PrismaClient();
 const app = express();
@@ -130,6 +131,7 @@ app.get("/api/health", async (_req, res) => {
 async function ensureDatabaseSchema() {
   const statements = [
     `ALTER TABLE "Post" ADD COLUMN IF NOT EXISTS "videoUrl" TEXT NOT NULL DEFAULT ''`,
+    `ALTER TABLE "Post" ADD COLUMN IF NOT EXISTS "bgColor" TEXT NOT NULL DEFAULT ''`,
     `ALTER TABLE "Message" ADD COLUMN IF NOT EXISTS "imageUrl" TEXT NOT NULL DEFAULT ''`,
     `ALTER TABLE "Message" ADD COLUMN IF NOT EXISTS "audioUrl" TEXT NOT NULL DEFAULT ''`,
     `ALTER TABLE "Message" ADD COLUMN IF NOT EXISTS "durationSec" INTEGER NOT NULL DEFAULT 0`,
@@ -880,7 +882,7 @@ app.post("/api/rooms/:id/messages", requireAuth, async (req: AuthReq, res) => {
 });
 
 // ============================================================
-// FEED WITH REAL PHOTOS & REAL VIDEOS
+// FEED WITH REAL PHOTOS, REAL VIDEOS, COLOR CARDS & POLLS
 // ============================================================
 app.get("/api/posts", requireAuth, async (req: AuthReq, res) => {
   const blocks = await prisma.block.findMany({ where: { blockerId: req.userId! }, select: { blockedId: true } });
@@ -901,11 +903,55 @@ app.get("/api/posts", requireAuth, async (req: AuthReq, res) => {
       },
     },
   });
-  res.json(posts);
+
+  // Attach bgColor + cloud polls safely via raw queries
+  let bgMap = new Map<string, string>();
+  let pollMap = new Map<string, { options: { id: string; label: string; votes: number }[]; votedOptionId?: string }>();
+  try {
+    const postIds = posts.map((p) => p.id);
+    if (postIds.length > 0) {
+      const bgRows = await prisma.$queryRaw<{ id: string; bgColor: string }[]>`
+        SELECT "id", "bgColor" FROM "Post"
+      `;
+      bgRows.forEach((r) => {
+        if (r.bgColor) bgMap.set(r.id, r.bgColor);
+      });
+
+      const polls = await prisma.$queryRaw<{ postId: string; optionsJson: string }[]>`
+        SELECT "postId", "optionsJson" FROM "SocialPoll"
+      `;
+      const votes = await prisma.$queryRaw<{ postId: string; optionId: string; userId: string }[]>`
+        SELECT "postId", "optionId", "userId" FROM "SocialPollVote"
+      `;
+      for (const pl of polls) {
+        const opts: { id: string; label: string; votes?: number }[] = JSON.parse(pl.optionsJson || "[]");
+        const pVotes = votes.filter((v) => v.postId === pl.postId);
+        const myVote = pVotes.find((v) => v.userId === req.userId!)?.optionId;
+        pollMap.set(pl.postId, {
+          votedOptionId: myVote,
+          options: opts.map((o) => ({
+            id: o.id,
+            label: o.label,
+            votes: pVotes.filter((v) => v.optionId === o.id).length,
+          })),
+        });
+      }
+    }
+  } catch {
+    // non-fatal
+  }
+
+  res.json(
+    posts.map((p) => ({
+      ...p,
+      bgColor: bgMap.get(p.id) || "",
+      poll: pollMap.get(p.id) || undefined,
+    }))
+  );
 });
 
 app.post("/api/posts", requireAuth, async (req: AuthReq, res) => {
-  const { content, imageUrl, videoUrl, location } = req.body;
+  const { content, imageUrl, videoUrl, location, bgColor, pollOptions } = req.body || {};
   const post = await prisma.post.create({
     data: {
       authorId: req.userId!,
@@ -916,6 +962,22 @@ app.post("/api/posts", requireAuth, async (req: AuthReq, res) => {
     },
     include: { author: { select: { id: true, name: true, username: true, avatarUrl: true, verified: true } } },
   });
+  if (typeof bgColor === "string" && bgColor.trim()) {
+    await prisma.$executeRaw`
+      UPDATE "Post" SET "bgColor" = ${bgColor.trim().slice(0, 24)} WHERE "id" = ${post.id}
+    `.catch(() => {});
+  }
+  if (Array.isArray(pollOptions)) {
+    const cleanOpts = pollOptions.map((x: any) => String(x || "").trim()).filter(Boolean).slice(0, 4);
+    if (cleanOpts.length >= 2) {
+      const mapped = cleanOpts.map((label, i) => ({ id: `opt_${post.id}_${i}`, label }));
+      await prisma.$executeRaw`
+        INSERT INTO "SocialPoll" ("postId", "optionsJson")
+        VALUES (${post.id}, ${JSON.stringify(mapped)})
+        ON CONFLICT ("postId") DO NOTHING
+      `.catch(() => {});
+    }
+  }
   res.json(post);
 });
 
@@ -927,14 +989,32 @@ app.post("/api/posts/:id/like", requireAuth, async (req: AuthReq, res) => {
     return res.json({ liked: false });
   }
   await prisma.like.create({ data: { postId, userId: req.userId! } });
+  const [postRow, actor] = await Promise.all([
+    prisma.post.findUnique({ where: { id: postId }, select: { authorId: true } }).catch(() => null),
+    prisma.user.findUnique({ where: { id: req.userId! }, select: { name: true } }).catch(() => null),
+  ]);
+  if (postRow && postRow.authorId !== req.userId!) {
+    await pushCloudNotification(prisma, postRow.authorId, "❤️", `أعجب ${actor?.name || "صديق"} بمنشورك`);
+  }
   res.json({ liked: true });
 });
 
 app.post("/api/posts/:id/comments", requireAuth, async (req: AuthReq, res) => {
+  const postId = String(req.params.id);
+  const cleanText = String(req.body.text || "").trim();
   const comment = await prisma.comment.create({
-    data: { postId: String(req.params.id), userId: req.userId!, text: String(req.body.text || "").trim() },
+    data: { postId, userId: req.userId!, text: cleanText },
     include: { user: { select: { id: true, name: true } } },
   });
+  const postRow = await prisma.post.findUnique({ where: { id: postId }, select: { authorId: true } }).catch(() => null);
+  if (postRow && postRow.authorId !== req.userId!) {
+    await pushCloudNotification(
+      prisma,
+      postRow.authorId,
+      "💬",
+      `علّق ${comment.user?.name || "عضو"}: "${cleanText.slice(0, 60)}"`
+    );
+  }
   res.json(comment);
 });
 
@@ -1329,16 +1409,17 @@ app.post("/api/shahi-market/upload", requireShahiAdminPin, async (req: Request, 
   }
 });
 
-// SHAHINAZ 1v1 PvP Arena (10% Platform Fee Treasury + 14 Server-Adjudicated Games + Tournaments + Clans)
+// SHAHINAZ 1v1 PvP Arena + Tournaments + Clans + Empire v4.0 Cloud Platform
 mountArenaRoutes(app, prisma, requireAuth);
 mountArenaSocialRoutes(app, prisma, requireAuth);
+mountEmpireRoutes(app, prisma, requireAuth);
 
 // Clean JSON 404 Fallback
 app.use((req: Request, res: Response) => {
   res.status(404).json({
     ok: false,
     error: `المسار أو نوع الطلب غير مدعوم: ${req.method} ${req.path}`,
-    hint: "استخدم GET لقراءة البيانات (/api/health, /api/users, /api/friends, /api/rooms, /api/arena/lobby, /api/tournaments, /api/clans) و POST/DELETE للعمليات المخصصة.",
+    hint: "استخدم GET لقراءة البيانات (/api/health, /api/users, /api/friends, /api/rooms, /api/stories, /api/market/items, /api/wheel/status, /api/arena/lobby) و POST/DELETE للعمليات المخصصة.",
   });
 });
 
@@ -1350,9 +1431,10 @@ app.use((err: Error, req: Request, res: Response, _next: NextFunction) => {
 
 const port = Number(process.env.PORT) || 4000;
 app.listen(port, () => {
-  console.log(`SHAHINAZ API v3.0 running on port ${port}`);
+  console.log(`SHAHINAZ API v4.0 EMPIRE running on port ${port}`);
   ensureDatabaseSchema()
     .then(() => ensureArenaTables(prisma))
     .then(() => ensureArenaSocialTables(prisma))
+    .then(() => ensureEmpireTables(prisma))
     .catch((err) => console.error("Schema bootstrap error:", err));
 });
