@@ -828,30 +828,20 @@ export function mountEmpireRoutes(
   // 9) DAILY QUESTS & XP LEVELING SYSTEM
   // ==========================================
   const QUEST_DEFS = [
-    { id: "login", title: "الحضور الملكي اليومي", desc: "افتح تطبيق شاهيناز اليوم", emoji: "☀️", target: 1, rewardCoins: 20, rewardXp: 30 },
-    { id: "post", title: "صانع محتوى نشط", desc: "انشر منشوراً جديداً اليوم", emoji: "📝", target: 1, rewardCoins: 40, rewardXp: 60 },
-    { id: "like", title: "داعم المجتمع", desc: "تفاعل بإعجاب مع 3 منشورات اليوم", emoji: "❤️", target: 3, rewardCoins: 25, rewardXp: 40 },
-    { id: "wheel", title: "حظك اليومي", desc: "أدر عجلة الحظ الملكية", emoji: "🎡", target: 1, rewardCoins: 30, rewardXp: 50 },
-    { id: "arena", title: "محارب الساحة والدردشة", desc: "أرسل رسالة في الدردشة أو البث المباشر", emoji: "💬", target: 1, rewardCoins: 50, rewardXp: 80 },
+    { id: "login", title: "الحضور الملكي اليومي", desc: "افتح تطبيق شاهيناز اليوم", emoji: "☀️", target: 1, rewardCoins: 0, rewardXp: 30 },
+    { id: "post", title: "صانع محتوى نشط", desc: "انشر منشوراً جديداً اليوم", emoji: "📝", target: 1, rewardCoins: 0, rewardXp: 60 },
+    { id: "like", title: "داعم المجتمع", desc: "تفاعل بإعجاب مع 3 منشورات اليوم", emoji: "❤️", target: 3, rewardCoins: 0, rewardXp: 40 },
+    { id: "arena", title: "محارب الساحة والدردشة", desc: "أرسل رسالة في الدردشة أو البث المباشر", emoji: "💬", target: 1, rewardCoins: 0, rewardXp: 80 },
   ];
 
   async function computeUserDailyProgress(userId: string) {
     const todayKey = new Date().toISOString().slice(0, 10);
     const startOfDay = new Date(`${todayKey}T00:00:00.000Z`);
 
-    const [postsToday, likesToday, wheelToday, giftsToday, marketToday, msgToday, claimsRows, xpRows] =
+    const [postsToday, likesToday, msgToday, claimsRows, xpRows] =
       await Promise.all([
         prisma.post.count({ where: { authorId: userId, createdAt: { gte: startOfDay } } }).catch(() => 0),
         prisma.like.count({ where: { userId, createdAt: { gte: startOfDay } } }).catch(() => 0),
-        prisma.$queryRaw<{ c: any }[]>`
-          SELECT COUNT(*)::int AS c FROM "LuckyWheelSpin" WHERE "userId" = ${userId} AND "dateKey" = ${todayKey}
-        `.then((r) => Number(r[0]?.c || 0)).catch(() => 0),
-        prisma.$queryRaw<{ c: any }[]>`
-          SELECT COUNT(*)::int AS c FROM "PostGift" WHERE "senderId" = ${userId} AND "createdAt" >= ${startOfDay}
-        `.then((r) => Number(r[0]?.c || 0)).catch(() => 0),
-        prisma.$queryRaw<{ c: any }[]>`
-          SELECT COUNT(*)::int AS c FROM "MarketListing" WHERE "sellerId" = ${userId} AND "createdAt" >= ${startOfDay}
-        `.then((r) => Number(r[0]?.c || 0)).catch(() => 0),
         prisma.message.count({ where: { senderId: userId, createdAt: { gte: startOfDay } } }).catch(() => 0),
         prisma.$queryRaw<{ questId: string }[]>`
           SELECT "questId" FROM "DailyQuestClaim" WHERE "userId" = ${userId} AND "dateKey" = ${todayKey}
@@ -866,8 +856,6 @@ export function mountEmpireRoutes(
       login: 1,
       post: postsToday,
       like: likesToday,
-      wheel: wheelToday,
-      gift: giftsToday + marketToday,
       arena: msgToday > 0 ? 1 : 0,
     };
 
@@ -904,20 +892,65 @@ export function mountEmpireRoutes(
       if (quest.claimed) return res.status(400).json({ error: "تم استلام مكافأة هذه المهمة اليوم" });
       if (!quest.completed) return res.status(400).json({ error: "أكمل المهمة أولاً لاستلام المكافأة" });
 
-      await getWalletPoints(prisma, userId);
       await prisma.$executeRaw`
         INSERT INTO "DailyQuestClaim" ("userId", "dateKey", "questId", "rewardCoins", "rewardXp")
-        VALUES (${userId}, ${data.todayKey}, ${quest.id}, ${quest.rewardCoins}, ${quest.rewardXp})
-      `;
-      await prisma.$executeRaw`
-        UPDATE "ArenaWallet" SET "points" = "points" + ${quest.rewardCoins} WHERE "userId" = ${userId}
+        VALUES (${userId}, ${data.todayKey}, ${quest.id}, 0, ${quest.rewardXp})
       `;
       const xpProfile = await addXp(userId, quest.rewardXp);
       const points = await getWalletPoints(prisma, userId);
 
-      res.json({ ok: true, rewardCoins: quest.rewardCoins, rewardXp: quest.rewardXp, points, xpProfile });
+      res.json({ ok: true, rewardCoins: 0, rewardXp: quest.rewardXp, points, xpProfile });
     } catch (err) {
       res.status(500).json({ error: err instanceof Error ? err.message : "Failed to claim quest" });
+    }
+  });
+
+  // ==========================================
+  // 9.5) WALLET TOP-UP REQUESTS (الشحن)
+  // ==========================================
+  const TOPUP_PACKAGES = [
+    { id: "p1", label: "100 🪙", coins: 100, amountUsd: 1 },
+    { id: "p2", label: "500 🪙", coins: 500, amountUsd: 5 },
+    { id: "p3", label: "1,200 🪙", coins: 1200, amountUsd: 10 },
+    { id: "p4", label: "3,000 🪙", coins: 3000, amountUsd: 25 },
+    { id: "p5", label: "7,000 🪙", coins: 7000, amountUsd: 50 },
+  ];
+
+  app.get("/api/wallet/topup-requests", requireAuth, async (req: AuthReq, res: Response) => {
+    try {
+      const requests = await prisma.$queryRaw<any[]>`
+        SELECT * FROM "TopUpRequest"
+        WHERE "userId" = ${req.userId!}
+        ORDER BY "createdAt" DESC
+        LIMIT 25
+      `;
+      res.json({ ok: true, packages: TOPUP_PACKAGES, requests });
+    } catch (err) {
+      res.status(500).json({ error: err instanceof Error ? err.message : "Failed to load topups" });
+    }
+  });
+
+  app.post("/api/wallet/topup-request", requireAuth, async (req: AuthReq, res: Response) => {
+    try {
+      const userId = req.userId!;
+      const packageId = String(req.body?.packageId || "");
+      const method = String(req.body?.method || "بطاقة بنكية 💳").slice(0, 60);
+      const reference = String(req.body?.reference || "").trim().slice(0, 140);
+      const pkg = TOPUP_PACKAGES.find((p) => p.id === packageId);
+      if (!pkg) return res.status(400).json({ error: "يرجى اختيار باقة شحن صالحة" });
+
+      const id = `top_${crypto.randomBytes(6).toString("hex")}`;
+      await prisma.$executeRaw`
+        INSERT INTO "TopUpRequest" ("id", "userId", "packageLabel", "coins", "amountUsd", "method", "reference", "status")
+        VALUES (${id}, ${userId}, ${pkg.label}, ${pkg.coins}, ${pkg.amountUsd}, ${method}, ${reference}, 'قيد المراجعة')
+      `;
+      res.status(201).json({
+        ok: true,
+        id,
+        message: `تم إرسال طلب شحن ${pkg.label} ($${pkg.amountUsd}) — قيد المراجعة من الإدارة ✅`,
+      });
+    } catch (err) {
+      res.status(500).json({ error: err instanceof Error ? err.message : "تعذر إرسال طلب الشحن" });
     }
   });
 

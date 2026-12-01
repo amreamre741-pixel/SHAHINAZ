@@ -785,6 +785,15 @@ app.delete("/api/messages/:id", requireAuth, async (req: AuthReq, res) => {
 app.get("/api/rooms", requireAuth, async (req: AuthReq, res) => {
   try {
     const kind = String(req.query.kind || "").toUpperCase();
+    // Auto-expire stale LIVE broadcasts that stopped pinging for > 55 seconds
+    await prisma.$executeRaw`
+      UPDATE "LiveRoom"
+      SET "isActive" = false
+      WHERE "kind" = 'LIVE'
+        AND "isActive" = true
+        AND COALESCE("lastPing", "createdAt") < (CURRENT_TIMESTAMP - INTERVAL '55 seconds')
+    `.catch(() => {});
+
     const rooms = await prisma.liveRoom.findMany({
       where: {
         isActive: true,
@@ -807,12 +816,20 @@ app.get("/api/rooms", requireAuth, async (req: AuthReq, res) => {
 app.post("/api/rooms", requireAuth, async (req: AuthReq, res) => {
   try {
     const { title, topic, kind } = req.body || {};
+    const roomKind = kind === "AUDIO" ? "AUDIO" : "LIVE";
+    if (roomKind === "LIVE") {
+      // Close any previous open LIVE broadcast by this host so duplicates never pile up
+      await prisma.liveRoom.updateMany({
+        where: { hostId: req.userId!, kind: "LIVE", isActive: true },
+        data: { isActive: false },
+      });
+    }
     const room = await prisma.liveRoom.create({
       data: {
         hostId: req.userId!,
         title: String(title || "بث مباشر على SHAHINAZ").trim(),
-        topic: String(topic || "دردشة مباشرة").trim(),
-        kind: kind === "AUDIO" ? "AUDIO" : "LIVE",
+        topic: String(topic || "دردشة عامة").trim(),
+        kind: roomKind,
         isActive: true,
         viewers: 1,
       },
@@ -820,11 +837,27 @@ app.post("/api/rooms", requireAuth, async (req: AuthReq, res) => {
         host: { select: { id: true, name: true, username: true, avatarUrl: true, verified: true } },
       },
     });
+    await prisma.$executeRaw`
+      UPDATE "LiveRoom" SET "lastPing" = CURRENT_TIMESTAMP WHERE "id" = ${room.id}
+    `.catch(() => {});
     res.json(room);
   } catch (err) {
     const msg = err instanceof Error ? err.message : "Create room failed";
     recordServerError("POST", "/api/rooms", msg);
     res.status(500).json({ error: msg });
+  }
+});
+
+app.post("/api/rooms/:id/ping", requireAuth, async (req: AuthReq, res) => {
+  try {
+    await prisma.$executeRaw`
+      UPDATE "LiveRoom"
+      SET "lastPing" = CURRENT_TIMESTAMP
+      WHERE "id" = ${String(req.params.id)} AND "hostId" = ${req.userId!} AND "isActive" = true
+    `;
+    res.json({ ok: true });
+  } catch {
+    res.json({ ok: false });
   }
 });
 
@@ -864,6 +897,98 @@ app.post("/api/rooms/:id/leave", requireAuth, async (req: AuthReq, res) => {
     res.json({ ok: true });
   } catch {
     res.json({ ok: false });
+  }
+});
+
+const LIVE_GIFTS = [
+  { id: "rose", emoji: "🌹", name: "وردة", coins: 10 },
+  { id: "coffee", emoji: "☕", name: "قهوة", coins: 25 },
+  { id: "fire", emoji: "🔥", name: "شعلة", coins: 50 },
+  { id: "crown", emoji: "👑", name: "تاج ملكي", coins: 150 },
+  { id: "diamond", emoji: "💎", name: "ماسة شاهيناز", coins: 500 },
+];
+
+app.post("/api/rooms/:id/gift", requireAuth, async (req: AuthReq, res) => {
+  try {
+    const senderId = req.userId!;
+    const roomId = String(req.params.id || "");
+    const giftId = String(req.body?.giftId || "");
+    const gift = LIVE_GIFTS.find((g) => g.id === giftId);
+    if (!gift) return res.status(400).json({ error: "هدية غير صالحة" });
+
+    const room = await prisma.liveRoom.findUnique({
+      where: { id: roomId },
+      select: { id: true, hostId: true, title: true, isActive: true },
+    });
+    if (!room || !room.isActive) return res.status(404).json({ error: "البث المباشر غير نشط" });
+    if (room.hostId === senderId) {
+      return res.status(400).json({ error: "لا يمكنك إرسال هدية لبثك الخاص" });
+    }
+
+    await prisma.$executeRaw`
+      INSERT INTO "ArenaWallet" ("userId", "points", "wins", "losses", "draws")
+      VALUES (${senderId}, 200, 0, 0, 0) ON CONFLICT ("userId") DO NOTHING
+    `;
+    await prisma.$executeRaw`
+      INSERT INTO "ArenaWallet" ("userId", "points", "wins", "losses", "draws")
+      VALUES (${room.hostId}, 200, 0, 0, 0) ON CONFLICT ("userId") DO NOTHING
+    `;
+
+    const walletRows = await prisma.$queryRaw<{ points: number }[]>`
+      SELECT "points" FROM "ArenaWallet" WHERE "userId" = ${senderId} LIMIT 1
+    `;
+    const senderPoints = walletRows[0]?.points ?? 0;
+    if (senderPoints < gift.coins) {
+      return res.status(400).json({
+        error: `رصيدك الحالي (${senderPoints} 🪙) لا يكفي — اشحن رصيدك من المحفظة لإرسال الهدايا!`,
+      });
+    }
+
+    const appFeeCoins = Math.round(gift.coins * 0.2); // 20% App Commission
+    const hostShareCoins = gift.coins - appFeeCoins; // 80% Host Payout
+    const ledgerId = `com_${Date.now()}_${Math.random().toString(36).slice(2, 8)}`;
+
+    await prisma.$transaction(async (tx) => {
+      await tx.$executeRaw`
+        UPDATE "ArenaWallet" SET "points" = "points" - ${gift.coins} WHERE "userId" = ${senderId}
+      `;
+      await tx.$executeRaw`
+        UPDATE "ArenaWallet" SET "points" = "points" + ${hostShareCoins} WHERE "userId" = ${room.hostId}
+      `;
+      await tx.$executeRaw`
+        INSERT INTO "AppCommissionLedger" ("id", "source", "roomId", "senderId", "hostId", "grossCoins", "appFeeCoins", "hostShareCoins", "giftEmoji", "giftName")
+        VALUES (${ledgerId}, 'live_gift', ${room.id}, ${senderId}, ${room.hostId}, ${gift.coins}, ${appFeeCoins}, ${hostShareCoins}, ${gift.emoji}, ${gift.name})
+      `;
+    });
+
+    const sender = await prisma.user.findUnique({ where: { id: senderId }, select: { name: true } });
+    await prisma.liveRoomMessage.create({
+      data: {
+        roomId: room.id,
+        userId: senderId,
+        text: `🎁 أرسل ${gift.emoji} ${gift.name} (${gift.coins} 🪙) — حصل المذيع على ${hostShareCoins} 🪙!`,
+      },
+    });
+    void pushCloudNotification(
+      prisma,
+      room.hostId,
+      gift.emoji,
+      `${sender?.name || "مشاهد"} أهداك ${gift.name} في البث (+${hostShareCoins} 🪙 صافي بعد خصم 20% عمولة التطبيق)`
+    );
+
+    const updated = await prisma.$queryRaw<{ points: number }[]>`
+      SELECT "points" FROM "ArenaWallet" WHERE "userId" = ${senderId} LIMIT 1
+    `;
+    res.status(201).json({
+      ok: true,
+      gift,
+      grossCoins: gift.coins,
+      appFeeCoins,
+      hostShareCoins,
+      points: updated[0]?.points ?? senderPoints - gift.coins,
+    });
+  } catch (err) {
+    res.status(500).json({ error: err instanceof Error ? err.message : "تعذر إرسال الهدية" });
   }
 });
 

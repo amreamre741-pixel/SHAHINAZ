@@ -45,7 +45,6 @@ import FriendsModal from "../components/FriendsModal";
 import ReelsModal from "../components/ReelsModal";
 import ArenaModal from "../components/ArenaModal";
 import TournamentsClansModal from "../components/TournamentsClansModal";
-import LuckyWheelModal from "../components/LuckyWheelModal";
 import { QuestsModal } from "../components/QuestsModal";
 import { MemberProfileModal } from "../components/MemberProfileModal";
 import { apiFetch } from "../services/api";
@@ -203,7 +202,6 @@ export default function FeedScreen({
   const [reelsOpen, setReelsOpen] = useState(false);
   const [arenaOpen, setArenaOpen] = useState(false);
   const [tournamentsOpen, setTournamentsOpen] = useState(false);
-  const [wheelOpen, setWheelOpen] = useState(false);
   const [questsOpen, setQuestsOpen] = useState(false);
   const [memberCardUserId, setMemberCardUserId] = useState<string | null>(null);
   const [devVaultOpen, setDevVaultOpen] = useState(false);
@@ -633,13 +631,6 @@ export default function FeedScreen({
               showsHorizontalScrollIndicator={false}
               contentContainerStyle={{ paddingHorizontal: 14, gap: 8, paddingTop: 4, paddingBottom: 4 }}
             >
-              <TouchableOpacity
-                style={[styles.quickHubPill, { backgroundColor: "rgba(219,39,119,0.22)", borderColor: "#F472B6" }]}
-                onPress={() => setWheelOpen(true)}
-              >
-                <Text style={{ fontSize: 13 }}>🎡</Text>
-                <Text style={{ color: "#FBCFE8", fontSize: 11.5, fontWeight: "900" }}>عجلة الحظ</Text>
-              </TouchableOpacity>
               <TouchableOpacity
                 style={[styles.quickHubPill, { backgroundColor: "rgba(14,165,233,0.22)", borderColor: "#38BDF8" }]}
                 onPress={() => setQuestsOpen(true)}
@@ -1423,7 +1414,6 @@ export default function FeedScreen({
       <ReelsModal visible={reelsOpen} onClose={() => setReelsOpen(false)} onCreateReel={() => onOpenCreate?.()} />
       <ArenaModal visible={arenaOpen} onClose={() => setArenaOpen(false)} />
       <TournamentsClansModal visible={tournamentsOpen} onClose={() => setTournamentsOpen(false)} />
-      <LuckyWheelModal visible={wheelOpen} onClose={() => setWheelOpen(false)} />
       <QuestsModal visible={questsOpen} onClose={() => setQuestsOpen(false)} />
       <MemberProfileModal
         visible={Boolean(memberCardUserId)}

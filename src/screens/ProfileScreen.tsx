@@ -23,7 +23,6 @@ import DailyStreakModal from "../components/DailyStreakModal";
 import ThemeStudioModal from "../components/ThemeStudioModal";
 import WalletModal from "../components/WalletModal";
 import FriendsModal from "../components/FriendsModal";
-import LuckyWheelModal from "../components/LuckyWheelModal";
 import { QuestsModal } from "../components/QuestsModal";
 import VipShopModal, {
   EquippedCosmetics,
@@ -68,7 +67,6 @@ export default function ProfileScreen() {
   const [devVaultOpen, setDevVaultOpen] = useState(false);
   const [analyticsOpen, setAnalyticsOpen] = useState(false);
   const [streakOpen, setStreakOpen] = useState(false);
-  const [wheelOpen, setWheelOpen] = useState(false);
   const [questsOpen, setQuestsOpen] = useState(false);
   const [themeOpen, setThemeOpen] = useState(false);
   const [walletOpen, setWalletOpen] = useState(false);
@@ -279,12 +277,6 @@ export default function ProfileScreen() {
             onPress={() => setVipShopOpen(true)}
           >
             <Text style={{ color: "#FDE68A", fontSize: 11.5, fontWeight: "900" }}>👑 إطارات وألقاب VIP</Text>
-          </TouchableOpacity>
-          <TouchableOpacity
-            style={[styles.badgePill, { backgroundColor: "rgba(219,39,119,0.22)", borderColor: "#F472B6" }]}
-            onPress={() => setWheelOpen(true)}
-          >
-            <Text style={{ color: "#FBCFE8", fontSize: 11.5, fontWeight: "900" }}>🎡 عجلة الحظ</Text>
           </TouchableOpacity>
           <TouchableOpacity
             style={[styles.badgePill, { backgroundColor: "rgba(14,165,233,0.22)", borderColor: "#38BDF8" }]}
@@ -753,7 +745,6 @@ export default function ProfileScreen() {
       </Modal>
 
       <DailyStreakModal visible={streakOpen} onClose={() => setStreakOpen(false)} />
-      <LuckyWheelModal visible={wheelOpen} onClose={() => setWheelOpen(false)} />
       <QuestsModal visible={questsOpen} onClose={() => setQuestsOpen(false)} />
       <ThemeStudioModal visible={themeOpen} onClose={() => setThemeOpen(false)} />
       <WalletModal visible={walletOpen} onClose={() => setWalletOpen(false)} />

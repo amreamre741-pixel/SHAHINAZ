@@ -1,5 +1,5 @@
 import React, { useEffect, useState } from "react";
-import { Alert, Image, Modal, ScrollView, StyleSheet, Text, TouchableOpacity, View } from "react-native";
+import { Alert, Image, Modal, ScrollView, StyleSheet, Text, TextInput, TouchableOpacity, View } from "react-native";
 import { Ionicons } from "@expo/vector-icons";
 import { LinearGradient } from "expo-linear-gradient";
 import { useApp } from "../store/AppContext";
@@ -25,8 +25,32 @@ export default function WalletModal({ visible, onClose }: { visible: boolean; on
   const [amount, setAmount] = useState<number>(50);
   const [sending, setSending] = useState(false);
 
+  const TOPUP_PACKAGES = [
+    { id: "p1", label: "100 🪙", coins: 100, amountUsd: 1 },
+    { id: "p2", label: "500 🪙", coins: 500, amountUsd: 5 },
+    { id: "p3", label: "1,200 🪙", coins: 1200, amountUsd: 10 },
+    { id: "p4", label: "3,000 🪙", coins: 3000, amountUsd: 25 },
+    { id: "p5", label: "7,000 🪙", coins: 7000, amountUsd: 50 },
+  ];
+  const TOPUP_METHODS = ["بطاقة بنكية 💳", "PayPal 🅿️", "USDT ₮", "تحويل بنكي 🏦"];
+  const [selectedPkgId, setSelectedPkgId] = useState("p2");
+  const [selectedMethod, setSelectedMethod] = useState(TOPUP_METHODS[0]);
+  const [topupRef, setTopupRef] = useState("");
+  const [submittingTopup, setSubmittingTopup] = useState(false);
+  const [topupRequests, setTopupRequests] = useState<any[]>([]);
+
+  const loadTopups = () => {
+    if (!token) return;
+    apiFetch<{ ok: boolean; requests?: any[] }>("/api/wallet/topup-requests", token)
+      .then((res) => {
+        if (Array.isArray(res?.requests)) setTopupRequests(res.requests);
+      })
+      .catch(() => {});
+  };
+
   useEffect(() => {
     if (!visible || !token) return;
+    loadTopups();
     apiFetch<{ ok: boolean; wallet?: { points: number } }>("/api/arena/wallet/sync", token, {
       method: "POST",
       body: JSON.stringify({ points: currentUser?.points ?? 150 }),
@@ -57,6 +81,31 @@ export default function WalletModal({ visible, onClose }: { visible: boolean; on
       })
       .catch(() => {});
   }, [visible, token]);
+
+  async function handleRequestTopup() {
+    if (!token) {
+      Alert.alert("تسجيل الدخول", "سجّل الدخول بحسابك السحابي لطلب شحن الرصيد.");
+      return;
+    }
+    setSubmittingTopup(true);
+    try {
+      const res = await apiFetch<{ ok: boolean; message?: string }>("/api/wallet/topup-request", token, {
+        method: "POST",
+        body: JSON.stringify({
+          packageId: selectedPkgId,
+          method: selectedMethod,
+          reference: topupRef.trim(),
+        }),
+      });
+      setTopupRef("");
+      loadTopups();
+      Alert.alert("تم إرسال طلب الشحن 💳", res?.message || "طلبك قيد المراجعة وسيتم شحن رصيدك فوراً عند التأكيد.");
+    } catch (err) {
+      Alert.alert("تعذر إرسال الطلب", err instanceof Error ? err.message : "حاول مجدداً");
+    } finally {
+      setSubmittingTopup(false);
+    }
+  }
 
   const coins = currentUser?.points ?? 150;
   const estDzdValue = Math.round(coins * 1.5);
@@ -187,6 +236,127 @@ export default function WalletModal({ visible, onClose }: { visible: boolean; on
                 </Text>
                 <Text style={{ color: theme.muted, fontSize: 10.5 }}>محدّث تلقائياً</Text>
               </View>
+            </View>
+
+            {/* Wallet Top-Up Section (الشحن) */}
+            <View style={[styles.sectionCard, { backgroundColor: theme.surface, borderColor: theme.borderGlow }]}>
+              <Text style={[styles.sectionTitle, { color: theme.text }]}>💳 شحن رصيد الكوينز (Top-Up)</Text>
+              <Text style={{ color: theme.muted, fontSize: 11.5, textAlign: "right" }}>
+                اختر الباقة وطريقة الدفع لإرسال طلب شحن فوري لحسابك:
+              </Text>
+
+              <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ gap: 8 }}>
+                {TOPUP_PACKAGES.map((pkg) => {
+                  const active = selectedPkgId === pkg.id;
+                  return (
+                    <TouchableOpacity
+                      key={pkg.id}
+                      onPress={() => setSelectedPkgId(pkg.id)}
+                      style={{
+                        borderRadius: 14,
+                        borderWidth: 1,
+                        backgroundColor: active ? theme.primarySoft : theme.surface2,
+                        borderColor: active ? theme.primary : theme.border,
+                        paddingHorizontal: 14,
+                        paddingVertical: 10,
+                        alignItems: "center",
+                      }}
+                    >
+                      <Text style={{ color: active ? theme.primary : theme.text, fontWeight: "900", fontSize: 13 }}>
+                        {pkg.label}
+                      </Text>
+                      <Text style={{ color: "#22C55E", fontWeight: "900", fontSize: 11.5, marginTop: 2 }}>
+                        ${pkg.amountUsd}
+                      </Text>
+                    </TouchableOpacity>
+                  );
+                })}
+              </ScrollView>
+
+              <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ gap: 8 }}>
+                {TOPUP_METHODS.map((m) => {
+                  const active = selectedMethod === m;
+                  return (
+                    <TouchableOpacity
+                      key={m}
+                      onPress={() => setSelectedMethod(m)}
+                      style={[
+                        styles.friendChip,
+                        {
+                          backgroundColor: active ? theme.primarySoft : theme.surface2,
+                          borderColor: active ? theme.primary : theme.border,
+                        },
+                      ]}
+                    >
+                      <Text style={{ color: active ? theme.primary : theme.text, fontSize: 11.5, fontWeight: "800" }}>
+                        {m}
+                      </Text>
+                    </TouchableOpacity>
+                  );
+                })}
+              </ScrollView>
+
+              <TextInput
+                value={topupRef}
+                onChangeText={setTopupRef}
+                placeholder="رقم العملية أو ملاحظة الدفع (اختياري)..."
+                placeholderTextColor={theme.muted}
+                style={{
+                  backgroundColor: theme.surface2,
+                  borderColor: theme.border,
+                  borderWidth: 1,
+                  borderRadius: 12,
+                  color: theme.text,
+                  paddingHorizontal: 12,
+                  paddingVertical: 9,
+                  textAlign: "right",
+                  fontSize: 12.5,
+                }}
+              />
+
+              <TouchableOpacity activeOpacity={0.9} disabled={submittingTopup} onPress={() => void handleRequestTopup()}>
+                <LinearGradient colors={["#10B981", "#059669"]} start={{ x: 0, y: 0 }} end={{ x: 1, y: 0 }} style={styles.sendBtn}>
+                  <Ionicons name="card" size={16} color="#fff" />
+                  <Text style={{ color: "#fff", fontWeight: "900", fontSize: 13 }}>
+                    {submittingTopup ? "جاري الإرسال..." : "⚡ إرسال طلب الشحن الآن"}
+                  </Text>
+                </LinearGradient>
+              </TouchableOpacity>
+
+              {topupRequests.length > 0 ? (
+                <View style={{ gap: 6, marginTop: 4 }}>
+                  <Text style={{ color: theme.muted, fontSize: 11, fontWeight: "800", textAlign: "right" }}>
+                    آخر طلبات الشحن الخاصة بك:
+                  </Text>
+                  {topupRequests.slice(0, 4).map((r) => (
+                    <View
+                      key={r.id}
+                      style={{
+                        flexDirection: "row-reverse",
+                        justifyContent: "space-between",
+                        alignItems: "center",
+                        backgroundColor: theme.surface2,
+                        borderRadius: 10,
+                        paddingHorizontal: 10,
+                        paddingVertical: 7,
+                      }}
+                    >
+                      <Text style={{ color: theme.text, fontSize: 12, fontWeight: "800" }}>
+                        {r.packageLabel} (${r.amountUsd}) · {r.method}
+                      </Text>
+                      <Text
+                        style={{
+                          color: r.status === "تم الشحن" ? "#22C55E" : r.status === "مرفوض" ? "#EF4444" : "#F59E0B",
+                          fontSize: 11,
+                          fontWeight: "900",
+                        }}
+                      >
+                        {r.status}
+                      </Text>
+                    </View>
+                  ))}
+                </View>
+              ) : null}
             </View>
 
             {/* Instant Coin Transfer to Friend */}

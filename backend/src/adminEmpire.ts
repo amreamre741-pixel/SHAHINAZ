@@ -308,4 +308,87 @@ export function mountAdminEmpireRoutes(
       res.status(500).json({ error: err instanceof Error ? err.message : "Failed to close room" });
     }
   });
+
+  // Admin 20% App Commission & Top-Up Requests
+  app.get("/api/admin/commissions", requireAdminPin, async (_req: Request, res: Response) => {
+    try {
+      const [agg, recent] = await Promise.all([
+        prisma.$queryRaw<{ gross: any; fee: any; host: any; count: any }[]>`
+          SELECT COALESCE(SUM("grossCoins"),0)::int AS gross,
+                 COALESCE(SUM("appFeeCoins"),0)::int AS fee,
+                 COALESCE(SUM("hostShareCoins"),0)::int AS host,
+                 COUNT(*)::int AS count
+          FROM "AppCommissionLedger"
+        `.catch(() => [{ gross: 0, fee: 0, host: 0, count: 0 }]),
+        prisma.$queryRaw<any[]>`
+          SELECT * FROM "AppCommissionLedger" ORDER BY "createdAt" DESC LIMIT 30
+        `.catch(() => []),
+      ]);
+      res.json({ ok: true, summary: agg[0], recent });
+    } catch (err) {
+      res.status(500).json({ error: err instanceof Error ? err.message : "Failed to load commissions" });
+    }
+  });
+
+  app.get("/api/admin/topups", requireAdminPin, async (_req: Request, res: Response) => {
+    try {
+      const requests = await prisma.$queryRaw<any[]>`
+        SELECT t.*, u."name" AS "userName", u."username"
+        FROM "TopUpRequest" t
+        LEFT JOIN "User" u ON u."id" = t."userId"
+        ORDER BY t."createdAt" DESC
+        LIMIT 80
+      `;
+      res.json({ ok: true, requests });
+    } catch (err) {
+      res.status(500).json({ error: err instanceof Error ? err.message : "Failed to load topups" });
+    }
+  });
+
+  app.post("/api/admin/topups/:id/approve", requireAdminPin, async (req: Request, res: Response) => {
+    try {
+      const id = String(req.params.id || "");
+      const rows = await prisma.$queryRaw<any[]>`
+        SELECT * FROM "TopUpRequest" WHERE "id" = ${id} LIMIT 1
+      `;
+      const topup = rows[0];
+      if (!topup) return res.status(404).json({ error: "طلب الشحن غير موجود" });
+      if (topup.status === "تم الشحن") return res.status(400).json({ error: "تمت الموافقة مسبقاً" });
+
+      await prisma.$executeRaw`
+        INSERT INTO "ArenaWallet" ("userId", "points", "wins", "losses", "draws")
+        VALUES (${topup.userId}, 200, 0, 0, 0) ON CONFLICT ("userId") DO NOTHING
+      `;
+      await prisma.$transaction(async (tx) => {
+        await tx.$executeRaw`
+          UPDATE "TopUpRequest" SET "status" = 'تم الشحن' WHERE "id" = ${id}
+        `;
+        await tx.$executeRaw`
+          UPDATE "ArenaWallet" SET "points" = "points" + ${topup.coins} WHERE "userId" = ${topup.userId}
+        `;
+      });
+
+      await pushCloudNotification(
+        prisma,
+        topup.userId,
+        "💳",
+        `تمت الموافقة على شحن رصيدك (+${topup.coins} 🪙)! استمتع الآن في SHAHINAZ`
+      );
+      await recordAudit(prisma, "الموافقة على شحن رصيد", topup.userId, `${topup.coins} 🪙 ($${topup.amountUsd})`);
+      res.json({ ok: true, coins: topup.coins });
+    } catch (err) {
+      res.status(500).json({ error: err instanceof Error ? err.message : "Failed to approve topup" });
+    }
+  });
+
+  app.post("/api/admin/topups/:id/reject", requireAdminPin, async (req: Request, res: Response) => {
+    try {
+      const id = String(req.params.id || "");
+      await prisma.$executeRaw`UPDATE "TopUpRequest" SET "status" = 'مرفوض' WHERE "id" = ${id}`;
+      await recordAudit(prisma, "رفض طلب شحن", id);
+      res.json({ ok: true });
+    } catch (err) {
+      res.status(500).json({ error: err instanceof Error ? err.message : "Failed to reject topup" });
+    }
+  });
 }

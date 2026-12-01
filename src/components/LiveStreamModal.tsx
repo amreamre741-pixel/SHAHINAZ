@@ -36,7 +36,6 @@ interface LiveRoomItem {
     avatarUrl?: string;
     verified?: boolean;
   };
-  isDemo?: boolean;
 }
 
 interface LiveChatMsg {
@@ -56,62 +55,19 @@ interface FloatingReaction {
 
 const TOPICS = ["الكل", "دردشة عامة", "موسيقى", "ألعاب", "سفر", "تقنية"];
 
-const FEATURED_STREAMS: LiveRoomItem[] = [
-  {
-    id: "demo_live_1",
-    title: "سهرة دردشة مفتوحة وتعارف حول العالم 🌍🎙️",
-    topic: "دردشة عامة",
-    viewers: 342,
-    isActive: true,
-    hostId: "u_1",
-    isDemo: true,
-    host: {
-      id: "u_1",
-      name: "ياسين بن علي",
-      username: "yassine_live",
-      avatarUrl: "https://images.unsplash.com/photo-1507003211169-0a1dd7228f2d?w=200&q=80",
-      verified: true,
-    },
-  },
-  {
-    id: "demo_live_2",
-    title: "أجواء موسيقية هادئة وقهوة المساء ☕🎶",
-    topic: "موسيقى",
-    viewers: 198,
-    isActive: true,
-    hostId: "u_2",
-    isDemo: true,
-    host: {
-      id: "u_2",
-      name: "سارة منصوري",
-      username: "sara_vibes",
-      avatarUrl: "https://images.unsplash.com/photo-1494790108377-be9c29b29330?w=200&q=80",
-      verified: true,
-    },
-  },
-  {
-    id: "demo_live_3",
-    title: "نقاش تقني وتحديات مباشرة مع المتابعين 💻⚡",
-    topic: "تقنية",
-    viewers: 127,
-    isActive: true,
-    hostId: "u_3",
-    isDemo: true,
-    host: {
-      id: "u_3",
-      name: "كريم تكنولوجي",
-      username: "karim_tech",
-      avatarUrl: "https://images.unsplash.com/photo-1500648767791-00dcc994a43e?w=200&q=80",
-      verified: true,
-    },
-  },
+const LIVE_GIFTS = [
+  { id: "rose", emoji: "🌹", name: "وردة", coins: 10 },
+  { id: "coffee", emoji: "☕", name: "قهوة", coins: 25 },
+  { id: "fire", emoji: "🔥", name: "شعلة", coins: 50 },
+  { id: "crown", emoji: "👑", name: "تاج", coins: 150 },
+  { id: "diamond", emoji: "💎", name: "ماسة", coins: 500 },
 ];
 
 export default function LiveStreamModal({ visible, onClose }: { visible: boolean; onClose: () => void }) {
-  const { theme, token, currentUser, followingUserIds, toggleFollowUser } = useApp();
+  const { theme, token, currentUser, followingUserIds, toggleFollowUser, setMyPoints } = useApp();
   const [cameraPerm, requestCameraPerm] = useCameraPermissions();
 
-  const [rooms, setRooms] = useState<LiveRoomItem[]>(FEATURED_STREAMS);
+  const [rooms, setRooms] = useState<LiveRoomItem[]>([]);
   const [loadingRooms, setLoadingRooms] = useState(false);
   const [topicFilter, setTopicFilter] = useState("الكل");
 
@@ -129,18 +85,20 @@ export default function LiveStreamModal({ visible, onClose }: { visible: boolean
   const [messages, setMessages] = useState<LiveChatMsg[]>([]);
   const [chatText, setChatText] = useState("");
   const [sendingMsg, setSendingMsg] = useState(false);
+  const [giftTrayOpen, setGiftTrayOpen] = useState(false);
+  const [sendingGiftId, setSendingGiftId] = useState<string | null>(null);
   const [reactions, setReactions] = useState<FloatingReaction[]>([]);
   const listRef = useRef<FlatList<LiveChatMsg>>(null);
 
   async function loadRooms() {
     if (!token) {
-      setRooms(FEATURED_STREAMS);
+      setRooms([]);
       return;
     }
     setLoadingRooms(true);
     try {
       const data = await apiFetch<any[]>("/api/rooms?kind=LIVE", token);
-      if (Array.isArray(data) && data.length > 0) {
+      if (Array.isArray(data)) {
         const cloudRooms: LiveRoomItem[] = data.map((r) => ({
           id: r.id,
           title: r.title,
@@ -150,12 +108,12 @@ export default function LiveStreamModal({ visible, onClose }: { visible: boolean
           hostId: r.hostId,
           host: r.host || { id: r.hostId, name: "مذيع SHAHINAZ", username: "host" },
         }));
-        setRooms([...cloudRooms, ...FEATURED_STREAMS]);
+        setRooms(cloudRooms);
       } else {
-        setRooms(FEATURED_STREAMS);
+        setRooms([]);
       }
     } catch {
-      setRooms(FEATURED_STREAMS);
+      setRooms([]);
     } finally {
       setLoadingRooms(false);
     }
@@ -167,9 +125,20 @@ export default function LiveStreamModal({ visible, onClose }: { visible: boolean
     }
   }, [visible, activeRoom, token]);
 
+  // Host 15s heartbeat so server knows host is genuinely live (auto-expires if app closes)
+  useEffect(() => {
+    if (!visible || !activeRoom || !isHost || !token) return;
+    const ping = () => {
+      apiFetch(`/api/rooms/${activeRoom.id}/ping`, token, { method: "POST" }).catch(() => {});
+    };
+    ping();
+    const timer = setInterval(ping, 15_000);
+    return () => clearInterval(timer);
+  }, [visible, activeRoom?.id, isHost, token]);
+
   // Sync live room messages when inside a real cloud stream
   useEffect(() => {
-    if (!visible || !activeRoom || activeRoom.isDemo || !token) return;
+    if (!visible || !activeRoom || !token) return;
     let active = true;
     let timer: ReturnType<typeof setInterval> | null = null;
 
@@ -230,17 +199,7 @@ export default function LiveStreamModal({ visible, onClose }: { visible: boolean
   async function enterRoom(room: LiveRoomItem, asHost = false) {
     setActiveRoom(room);
     setIsHost(asHost);
-    if (room.isDemo) {
-      setMessages([
-        {
-          id: "sys_1",
-          userName: "SHAHINAZ",
-          text: `أهلاً بك في بث ${room.host.name} المباشر! شارك برأيك في الدردشة 👋`,
-          isSystem: true,
-        },
-      ]);
-      return;
-    }
+    setGiftTrayOpen(false);
     setMessages([
       {
         id: "sys_live",
@@ -262,16 +221,24 @@ export default function LiveStreamModal({ visible, onClose }: { visible: boolean
 
   async function leaveRoom() {
     const cur = activeRoom;
+    const wasHost = isHost;
     setActiveRoom(null);
+    setIsHost(false);
+    setGiftTrayOpen(false);
     setMessages([]);
-    if (!cur || cur.isDemo || !token) return;
-    if (isHost) {
+    if (!cur || !token) return;
+    if (wasHost) {
       await apiFetch(`/api/rooms/${cur.id}/end`, token, { method: "POST" }).catch(() => {});
     } else {
       await apiFetch(`/api/rooms/${cur.id}/leave`, token, { method: "POST" }).catch(() => {});
     }
-    setIsHost(false);
     void loadRooms();
+  }
+
+  async function closeMyStaleRoom(roomId: string) {
+    if (!token) return;
+    await apiFetch(`/api/rooms/${roomId}/end`, token, { method: "POST" }).catch(() => {});
+    setRooms((prev) => prev.filter((r) => r.id !== roomId));
   }
 
   async function handleStartBroadcast() {
@@ -320,16 +287,8 @@ export default function LiveStreamModal({ visible, onClose }: { visible: boolean
 
   async function handleSendChat() {
     const clean = chatText.trim();
-    if (!clean || !activeRoom || sendingMsg) return;
+    if (!clean || !activeRoom || sendingMsg || !token) return;
     setChatText("");
-    if (activeRoom.isDemo || !token) {
-      setMessages((prev) => [
-        ...prev,
-        { id: `loc_${Date.now()}`, userName: currentUser?.name || "أنت", text: clean },
-      ]);
-      setTimeout(() => listRef.current?.scrollToEnd({ animated: true }), 60);
-      return;
-    }
     setSendingMsg(true);
     try {
       const msg = await apiFetch<any>(`/api/rooms/${activeRoom.id}/messages`, token, {
@@ -345,6 +304,36 @@ export default function LiveStreamModal({ visible, onClose }: { visible: boolean
       // ignore transient error
     } finally {
       setSendingMsg(false);
+    }
+  }
+
+  async function handleSendLiveGift(gift: (typeof LIVE_GIFTS)[number]) {
+    if (!activeRoom || !token || sendingGiftId) return;
+    setSendingGiftId(gift.id);
+    try {
+      const res = await apiFetch<any>(`/api/rooms/${activeRoom.id}/gift`, token, {
+        method: "POST",
+        body: JSON.stringify({ giftId: gift.id }),
+      });
+      if (typeof res?.points === "number") {
+        setMyPoints(res.points);
+      }
+      spawnReaction(gift.emoji);
+      spawnReaction("✨");
+      setGiftTrayOpen(false);
+      setMessages((prev) => [
+        ...prev,
+        {
+          id: `g_${Date.now()}`,
+          userName: currentUser?.name || "أنت",
+          text: `🎁 أرسل ${gift.emoji} ${gift.name} (${gift.coins} 🪙) — حصل المذيع على ${res.hostShareCoins} 🪙!`,
+          isSystem: true,
+        },
+      ]);
+    } catch (err) {
+      Alert.alert("تعذر إرسال الهدية", err instanceof Error ? err.message : "اشحن رصيدك من المحفظة أولاً!");
+    } finally {
+      setSendingGiftId(null);
     }
   }
 
@@ -387,7 +376,7 @@ export default function LiveStreamModal({ visible, onClose }: { visible: boolean
 
           {/* Subtle dark vignette for readable chat */}
           <LinearGradient
-            colors={["rgba(0,0,0,0.55)", "transparent", "rgba(0,0,0,0.78)"]}
+            colors={["rgba(0,0,0,0.55)", "transparent", "rgba(0,0,0,0.8)"]}
             style={StyleSheet.absoluteFillObject}
             pointerEvents="none"
           />
@@ -470,7 +459,7 @@ export default function LiveStreamModal({ visible, onClose }: { visible: boolean
             {reactions.map((r) => {
               const translateY = r.anim.interpolate({ inputRange: [0, 1], outputRange: [0, -240] });
               const opacity = r.anim.interpolate({ inputRange: [0, 0.75, 1], outputRange: [1, 0.9, 0] });
-              const scale = r.anim.interpolate({ inputRange: [0, 0.25, 1], outputRange: [0.6, 1.25, 0.95] });
+              const scale = r.anim.interpolate({ inputRange: [0, 0.25, 1], outputRange: [0.6, 1.35, 0.95] });
               return (
                 <Animated.Text
                   key={r.id}
@@ -478,7 +467,7 @@ export default function LiveStreamModal({ visible, onClose }: { visible: boolean
                     position: "absolute",
                     bottom: 0,
                     right: 22 + r.offsetX,
-                    fontSize: 28,
+                    fontSize: 30,
                     opacity,
                     transform: [{ translateY }, { scale }],
                   }}
@@ -489,7 +478,7 @@ export default function LiveStreamModal({ visible, onClose }: { visible: boolean
             })}
           </View>
 
-          {/* Bottom Live Chat Overlay + Natural Input */}
+          {/* Bottom Live Chat Overlay + Gifts Inside Live */}
           <View style={styles.bottomOverlay}>
             <FlatList
               ref={listRef}
@@ -499,7 +488,7 @@ export default function LiveStreamModal({ visible, onClose }: { visible: boolean
               showsVerticalScrollIndicator={false}
               onContentSizeChange={() => listRef.current?.scrollToEnd({ animated: true })}
               renderItem={({ item }) => (
-                <View style={[styles.chatBubble, item.isSystem && { backgroundColor: "rgba(245,158,11,0.22)" }]}>
+                <View style={[styles.chatBubble, item.isSystem && { backgroundColor: "rgba(245,158,11,0.28)" }]}>
                   <Text style={styles.chatMsgText}>
                     <Text style={{ color: item.isSystem ? "#FDE68A" : "#38BDF8", fontWeight: "900" }}>
                       {item.userName}:{" "}
@@ -510,18 +499,46 @@ export default function LiveStreamModal({ visible, onClose }: { visible: boolean
               )}
             />
 
-            {/* Quick Natural Emoji Bar (Zero paid gifts) */}
+            {/* Live Gift Tray (20% App Commission / 80% Host Payout) */}
+            {giftTrayOpen && !isHost ? (
+              <View style={styles.giftTray}>
+                <View style={{ flexDirection: "row-reverse", justifyContent: "space-between", marginBottom: 8 }}>
+                  <Text style={{ color: "#FDE68A", fontWeight: "900", fontSize: 12 }}>
+                    🎁 هدايا البث المباشر (80% للمذيع · 20% للتطبيق)
+                  </Text>
+                  <Text style={{ color: "#CBD5E1", fontWeight: "800", fontSize: 11.5 }}>
+                    رصيدك: {currentUser?.points ?? 0} 🪙
+                  </Text>
+                </View>
+                <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ gap: 8 }}>
+                  {LIVE_GIFTS.map((g) => (
+                    <TouchableOpacity
+                      key={g.id}
+                      disabled={Boolean(sendingGiftId)}
+                      onPress={() => void handleSendLiveGift(g)}
+                      style={styles.giftChip}
+                    >
+                      <Text style={{ fontSize: 24 }}>{g.emoji}</Text>
+                      <Text style={{ color: "#fff", fontWeight: "800", fontSize: 11 }}>{g.name}</Text>
+                      {sendingGiftId === g.id ? (
+                        <ActivityIndicator size="small" color="#F5C451" />
+                      ) : (
+                        <Text style={{ color: "#F5C451", fontWeight: "900", fontSize: 11 }}>{g.coins} 🪙</Text>
+                      )}
+                    </TouchableOpacity>
+                  ))}
+                </ScrollView>
+              </View>
+            ) : null}
+
+            {/* Quick Reaction Bar */}
             <ScrollView
               horizontal
               showsHorizontalScrollIndicator={false}
               contentContainerStyle={{ gap: 8, paddingVertical: 6 }}
             >
-              {["❤️", "🔥", "👏", "😂", "😍", "👑", "✨"].map((em) => (
-                <TouchableOpacity
-                  key={em}
-                  onPress={() => spawnReaction(em)}
-                  style={styles.quickReactBtn}
-                >
+              {["❤️", "🔥", "👏", "😂", "😍", "👑"].map((em) => (
+                <TouchableOpacity key={em} onPress={() => spawnReaction(em)} style={styles.quickReactBtn}>
                   <Text style={{ fontSize: 18 }}>{em}</Text>
                 </TouchableOpacity>
               ))}
@@ -531,6 +548,14 @@ export default function LiveStreamModal({ visible, onClose }: { visible: boolean
               <TouchableOpacity onPress={handleSendChat} style={styles.sendBtn}>
                 <Ionicons name="send" size={17} color="#090A0F" />
               </TouchableOpacity>
+              {!isHost ? (
+                <TouchableOpacity
+                  onPress={() => setGiftTrayOpen((v) => !v)}
+                  style={[styles.giftToggleBtn, giftTrayOpen && { backgroundColor: "#F5C451" }]}
+                >
+                  <Text style={{ fontSize: 18 }}>🎁</Text>
+                </TouchableOpacity>
+              ) : null}
               <TextInput
                 value={chatText}
                 onChangeText={setChatText}
@@ -551,7 +576,7 @@ export default function LiveStreamModal({ visible, onClose }: { visible: boolean
             </TouchableOpacity>
             <View style={{ alignItems: "flex-end" }}>
               <Text style={{ color: theme.text, fontSize: 19, fontWeight: "900" }}>🔴 البث المباشر</Text>
-              <Text style={{ color: theme.muted, fontSize: 11.5 }}>شاهد البثوث الحية أو ابدأ بثك بالكاميرا</Text>
+              <Text style={{ color: theme.muted, fontSize: 11.5 }}>شاهد البثوث الحية الحقيقية أو ابدأ بثك بالكاميرا</Text>
             </View>
           </View>
 
@@ -633,43 +658,65 @@ export default function LiveStreamModal({ visible, onClose }: { visible: boolean
           </ScrollView>
 
           {loadingRooms ? (
-            <ActivityIndicator color={theme.primary} style={{ marginTop: 20 }} />
+            <ActivityIndicator color={theme.primary} style={{ marginTop: 24 }} />
           ) : (
             <FlatList
               data={filteredRooms}
               keyExtractor={(item) => item.id}
               contentContainerStyle={{ padding: 14, gap: 12, paddingBottom: 32 }}
-              renderItem={({ item }) => (
-                <TouchableOpacity
-                  activeOpacity={0.9}
-                  onPress={() => void enterRoom(item, false)}
-                  style={[styles.streamCard, { backgroundColor: theme.surface, borderColor: theme.border }]}
-                >
-                  <View style={styles.streamTop}>
-                    <View style={styles.liveTagSmall}>
-                      <View style={styles.redDot} />
-                      <Text style={{ color: "#fff", fontSize: 10.5, fontWeight: "900" }}>LIVE · 👁️ {item.viewers}</Text>
-                    </View>
-                    <View style={{ flexDirection: "row-reverse", alignItems: "center", gap: 8, flex: 1 }}>
-                      {item.host.avatarUrl ? (
-                        <Image source={{ uri: item.host.avatarUrl }} style={styles.cardAvatar} />
-                      ) : (
-                        <View style={[styles.cardAvatar, { backgroundColor: theme.surface2, alignItems: "center", justifyContent: "center" }]}>
-                          <Text style={{ color: theme.text, fontWeight: "900" }}>{item.host.name.slice(0, 1)}</Text>
+              ListEmptyComponent={
+                <View style={{ alignItems: "center", paddingTop: 48, gap: 8 }}>
+                  <Ionicons name="videocam-outline" size={44} color={theme.muted} />
+                  <Text style={{ color: theme.text, fontWeight: "900", fontSize: 15 }}>لا يوجد بث مباشر حالياً</Text>
+                  <Text style={{ color: theme.muted, fontSize: 12.5, textAlign: "center" }}>
+                    اضغط على «ابدأ بثك المباشر الآن» بالأعلى لتكون أول من يفتح البث!
+                  </Text>
+                </View>
+              }
+              renderItem={({ item }) => {
+                const isMine = item.hostId === currentUser?.id;
+                return (
+                  <TouchableOpacity
+                    activeOpacity={0.9}
+                    onPress={() => void enterRoom(item, isMine)}
+                    style={[styles.streamCard, { backgroundColor: theme.surface, borderColor: theme.border }]}
+                  >
+                    <View style={styles.streamTop}>
+                      <View style={{ gap: 6, alignItems: "flex-start" }}>
+                        <View style={styles.liveTagSmall}>
+                          <View style={styles.redDot} />
+                          <Text style={{ color: "#fff", fontSize: 10.5, fontWeight: "900" }}>LIVE · 👁️ {item.viewers}</Text>
                         </View>
-                      )}
-                      <View style={{ flex: 1, alignItems: "flex-end" }}>
-                        <Text style={{ color: theme.text, fontWeight: "900", fontSize: 14 }} numberOfLines={1}>
-                          {item.title}
-                        </Text>
-                        <Text style={{ color: theme.muted, fontSize: 11.5 }}>
-                          {item.host.name} · #{item.topic}
-                        </Text>
+                        {isMine ? (
+                          <TouchableOpacity
+                            onPress={() => void closeMyStaleRoom(item.id)}
+                            style={{ backgroundColor: "rgba(239,68,68,0.2)", paddingHorizontal: 9, paddingVertical: 4, borderRadius: 8 }}
+                          >
+                            <Text style={{ color: "#F87171", fontWeight: "900", fontSize: 10.5 }}>🛑 إنهاء</Text>
+                          </TouchableOpacity>
+                        ) : null}
+                      </View>
+                      <View style={{ flexDirection: "row-reverse", alignItems: "center", gap: 8, flex: 1 }}>
+                        {item.host.avatarUrl ? (
+                          <Image source={{ uri: item.host.avatarUrl }} style={styles.cardAvatar} />
+                        ) : (
+                          <View style={[styles.cardAvatar, { backgroundColor: theme.surface2, alignItems: "center", justifyContent: "center" }]}>
+                            <Text style={{ color: theme.text, fontWeight: "900" }}>{item.host.name.slice(0, 1)}</Text>
+                          </View>
+                        )}
+                        <View style={{ flex: 1, alignItems: "flex-end" }}>
+                          <Text style={{ color: theme.text, fontWeight: "900", fontSize: 14 }} numberOfLines={1}>
+                            {item.title}
+                          </Text>
+                          <Text style={{ color: theme.muted, fontSize: 11.5 }}>
+                            {item.host.name} · #{item.topic}
+                          </Text>
+                        </View>
                       </View>
                     </View>
-                  </View>
-                </TouchableOpacity>
-              )}
+                  </TouchableOpacity>
+                );
+              }}
             />
           )}
         </View>
@@ -833,7 +880,7 @@ const styles = StyleSheet.create({
     bottom: Platform.OS === "ios" ? 28 : 14,
   },
   chatList: {
-    maxHeight: 210,
+    maxHeight: 200,
     marginBottom: 4,
   },
   chatBubble: {
@@ -850,6 +897,35 @@ const styles = StyleSheet.create({
     fontSize: 12.5,
     textAlign: "right",
     lineHeight: 18,
+  },
+  giftTray: {
+    backgroundColor: "rgba(15, 23, 42, 0.9)",
+    borderColor: "rgba(245, 196, 81, 0.45)",
+    borderWidth: 1,
+    borderRadius: 18,
+    padding: 11,
+    marginBottom: 6,
+  },
+  giftChip: {
+    backgroundColor: "rgba(255,255,255,0.08)",
+    borderColor: "rgba(255,255,255,0.16)",
+    borderWidth: 1,
+    borderRadius: 14,
+    paddingHorizontal: 12,
+    paddingVertical: 8,
+    alignItems: "center",
+    minWidth: 72,
+    gap: 2,
+  },
+  giftToggleBtn: {
+    width: 40,
+    height: 40,
+    borderRadius: 20,
+    backgroundColor: "rgba(245, 196, 81, 0.25)",
+    borderColor: "#F5C451",
+    borderWidth: 1,
+    alignItems: "center",
+    justifyContent: "center",
   },
   quickReactBtn: {
     backgroundColor: "rgba(255,255,255,0.14)",

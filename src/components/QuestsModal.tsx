@@ -100,7 +100,7 @@ export function QuestsModal({ visible, onClose, onXpUpdated }: QuestsModalProps)
       setQuests((prev) =>
         prev.map((q) => (q.id === quest.id ? { ...q, claimed: true } : q))
       );
-      setBanner(`🎉 استلمت +${quest.rewardCoins} 🪙 و +${quest.rewardXp} XP!`);
+      setBanner(`🎉 استلمت +${quest.rewardXp} XP! (العملات عبر الشحن فقط)`);
       if (Platform.OS !== "web") {
         Vibration.vibrate([0, 30, 40, 50]);
       }
@@ -129,7 +129,7 @@ export function QuestsModal({ visible, onClose, onXpUpdated }: QuestsModalProps)
             <View style={{ flex: 1, alignItems: "flex-end" }}>
               <Text style={[styles.title, { color: theme.text }]}>🎯 المهام اليومية والرتب</Text>
               <Text style={{ color: theme.muted, fontSize: 12 }}>
-                أنجز المهام واجمع الكوينز ونقاط الخبرة XP
+                أنجز المهام لرفع مستواك ورتبتك بنقاط الخبرة XP فقط
               </Text>
             </View>
           </View>
@@ -225,7 +225,7 @@ export function QuestsModal({ visible, onClose, onXpUpdated }: QuestsModalProps)
                           {q.desc}
                         </Text>
                         <Text style={{ color: "#F59E0B", fontWeight: "800", fontSize: 11, marginTop: 4 }}>
-                          +{q.rewardCoins} 🪙  ·  +{q.rewardXp} XP
+                          +{q.rewardXp} XP خبرة
                         </Text>
                       </View>
 
