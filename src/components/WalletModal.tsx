@@ -124,7 +124,7 @@ export default function WalletModal({ visible, onClose }: { visible: boolean; on
               </LinearGradient>
               <View style={{ alignItems: "flex-end" }}>
                 <Text style={[styles.title, { color: theme.text }]}>محفظة SHAHINAZ Pay</Text>
-                <Text style={{ color: theme.muted, fontSize: 11 }}>بطاقتك الملكية · التحويلات · مبيعات السوق العالمي</Text>
+                <Text style={{ color: theme.muted, fontSize: 11 }}>بطاقتك الملكية · شحن الرصيد والتحويلات</Text>
               </View>
             </View>
             <TouchableOpacity onPress={onClose} style={[styles.closeBtn, { backgroundColor: theme.surface2 }]}>
@@ -173,17 +173,17 @@ export default function WalletModal({ visible, onClose }: { visible: boolean; on
               </View>
             </LinearGradient>
 
-            {/* Global Commerce Summary */}
+            {/* Wallet Top-Up & Activity Summary */}
             <View style={{ flexDirection: "row-reverse", gap: 10 }}>
               <View style={[styles.statMini, { backgroundColor: theme.surface, borderColor: theme.border }]}>
-                <Text style={{ color: theme.muted, fontSize: 11, fontWeight: "700" }}>طلبات السوق العالمي</Text>
-                <Text style={{ color: theme.text, fontSize: 20, fontWeight: "900", marginTop: 4 }}>{codOrders.length}</Text>
-                <Text style={{ color: theme.success, fontSize: 10.5, fontWeight: "700" }}>توصيل سريع</Text>
+                <Text style={{ color: theme.muted, fontSize: 11, fontWeight: "700" }}>حالة الشحن</Text>
+                <Text style={{ color: theme.success, fontSize: 16, fontWeight: "900", marginTop: 4 }}>💳 شحن فوري</Text>
+                <Text style={{ color: theme.muted, fontSize: 10.5 }}>العمولة عبر الشحن فقط</Text>
               </View>
               <View style={[styles.statMini, { backgroundColor: theme.surface, borderColor: theme.border }]}>
-                <Text style={{ color: theme.muted, fontSize: 11, fontWeight: "700" }}>قيمة الطلبات ($)</Text>
-                <Text style={{ color: theme.primary, fontSize: 18, fontWeight: "900", marginTop: 4 }}>
-                  {totalCodVolume.toLocaleString("en-US")} $
+                <Text style={{ color: theme.muted, fontSize: 11, fontWeight: "700" }}>سجل العمليات</Text>
+                <Text style={{ color: theme.primary, fontSize: 20, fontWeight: "900", marginTop: 4 }}>
+                  {walletTransactions.length}
                 </Text>
                 <Text style={{ color: theme.muted, fontSize: 10.5 }}>محدّث تلقائياً</Text>
               </View>

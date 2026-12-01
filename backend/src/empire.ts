@@ -832,8 +832,7 @@ export function mountEmpireRoutes(
     { id: "post", title: "صانع محتوى نشط", desc: "انشر منشوراً جديداً اليوم", emoji: "📝", target: 1, rewardCoins: 40, rewardXp: 60 },
     { id: "like", title: "داعم المجتمع", desc: "تفاعل بإعجاب مع 3 منشورات اليوم", emoji: "❤️", target: 3, rewardCoins: 25, rewardXp: 40 },
     { id: "wheel", title: "حظك اليومي", desc: "أدر عجلة الحظ الملكية", emoji: "🎡", target: 1, rewardCoins: 30, rewardXp: 50 },
-    { id: "gift", title: "الكرم الملكي", desc: "أرسل هدية على أي منشور أو انشر منتجاً", emoji: "🎁", target: 1, rewardCoins: 45, rewardXp: 70 },
-    { id: "arena", title: "محارب الساحة", desc: "العب مباراة في الساحة أو أرسل رسالة", emoji: "⚔️", target: 1, rewardCoins: 50, rewardXp: 80 },
+    { id: "arena", title: "محارب الساحة والدردشة", desc: "أرسل رسالة في الدردشة أو البث المباشر", emoji: "💬", target: 1, rewardCoins: 50, rewardXp: 80 },
   ];
 
   async function computeUserDailyProgress(userId: string) {

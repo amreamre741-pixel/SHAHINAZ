@@ -229,23 +229,13 @@ export default function CloudBroadcastPanel({
         </View>
         <View style={styles.toggleRow}>
           <Switch
-            value={marketEnabled}
-            onValueChange={(v) => {
-              setMarketEnabled(v);
-              void saveCloudConfig({ marketEnabled: v });
-            }}
-          />
-          <Text style={styles.toggleLbl}>🛍️ تفعيل السوق العالمي</Text>
-        </View>
-        <View style={styles.toggleRow}>
-          <Switch
             value={audioRoomsEnabled}
             onValueChange={(v) => {
               setAudioRoomsEnabled(v);
               void saveCloudConfig({ audioRoomsEnabled: v });
             }}
           />
-          <Text style={styles.toggleLbl}>🎙️ تفعيل الغرف الصوتية</Text>
+          <Text style={styles.toggleLbl}>🎙️ تفعيل الغرف الصوتية واللايفات</Text>
         </View>
 
         <TouchableOpacity

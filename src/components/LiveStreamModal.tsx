@@ -1,9 +1,14 @@
 import React, { useEffect, useRef, useState } from "react";
 import {
+  ActivityIndicator,
   Alert,
   Animated,
+  AppState,
+  FlatList,
   Image,
+  KeyboardAvoidingView,
   Modal,
+  Platform,
   ScrollView,
   StyleSheet,
   Text,
@@ -12,590 +17,872 @@ import {
   View,
 } from "react-native";
 import { CameraView, useCameraPermissions } from "expo-camera";
-import { Audio } from "expo-av";
 import { Ionicons } from "@expo/vector-icons";
 import { LinearGradient } from "expo-linear-gradient";
 import { useApp } from "../store/AppContext";
 import { apiFetch } from "../services/api";
-import { PulseDot } from "./LuxuryMotion";
 
 interface LiveRoomItem {
   id: string;
-  host: string;
   title: string;
+  topic: string;
   viewers: number;
-  avatarUri?: string;
-  coverUri?: string;
-  isReal?: boolean;
-  pinnedProduct?: { title: string; priceDzd: number };
+  isActive: boolean;
+  hostId: string;
+  host: {
+    id: string;
+    name: string;
+    username: string;
+    avatarUrl?: string;
+    verified?: boolean;
+  };
+  isDemo?: boolean;
 }
 
-const FALLBACK_CHANNELS: LiveRoomItem[] = [
+interface LiveChatMsg {
+  id: string;
+  userId?: string;
+  userName: string;
+  text: string;
+  isSystem?: boolean;
+}
+
+interface FloatingReaction {
+  id: string;
+  emoji: string;
+  anim: Animated.Value;
+  offsetX: number;
+}
+
+const TOPICS = ["الكل", "دردشة عامة", "موسيقى", "ألعاب", "سفر", "تقنية"];
+
+const FEATURED_STREAMS: LiveRoomItem[] = [
   {
-    id: "live_1",
-    host: "كريم تكنولوجي",
-    title: "تخفيضات الساعات الذكية والهواتف — شحن دولي سريع ⌚🔥",
-    viewers: 1420,
-    avatarUri: "https://images.unsplash.com/photo-1500648767791-00dcc994a43e?w=200&q=80",
-    coverUri: "https://images.unsplash.com/photo-1523275335684-37898b6baf30?w=1000&q=85",
-    pinnedProduct: { title: "ساعة Ultra Pro مقاومة للماء + هدية", priceDzd: 4500 },
+    id: "demo_live_1",
+    title: "سهرة دردشة مفتوحة وتعارف حول العالم 🌍🎙️",
+    topic: "دردشة عامة",
+    viewers: 342,
+    isActive: true,
+    hostId: "u_1",
+    isDemo: true,
+    host: {
+      id: "u_1",
+      name: "ياسين بن علي",
+      username: "yassine_live",
+      avatarUrl: "https://images.unsplash.com/photo-1507003211169-0a1dd7228f2d?w=200&q=80",
+      verified: true,
+    },
   },
   {
-    id: "live_2",
-    host: "سارة منصوري",
-    title: "بث مباشر من دبي مارينا — تحدي الأسبوع 🌊✨",
-    viewers: 985,
-    avatarUri: "https://images.unsplash.com/photo-1494790108377-be9c29b29330?w=200&q=80",
-    coverUri: "https://images.unsplash.com/photo-1507525428034-b723cf961d3e?w=1000&q=85",
+    id: "demo_live_2",
+    title: "أجواء موسيقية هادئة وقهوة المساء ☕🎶",
+    topic: "موسيقى",
+    viewers: 198,
+    isActive: true,
+    hostId: "u_2",
+    isDemo: true,
+    host: {
+      id: "u_2",
+      name: "سارة منصوري",
+      username: "sara_vibes",
+      avatarUrl: "https://images.unsplash.com/photo-1494790108377-be9c29b29330?w=200&q=80",
+      verified: true,
+    },
+  },
+  {
+    id: "demo_live_3",
+    title: "نقاش تقني وتحديات مباشرة مع المتابعين 💻⚡",
+    topic: "تقنية",
+    viewers: 127,
+    isActive: true,
+    hostId: "u_3",
+    isDemo: true,
+    host: {
+      id: "u_3",
+      name: "كريم تكنولوجي",
+      username: "karim_tech",
+      avatarUrl: "https://images.unsplash.com/photo-1500648767791-00dcc994a43e?w=200&q=80",
+      verified: true,
+    },
   },
 ];
 
 export default function LiveStreamModal({ visible, onClose }: { visible: boolean; onClose: () => void }) {
-  const { currentUser, token, theme, sendLiveGift, placeCodOrder } = useApp();
+  const { theme, token, currentUser, followingUserIds, toggleFollowUser } = useApp();
   const [cameraPerm, requestCameraPerm] = useCameraPermissions();
+
+  const [rooms, setRooms] = useState<LiveRoomItem[]>(FEATURED_STREAMS);
+  const [loadingRooms, setLoadingRooms] = useState(false);
+  const [topicFilter, setTopicFilter] = useState("الكل");
+
+  // Create live form
+  const [createOpen, setCreateOpen] = useState(false);
+  const [newTitle, setNewTitle] = useState("");
+  const [newTopic, setNewTopic] = useState("دردشة عامة");
+  const [creating, setCreating] = useState(false);
+
+  // Active room
+  const [activeRoom, setActiveRoom] = useState<LiveRoomItem | null>(null);
+  const [isHost, setIsHost] = useState(false);
   const [facing, setFacing] = useState<"front" | "back">("front");
   const [micMuted, setMicMuted] = useState(false);
-  const [torchOn, setTorchOn] = useState(false);
-  const [liveSeconds, setLiveSeconds] = useState(0);
+  const [messages, setMessages] = useState<LiveChatMsg[]>([]);
+  const [chatText, setChatText] = useState("");
+  const [sendingMsg, setSendingMsg] = useState(false);
+  const [reactions, setReactions] = useState<FloatingReaction[]>([]);
+  const listRef = useRef<FlatList<LiveChatMsg>>(null);
 
-  const [channels, setChannels] = useState<LiveRoomItem[]>(FALLBACK_CHANNELS);
-  const [channelIdx, setChannelIdx] = useState(0);
-  const [isHosting, setIsHosting] = useState(false);
-  const [activeLiveRoomId, setActiveLiveRoomId] = useState<string | null>(null);
-  const [hostTitle, setHostTitle] = useState("بثي المباشر على SHAHINAZ 🔴✨");
-
-  useEffect(() => {
-    if (!isHosting) {
-      setLiveSeconds(0);
-      setTorchOn(false);
+  async function loadRooms() {
+    if (!token) {
+      setRooms(FEATURED_STREAMS);
       return;
     }
-    const timer = setInterval(() => setLiveSeconds((s) => s + 1), 1000);
-    return () => clearInterval(timer);
-  }, [isHosting]);
-
-  const formattedLiveTime = `${String(Math.floor(liveSeconds / 60)).padStart(2, "0")}:${String(liveSeconds % 60).padStart(2, "0")}`;
-  const [chatMsg, setChatMsg] = useState("");
-  const [messages, setMessages] = useState<{ id: string; user: string; text: string }[]>([
-    { id: "m1", user: "SHAHINAZ LIVE", text: "أهلاً بك في البث المباشر — الكاميرا والدردشة جاهزة! 🔴" },
-  ]);
-  const [giftBanner, setGiftBanner] = useState("");
-  const [floatingEmoji, setFloatingEmoji] = useState("❤️");
-
-  const floatY = useRef(new Animated.Value(0)).current;
-  const floatOpacity = useRef(new Animated.Value(0)).current;
-
-  const activeChannel = channels[channelIdx] || channels[0];
-
-  async function loadRealLiveRooms() {
-    if (!token) return;
+    setLoadingRooms(true);
     try {
-      const rows = await apiFetch<any[]>("/api/rooms?kind=LIVE", token);
-      if (Array.isArray(rows) && rows.length > 0) {
-        const mapped: LiveRoomItem[] = rows.map((r) => ({
+      const data = await apiFetch<any[]>("/api/rooms?kind=LIVE", token);
+      if (Array.isArray(data) && data.length > 0) {
+        const cloudRooms: LiveRoomItem[] = data.map((r) => ({
           id: r.id,
-          host: r.host?.name || "مذيع SHAHINAZ",
           title: r.title,
-          viewers: r.viewers || 1,
-          avatarUri: r.host?.avatarUrl || undefined,
-          coverUri: "https://images.unsplash.com/photo-1519681393784-d120267933ba?w=1000&q=85",
-          isReal: true,
+          topic: r.topic || "دردشة عامة",
+          viewers: Number(r.viewers || 1),
+          isActive: Boolean(r.isActive),
+          hostId: r.hostId,
+          host: r.host || { id: r.hostId, name: "مذيع SHAHINAZ", username: "host" },
         }));
-        setChannels([...mapped, ...FALLBACK_CHANNELS]);
+        setRooms([...cloudRooms, ...FEATURED_STREAMS]);
+      } else {
+        setRooms(FEATURED_STREAMS);
       }
     } catch {
-      // keep fallback channels if offline
+      setRooms(FEATURED_STREAMS);
+    } finally {
+      setLoadingRooms(false);
     }
   }
 
   useEffect(() => {
-    if (visible) {
-      loadRealLiveRooms();
+    if (visible && !activeRoom) {
+      void loadRooms();
     }
-  }, [visible]);
+  }, [visible, activeRoom, token]);
 
-  // Poll real live room chat every 3s
+  // Sync live room messages when inside a real cloud stream
   useEffect(() => {
-    const roomId = isHosting ? activeLiveRoomId : activeChannel?.isReal ? activeChannel.id : null;
-    if (!visible || !token || !roomId) return;
+    if (!visible || !activeRoom || activeRoom.isDemo || !token) return;
+    let active = true;
+    let timer: ReturnType<typeof setInterval> | null = null;
 
-    async function fetchMsgs() {
+    const fetchMsgs = async () => {
       try {
-        const rows = await apiFetch<any[]>(`/api/rooms/${roomId}/messages`, token);
-        if (Array.isArray(rows)) {
-          setMessages(
-            rows.map((m) => ({
+        const data = await apiFetch<any[]>(`/api/rooms/${activeRoom.id}/messages`, token);
+        if (active && Array.isArray(data)) {
+          const mapped: LiveChatMsg[] = data
+            .slice()
+            .reverse()
+            .map((m) => ({
               id: m.id,
-              user: m.user?.name || "مشاهد",
-              text: m.text,
-            }))
-          );
+              userId: m.userId,
+              userName: m.user?.name || "عضو",
+              text: m.text || "",
+            }));
+          setMessages(mapped);
         }
       } catch {
-        // ignore polling errors
+        // non-fatal
       }
-    }
-    fetchMsgs();
-    const t = setInterval(fetchMsgs, 3000);
-    return () => clearInterval(t);
-  }, [visible, isHosting, activeLiveRoomId, activeChannel?.id]);
+    };
 
-  async function handleToggleGoLive() {
-    if (isHosting) {
-      if (token && activeLiveRoomId) {
-        apiFetch(`/api/rooms/${activeLiveRoomId}/end`, token, { method: "POST" }).catch(() => {});
+    const start = () => {
+      void fetchMsgs();
+      if (timer) clearInterval(timer);
+      timer = setInterval(fetchMsgs, 2500);
+    };
+    const stop = () => {
+      if (timer) {
+        clearInterval(timer);
+        timer = null;
       }
-      setIsHosting(false);
-      setActiveLiveRoomId(null);
+    };
+    start();
+    const sub = AppState.addEventListener("change", (s) => (s === "active" ? start() : stop()));
+    return () => {
+      active = false;
+      stop();
+      sub.remove();
+    };
+  }, [visible, activeRoom?.id, token]);
+
+  function spawnReaction(emoji: string) {
+    const id = `rx_${Date.now()}_${Math.random()}`;
+    const anim = new Animated.Value(0);
+    const offsetX = Math.random() * 54 - 27;
+    setReactions((prev) => [...prev.slice(-14), { id, emoji, anim, offsetX }]);
+    Animated.timing(anim, {
+      toValue: 1,
+      duration: 1800,
+      useNativeDriver: true,
+    }).start(() => {
+      setReactions((prev) => prev.filter((r) => r.id !== id));
+    });
+  }
+
+  async function enterRoom(room: LiveRoomItem, asHost = false) {
+    setActiveRoom(room);
+    setIsHost(asHost);
+    if (room.isDemo) {
+      setMessages([
+        {
+          id: "sys_1",
+          userName: "SHAHINAZ",
+          text: `أهلاً بك في بث ${room.host.name} المباشر! شارك برأيك في الدردشة 👋`,
+          isSystem: true,
+        },
+      ]);
       return;
     }
-
-    const camRes = cameraPerm?.granted ? cameraPerm : await requestCameraPerm();
-    const micRes = await Audio.requestPermissionsAsync();
-    if (!camRes.granted || !micRes.granted) {
-      Alert.alert(
-        "صلاحية الكاميرا والميكروفون مطلوبة",
-        "يرجى منح صلاحية الكاميرا والميكروفون لفتح البث المباشر الحقيقي."
-      );
-      return;
-    }
-
-    setIsHosting(true);
-    if (token) {
-      try {
-        const created = await apiFetch<{ id: string }>("/api/rooms", token, {
-          method: "POST",
-          body: JSON.stringify({ title: hostTitle, topic: "بث مباشر", kind: "LIVE" }),
-        });
-        if (created?.id) setActiveLiveRoomId(created.id);
-      } catch {
-        // continue local camera broadcast
-      }
+    setMessages([
+      {
+        id: "sys_live",
+        userName: "SHAHINAZ",
+        text: asHost ? "🔴 أنت الآن على الهواء مباشرة! رحّب بمتابعيك" : `🔴 انضممت إلى بث ${room.host.name}`,
+        isSystem: true,
+      },
+    ]);
+    if (token && !asHost) {
+      apiFetch<any>(`/api/rooms/${room.id}/join`, token, { method: "POST" })
+        .then((res) => {
+          if (typeof res?.viewers === "number") {
+            setActiveRoom((prev) => (prev ? { ...prev, viewers: res.viewers } : prev));
+          }
+        })
+        .catch(() => {});
     }
   }
 
-  function triggerHeartBurst(em: string) {
-    setFloatingEmoji(em);
-    floatY.setValue(0);
-    floatOpacity.setValue(1);
-    Animated.parallel([
-      Animated.timing(floatY, { toValue: -210, duration: 950, useNativeDriver: true }),
-      Animated.timing(floatOpacity, { toValue: 0, duration: 950, useNativeDriver: true }),
-    ]).start();
+  async function leaveRoom() {
+    const cur = activeRoom;
+    setActiveRoom(null);
+    setMessages([]);
+    if (!cur || cur.isDemo || !token) return;
+    if (isHost) {
+      await apiFetch(`/api/rooms/${cur.id}/end`, token, { method: "POST" }).catch(() => {});
+    } else {
+      await apiFetch(`/api/rooms/${cur.id}/leave`, token, { method: "POST" }).catch(() => {});
+    }
+    setIsHost(false);
+    void loadRooms();
+  }
+
+  async function handleStartBroadcast() {
+    if (!token) {
+      Alert.alert("تسجيل الدخول", "سجّل الدخول بحسابك السحابي لبدء بث مباشر حقيقي.");
+      return;
+    }
+    if (!cameraPerm?.granted) {
+      const perm = await requestCameraPerm();
+      if (!perm.granted) {
+        Alert.alert("الكاميرا مطلوبة", "اسمح بالوصول إلى الكاميرا لبدء البث المباشر.");
+        return;
+      }
+    }
+    const title = newTitle.trim() || `بث مباشر مع ${currentUser?.name || "SHAHINAZ"}`;
+    setCreating(true);
+    try {
+      const created = await apiFetch<any>("/api/rooms", token, {
+        method: "POST",
+        body: JSON.stringify({ title, topic: newTopic, kind: "LIVE" }),
+      });
+      setCreateOpen(false);
+      setNewTitle("");
+      const room: LiveRoomItem = {
+        id: created.id,
+        title: created.title,
+        topic: created.topic || newTopic,
+        viewers: 1,
+        isActive: true,
+        hostId: created.hostId,
+        host: created.host || {
+          id: currentUser?.id || "",
+          name: currentUser?.name || "أنت",
+          username: currentUser?.username || "host",
+          avatarUrl: currentUser?.avatarUri,
+          verified: currentUser?.verified,
+        },
+      };
+      await enterRoom(room, true);
+    } catch (err) {
+      Alert.alert("تعذر بدء البث", err instanceof Error ? err.message : "حاول مجدداً");
+    } finally {
+      setCreating(false);
+    }
   }
 
   async function handleSendChat() {
-    const clean = chatMsg.trim();
-    if (!clean) return;
-    setChatMsg("");
-    setMessages((prev) => [
-      { id: `me_${Date.now()}`, user: currentUser?.name || "أنت", text: clean },
-      ...prev.slice(0, 14),
-    ]);
-    const roomId = isHosting ? activeLiveRoomId : activeChannel?.isReal ? activeChannel.id : null;
-    if (token && roomId) {
-      apiFetch(`/api/rooms/${roomId}/messages`, token, {
-        method: "POST",
-        body: JSON.stringify({ text: clean }),
-      }).catch(() => {});
-    }
-  }
-
-  const giftComboRef = useRef<{ emoji: string; count: number; ts: number }>({ emoji: "", count: 0, ts: 0 });
-
-  function handleSendGift(emoji: string, label: string, cost: number) {
-    const res = sendLiveGift(isHosting ? "البث المباشر" : activeChannel.host, emoji, cost);
-    if (!res.ok) {
-      Alert.alert("رصيد النقاط", res.message);
+    const clean = chatText.trim();
+    if (!clean || !activeRoom || sendingMsg) return;
+    setChatText("");
+    if (activeRoom.isDemo || !token) {
+      setMessages((prev) => [
+        ...prev,
+        { id: `loc_${Date.now()}`, userName: currentUser?.name || "أنت", text: clean },
+      ]);
+      setTimeout(() => listRef.current?.scrollToEnd({ animated: true }), 60);
       return;
     }
-    const now = Date.now();
-    if (giftComboRef.current.emoji === emoji && now - giftComboRef.current.ts < 3500) {
-      giftComboRef.current.count += 1;
-    } else {
-      giftComboRef.current = { emoji, count: 1, ts: now };
+    setSendingMsg(true);
+    try {
+      const msg = await apiFetch<any>(`/api/rooms/${activeRoom.id}/messages`, token, {
+        method: "POST",
+        body: JSON.stringify({ text: clean }),
+      });
+      setMessages((prev) => [
+        ...prev,
+        { id: msg.id || `m_${Date.now()}`, userName: currentUser?.name || "أنت", text: clean },
+      ]);
+      setTimeout(() => listRef.current?.scrollToEnd({ animated: true }), 60);
+    } catch {
+      // ignore transient error
+    } finally {
+      setSendingMsg(false);
     }
-    giftComboRef.current.ts = now;
-    const combo = giftComboRef.current.count;
-    const comboTag = combo > 1 ? ` ×${combo} 🔥` : "";
-    triggerHeartBurst(emoji);
-    setGiftBanner(`🎁 ${currentUser?.name || "أنت"} أرسل ${label} ${emoji}${comboTag} (+${cost} 🪙)`);
-    setMessages((prev) => [
-      { id: `gf_${Date.now()}`, user: currentUser?.name || "أنت", text: `أرسل هدية ${label} ${emoji}${comboTag} 🎁` },
-      ...prev.slice(0, 14),
-    ]);
-    setTimeout(() => {
-      if (Date.now() - giftComboRef.current.ts >= 2500) setGiftBanner("");
-    }, 2600);
   }
 
-  function handleQuickLiveOrder() {
-    if (!activeChannel?.pinnedProduct) return;
-    placeCodOrder({
-      productTitle: activeChannel.pinnedProduct.title,
-      priceDzd: activeChannel.pinnedProduct.priceDzd,
-      buyerName: currentUser?.name || "زبون SHAHINAZ",
-      phone: "0550000000",
-      wilaya: "دولي 🌍",
-    });
-    Alert.alert("🛍️ تم حجز العرض المباشر!", `تم تسجيل طلبك لـ "${activeChannel.pinnedProduct.title}" ويمكنك تتبعه من (طلباتي)!`);
-  }
+  const filteredRooms = rooms.filter((r) => topicFilter === "الكل" || r.topic === topicFilter);
 
   return (
-    <Modal visible={visible} animationType="slide" onRequestClose={onClose}>
-      <View style={styles.root}>
-        {/* 100% REAL PHONE CAMERA WHEN HOSTING LIVE */}
-        {isHosting ? (
-          <CameraView style={StyleSheet.absoluteFillObject} facing={facing} enableTorch={torchOn} />
-        ) : activeChannel?.coverUri ? (
-          <Image source={{ uri: activeChannel.coverUri }} style={StyleSheet.absoluteFillObject} resizeMode="cover" />
-        ) : (
-          <LinearGradient colors={theme.coverGrad} style={StyleSheet.absoluteFillObject} />
-        )}
-
-        <LinearGradient
-          colors={["rgba(5,6,11,0.72)", "rgba(5,6,11,0.08)", "rgba(5,6,11,0.92)"]}
-          style={StyleSheet.absoluteFillObject}
-          pointerEvents="none"
-        />
-
-        {/* Top Bar */}
-        <View style={styles.topBar}>
-          <View style={styles.hostPill}>
-            {isHosting ? (
-              <View style={[styles.hostAvatar, { backgroundColor: "rgba(239,68,68,0.28)", alignItems: "center", justifyContent: "center" }]}>
-                <Ionicons name="videocam" size={18} color="#FCA5A5" />
-              </View>
-            ) : activeChannel?.avatarUri ? (
-              <Image source={{ uri: activeChannel.avatarUri }} style={styles.hostAvatar} />
-            ) : (
-              <View style={[styles.hostAvatar, { backgroundColor: theme.surface2, alignItems: "center", justifyContent: "center" }]}>
-                <Ionicons name="person" size={18} color="#fff" />
-              </View>
-            )}
-            <View style={{ alignItems: "flex-end" }}>
-              <Text style={{ color: "#fff", fontWeight: "900", fontSize: 13 }}>
-                {isHosting ? currentUser?.name || "بثك المباشر" : activeChannel?.host}
-              </Text>
-              <View style={{ flexDirection: "row-reverse", alignItems: "center", gap: 5 }}>
-                <PulseDot color="#EF4444" size={7} />
-                <Text style={{ color: "#FCA5A5", fontSize: 11, fontWeight: "800" }}>
-                  {isHosting ? `مباشر الآن · ${formattedLiveTime}` : `مباشر · 👁️ ${activeChannel?.viewers || 1}`}
-                </Text>
-              </View>
-            </View>
-          </View>
-
-          <View style={{ flexDirection: "row", gap: 8 }}>
-            {isHosting && (
-              <>
-                <TouchableOpacity
-                  onPress={() => setFacing((f) => (f === "front" ? "back" : "front"))}
-                  style={styles.closeOrb}
-                >
-                  <Ionicons name="camera-reverse-outline" size={21} color="#fff" />
-                </TouchableOpacity>
-                <TouchableOpacity onPress={() => setTorchOn((t) => !t)} style={styles.closeOrb}>
-                  <Ionicons name={torchOn ? "flash" : "flash-outline"} size={20} color={torchOn ? "#FDE047" : "#fff"} />
-                </TouchableOpacity>
-                <TouchableOpacity onPress={() => setMicMuted((m) => !m)} style={styles.closeOrb}>
-                  <Ionicons name={micMuted ? "mic-off" : "mic"} size={20} color={micMuted ? "#FCA5A5" : "#fff"} />
-                </TouchableOpacity>
-              </>
-            )}
-            <TouchableOpacity
-              onPress={() => {
-                if (isHosting && token && activeLiveRoomId) {
-                  apiFetch(`/api/rooms/${activeLiveRoomId}/end`, token, { method: "POST" }).catch(() => {});
-                }
-                setIsHosting(false);
-                setActiveLiveRoomId(null);
-                onClose();
-              }}
-              style={styles.closeOrb}
-            >
-              <Ionicons name="close" size={22} color="#fff" />
-            </TouchableOpacity>
-          </View>
-        </View>
-
-        {/* Channel Switcher + Real Camera Go Live Button */}
-        <ScrollView
-          horizontal
-          showsHorizontalScrollIndicator={false}
-          style={{ maxHeight: 42, marginTop: 10 }}
-          contentContainerStyle={{ paddingHorizontal: 14, gap: 8 }}
+    <Modal visible={visible} animationType="slide" onRequestClose={() => (activeRoom ? void leaveRoom() : onClose())}>
+      {activeRoom ? (
+        <KeyboardAvoidingView
+          style={styles.stageRoot}
+          behavior={Platform.OS === "ios" ? "padding" : undefined}
         >
-          <TouchableOpacity
-            style={[
-              styles.chanChip,
-              isHosting && { backgroundColor: "#DC2626", borderColor: "#FCA5A5" },
-            ]}
-            onPress={handleToggleGoLive}
-          >
-            <Text style={{ color: "#fff", fontWeight: "900", fontSize: 11.5 }}>
-              {isHosting ? "⏹️ إنهاء البث" : "🔴 افتح لايف بالكاميرا"}
-            </Text>
-          </TouchableOpacity>
-
-          {channels.map((c, idx) => (
-            <TouchableOpacity
-              key={c.id}
-              style={[
-                styles.chanChip,
-                !isHosting && channelIdx === idx && { borderColor: theme.primary, backgroundColor: "rgba(0,0,0,0.72)" },
-              ]}
-              onPress={() => {
-                setIsHosting(false);
-                setChannelIdx(idx);
-              }}
-            >
-              <Text style={{ color: !isHosting && channelIdx === idx ? theme.primary : "#fff", fontWeight: "800", fontSize: 11.5 }}>
-                {c.isReal ? "🔴 " : ""}
-                {c.host}
-              </Text>
-            </TouchableOpacity>
-          ))}
-        </ScrollView>
-
-        {/* Center Overlay */}
-        <View style={styles.centerStage}>
-          {isHosting ? (
-            <TextInput
-              style={styles.hostTitleInput}
-              value={hostTitle}
-              onChangeText={setHostTitle}
-              placeholder="عنوان بثك المباشر..."
-              placeholderTextColor="rgba(255,255,255,0.7)"
-            />
+          {/* Background: Real Host Camera OR Sleek Studio Backdrop */}
+          {isHost && cameraPerm?.granted ? (
+            <CameraView facing={facing} style={StyleSheet.absoluteFillObject} />
           ) : (
-            <TouchableOpacity onPress={handleToggleGoLive} activeOpacity={0.9} style={{ width: "86%" }}>
-              <LinearGradient
-                colors={["#EF4444", "#B91C1C"]}
-                start={{ x: 0, y: 0 }}
-                end={{ x: 1, y: 0 }}
-                style={{
-                  flexDirection: "row-reverse",
-                  alignItems: "center",
-                  justifyContent: "center",
-                  gap: 10,
-                  paddingVertical: 15,
-                  paddingHorizontal: 20,
-                  borderRadius: 999,
-                  borderWidth: 1.5,
-                  borderColor: "rgba(254,202,202,0.55)",
-                }}
-              >
-                <Ionicons name="videocam" size={22} color="#fff" />
-                <Text style={{ color: "#fff", fontWeight: "900", fontSize: 15 }}>
-                  ابدأ بثك المباشر الآن بالكاميرا 🔴
-                </Text>
-              </LinearGradient>
-            </TouchableOpacity>
-          )}
-
-          {!!giftBanner && (
-            <LinearGradient colors={theme.btnGrad} start={{ x: 0, y: 0 }} end={{ x: 1, y: 0 }} style={styles.giftAlertPill}>
-              <Text style={{ color: theme.btnText, fontWeight: "900", fontSize: 13 }}>{giftBanner}</Text>
+            <LinearGradient colors={["#1F1535", "#0C0E18", "#05060B"]} style={StyleSheet.absoluteFillObject}>
+              <View style={styles.viewerStageCenter}>
+                <View style={styles.liveAvatarGlow}>
+                  {activeRoom.host.avatarUrl ? (
+                    <Image source={{ uri: activeRoom.host.avatarUrl }} style={styles.stageAvatar} />
+                  ) : (
+                    <View style={[styles.stageAvatar, { backgroundColor: theme.surface, alignItems: "center", justifyContent: "center" }]}>
+                      <Text style={{ color: "#fff", fontSize: 38, fontWeight: "900" }}>
+                        {activeRoom.host.name.slice(0, 1)}
+                      </Text>
+                    </View>
+                  )}
+                </View>
+                <Text style={styles.stageHostTitle}>{activeRoom.host.name}</Text>
+                <Text style={styles.stageSubTitle}>{activeRoom.title}</Text>
+                <View style={styles.topicTag}>
+                  <Text style={{ color: "#FDE68A", fontSize: 12, fontWeight: "800" }}>
+                    #{activeRoom.topic} · بث مباشر الآن 🔴
+                  </Text>
+                </View>
+              </View>
             </LinearGradient>
           )}
 
-          <Animated.View
+          {/* Subtle dark vignette for readable chat */}
+          <LinearGradient
+            colors={["rgba(0,0,0,0.55)", "transparent", "rgba(0,0,0,0.78)"]}
+            style={StyleSheet.absoluteFillObject}
             pointerEvents="none"
-            style={[
-              styles.floatingEmojiWrap,
-              {
-                opacity: floatOpacity,
-                transform: [{ translateY: floatY }],
-              },
-            ]}
-          >
-            <Text style={{ fontSize: 44 }}>{floatingEmoji}</Text>
-          </Animated.View>
-        </View>
+          />
 
-        {/* Bottom Interactive Area */}
-        <View style={styles.bottomWrap}>
-          {!isHosting && activeChannel?.pinnedProduct && (
-            <View style={[styles.pinnedShopCard, { borderColor: theme.borderGlow }]}>
-              <TouchableOpacity activeOpacity={0.9} onPress={handleQuickLiveOrder}>
-                <LinearGradient colors={theme.btnGrad} style={styles.liveBuyBtn}>
-                  <Text style={{ color: theme.btnText, fontWeight: "900", fontSize: 12 }}>اطلب الآن</Text>
-                </LinearGradient>
-              </TouchableOpacity>
-              <View style={{ flex: 1, alignItems: "flex-end" }}>
-                <Text style={{ color: theme.primary, fontSize: 10.5, fontWeight: "900" }}>🛍️ عرض حصري في البث</Text>
-                <Text style={{ color: "#fff", fontSize: 13, fontWeight: "800" }} numberOfLines={1}>
-                  {activeChannel.pinnedProduct.title}
-                </Text>
-                <Text style={{ color: "#34D399", fontSize: 12.5, fontWeight: "900" }}>
-                  {activeChannel.pinnedProduct.priceDzd.toLocaleString("en-US")} $ (شحن دولي سريع)
+          {/* Floating Top Bar */}
+          <View style={styles.topOverlay}>
+            <View style={styles.hostPill}>
+              {activeRoom.host.avatarUrl ? (
+                <Image source={{ uri: activeRoom.host.avatarUrl }} style={styles.miniAvatar} />
+              ) : (
+                <View style={[styles.miniAvatar, { backgroundColor: theme.primary, alignItems: "center", justifyContent: "center" }]}>
+                  <Text style={{ color: "#000", fontWeight: "900" }}>{activeRoom.host.name.slice(0, 1)}</Text>
+                </View>
+              )}
+              <View style={{ alignItems: "flex-end" }}>
+                <View style={{ flexDirection: "row-reverse", alignItems: "center", gap: 4 }}>
+                  <Text style={{ color: "#fff", fontWeight: "900", fontSize: 13 }}>{activeRoom.host.name}</Text>
+                  {activeRoom.host.verified ? <Ionicons name="checkmark-circle" size={13} color="#38BDF8" /> : null}
+                </View>
+                <Text style={{ color: "#CBD5E1", fontSize: 10.5 }} numberOfLines={1}>
+                  {activeRoom.topic}
                 </Text>
               </View>
+              {!isHost && activeRoom.host.id !== currentUser?.id ? (
+                <TouchableOpacity
+                  onPress={() => toggleFollowUser(activeRoom.host.id)}
+                  style={[
+                    styles.followPill,
+                    followingUserIds.includes(activeRoom.host.id) && { backgroundColor: "rgba(255,255,255,0.2)" },
+                  ]}
+                >
+                  <Text style={{ color: "#fff", fontWeight: "900", fontSize: 11 }}>
+                    {followingUserIds.includes(activeRoom.host.id) ? "✓ متابَع" : "+ متابعة"}
+                  </Text>
+                </TouchableOpacity>
+              ) : null}
             </View>
-          )}
 
-          <View style={styles.chatBox}>
-            {messages.slice(0, 4).map((m) => (
-              <View key={m.id} style={styles.liveChatLine}>
-                <Text style={{ color: "#fff", fontSize: 12.5, textAlign: "right" }}>
-                  <Text style={{ color: theme.primary, fontWeight: "900" }}>{m.user}: </Text>
-                  {m.text}
+            <View style={{ flexDirection: "row", alignItems: "center", gap: 8 }}>
+              <View style={styles.liveBadge}>
+                <View style={styles.redDot} />
+                <Text style={{ color: "#fff", fontWeight: "900", fontSize: 11 }}>LIVE</Text>
+                <Text style={{ color: "#E2E8F0", fontSize: 11, fontWeight: "800" }}>
+                  👁️ {activeRoom.viewers}
                 </Text>
               </View>
-            ))}
+
+              {isHost ? (
+                <>
+                  <TouchableOpacity
+                    onPress={() => setFacing((f) => (f === "front" ? "back" : "front"))}
+                    style={styles.roundCtrl}
+                  >
+                    <Ionicons name="camera-reverse" size={18} color="#fff" />
+                  </TouchableOpacity>
+                  <TouchableOpacity
+                    onPress={() => setMicMuted((m) => !m)}
+                    style={[styles.roundCtrl, micMuted && { backgroundColor: "#EF4444" }]}
+                  >
+                    <Ionicons name={micMuted ? "mic-off" : "mic"} size={18} color="#fff" />
+                  </TouchableOpacity>
+                </>
+              ) : null}
+
+              <TouchableOpacity
+                onPress={() => void leaveRoom()}
+                style={[styles.roundCtrl, isHost && { backgroundColor: "#EF4444", width: "auto", paddingHorizontal: 12 }]}
+              >
+                {isHost ? (
+                  <Text style={{ color: "#fff", fontWeight: "900", fontSize: 12 }}>إنهاء</Text>
+                ) : (
+                  <Ionicons name="close" size={20} color="#fff" />
+                )}
+              </TouchableOpacity>
+            </View>
           </View>
 
-          <ScrollView horizontal showsHorizontalScrollIndicator={false} style={{ flexGrow: 0 }} contentContainerStyle={styles.giftsBar}>
-            <TouchableOpacity style={styles.heartTapBtn} onPress={() => triggerHeartBurst("❤️")}>
-              <Text style={{ fontSize: 20 }}>❤️</Text>
+          {/* Floating Reactions */}
+          <View style={styles.reactionsLayer} pointerEvents="none">
+            {reactions.map((r) => {
+              const translateY = r.anim.interpolate({ inputRange: [0, 1], outputRange: [0, -240] });
+              const opacity = r.anim.interpolate({ inputRange: [0, 0.75, 1], outputRange: [1, 0.9, 0] });
+              const scale = r.anim.interpolate({ inputRange: [0, 0.25, 1], outputRange: [0.6, 1.25, 0.95] });
+              return (
+                <Animated.Text
+                  key={r.id}
+                  style={{
+                    position: "absolute",
+                    bottom: 0,
+                    right: 22 + r.offsetX,
+                    fontSize: 28,
+                    opacity,
+                    transform: [{ translateY }, { scale }],
+                  }}
+                >
+                  {r.emoji}
+                </Animated.Text>
+              );
+            })}
+          </View>
+
+          {/* Bottom Live Chat Overlay + Natural Input */}
+          <View style={styles.bottomOverlay}>
+            <FlatList
+              ref={listRef}
+              data={messages}
+              keyExtractor={(m) => m.id}
+              style={styles.chatList}
+              showsVerticalScrollIndicator={false}
+              onContentSizeChange={() => listRef.current?.scrollToEnd({ animated: true })}
+              renderItem={({ item }) => (
+                <View style={[styles.chatBubble, item.isSystem && { backgroundColor: "rgba(245,158,11,0.22)" }]}>
+                  <Text style={styles.chatMsgText}>
+                    <Text style={{ color: item.isSystem ? "#FDE68A" : "#38BDF8", fontWeight: "900" }}>
+                      {item.userName}:{" "}
+                    </Text>
+                    {item.text}
+                  </Text>
+                </View>
+              )}
+            />
+
+            {/* Quick Natural Emoji Bar (Zero paid gifts) */}
+            <ScrollView
+              horizontal
+              showsHorizontalScrollIndicator={false}
+              contentContainerStyle={{ gap: 8, paddingVertical: 6 }}
+            >
+              {["❤️", "🔥", "👏", "😂", "😍", "👑", "✨"].map((em) => (
+                <TouchableOpacity
+                  key={em}
+                  onPress={() => spawnReaction(em)}
+                  style={styles.quickReactBtn}
+                >
+                  <Text style={{ fontSize: 18 }}>{em}</Text>
+                </TouchableOpacity>
+              ))}
+            </ScrollView>
+
+            <View style={styles.inputBar}>
+              <TouchableOpacity onPress={handleSendChat} style={styles.sendBtn}>
+                <Ionicons name="send" size={17} color="#090A0F" />
+              </TouchableOpacity>
+              <TextInput
+                value={chatText}
+                onChangeText={setChatText}
+                placeholder="اكتب تعليقاً في البث المباشر..."
+                placeholderTextColor="#94A3B8"
+                onSubmitEditing={handleSendChat}
+                style={styles.chatInput}
+              />
+            </View>
+          </View>
+        </KeyboardAvoidingView>
+      ) : (
+        <View style={[styles.lobbyRoot, { backgroundColor: theme.bg }]}>
+          {/* Lobby Header */}
+          <View style={[styles.lobbyHeader, { borderBottomColor: theme.border }]}>
+            <TouchableOpacity onPress={onClose} style={[styles.closeBtn, { backgroundColor: theme.surface }]}>
+              <Ionicons name="close" size={20} color={theme.text} />
             </TouchableOpacity>
-            <TouchableOpacity style={styles.giftPillBtn} onPress={() => handleSendGift("🌹", "وردة", 10)}>
-              <Text style={styles.giftPillTxt}>🌹 10🪙</Text>
-            </TouchableOpacity>
-            <TouchableOpacity style={styles.giftPillBtn} onPress={() => handleSendGift("🔥", "شعلة", 25)}>
-              <Text style={styles.giftPillTxt}>🔥 25🪙</Text>
-            </TouchableOpacity>
-            <TouchableOpacity style={styles.giftPillBtn} onPress={() => handleSendGift("💎", "ماسة", 50)}>
-              <Text style={styles.giftPillTxt}>💎 50🪙</Text>
-            </TouchableOpacity>
-            <TouchableOpacity style={styles.giftPillBtn} onPress={() => handleSendGift("👑", "تاج ملكي", 100)}>
-              <Text style={styles.giftPillTxt}>👑 100🪙</Text>
-            </TouchableOpacity>
-            <TouchableOpacity style={styles.giftPillBtn} onPress={() => handleSendGift("🏎️", "سيارة فارهة", 250)}>
-              <Text style={styles.giftPillTxt}>🏎️ 250🪙</Text>
-            </TouchableOpacity>
-            <TouchableOpacity style={styles.giftPillBtn} onPress={() => handleSendGift("🦁", "أسد ذهبي", 500)}>
-              <Text style={styles.giftPillTxt}>🦁 500🪙</Text>
-            </TouchableOpacity>
+            <View style={{ alignItems: "flex-end" }}>
+              <Text style={{ color: theme.text, fontSize: 19, fontWeight: "900" }}>🔴 البث المباشر</Text>
+              <Text style={{ color: theme.muted, fontSize: 11.5 }}>شاهد البثوث الحية أو ابدأ بثك بالكاميرا</Text>
+            </View>
+          </View>
+
+          {/* Go Live Hero Card */}
+          <TouchableOpacity activeOpacity={0.9} onPress={() => setCreateOpen((v) => !v)} style={{ margin: 14 }}>
+            <LinearGradient colors={["#DC2626", "#991B1B"]} start={{ x: 0, y: 0 }} end={{ x: 1, y: 1 }} style={styles.goLiveBanner}>
+              <Ionicons name="videocam" size={26} color="#fff" />
+              <View style={{ flex: 1, alignItems: "flex-end" }}>
+                <Text style={{ color: "#fff", fontWeight: "900", fontSize: 16 }}>🎥 ابدأ بثك المباشر الآن</Text>
+                <Text style={{ color: "rgba(255,255,255,0.85)", fontSize: 12 }}>
+                  افتح الكاميرا وتحدث مباشرة مع المتابعين من كل العالم
+                </Text>
+              </View>
+            </LinearGradient>
+          </TouchableOpacity>
+
+          {createOpen ? (
+            <View style={[styles.createBox, { backgroundColor: theme.surface, borderColor: theme.borderGlow }]}>
+              <TextInput
+                value={newTitle}
+                onChangeText={setNewTitle}
+                placeholder="عنوان البث المباشر..."
+                placeholderTextColor={theme.muted}
+                style={[styles.createInput, { backgroundColor: theme.surface2, color: theme.text, borderColor: theme.border }]}
+              />
+              <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ gap: 6 }}>
+                {TOPICS.filter((t) => t !== "الكل").map((t) => (
+                  <TouchableOpacity
+                    key={t}
+                    onPress={() => setNewTopic(t)}
+                    style={[
+                      styles.topicChip,
+                      {
+                        backgroundColor: newTopic === t ? theme.primary : theme.surface2,
+                        borderColor: newTopic === t ? theme.primary : theme.border,
+                      },
+                    ]}
+                  >
+                    <Text style={{ color: newTopic === t ? theme.btnText : theme.text, fontSize: 11.5, fontWeight: "800" }}>
+                      {t}
+                    </Text>
+                  </TouchableOpacity>
+                ))}
+              </ScrollView>
+              <TouchableOpacity onPress={handleStartBroadcast} disabled={creating} style={styles.launchBtn}>
+                {creating ? (
+                  <ActivityIndicator color="#fff" />
+                ) : (
+                  <Text style={{ color: "#fff", fontWeight: "900", fontSize: 14 }}>🔴 انطلق على الهواء الآن</Text>
+                )}
+              </TouchableOpacity>
+            </View>
+          ) : null}
+
+          {/* Topic Filter Pills */}
+          <ScrollView
+            horizontal
+            showsHorizontalScrollIndicator={false}
+            style={{ maxHeight: 44 }}
+            contentContainerStyle={{ paddingHorizontal: 14, gap: 8, alignItems: "center" }}
+          >
+            {TOPICS.map((t) => (
+              <TouchableOpacity
+                key={t}
+                onPress={() => setTopicFilter(t)}
+                style={[
+                  styles.topicChip,
+                  {
+                    backgroundColor: topicFilter === t ? theme.primary : theme.surface,
+                    borderColor: topicFilter === t ? theme.primary : theme.border,
+                  },
+                ]}
+              >
+                <Text style={{ color: topicFilter === t ? theme.btnText : theme.text, fontSize: 12, fontWeight: "800" }}>
+                  {t}
+                </Text>
+              </TouchableOpacity>
+            ))}
           </ScrollView>
 
-          <View style={styles.inputRow}>
-            <TextInput
-              style={styles.chatInput}
-              placeholder="اكتب تعليقاً في البث المباشر..."
-              placeholderTextColor="rgba(255,255,255,0.65)"
-              value={chatMsg}
-              onChangeText={setChatMsg}
-              onSubmitEditing={handleSendChat}
+          {loadingRooms ? (
+            <ActivityIndicator color={theme.primary} style={{ marginTop: 20 }} />
+          ) : (
+            <FlatList
+              data={filteredRooms}
+              keyExtractor={(item) => item.id}
+              contentContainerStyle={{ padding: 14, gap: 12, paddingBottom: 32 }}
+              renderItem={({ item }) => (
+                <TouchableOpacity
+                  activeOpacity={0.9}
+                  onPress={() => void enterRoom(item, false)}
+                  style={[styles.streamCard, { backgroundColor: theme.surface, borderColor: theme.border }]}
+                >
+                  <View style={styles.streamTop}>
+                    <View style={styles.liveTagSmall}>
+                      <View style={styles.redDot} />
+                      <Text style={{ color: "#fff", fontSize: 10.5, fontWeight: "900" }}>LIVE · 👁️ {item.viewers}</Text>
+                    </View>
+                    <View style={{ flexDirection: "row-reverse", alignItems: "center", gap: 8, flex: 1 }}>
+                      {item.host.avatarUrl ? (
+                        <Image source={{ uri: item.host.avatarUrl }} style={styles.cardAvatar} />
+                      ) : (
+                        <View style={[styles.cardAvatar, { backgroundColor: theme.surface2, alignItems: "center", justifyContent: "center" }]}>
+                          <Text style={{ color: theme.text, fontWeight: "900" }}>{item.host.name.slice(0, 1)}</Text>
+                        </View>
+                      )}
+                      <View style={{ flex: 1, alignItems: "flex-end" }}>
+                        <Text style={{ color: theme.text, fontWeight: "900", fontSize: 14 }} numberOfLines={1}>
+                          {item.title}
+                        </Text>
+                        <Text style={{ color: theme.muted, fontSize: 11.5 }}>
+                          {item.host.name} · #{item.topic}
+                        </Text>
+                      </View>
+                    </View>
+                  </View>
+                </TouchableOpacity>
+              )}
             />
-            <TouchableOpacity onPress={handleSendChat}>
-              <LinearGradient colors={theme.btnGrad} style={styles.sendOrb}>
-                <Ionicons name="send" size={16} color={theme.btnText} />
-              </LinearGradient>
-            </TouchableOpacity>
-          </View>
+          )}
         </View>
-      </View>
+      )}
     </Modal>
   );
 }
 
 const styles = StyleSheet.create({
-  root: { flex: 1, backgroundColor: "#05060B", paddingTop: 46, paddingBottom: 24 },
-  topBar: {
-    flexDirection: "row-reverse",
-    justifyContent: "space-between",
+  lobbyRoot: { flex: 1 },
+  lobbyHeader: {
+    flexDirection: "row",
     alignItems: "center",
-    paddingHorizontal: 14,
+    justifyContent: "space-between",
+    paddingHorizontal: 16,
+    paddingTop: Platform.OS === "ios" ? 54 : 18,
+    paddingBottom: 12,
+    borderBottomWidth: 1,
+  },
+  closeBtn: { width: 38, height: 38, borderRadius: 19, alignItems: "center", justifyContent: "center" },
+  goLiveBanner: {
+    borderRadius: 20,
+    padding: 16,
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 12,
+  },
+  createBox: {
+    marginHorizontal: 14,
+    marginBottom: 10,
+    borderRadius: 18,
+    borderWidth: 1,
+    padding: 12,
+    gap: 10,
+  },
+  createInput: {
+    borderRadius: 12,
+    borderWidth: 1,
+    paddingHorizontal: 12,
+    paddingVertical: 10,
+    textAlign: "right",
+    fontSize: 13.5,
+  },
+  topicChip: {
+    paddingHorizontal: 12,
+    paddingVertical: 7,
+    borderRadius: 999,
+    borderWidth: 1,
+  },
+  launchBtn: {
+    backgroundColor: "#DC2626",
+    borderRadius: 12,
+    paddingVertical: 11,
+    alignItems: "center",
+  },
+  streamCard: {
+    borderRadius: 18,
+    borderWidth: 1,
+    padding: 13,
+  },
+  streamTop: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 10,
+  },
+  liveTagSmall: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 5,
+    backgroundColor: "#DC2626",
+    paddingHorizontal: 9,
+    paddingVertical: 5,
+    borderRadius: 999,
+  },
+  cardAvatar: {
+    width: 44,
+    height: 44,
+    borderRadius: 22,
+  },
+  stageRoot: { flex: 1, backgroundColor: "#000" },
+  viewerStageCenter: {
+    flex: 1,
+    alignItems: "center",
+    justifyContent: "center",
+    paddingHorizontal: 28,
+    paddingBottom: 120,
+  },
+  liveAvatarGlow: {
+    padding: 4,
+    borderRadius: 68,
+    borderWidth: 3,
+    borderColor: "#EF4444",
+    marginBottom: 14,
+  },
+  stageAvatar: { width: 114, height: 114, borderRadius: 57 },
+  stageHostTitle: { color: "#fff", fontSize: 22, fontWeight: "900", textAlign: "center" },
+  stageSubTitle: { color: "#E2E8F0", fontSize: 14, textAlign: "center", marginTop: 6 },
+  topicTag: {
+    marginTop: 12,
+    backgroundColor: "rgba(255,255,255,0.1)",
+    paddingHorizontal: 12,
+    paddingVertical: 5,
+    borderRadius: 999,
+  },
+  topOverlay: {
+    position: "absolute",
+    top: Platform.OS === "ios" ? 50 : 18,
+    left: 12,
+    right: 12,
+    flexDirection: "row-reverse",
+    alignItems: "center",
+    justifyContent: "space-between",
+    gap: 8,
   },
   hostPill: {
     flexDirection: "row-reverse",
     alignItems: "center",
-    gap: 9,
-    backgroundColor: "rgba(5,6,11,0.68)",
+    gap: 8,
+    backgroundColor: "rgba(0,0,0,0.48)",
+    borderRadius: 999,
+    padding: 5,
+    paddingLeft: 10,
+    maxWidth: "56%",
+  },
+  miniAvatar: { width: 34, height: 34, borderRadius: 17 },
+  followPill: {
+    backgroundColor: "#EF4444",
+    paddingHorizontal: 9,
+    paddingVertical: 5,
+    borderRadius: 999,
+  },
+  liveBadge: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 5,
+    backgroundColor: "rgba(0,0,0,0.55)",
     paddingHorizontal: 10,
     paddingVertical: 6,
     borderRadius: 999,
-    borderWidth: 1,
-    borderColor: "rgba(255,255,255,0.16)",
   },
-  hostAvatar: { width: 36, height: 36, borderRadius: 14 },
-  closeOrb: {
+  redDot: { width: 7, height: 7, borderRadius: 3.5, backgroundColor: "#FF3B30" },
+  roundCtrl: {
+    width: 36,
+    height: 36,
+    borderRadius: 18,
+    backgroundColor: "rgba(0,0,0,0.5)",
+    alignItems: "center",
+    justifyContent: "center",
+  },
+  reactionsLayer: {
+    position: "absolute",
+    right: 0,
+    bottom: 120,
+    width: 110,
+    height: 260,
+  },
+  bottomOverlay: {
+    position: "absolute",
+    left: 12,
+    right: 12,
+    bottom: Platform.OS === "ios" ? 28 : 14,
+  },
+  chatList: {
+    maxHeight: 210,
+    marginBottom: 4,
+  },
+  chatBubble: {
+    alignSelf: "flex-end",
+    backgroundColor: "rgba(0,0,0,0.46)",
+    borderRadius: 14,
+    paddingHorizontal: 11,
+    paddingVertical: 6,
+    marginBottom: 5,
+    maxWidth: "88%",
+  },
+  chatMsgText: {
+    color: "#F8FAFC",
+    fontSize: 12.5,
+    textAlign: "right",
+    lineHeight: 18,
+  },
+  quickReactBtn: {
+    backgroundColor: "rgba(255,255,255,0.14)",
     width: 38,
     height: 38,
     borderRadius: 19,
-    backgroundColor: "rgba(0,0,0,0.6)",
     alignItems: "center",
     justifyContent: "center",
   },
-  chanChip: {
-    backgroundColor: "rgba(0,0,0,0.5)",
-    borderColor: "rgba(255,255,255,0.2)",
-    borderWidth: 1,
-    paddingHorizontal: 13,
-    borderRadius: 999,
-    justifyContent: "center",
-  },
-  centerStage: { flex: 1, justifyContent: "flex-start", alignItems: "center", paddingHorizontal: 20, paddingTop: 14 },
-  hostTitleInput: {
-    width: "100%",
-    backgroundColor: "rgba(0,0,0,0.45)",
-    borderColor: "rgba(255,255,255,0.2)",
-    borderWidth: 1,
-    borderRadius: 14,
-    paddingHorizontal: 14,
-    paddingVertical: 8,
-    color: "#fff",
-    textAlign: "right",
-    fontSize: 13,
-    fontWeight: "700",
-  },
-  giftAlertPill: { paddingHorizontal: 16, paddingVertical: 10, borderRadius: 999, marginTop: 14 },
-  floatingEmojiWrap: { position: "absolute", left: 26, bottom: 20 },
-  bottomWrap: { paddingHorizontal: 14, gap: 10 },
-  pinnedShopCard: {
-    flexDirection: "row-reverse",
+  inputBar: {
+    flexDirection: "row",
     alignItems: "center",
-    gap: 12,
-    backgroundColor: "rgba(10,12,20,0.85)",
-    borderRadius: 18,
-    borderWidth: 1,
-    padding: 12,
+    gap: 8,
+    marginTop: 4,
   },
-  liveBuyBtn: { paddingHorizontal: 14, paddingVertical: 10, borderRadius: 12 },
-  chatBox: { gap: 6 },
-  liveChatLine: {
-    alignSelf: "flex-end",
-    backgroundColor: "rgba(0,0,0,0.54)",
-    paddingHorizontal: 11,
-    paddingVertical: 6,
-    borderRadius: 14,
-    maxWidth: "90%",
-  },
-  giftsBar: { flexDirection: "row-reverse", alignItems: "center", gap: 8 },
-  heartTapBtn: {
-    width: 42,
-    height: 38,
-    borderRadius: 19,
-    backgroundColor: "rgba(251,55,91,0.28)",
-    borderWidth: 1,
-    borderColor: "rgba(251,55,91,0.6)",
-    alignItems: "center",
-    justifyContent: "center",
-  },
-  giftPillBtn: {
-    flex: 1,
-    height: 38,
-    borderRadius: 19,
-    backgroundColor: "rgba(255,255,255,0.14)",
-    borderWidth: 1,
-    borderColor: "rgba(255,255,255,0.22)",
-    alignItems: "center",
-    justifyContent: "center",
-  },
-  giftPillTxt: { color: "#fff", fontSize: 11.5, fontWeight: "900" },
-  inputRow: { flexDirection: "row-reverse", alignItems: "center", gap: 8 },
   chatInput: {
     flex: 1,
-    backgroundColor: "rgba(0,0,0,0.62)",
+    backgroundColor: "rgba(0,0,0,0.55)",
     borderColor: "rgba(255,255,255,0.2)",
     borderWidth: 1,
-    borderRadius: 22,
-    paddingHorizontal: 15,
-    paddingVertical: 10,
+    borderRadius: 999,
     color: "#fff",
+    paddingHorizontal: 14,
+    paddingVertical: 9,
     textAlign: "right",
+    fontSize: 13,
   },
-  sendOrb: { width: 42, height: 42, borderRadius: 21, alignItems: "center", justifyContent: "center" },
+  sendBtn: {
+    width: 40,
+    height: 40,
+    borderRadius: 20,
+    backgroundColor: "#F5C451",
+    alignItems: "center",
+    justifyContent: "center",
+  },
 });

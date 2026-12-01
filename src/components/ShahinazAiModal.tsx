@@ -94,7 +94,7 @@ export default function ShahinazAiModal({
               </LinearGradient>
               <View style={{ alignItems: "flex-end" }}>
                 <Text style={[styles.title, { color: theme.text }]}>SHAHINAZ AI Pro الذكي 🤖</Text>
-                <Text style={{ color: theme.muted, fontSize: 10.5 }}>مساعدك للمحتوى والتجارة الإلكترونية</Text>
+                <Text style={{ color: theme.muted, fontSize: 10.5 }}>مساعدك للدردشة، البث المباشر، والريلز</Text>
               </View>
             </View>
             <TouchableOpacity onPress={onClose} style={[styles.closeBtn, { backgroundColor: theme.surface2 }]}>
@@ -105,10 +105,8 @@ export default function ShahinazAiModal({
           <ScrollView showsVerticalScrollIndicator={false} contentContainerStyle={{ gap: 12, paddingBottom: 26 }}>
             <View style={styles.toolsGrid}>
               {[
-                { key: "ad", label: "✍️ إعلان عالمي" },
                 { key: "chat", label: "💬 استشارة ذكية" },
                 { key: "reels", label: "🎬 سيناريو ريلز" },
-                { key: "profit", label: "💰 حاسبة ربح" },
                 { key: "hashtags", label: "🏷️ هاشتاقات" },
                 { key: "bio", label: "✨ بايو VIP" },
               ].map((t) => {

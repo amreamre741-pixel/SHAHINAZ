@@ -26,6 +26,7 @@ import ShahinazAiModal from "../components/ShahinazAiModal";
 import AuroraBackground from "../components/AuroraBackground";
 import VoiceMessagePlayer from "../components/VoiceMessagePlayer";
 import ReelsModal from "../components/ReelsModal";
+import LiveStreamModal from "../components/LiveStreamModal";
 
 const { width: SCREEN_WIDTH } = Dimensions.get("window");
 const GRID_SIZE = (SCREEN_WIDTH - 36) / 3;
@@ -123,6 +124,7 @@ export default function ExploreScreen() {
   const [ordersOpen, setOrdersOpen] = useState(false);
   const [aiOpen, setAiOpen] = useState(false);
   const [fullReelsOpen, setFullReelsOpen] = useState(false);
+  const [liveOpen, setLiveOpen] = useState(false);
   const [likedReels, setLikedReels] = useState<string[]>([]);
   const [previewPostId, setPreviewPostId] = useState<string | null>(null);
   const [reelComments, setReelComments] = useState(INITIAL_REEL_COMMENTS);
@@ -384,7 +386,7 @@ export default function ExploreScreen() {
           { key: "explore", label: "استكشاف" },
           { key: "reels", label: "ريلز 🎬" },
           { key: "rooms", label: "صوتي 🎙️" },
-          { key: "market", label: "السوق 🛍️" },
+          { key: "live", label: "لايفات 🔴" },
         ].map((t) => {
           const active = mode === t.key;
           return (
@@ -392,7 +394,13 @@ export default function ExploreScreen() {
               key={t.key}
               style={styles.tabTouch}
               activeOpacity={0.85}
-              onPress={() => setMode(t.key as any)}
+              onPress={() => {
+                if (t.key === "live") {
+                  setLiveOpen(true);
+                } else {
+                  setMode(t.key as any);
+                }
+              }}
             >
               {active ? (
                 <LinearGradient colors={theme.btnGrad} start={{ x: 0, y: 0 }} end={{ x: 1, y: 0 }} style={styles.tabActiveGrad}>
@@ -411,7 +419,7 @@ export default function ExploreScreen() {
           <Ionicons name="search" size={18} color={theme.primary} />
           <TextInput
             style={[styles.searchInput, { color: theme.text }]}
-            placeholder={mode === "market" ? "ابحث عن منتج أو ولاية..." : "ابحث عن مبدعين، هاشتاقات، أو صور..."}
+            placeholder="ابحث عن مبدعين، هاشتاقات، أو صور..."
             placeholderTextColor={theme.muted}
             value={q}
             onChangeText={setQ}
@@ -446,7 +454,7 @@ export default function ExploreScreen() {
                   <View style={{ flex: 1, alignItems: "flex-end" }}>
                     <Text style={{ color: theme.primary, fontSize: 11, fontWeight: "900" }}>🏆 تحدي الأسبوع في SHAHINAZ</Text>
                     <Text style={{ color: theme.text, fontSize: 13.5, fontWeight: "900", marginTop: 2, textAlign: "right" }}>
-                      أجمل صورة في ولايتك — الجائزة: تاج 👑 وتوثيق رسمي!
+                      أجمل لقطة من مدينتك — الجائزة: تاج 👑 وتوثيق رسمي!
                     </Text>
                   </View>
                   <LinearGradient colors={theme.btnGrad} style={styles.trophyMini}>
@@ -467,10 +475,10 @@ export default function ExploreScreen() {
                   </View>
                   <View style={{ alignItems: "flex-end", flex: 1 }}>
                     <Text style={{ color: theme.text, fontSize: 13, fontWeight: "900" }}>
-                      استوديو SHAHINAZ AI للتجار والمبدعين ✨
+                      استوديو SHAHINAZ AI للمبدعين ✨
                     </Text>
                     <Text style={{ color: theme.muted, fontSize: 11 }}>
-                      كاتب إعلانات عالمي · أفكار ريلز · حاسبة ربح $
+                      دردشة ذكية · أفكار ريلز · هاشتاقات وبايو
                     </Text>
                   </View>
                 </View>
@@ -1481,6 +1489,7 @@ export default function ExploreScreen() {
 
       <ShahinazAiModal visible={aiOpen} onClose={() => setAiOpen(false)} />
       <ReelsModal visible={fullReelsOpen} onClose={() => setFullReelsOpen(false)} />
+      <LiveStreamModal visible={liveOpen} onClose={() => setLiveOpen(false)} />
     </View>
   );
 }

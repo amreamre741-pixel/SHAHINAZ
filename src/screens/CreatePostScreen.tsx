@@ -18,11 +18,11 @@ const BG_SWATCHES: { id: string; colors: [string, string]; label?: string }[] = 
 ];
 
 const QUICK_WILAYAS = ["دبي", "القاهرة", "الرياض", "الدار البيضاء", "لندن", "باريس", "إسطنبول", "نيويورك"];
-const QUICK_HASHTAGS = ["#SHAHINAZ", "#عالمي", "#يوميات", "#شحن_دولي", "#ريلز", "#عروض"];
+const QUICK_HASHTAGS = ["#SHAHINAZ", "#عالمي", "#يوميات", "#بث_مباشر", "#ريلز", "#دردشة"];
 
 const AI_TEMPLATES = {
   product: (seed: string) =>
-    `🔥 عرض حصري متوفر الآن! ${seed || "منتج أصلي بجودة عالية وسعر منافس"}\n🚚 التوصيل السريع متوفر لجميع الدول 🌍\n💵 الدفع عند الاستلام بكل أمان\n👇 اطلب الآن أو تواصل معنا في الرسائل!\n#عالمي #تجارة #SHAHINAZ`,
+    `🔴 متواجد الآن في البث المباشر والدردشة على SHAHINAZ! ${seed || "انضموا إلينا لسهرة ممتعة ونقاش مباشر"}\n💬 شاركونا آراءكم في التعليقات!\n#SHAHINAZ #بث_مباشر #عالمي`,
   daily: (seed: string) =>
     `✨ ${seed || "لحظات جميلة تستحق المشاركة معكم اليوم"} 🤍\nما رأيكم أنتم؟ شاركوني في التعليقات 👇\n#SHAHINAZ #عالمي #يوميات`,
   challenge: (seed: string) =>
@@ -218,7 +218,7 @@ export default function CreatePostScreen({ onDone }: { onDone: () => void }) {
             <Text style={[styles.aiTitle, { color: theme.primary }]}>✦ اختر قالباً ليجهّزه الذكاء الاصطناعي فوراً:</Text>
             <View style={styles.aiChips}>
               <TouchableOpacity style={[styles.aiChip, { backgroundColor: theme.surface2, borderColor: theme.border }]} onPress={() => applyAi("product")}>
-                <Text style={{ color: theme.text, fontSize: 12, fontWeight: "700" }}>🛍️ إعلان تجاري</Text>
+                <Text style={{ color: theme.text, fontSize: 12, fontWeight: "700" }}>🔴 دعوة بث مباشر</Text>
               </TouchableOpacity>
               <TouchableOpacity style={[styles.aiChip, { backgroundColor: theme.surface2, borderColor: theme.border }]} onPress={() => applyAi("daily")}>
                 <Text style={{ color: theme.text, fontSize: 12, fontWeight: "700" }}>✨ منشور يومي راقٍ</Text>

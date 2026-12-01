@@ -842,6 +842,31 @@ app.post("/api/rooms/:id/end", requireAuth, async (req: AuthReq, res) => {
   }
 });
 
+app.post("/api/rooms/:id/join", requireAuth, async (req: AuthReq, res) => {
+  try {
+    const room = await prisma.liveRoom.update({
+      where: { id: String(req.params.id) },
+      data: { viewers: { increment: 1 } },
+      select: { id: true, viewers: true },
+    });
+    res.json({ ok: true, viewers: room.viewers });
+  } catch {
+    res.json({ ok: false });
+  }
+});
+
+app.post("/api/rooms/:id/leave", requireAuth, async (req: AuthReq, res) => {
+  try {
+    await prisma.liveRoom.updateMany({
+      where: { id: String(req.params.id), viewers: { gt: 1 } },
+      data: { viewers: { decrement: 1 } },
+    });
+    res.json({ ok: true });
+  } catch {
+    res.json({ ok: false });
+  }
+});
+
 app.get("/api/rooms/:id/messages", requireAuth, async (req: AuthReq, res) => {
   try {
     const msgs = await prisma.liveRoomMessage.findMany({

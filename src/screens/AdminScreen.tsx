@@ -23,7 +23,7 @@ import DiagnosticsPanel from "../components/admin/DiagnosticsPanel";
 import NetworkPanel from "../components/admin/NetworkPanel";
 import CloudServerPanel from "../components/admin/CloudServerPanel";
 import DevToolsPanel from "../components/admin/DevToolsPanel";
-import OrdersAdminPanel from "../components/admin/OrdersAdminPanel";
+import LiveAdminPanel from "../components/admin/LiveAdminPanel";
 import CloudBroadcastPanel from "../components/admin/CloudBroadcastPanel";
 
 type AdminTab = "overview" | "orders" | "broadcast" | "diagnostics" | "network" | "cloud" | "users" | "permissions" | "content" | "tools";
@@ -224,7 +224,7 @@ export default function AdminScreen({ onClose }: { onClose: () => void }) {
 
   const tabsList: { key: AdminTab; label: string; alert?: boolean }[] = [
     { key: "overview", label: "📊 القيادة" },
-    { key: "orders", label: "📦 الطلبات" },
+    { key: "orders", label: "🎥 اللايفات" },
     { key: "broadcast", label: "📢 البث" },
     { key: "diagnostics", label: `🐞 أخطاء (${errors.length})`, alert: errors.length > 0 },
     { key: "network", label: `🌐 الشبكة (${networkLogs.length})` },
@@ -905,7 +905,7 @@ export default function AdminScreen({ onClose }: { onClose: () => void }) {
         )}
 
         {/* 8. DEVELOPER POWER TOOLS, STORAGE INSPECTOR, HUD & SECURITY */}
-        {tab === "orders" && <OrdersAdminPanel adminPin={adminPin} onToast={showToast} />}
+        {tab === "orders" && <LiveAdminPanel adminPin={adminPin} onToast={showToast} />}
         {tab === "broadcast" && <CloudBroadcastPanel adminPin={adminPin} onToast={showToast} />}
         {tab === "tools" && <DevToolsPanel onToast={showToast} />}
       </ScrollView>

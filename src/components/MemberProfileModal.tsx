@@ -196,8 +196,8 @@ export function MemberProfileModal({
                   <Text style={[styles.statLbl, { color: theme.muted }]}>فوز ساحة</Text>
                 </View>
                 <View style={styles.statBox}>
-                  <Text style={[styles.statVal, { color: "#F59E0B" }]}>{member.giftsReceived.count}</Text>
-                  <Text style={[styles.statLbl, { color: theme.muted }]}>هدية 🎁</Text>
+                  <Text style={[styles.statVal, { color: "#F59E0B" }]}>{member.wallet.points}</Text>
+                  <Text style={[styles.statLbl, { color: theme.muted }]}>رصيد 🪙</Text>
                 </View>
               </View>
 

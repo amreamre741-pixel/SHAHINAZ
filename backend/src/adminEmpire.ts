@@ -277,4 +277,35 @@ export function mountAdminEmpireRoutes(
       res.status(500).json({ error: err instanceof Error ? err.message : "Failed to delete story" });
     }
   });
+
+  // Admin Live & Audio Rooms Moderation
+  app.get("/api/admin/rooms", requireAdminPin, async (_req: Request, res: Response) => {
+    try {
+      const rooms = await prisma.liveRoom.findMany({
+        where: { isActive: true },
+        orderBy: { createdAt: "desc" },
+        take: 60,
+        include: {
+          host: { select: { id: true, name: true, username: true } },
+        },
+      });
+      res.json({ ok: true, rooms });
+    } catch (err) {
+      res.status(500).json({ error: err instanceof Error ? err.message : "Failed to load rooms" });
+    }
+  });
+
+  app.delete("/api/admin/rooms/:id", requireAdminPin, async (req: Request, res: Response) => {
+    try {
+      const id = String(req.params.id || "");
+      await prisma.liveRoom.updateMany({
+        where: { id },
+        data: { isActive: false },
+      });
+      await recordAudit(prisma, "إغلاق بث مباشر / غرفة", id);
+      res.json({ ok: true });
+    } catch (err) {
+      res.status(500).json({ error: err instanceof Error ? err.message : "Failed to close room" });
+    }
+  });
 }

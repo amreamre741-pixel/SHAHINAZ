@@ -47,7 +47,6 @@ import ArenaModal from "../components/ArenaModal";
 import TournamentsClansModal from "../components/TournamentsClansModal";
 import LuckyWheelModal from "../components/LuckyWheelModal";
 import { QuestsModal } from "../components/QuestsModal";
-import { PostGiftModal } from "../components/PostGiftModal";
 import { MemberProfileModal } from "../components/MemberProfileModal";
 import { apiFetch } from "../services/api";
 import { VIP_FRAMES, VIP_TITLES } from "../components/VipShopModal";
@@ -188,7 +187,6 @@ export default function FeedScreen({
   const [feedQuery, setFeedQuery] = useState("");
   const [commentingPostId, setCommentingPostId] = useState<string | null>(null);
   const [reactionPostId, setReactionPostId] = useState<string | null>(null);
-  const [giftPostId, setGiftPostId] = useState<string | null>(null);
   const [commentText, setCommentText] = useState("");
   const [activeStory, setActiveStory] = useState<Story | null>(null);
   const [newStoryOpen, setNewStoryOpen] = useState(false);
@@ -207,8 +205,6 @@ export default function FeedScreen({
   const [tournamentsOpen, setTournamentsOpen] = useState(false);
   const [wheelOpen, setWheelOpen] = useState(false);
   const [questsOpen, setQuestsOpen] = useState(false);
-  const [royalGiftTarget, setRoyalGiftTarget] = useState<{ postId: string; authorName: string } | null>(null);
-  const [giftsByPost, setGiftsByPost] = useState<Record<string, { totalCoins: number; count: number; topEmojis: string[] }>>({});
   const [memberCardUserId, setMemberCardUserId] = useState<string | null>(null);
   const [devVaultOpen, setDevVaultOpen] = useState(false);
   const [adminOpen, setAdminOpen] = useState(false);
@@ -226,11 +222,6 @@ export default function FeedScreen({
       if (c.length > 0) setCachedPosts(c);
     });
     loadLowDataMode().then((v) => setLowDataMode(v));
-    apiFetch<any>("/api/posts/gifts/summary")
-      .then((res) => {
-        if (res?.giftsByPost) setGiftsByPost(res.giftsByPost);
-      })
-      .catch(() => {});
   }, []);
 
   useEffect(() => {
@@ -978,7 +969,6 @@ export default function FeedScreen({
                 <TouchableOpacity
                   onPress={() => toggleLike(item.id)}
                   onLongPress={() => {
-                    setGiftPostId(null);
                     setReactionPostId(reactionPostId === item.id ? null : item.id);
                   }}
                   delayLongPress={250}
@@ -1010,37 +1000,6 @@ export default function FeedScreen({
                 >
                   <Ionicons name="chatbubble-outline" size={16} color={theme.text} />
                   <Text style={{ color: theme.text, fontSize: 12, fontWeight: "800" }}>{item.comments.length}</Text>
-                </TouchableOpacity>
-
-                <TouchableOpacity
-                  onPress={() => {
-                    setReactionPostId(null);
-                    if (!item.id.startsWith("p_") && item.author.id !== currentUser?.id) {
-                      setRoyalGiftTarget({ postId: item.id, authorName: item.author.name });
-                    } else {
-                      setGiftPostId(giftPostId === item.id ? null : item.id);
-                    }
-                  }}
-                  style={[
-                    styles.actionPill,
-                    {
-                      backgroundColor:
-                        giftPostId === item.id || giftsByPost[item.id]?.count
-                          ? "rgba(245,158,11,0.18)"
-                          : theme.surface2,
-                      borderColor:
-                        giftPostId === item.id || giftsByPost[item.id]?.count
-                          ? "#F59E0B88"
-                          : theme.border,
-                    },
-                  ]}
-                >
-                  <Ionicons name="gift-outline" size={17} color="#F59E0B" />
-                  {giftsByPost[item.id]?.count ? (
-                    <Text style={{ color: "#F59E0B", fontSize: 11, fontWeight: "900" }}>
-                      {giftsByPost[item.id].topEmojis.join("")} {giftsByPost[item.id].totalCoins}🪙
-                    </Text>
-                  ) : null}
                 </TouchableOpacity>
 
                 <TouchableOpacity
@@ -1084,39 +1043,6 @@ export default function FeedScreen({
                     <Text style={{ fontSize: 22 }}>{em}</Text>
                   </TouchableOpacity>
                 ))}
-              </View>
-            )}
-
-            {/* Quick Creator Gift Strip */}
-            {giftPostId === item.id && (
-              <View style={[styles.giftStrip, { backgroundColor: theme.bgAlt, borderColor: theme.borderGlow }]}>
-                <Text style={{ color: theme.primary, fontSize: 11.5, fontWeight: "800", textAlign: "right", marginBottom: 8 }}>
-                  🎁 ادعم {item.author.name} بهدية فورية (رصيدك: {currentUser?.points ?? 150} 🪙)
-                </Text>
-                <View style={{ flexDirection: "row-reverse", gap: 8 }}>
-                  {GIFT_TIERS.map((g) => (
-                    <TouchableOpacity
-                      key={g.emoji}
-                      style={[styles.giftBtn, { backgroundColor: theme.surface2, borderColor: theme.border }]}
-                      onPress={() => {
-                        const res = sendPostGift(item.id, g.emoji, g.cost);
-                        setGiftPostId(null);
-                        if (!res.ok) {
-                          Alert.alert("رصيد النقاط غير كافٍ", res.message, [
-                            { text: "إغلاق", style: "cancel" },
-                            { text: "اجمع نقاط مجانية 🔥", onPress: () => setStreakOpen(true) },
-                          ]);
-                        } else {
-                          Alert.alert("تم الإرسال 🎉", res.message);
-                        }
-                      }}
-                    >
-                      <Text style={{ fontSize: 20 }}>{g.emoji}</Text>
-                      <Text style={{ color: theme.text, fontSize: 11, fontWeight: "800" }}>{g.label}</Text>
-                      <Text style={{ color: theme.primary, fontSize: 10.5, fontWeight: "900" }}>{g.cost} 🪙</Text>
-                    </TouchableOpacity>
-                  ))}
-                </View>
               </View>
             )}
 
@@ -1499,26 +1425,6 @@ export default function FeedScreen({
       <TournamentsClansModal visible={tournamentsOpen} onClose={() => setTournamentsOpen(false)} />
       <LuckyWheelModal visible={wheelOpen} onClose={() => setWheelOpen(false)} />
       <QuestsModal visible={questsOpen} onClose={() => setQuestsOpen(false)} />
-      <PostGiftModal
-        visible={Boolean(royalGiftTarget)}
-        postId={royalGiftTarget?.postId || null}
-        authorName={royalGiftTarget?.authorName || ""}
-        onClose={() => setRoyalGiftTarget(null)}
-        onGiftSent={(postId, giftEmoji, coins) => {
-          setGiftsByPost((prev) => {
-            const cur = prev[postId] || { totalCoins: 0, count: 0, topEmojis: [] };
-            const topEmojis = Array.from(new Set([giftEmoji, ...cur.topEmojis])).slice(0, 3);
-            return {
-              ...prev,
-              [postId]: {
-                totalCoins: cur.totalCoins + coins,
-                count: cur.count + 1,
-                topEmojis,
-              },
-            };
-          });
-        }}
-      />
       <MemberProfileModal
         visible={Boolean(memberCardUserId)}
         userId={memberCardUserId}
