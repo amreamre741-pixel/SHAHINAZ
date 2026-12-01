@@ -23,8 +23,10 @@ import DiagnosticsPanel from "../components/admin/DiagnosticsPanel";
 import NetworkPanel from "../components/admin/NetworkPanel";
 import CloudServerPanel from "../components/admin/CloudServerPanel";
 import DevToolsPanel from "../components/admin/DevToolsPanel";
+import OrdersAdminPanel from "../components/admin/OrdersAdminPanel";
+import CloudBroadcastPanel from "../components/admin/CloudBroadcastPanel";
 
-type AdminTab = "overview" | "diagnostics" | "network" | "cloud" | "users" | "permissions" | "content" | "tools";
+type AdminTab = "overview" | "orders" | "broadcast" | "diagnostics" | "network" | "cloud" | "users" | "permissions" | "content" | "tools";
 
 const ROLES: { key: UserRole; label: string; color: string }[] = [
   { key: "ADMIN", label: "👑 مطور", color: "#a855f7" },
@@ -46,6 +48,7 @@ export default function AdminScreen({ onClose }: { onClose: () => void }) {
   const {
     currentUser,
     token,
+    adminPin,
     allPosts,
     allUsers,
     marketItems,
@@ -221,6 +224,8 @@ export default function AdminScreen({ onClose }: { onClose: () => void }) {
 
   const tabsList: { key: AdminTab; label: string; alert?: boolean }[] = [
     { key: "overview", label: "📊 القيادة" },
+    { key: "orders", label: "📦 الطلبات" },
+    { key: "broadcast", label: "📢 البث" },
     { key: "diagnostics", label: `🐞 أخطاء (${errors.length})`, alert: errors.length > 0 },
     { key: "network", label: `🌐 الشبكة (${networkLogs.length})` },
     { key: "cloud", label: "☁️ السيرفر" },
@@ -232,7 +237,7 @@ export default function AdminScreen({ onClose }: { onClose: () => void }) {
 
   return (
     <SafeAreaView style={styles.screen} edges={["top", "bottom"]}>
-      {/* Luxury SHAHINAZ DevOS v3.0 Obsidian Gold Header */}
+      {/* Luxury SHAHINAZ DevOS v6.0 Obsidian Gold Header */}
       <LinearGradient colors={["#241A08", "#0D101B", "#05060B"]} style={styles.header}>
         <View style={styles.headerRow}>
           <View style={{ flexDirection: "row-reverse", alignItems: "center", gap: 10 }}>
@@ -240,8 +245,8 @@ export default function AdminScreen({ onClose }: { onClose: () => void }) {
               <Ionicons name="terminal" size={20} color="#090A0F" />
             </LinearGradient>
             <View style={{ alignItems: "flex-end" }}>
-              <Text style={styles.title}>SHAHINAZ DevOS v3.0</Text>
-              <Text style={styles.subtitle}>مركز قيادة المطور · كشف الأخطاء · Neon Cloud · أدوات متقدمة</Text>
+              <Text style={styles.title}>SHAHINAZ DevOS v6.0</Text>
+              <Text style={styles.subtitle}>مركز القيادة السحابي · الطلبات · البث · الرقابة</Text>
             </View>
           </View>
           <TouchableOpacity onPress={onClose} style={styles.closeBtn}>
@@ -900,6 +905,8 @@ export default function AdminScreen({ onClose }: { onClose: () => void }) {
         )}
 
         {/* 8. DEVELOPER POWER TOOLS, STORAGE INSPECTOR, HUD & SECURITY */}
+        {tab === "orders" && <OrdersAdminPanel adminPin={adminPin} onToast={showToast} />}
+        {tab === "broadcast" && <CloudBroadcastPanel adminPin={adminPin} onToast={showToast} />}
         {tab === "tools" && <DevToolsPanel onToast={showToast} />}
       </ScrollView>
     </SafeAreaView>

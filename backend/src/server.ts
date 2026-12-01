@@ -11,6 +11,7 @@ import { ensureArenaTables, mountArenaRoutes } from "./arena";
 import { ensureArenaSocialTables, mountArenaSocialRoutes } from "./arenaSocial";
 import { ensureEmpireTables, mountEmpireRoutes, pushCloudNotification } from "./empire";
 import { mountCallRoutes } from "./calls";
+import { ensureAdminEmpireTables, mountAdminEmpireRoutes } from "./adminEmpire";
 
 const prisma = new PrismaClient();
 const app = express();
@@ -1415,6 +1416,7 @@ mountArenaRoutes(app, prisma, requireAuth);
 mountArenaSocialRoutes(app, prisma, requireAuth);
 mountEmpireRoutes(app, prisma, requireAuth);
 mountCallRoutes(app, prisma, requireAuth);
+mountAdminEmpireRoutes(app, prisma, requireAdminPin);
 
 // Clean JSON 404 Fallback
 app.use((req: Request, res: Response) => {
@@ -1433,10 +1435,11 @@ app.use((err: Error, req: Request, res: Response, _next: NextFunction) => {
 
 const port = Number(process.env.PORT) || 4000;
 app.listen(port, () => {
-  console.log(`SHAHINAZ API v4.0 EMPIRE running on port ${port}`);
+  console.log(`SHAHINAZ API v6.0 COMMAND CENTER running on port ${port}`);
   ensureDatabaseSchema()
     .then(() => ensureArenaTables(prisma))
     .then(() => ensureArenaSocialTables(prisma))
     .then(() => ensureEmpireTables(prisma))
+    .then(() => ensureAdminEmpireTables(prisma))
     .catch((err) => console.error("Schema bootstrap error:", err));
 });

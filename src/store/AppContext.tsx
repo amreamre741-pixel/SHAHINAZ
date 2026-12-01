@@ -737,6 +737,18 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
           refreshMarket(null);
           refreshCosmetics();
         }
+        apiFetch<{ ok: boolean; config: any }>("/api/app/config")
+          .then((res) => {
+            const c = res?.config;
+            if (!c) return;
+            if (typeof c.announcement === "string" && c.announcement.trim()) setAnnouncement(c.announcement);
+            if (typeof c.maintenanceMode === "boolean") setMaintenanceMode(c.maintenanceMode);
+            if (typeof c.allowRegistration === "boolean") setAllowRegistration(c.allowRegistration);
+            if (typeof c.marketEnabled === "boolean") setMarketEnabled(c.marketEnabled);
+            if (typeof c.audioRoomsEnabled === "boolean") setAudioRoomsEnabled(c.audioRoomsEnabled);
+            if (Array.isArray(c.bannedWords) && c.bannedWords.length > 0) setBannedWords(c.bannedWords);
+          })
+          .catch(() => {});
       } catch {
         // ignore storage errors
       } finally {
