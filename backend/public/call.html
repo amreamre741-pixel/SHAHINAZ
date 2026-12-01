@@ -1,0 +1,284 @@
+<!doctype html>
+<html lang="ar" dir="rtl">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, user-scalable=no" />
+<meta name="theme-color" content="#07070c" />
+<title>SHAHINAZ · مكالمة</title>
+<style>
+  :root { --gold:#F5C451; --bg:#07070c; --glass:rgba(255,255,255,.08); --red:#EF4444; --green:#22C55E; }
+  * { box-sizing:border-box; margin:0; padding:0; -webkit-tap-highlight-color:transparent; }
+  html,body { height:100%; background:var(--bg); color:#fff; font-family:system-ui,-apple-system,"Segoe UI",Tahoma,sans-serif; overflow:hidden; }
+  #remote { position:fixed; inset:0; width:100%; height:100%; object-fit:cover; background:#000; display:none; }
+  #local { position:fixed; top:calc(16px + env(safe-area-inset-top)); left:14px; width:108px; height:156px; object-fit:cover;
+           border-radius:18px; border:2px solid rgba(245,196,81,.7); box-shadow:0 10px 30px rgba(0,0,0,.5); background:#111; display:none; z-index:5; transform:scaleX(-1); }
+  #stage { position:fixed; inset:0; display:flex; flex-direction:column; align-items:center; justify-content:center; gap:14px;
+           background:radial-gradient(circle at 50% 30%, #2a1f45 0%, #0d0a18 55%, #07070c 100%); padding:24px; text-align:center; }
+  .avatarWrap { position:relative; width:136px; height:136px; }
+  .ring { position:absolute; inset:0; border-radius:50%; border:2px solid var(--gold); opacity:0; animation:pulse 2.2s infinite; }
+  .ring:nth-child(2){ animation-delay:.7s } .ring:nth-child(3){ animation-delay:1.4s }
+  @keyframes pulse { 0%{ transform:scale(1); opacity:.8 } 100%{ transform:scale(1.9); opacity:0 } }
+  .avatar { position:absolute; inset:0; border-radius:50%; background:linear-gradient(135deg,#F5C451,#B45309); display:flex; align-items:center; justify-content:center;
+            font-size:54px; font-weight:900; color:#1a1205; overflow:hidden; border:3px solid rgba(255,255,255,.15); }
+  .avatar img { width:100%; height:100%; object-fit:cover; }
+  #peerName { font-size:26px; font-weight:900; margin-top:10px; }
+  #status { font-size:15px; color:#cbd5e1; min-height:22px; }
+  #timer { font-size:15px; color:var(--gold); font-weight:800; letter-spacing:1px; display:none; }
+  .brand { position:fixed; top:calc(14px + env(safe-area-inset-top)); right:16px; font-size:12px; font-weight:900; color:var(--gold); letter-spacing:1.5px; z-index:6; opacity:.85; }
+  #controls { position:fixed; bottom:calc(26px + env(safe-area-inset-bottom)); left:0; right:0; display:flex; justify-content:center; gap:18px; z-index:10; }
+  .btn { width:62px; height:62px; border-radius:50%; border:none; background:var(--glass); backdrop-filter:blur(14px); color:#fff; font-size:24px;
+         display:flex; align-items:center; justify-content:center; cursor:pointer; box-shadow:0 6px 18px rgba(0,0,0,.35); transition:transform .12s, background .2s; }
+  .btn:active { transform:scale(.92); }
+  .btn.off { background:#fff; color:#111; }
+  .btn.end { background:var(--red); width:70px; height:70px; font-size:28px; }
+  .btn.hidden { display:none; }
+  #overlayMsg { position:fixed; inset:0; display:none; align-items:center; justify-content:center; flex-direction:column; gap:16px; background:rgba(7,7,12,.92); z-index:20; padding:30px; text-align:center; }
+  #overlayMsg h2 { font-size:22px; }
+  #overlayMsg p { color:#cbd5e1; font-size:14px; line-height:1.7; }
+  .pill { padding:12px 22px; border-radius:999px; background:var(--gold); color:#1a1205; font-weight:900; border:none; font-size:15px; text-decoration:none; }
+  #quality { position:fixed; top:calc(16px + env(safe-area-inset-top)); right:50%; transform:translateX(50%); font-size:11px; padding:5px 10px; border-radius:99px;
+             background:rgba(0,0,0,.45); color:#a7f3d0; z-index:6; display:none; }
+</style>
+</head>
+<body>
+<div class="brand">SHAHINAZ 👑</div>
+<div id="quality"></div>
+<video id="remote" autoplay playsinline></video>
+<video id="local" autoplay playsinline muted></video>
+<audio id="remoteAudio" autoplay></audio>
+
+<div id="stage">
+  <div class="avatarWrap">
+    <div class="ring"></div><div class="ring"></div><div class="ring"></div>
+    <div class="avatar" id="avatar">؟</div>
+  </div>
+  <div id="peerName">...</div>
+  <div id="status">جاري التحضير...</div>
+  <div id="timer">00:00</div>
+</div>
+
+<div id="controls">
+  <button class="btn" id="btnMic" title="الميكروفون">🎙️</button>
+  <button class="btn hidden" id="btnCam" title="الكاميرا">📷</button>
+  <button class="btn hidden" id="btnFlip" title="قلب الكاميرا">🔄</button>
+  <button class="btn end" id="btnEnd" title="إنهاء">📞</button>
+</div>
+
+<div id="overlayMsg">
+  <h2 id="ovTitle"></h2>
+  <p id="ovText"></p>
+  <button class="pill" onclick="tryClose()">العودة إلى SHAHINAZ</button>
+</div>
+
+<script>
+(() => {
+  const qs = new URLSearchParams(location.search);
+  const callId = qs.get("c"), key = qs.get("k");
+  const api = (p) => `/api/rtc/${encodeURIComponent(callId)}${p}${p.includes("?") ? "&" : "?"}k=${encodeURIComponent(key)}`;
+  const $ = (id) => document.getElementById(id);
+
+  let role, type, pc, localStream, since = 0, pollTimer = null, connected = false, ended = false;
+  let remoteDescSet = false, pendingCandidates = [], facing = "user", startTs = 0, timerInt = null, ringTone = null;
+
+  function setStatus(t) { $("status").textContent = t; }
+  function showOverlay(title, text) {
+    $("ovTitle").textContent = title; $("ovText").textContent = text || "";
+    $("overlayMsg").style.display = "flex";
+  }
+  window.tryClose = () => { try { window.close(); } catch (e) {} history.length > 1 ? history.back() : null; };
+
+  async function post(kind, data) {
+    try {
+      await fetch(api("/signal"), { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ kind, data }) });
+    } catch (e) {}
+  }
+
+  function startTimer() {
+    if (timerInt) return;
+    startTs = Date.now(); $("timer").style.display = "block";
+    timerInt = setInterval(() => {
+      const s = Math.floor((Date.now() - startTs) / 1000);
+      $("timer").textContent = `${String(Math.floor(s / 60)).padStart(2, "0")}:${String(s % 60).padStart(2, "0")}`;
+    }, 1000);
+  }
+
+  function playRingback() {
+    try {
+      const ctx = new (window.AudioContext || window.webkitAudioContext)();
+      const beep = () => {
+        if (connected || ended) return;
+        const o = ctx.createOscillator(), g = ctx.createGain();
+        o.frequency.value = 440; g.gain.value = 0.06; o.connect(g); g.connect(ctx.destination);
+        o.start(); setTimeout(() => o.stop(), 900);
+      };
+      beep(); ringTone = setInterval(beep, 3000);
+    } catch (e) {}
+  }
+  function stopRingback() { if (ringTone) { clearInterval(ringTone); ringTone = null; } }
+
+  function hangup(title, text, notify = true) {
+    if (ended) return;
+    ended = true; stopRingback();
+    if (notify) post("bye", null);
+    clearInterval(pollTimer); clearInterval(timerInt);
+    try { pc && pc.close(); } catch (e) {}
+    try { localStream && localStream.getTracks().forEach((t) => t.stop()); } catch (e) {}
+    const dur = startTs ? $("timer").textContent : "";
+    showOverlay(title || "انتهت المكالمة", dur ? `مدة المكالمة ${dur}` : (text || ""));
+  }
+
+  async function getMedia() {
+    const video = type === "video" ? { facingMode: facing, width: { ideal: 1280 }, height: { ideal: 720 } } : false;
+    return navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: true, noiseSuppression: true, autoGainControl: true }, video });
+  }
+
+  async function addCandidate(c) {
+    if (!remoteDescSet) { pendingCandidates.push(c); return; }
+    try { await pc.addIceCandidate(c); } catch (e) {}
+  }
+  async function flushCandidates() {
+    remoteDescSet = true;
+    const list = pendingCandidates; pendingCandidates = [];
+    for (const c of list) { try { await pc.addIceCandidate(c); } catch (e) {} }
+  }
+
+  async function handleSignal(s) {
+    if (s.kind === "offer" && role === "callee") {
+      await pc.setRemoteDescription(s.data); await flushCandidates();
+      const answer = await pc.createAnswer(); await pc.setLocalDescription(answer);
+      await post("answer", pc.localDescription);
+    } else if (s.kind === "answer" && role === "caller" && !remoteDescSet) {
+      await pc.setRemoteDescription(s.data); await flushCandidates();
+    } else if (s.kind === "candidate") {
+      await addCandidate(s.data);
+    } else if (s.kind === "bye") {
+      hangup("أنهى الطرف الآخر المكالمة", "", false);
+    }
+  }
+
+  async function poll() {
+    if (ended) return;
+    try {
+      const r = await fetch(api(`/signal?since=${since}`));
+      if (!r.ok) return;
+      const d = await r.json();
+      for (const s of d.signals || []) { since = Math.max(since, s.seq); await handleSignal(s); }
+      if (role === "caller" && !connected) {
+        if (d.status === "declined") return hangup("تم رفض المكالمة", "الطرف الآخر مشغول الآن", false);
+        if (d.status === "missed") return hangup("لم يتم الرد", "حاول الاتصال لاحقاً", false);
+        if (d.status === "accepted") setStatus("جاري الاتصال...");
+      }
+      if (d.status === "ended" && !ended) hangup("انتهت المكالمة", "", false);
+    } catch (e) {}
+  }
+  function schedulePoll(ms) { clearInterval(pollTimer); pollTimer = setInterval(poll, ms); }
+
+  function updateQuality() {
+    if (!pc || !connected) return;
+    pc.getStats().then((stats) => {
+      stats.forEach((r) => {
+        if (r.type === "candidate-pair" && r.state === "succeeded" && r.nominated) {
+          const rtt = r.currentRoundTripTime ? Math.round(r.currentRoundTripTime * 1000) : null;
+          if (rtt !== null) {
+            const q = rtt < 150 ? "🟢 ممتاز" : rtt < 350 ? "🟡 جيد" : "🔴 ضعيف";
+            $("quality").style.display = "block"; $("quality").textContent = `${q} · ${rtt}ms`;
+          }
+        }
+      });
+    }).catch(() => {});
+  }
+
+  async function init() {
+    if (!callId || !key) return showOverlay("رابط غير صالح", "افتح المكالمة من داخل تطبيق SHAHINAZ");
+    let info;
+    try {
+      const r = await fetch(api(""));
+      info = await r.json();
+      if (!r.ok) return showOverlay("المكالمة غير متاحة", info.error || "انتهت صلاحية رابط المكالمة");
+    } catch (e) { return showOverlay("لا يوجد اتصال", "تحقق من الإنترنت وحاول مجدداً"); }
+
+    role = info.role; type = info.type;
+    if (["ended", "declined", "missed"].includes(info.status)) return showOverlay("انتهت المكالمة", "");
+    $("peerName").textContent = info.peerName || "SHAHINAZ";
+    if (info.peerAvatar) {
+      const img = document.createElement("img"); img.src = info.peerAvatar; img.alt = "";
+      $("avatar").textContent = ""; $("avatar").appendChild(img);
+    }
+    else $("avatar").textContent = (info.peerName || "؟").trim().charAt(0);
+    if (type === "video") { $("btnCam").classList.remove("hidden"); $("btnFlip").classList.remove("hidden"); }
+
+    setStatus(type === "video" ? "🎥 جاري تشغيل الكاميرا..." : "🎙️ جاري تشغيل الميكروفون...");
+    try { localStream = await getMedia(); }
+    catch (e) { return hangup("لا يمكن الوصول للميكروفون/الكاميرا", "اسمح للمتصفح باستخدام الميكروفون والكاميرا ثم أعد المحاولة"); }
+
+    if (type === "video") { $("local").srcObject = localStream; $("local").style.display = "block"; }
+
+    pc = new RTCPeerConnection({ iceServers: info.iceServers, iceCandidatePoolSize: 4 });
+    localStream.getTracks().forEach((t) => pc.addTrack(t, localStream));
+    pc.onicecandidate = (e) => { if (e.candidate) post("candidate", e.candidate.toJSON()); };
+    pc.ontrack = (e) => {
+      const stream = e.streams[0];
+      if (type === "video") { $("remote").srcObject = stream; }
+      $("remoteAudio").srcObject = stream;
+    };
+    pc.onconnectionstatechange = () => {
+      const st = pc.connectionState;
+      if (st === "connected" && !connected) {
+        connected = true; stopRingback(); startTimer(); schedulePoll(2500);
+        setStatus("متصل ✅");
+        if (type === "video") { $("remote").style.display = "block"; $("stage").style.display = "none"; }
+        setInterval(updateQuality, 4000);
+      } else if (st === "disconnected") {
+        setStatus("⚠️ الاتصال ضعيف... جاري إعادة الاتصال");
+        if (type === "video") $("stage").style.display = "flex";
+      } else if (st === "failed") {
+        hangup("انقطع الاتصال", "تعذر ربط المكالمة عبر الشبكة الحالية، جرّب Wi‑Fi أو أعد الاتصال");
+      }
+    };
+
+    if (role === "caller") {
+      setStatus("📞 يرن...");
+      playRingback();
+      const offer = await pc.createOffer();
+      await pc.setLocalDescription(offer);
+      await post("offer", pc.localDescription);
+    } else {
+      setStatus("جاري الاتصال...");
+    }
+    schedulePoll(900);
+    poll();
+  }
+
+  $("btnMic").onclick = () => {
+    if (!localStream) return;
+    const t = localStream.getAudioTracks()[0]; if (!t) return;
+    t.enabled = !t.enabled; $("btnMic").classList.toggle("off", !t.enabled); $("btnMic").textContent = t.enabled ? "🎙️" : "🔇";
+  };
+  $("btnCam").onclick = () => {
+    if (!localStream) return;
+    const t = localStream.getVideoTracks()[0]; if (!t) return;
+    t.enabled = !t.enabled; $("btnCam").classList.toggle("off", !t.enabled);
+    $("local").style.opacity = t.enabled ? "1" : ".25";
+  };
+  $("btnFlip").onclick = async () => {
+    if (!localStream || type !== "video") return;
+    facing = facing === "user" ? "environment" : "user";
+    try {
+      const ns = await navigator.mediaDevices.getUserMedia({ video: { facingMode: facing } });
+      const nt = ns.getVideoTracks()[0];
+      const sender = pc.getSenders().find((s) => s.track && s.track.kind === "video");
+      if (sender) await sender.replaceTrack(nt);
+      localStream.getVideoTracks().forEach((t) => { t.stop(); localStream.removeTrack(t); });
+      localStream.addTrack(nt);
+      $("local").srcObject = localStream;
+      $("local").style.transform = facing === "user" ? "scaleX(-1)" : "none";
+    } catch (e) {}
+  };
+  $("btnEnd").onclick = () => hangup("انتهت المكالمة");
+  window.addEventListener("pagehide", () => { if (!ended) navigator.sendBeacon && navigator.sendBeacon(api("/signal"), new Blob([JSON.stringify({ kind: "bye" })], { type: "application/json" })); });
+
+  init();
+})();
+</script>
+</body>
+</html>

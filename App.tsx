@@ -10,6 +10,7 @@ import AppErrorBoundary from "./src/components/AppErrorBoundary";
 import DevHudOverlay from "./src/components/DevHudOverlay";
 import UpdateBanner from "./src/components/UpdateBanner";
 import { InAppToast } from "./src/components/InAppToast";
+import IncomingCallWatcher from "./src/components/IncomingCallWatcher";
 import { AnimatedSplashGate } from "./src/components/LuxuryMotion";
 import AdminScreen from "./src/screens/AdminScreen";
 import AuthScreen from "./src/screens/AuthScreen";
@@ -67,6 +68,7 @@ function MainApp() {
       />
       <UpdateBanner />
       <InAppToast />
+      <IncomingCallWatcher />
       <AnimatedSplashGate theme={theme} />
 
       <View style={styles.body}>

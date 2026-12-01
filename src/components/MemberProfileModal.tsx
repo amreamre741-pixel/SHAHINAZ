@@ -12,6 +12,7 @@ import {
 } from "react-native";
 import { useApp } from "../store/AppContext";
 import { apiFetch } from "../services/api";
+import { startCall } from "../services/calls";
 import { VIP_FRAMES, VIP_TITLES } from "./VipShopModal";
 
 interface MemberCardData {
@@ -201,37 +202,63 @@ export function MemberProfileModal({
               </View>
 
               {!isMe ? (
-                <View style={styles.actionsRow}>
-                  <Pressable
-                    onPress={handleMessage}
-                    style={[styles.actionBtn, { backgroundColor: theme.surface, borderColor: theme.border }]}
-                  >
-                    <Text style={{ color: theme.text, fontWeight: "900", fontSize: 13 }}>
-                      💬 مراسلة
-                    </Text>
-                  </Pressable>
-                  <Pressable
-                    onPress={handleToggleFollow}
-                    disabled={busyFollow}
-                    style={[
-                      styles.actionBtn,
-                      {
-                        backgroundColor: member.isFollowing ? theme.surface : theme.accent,
-                        borderColor: theme.accent,
-                      },
-                    ]}
-                  >
-                    <Text
-                      style={{
-                        color: member.isFollowing ? theme.accent : "#FFF",
-                        fontWeight: "900",
-                        fontSize: 13,
-                      }}
+                <>
+                  <View style={styles.actionsRow}>
+                    <Pressable
+                      onPress={handleMessage}
+                      style={[styles.actionBtn, { backgroundColor: theme.surface, borderColor: theme.border }]}
                     >
-                      {member.isFollowing ? "✓ متابَع" : "➕ متابعة"}
-                    </Text>
-                  </Pressable>
-                </View>
+                      <Text style={{ color: theme.text, fontWeight: "900", fontSize: 13 }}>
+                        💬 مراسلة
+                      </Text>
+                    </Pressable>
+                    <Pressable
+                      onPress={handleToggleFollow}
+                      disabled={busyFollow}
+                      style={[
+                        styles.actionBtn,
+                        {
+                          backgroundColor: member.isFollowing ? theme.surface : theme.accent,
+                          borderColor: theme.accent,
+                        },
+                      ]}
+                    >
+                      <Text
+                        style={{
+                          color: member.isFollowing ? theme.accent : "#FFF",
+                          fontWeight: "900",
+                          fontSize: 13,
+                        }}
+                      >
+                        {member.isFollowing ? "✓ متابَع" : "➕ متابعة"}
+                      </Text>
+                    </Pressable>
+                  </View>
+                  <View style={[styles.actionsRow, { marginTop: 8 }]}>
+                    <Pressable
+                      onPress={() => {
+                        onClose();
+                        void startCall(token, member.id, "audio");
+                      }}
+                      style={[styles.actionBtn, { backgroundColor: "rgba(34,197,94,0.16)", borderColor: "#22C55E" }]}
+                    >
+                      <Text style={{ color: "#22C55E", fontWeight: "900", fontSize: 13 }}>
+                        📞 اتصال صوتي
+                      </Text>
+                    </Pressable>
+                    <Pressable
+                      onPress={() => {
+                        onClose();
+                        void startCall(token, member.id, "video");
+                      }}
+                      style={[styles.actionBtn, { backgroundColor: "rgba(59,130,246,0.16)", borderColor: "#60A5FA" }]}
+                    >
+                      <Text style={{ color: "#60A5FA", fontWeight: "900", fontSize: 13 }}>
+                        🎥 مكالمة فيديو
+                      </Text>
+                    </Pressable>
+                  </View>
+                </>
               ) : null}
 
               <Pressable onPress={onClose} style={[styles.closeBtn, { backgroundColor: theme.surface }]}>

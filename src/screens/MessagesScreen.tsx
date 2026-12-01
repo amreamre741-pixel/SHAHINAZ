@@ -1,9 +1,11 @@
 import React, { useEffect, useRef, useState } from "react";
 import {
   Alert,
+  AppState,
   FlatList,
   Image,
   Modal,
+  Platform,
   ScrollView,
   StyleSheet,
   Text,
@@ -19,6 +21,7 @@ import { LinearGradient } from "expo-linear-gradient";
 import { useApp } from "../store/AppContext";
 import { uploadMediaFile } from "../services/mediaUpload";
 import { apiFetch } from "../services/api";
+import { startCall, CallKind } from "../services/calls";
 import type { NoteItem } from "../types";
 import AuroraBackground from "../components/AuroraBackground";
 import VoiceMessagePlayer from "../components/VoiceMessagePlayer";
@@ -102,6 +105,14 @@ export default function MessagesScreen() {
     });
   }
 
+  async function handleStartCall(type: CallKind) {
+    if (!activeChat) return;
+    const ok = await startCall(token, activeChat.user.id, type);
+    if (ok) {
+      sendMessage(activeChat.id, `[CALL:${type}]`);
+    }
+  }
+
   async function handleSendChatChallenge(gameId: string, fee = 100) {
     if (!activeChat) return;
     setChallengePickerOpen(false);
@@ -173,14 +184,32 @@ export default function MessagesScreen() {
     };
   }, []);
 
-  // Poll real Neon online messages every 3.5s while a chat is open
+  // Poll real Neon online messages every 3.5s while a chat is open & app is active
   useEffect(() => {
     if (!activeChat) return;
-    syncChatWithPeer(activeChat.id, activeChat.user.id);
-    const interval = setInterval(() => {
+    let timer: ReturnType<typeof setInterval> | null = null;
+    const start = () => {
       syncChatWithPeer(activeChat.id, activeChat.user.id);
-    }, 3500);
-    return () => clearInterval(interval);
+      if (timer) clearInterval(timer);
+      timer = setInterval(() => {
+        syncChatWithPeer(activeChat.id, activeChat.user.id);
+      }, 3500);
+    };
+    const stop = () => {
+      if (timer) {
+        clearInterval(timer);
+        timer = null;
+      }
+    };
+    start();
+    const sub = AppState.addEventListener("change", (state) => {
+      if (state === "active") start();
+      else stop();
+    });
+    return () => {
+      stop();
+      sub.remove();
+    };
   }, [activeChat?.id, activeChat?.user.id]);
 
   function openChat(chatId: string) {
@@ -340,23 +369,37 @@ export default function MessagesScreen() {
             </View>
           </View>
 
-          <TouchableOpacity
-            onPress={() => setChallengePickerOpen((v) => !v)}
-            style={{
-              flexDirection: "row-reverse",
-              alignItems: "center",
-              gap: 5,
-              backgroundColor: "rgba(245,158,11,0.2)",
-              borderColor: "#F59E0B",
-              borderWidth: 1,
-              paddingHorizontal: 11,
-              paddingVertical: 6,
-              borderRadius: 999,
-            }}
-          >
-            <Ionicons name="game-controller" size={15} color="#FBBF24" />
-            <Text style={{ color: "#FDE68A", fontSize: 11.5, fontWeight: "900" }}>تحدي 1v1</Text>
-          </TouchableOpacity>
+          <View style={{ flexDirection: "row-reverse", alignItems: "center", gap: 6 }}>
+            <TouchableOpacity
+              onPress={() => handleStartCall("audio")}
+              style={[styles.iconCircle, { backgroundColor: "rgba(34,197,94,0.18)", borderColor: "#22C55E" }]}
+            >
+              <Ionicons name="call" size={17} color="#22C55E" />
+            </TouchableOpacity>
+            <TouchableOpacity
+              onPress={() => handleStartCall("video")}
+              style={[styles.iconCircle, { backgroundColor: "rgba(59,130,246,0.18)", borderColor: "#60A5FA" }]}
+            >
+              <Ionicons name="videocam" size={18} color="#60A5FA" />
+            </TouchableOpacity>
+            <TouchableOpacity
+              onPress={() => setChallengePickerOpen((v) => !v)}
+              style={{
+                flexDirection: "row-reverse",
+                alignItems: "center",
+                gap: 4,
+                backgroundColor: "rgba(245,158,11,0.2)",
+                borderColor: "#F59E0B",
+                borderWidth: 1,
+                paddingHorizontal: 9,
+                paddingVertical: 6,
+                borderRadius: 999,
+              }}
+            >
+              <Ionicons name="game-controller" size={14} color="#FBBF24" />
+              <Text style={{ color: "#FDE68A", fontSize: 11, fontWeight: "900" }}>1v1</Text>
+            </TouchableOpacity>
+          </View>
         </View>
 
         {challengePickerOpen && (
@@ -390,6 +433,10 @@ export default function MessagesScreen() {
           contentContainerStyle={{ paddingVertical: 14 }}
           data={activeChat.messages}
           keyExtractor={(m) => m.id}
+          initialNumToRender={14}
+          maxToRenderPerBatch={10}
+          windowSize={7}
+          removeClippedSubviews={Platform.OS !== "web"}
           ListEmptyComponent={
             <View style={{ alignItems: "center", paddingTop: 64, gap: 8 }}>
               <Ionicons name="chatbubble-ellipses-outline" size={40} color={theme.primary} />
@@ -404,6 +451,47 @@ export default function MessagesScreen() {
             const isReacting = reactingMsgId === item.id;
             const snippet = displayText || (item.audioUri ? "🎙️ رسالة صوتية" : item.imageUri ? "📷 صورة" : "");
             const chMatch = displayText.match(/^\[CHALLENGE:([^:]+):([^:]+):(\d+)\]$/);
+            const callMatch = displayText.match(/^\[CALL:(audio|video)\]$/);
+
+            if (callMatch) {
+              const kind = callMatch[1] as "audio" | "video";
+              return (
+                <View style={{ alignItems: item.fromMe ? "flex-end" : "flex-start", marginBottom: 10 }}>
+                  <View
+                    style={{
+                      flexDirection: "row-reverse",
+                      alignItems: "center",
+                      gap: 10,
+                      backgroundColor: theme.surface,
+                      borderColor: theme.borderGlow,
+                      borderWidth: 1,
+                      borderRadius: 18,
+                      paddingVertical: 10,
+                      paddingHorizontal: 12,
+                      minWidth: 210,
+                    }}
+                  >
+                    <View style={{ width: 38, height: 38, borderRadius: 19, backgroundColor: item.fromMe ? "rgba(34,197,94,0.18)" : "rgba(59,130,246,0.18)", alignItems: "center", justifyContent: "center" }}>
+                      <Ionicons name={kind === "video" ? "videocam" : "call"} size={18} color={item.fromMe ? "#22C55E" : "#60A5FA"} />
+                    </View>
+                    <View style={{ flex: 1, alignItems: "flex-end" }}>
+                      <Text style={{ color: theme.text, fontWeight: "900", fontSize: 13 }}>
+                        {kind === "video" ? "مكالمة فيديو" : "مكالمة صوتية"}
+                      </Text>
+                      <Text style={{ color: theme.muted, fontSize: 11 }}>
+                        {item.fromMe ? "صادرة ↗" : "واردة ↙"} · {item.time}
+                      </Text>
+                    </View>
+                    <TouchableOpacity
+                      onPress={() => handleStartCall(kind)}
+                      style={{ backgroundColor: theme.primarySoft, paddingHorizontal: 10, paddingVertical: 6, borderRadius: 10 }}
+                    >
+                      <Text style={{ color: theme.primary, fontWeight: "900", fontSize: 11 }}>اتصل</Text>
+                    </TouchableOpacity>
+                  </View>
+                </View>
+              );
+            }
 
             if (chMatch) {
               const [, gameId, code, fee] = chMatch;

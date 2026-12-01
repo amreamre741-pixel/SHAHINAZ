@@ -10,6 +10,7 @@ import { getSignedUrl } from "@aws-sdk/s3-request-presigner";
 import { ensureArenaTables, mountArenaRoutes } from "./arena";
 import { ensureArenaSocialTables, mountArenaSocialRoutes } from "./arenaSocial";
 import { ensureEmpireTables, mountEmpireRoutes, pushCloudNotification } from "./empire";
+import { mountCallRoutes } from "./calls";
 
 const prisma = new PrismaClient();
 const app = express();
@@ -96,7 +97,7 @@ function requireAuth(req: AuthReq, res: Response, next: NextFunction) {
 
 function requireAdminPin(req: Request, res: Response, next: NextFunction) {
   const pin = String(req.headers["x-admin-pin"] || "");
-  if (pin !== ADMIN_SECRET_PIN && pin.length < 4) {
+  if (!pin || pin !== ADMIN_SECRET_PIN) {
     return res.status(403).json({ error: "صلاحية المطور مطلوبة (Admin PIN)" });
   }
   next();
@@ -1413,6 +1414,7 @@ app.post("/api/shahi-market/upload", requireShahiAdminPin, async (req: Request, 
 mountArenaRoutes(app, prisma, requireAuth);
 mountArenaSocialRoutes(app, prisma, requireAuth);
 mountEmpireRoutes(app, prisma, requireAuth);
+mountCallRoutes(app, prisma, requireAuth);
 
 // Clean JSON 404 Fallback
 app.use((req: Request, res: Response) => {
