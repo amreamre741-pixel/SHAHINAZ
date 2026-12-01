@@ -188,243 +188,23 @@ interface AppContextValue {
   adminResetSystemSettings: () => void;
 }
 
-const DEMO_USERS: User[] = [
-  {
-    id: "u_1",
-    name: "ياسين بن علي",
-    username: "yassine_dz",
-    bio: "مصور ومصمم عالمي 📸",
-    avatarEmoji: "🧔🏻",
-    avatarUri: "https://images.unsplash.com/photo-1507003211169-0a1dd7228f2d?w=240&q=80",
-    verified: true,
-    followers: 14200,
-    following: 210,
-  },
-  {
-    id: "u_2",
-    name: "سارة منصوري",
-    username: "sara_style",
-    bio: "يوميات، سفر، وأفكار إبداعية ✨",
-    avatarEmoji: "👩🏻‍🎨",
-    avatarUri: "https://images.unsplash.com/photo-1494790108377-be9c29b29330?w=240&q=80",
-    verified: true,
-    followers: 38500,
-    following: 185,
-  },
-  {
-    id: "u_3",
-    name: "كريم تكنولوجي",
-    username: "karim_tech",
-    bio: "تقنية وتجارة إلكترونية عالمية 🚀",
-    avatarEmoji: "👨🏻‍💻",
-    avatarUri: "https://images.unsplash.com/photo-1500648767791-00dcc994a43e?w=240&q=80",
-    verified: true,
-    followers: 9600,
-    following: 320,
-  },
-  {
-    id: "u_4",
-    name: "أمين فوتو",
-    username: "amine_shots",
-    bio: "الطبيعة والمدن العالمية بعدستي 🌍",
-    avatarEmoji: "📷",
-    avatarUri: "https://images.unsplash.com/photo-1539571696357-5a69c17a67c6?w=240&q=80",
-    verified: false,
-    followers: 5400,
-    following: 140,
-  },
-];
+const DEMO_USERS: User[] = [];
 
-const INITIAL_STORIES: Story[] = [
-  {
-    id: "st_2",
-    userName: "ياسين",
-    avatarEmoji: "🧔🏻",
-    avatarUri: DEMO_USERS[0].avatarUri,
-    imageUri: "https://images.unsplash.com/photo-1519681393784-d120267933ba?w=900&q=80",
-    text: "ليلة ساحرة تحت النجوم ✨🌍",
-    seen: false,
-  },
-  {
-    id: "st_3",
-    userName: "سارة",
-    avatarEmoji: "👩🏻‍🎨",
-    avatarUri: DEMO_USERS[1].avatarUri,
-    imageUri: "https://images.unsplash.com/photo-1507525428034-b723cf961d3e?w=900&q=80",
-    text: "أجواء البحر الساحرة 🌊☀️",
-    seen: false,
-  },
-  {
-    id: "st_4",
-    userName: "كريم",
-    avatarEmoji: "👨🏻‍💻",
-    avatarUri: DEMO_USERS[2].avatarUri,
-    imageUri: "https://images.unsplash.com/photo-1518770660439-4636190af475?w=900&q=80",
-    text: "إطلاق تحديث SHAHINAZ Ultra الجديد 🚀🔥",
-    seen: false,
-  },
-  {
-    id: "st_5",
-    userName: "أمين",
-    avatarEmoji: "📷",
-    avatarUri: DEMO_USERS[3].avatarUri,
-    imageUri: "https://images.unsplash.com/photo-1469474968028-56623f02e42e?w=900&q=80",
-    text: "جمال الطبيعة صباح اليوم 🌿",
-    seen: true,
-  },
-];
+const INITIAL_STORIES: Story[] = [];
 
-const INITIAL_NOTIFS: NotificationItem[] = [
-  { id: "n_1", emoji: "❤️", text: "أعجبت سارة منصوري بمنشورك", time: "منذ 5 د", read: false },
-  { id: "n_2", emoji: "💬", text: "علّق ياسين بن علي: تصميم خرافي بالتوفيق!", time: "منذ 15 د", read: false },
-  { id: "n_3", emoji: "👤", text: "بدأ كريم تكنولوجي بمتابعتك", time: "منذ ساعة", read: true },
-];
+const INITIAL_NOTIFS: NotificationItem[] = [];
 
-const INITIAL_MARKET: MarketItem[] = [
-  {
-    id: "mk_1",
-    title: "هاتف Samsung A55 5G جديد في العلبة",
-    priceDzd: 58000,
-    city: "دبي، الإمارات",
-    sellerName: "كريم تكنولوجي",
-    phone: "0550123456",
-    imageUri: "https://images.unsplash.com/photo-1511707171634-5f897ff02aa9?w=700&q=80",
-    emoji: "📱",
-    createdAt: "اليوم",
-  },
-  {
-    id: "mk_2",
-    title: "ساعة ذكية أصلية مقاومة للماء",
-    priceDzd: 6500,
-    city: "الرياض، السعودية",
-    sellerName: "ياسين بن علي",
-    phone: "0661234567",
-    imageUri: "https://images.unsplash.com/photo-1523275335684-37898b6baf30?w=700&q=80",
-    emoji: "⌚",
-    createdAt: "أمس",
-  },
-];
+const INITIAL_MARKET: MarketItem[] = [];
 
-const INITIAL_POSTS: Post[] = [
-  {
-    id: "p_1",
-    author: DEMO_USERS[0],
-    content: "أهلاً بكم في SHAHINAZ Ultra ✨ تصميم عصري وسرعة خيالية تجمع بين أناقة إنستغرام وقوة فيسبوك #عالمي #SHAHINAZ",
-    imageUri: "https://images.unsplash.com/photo-1519681393784-d120267933ba?w=1000&q=85",
-    location: "دبي، الإمارات",
-    likes: 1248,
-    likedByMe: false,
-    savedByMe: false,
-    comments: [
-      { id: "c_1", userId: "u_2", userName: "سارة منصوري", text: "التصميم الجديد عالمي بمعنى الكلمة! 🔥👏", createdAt: "منذ 10 د" },
-    ],
-    createdAt: "منذ 25 د",
-  },
-  {
-    id: "p_2",
-    author: DEMO_USERS[1],
-    content: "صباح الأجواء الهادئة وإطلالة البحر 🌊☕ ما هي خططكم لنهاية الأسبوع؟ #عالمي",
-    imageUri: "https://images.unsplash.com/photo-1507525428034-b723cf961d3e?w=1000&q=85",
-    location: "القاهرة، مصر",
-    likes: 2840,
-    likedByMe: true,
-    savedByMe: true,
-    comments: [],
-    createdAt: "منذ ساعتين",
-  },
-  {
-    id: "p_3",
-    author: DEMO_USERS[2],
-    content: "ما هو المجال الذي تفضلون البدء فيه في التجارة الإلكترونية هذه السنة؟ 👇 #تجارة #تقنية",
-    imageUri: "https://images.unsplash.com/photo-1460925895917-afdab827c52f?w=1000&q=85",
-    location: "الرياض، السعودية",
-    poll: {
-      options: [
-        { id: "po_1", label: "الإلكترونيات وإكسسوارات الهواتف 📱", votes: 64 },
-        { id: "po_2", label: "مستلزمات المنزل والمطبخ 🏠", votes: 49 },
-        { id: "po_3", label: "الملابس والأزياء 👕", votes: 37 },
-      ],
-    },
-    likes: 915,
-    likedByMe: false,
-    savedByMe: false,
-    comments: [],
-    createdAt: "منذ 4 ساعات",
-  },
-  {
-    id: "p_4",
-    author: DEMO_USERS[3],
-    content: "هدوء الجبال والطبيعة الخلابة عند شروق الشمس 🌄 #عالمي",
-    imageUri: "https://images.unsplash.com/photo-1469474968028-56623f02e42e?w=1000&q=85",
-    location: "تيكجدة",
-    likes: 3420,
-    likedByMe: false,
-    savedByMe: false,
-    comments: [],
-    createdAt: "أمس",
-  },
-];
+const INITIAL_POSTS: Post[] = [];
 
-const INITIAL_CHATS: ChatThread[] = [
-  {
-    id: "ch_1",
-    user: DEMO_USERS[0],
-    lastMessage: "مرحباً بك في SHAHINAZ! كيف حالك؟",
-    time: "14:20",
-    unread: 1,
-    messages: [{ id: "m_1", fromMe: false, text: "مرحباً بك في SHAHINAZ! كيف حالك؟", time: "14:20" }],
-  },
-  {
-    id: "ch_2",
-    user: DEMO_USERS[2],
-    lastMessage: "التطبيق سريع جداً ما شاء الله 🚀",
-    time: "أمس",
-    unread: 0,
-    messages: [{ id: "m_2", fromMe: false, text: "التطبيق سريع جداً ما شاء الله 🚀", time: "أمس" }],
-  },
-];
+const INITIAL_CHATS: ChatThread[] = [];
 
-const INITIAL_GROUPS: GroupItem[] = [
-  { id: "gr_1", name: "التجارة الإلكترونية العالمية", emoji: "🚀", members: 12400, joined: true },
-  { id: "gr_2", name: "عشاق السيارات والشاحنات DZ", emoji: "🚗", members: 8900, joined: false },
-  { id: "gr_3", name: "تقنية وبرمجة وهواتف", emoji: "💻", members: 6300, joined: false },
-  { id: "gr_4", name: "طبخ وحلويات جزائرية", emoji: "🍰", members: 15200, joined: false },
-];
+const INITIAL_GROUPS: GroupItem[] = [];
 
-const INITIAL_NOTES: NoteItem[] = [
-  { id: "nt_1", userId: "u_1", userName: "ياسين", avatarUri: DEMO_USERS[0].avatarUri, avatarEmoji: "🧔🏻", text: "قهوة المساء ☕🌍" },
-  { id: "nt_2", userId: "u_2", userName: "سارة", avatarUri: DEMO_USERS[1].avatarUri, avatarEmoji: "👩🏻‍🎨", text: "شكون راه صاحي؟ ✨" },
-  { id: "nt_3", userId: "u_3", userName: "كريم", avatarUri: DEMO_USERS[2].avatarUri, avatarEmoji: "👨🏻‍💻", text: "مشروع جديد قريباً 🚀" },
-  { id: "nt_4", userId: "u_4", userName: "أمين", avatarUri: DEMO_USERS[3].avatarUri, avatarEmoji: "📷", text: "خارج للتصوير 📸" },
-];
+const INITIAL_NOTES: NoteItem[] = [];
 
-const INITIAL_AUDIO_ROOMS: AudioRoom[] = [
-  {
-    id: "ar_1",
-    title: "أسرار التجارة الإلكترونية العالمية 🚀",
-    hostName: "كريم تكنولوجي",
-    hostAvatarUri: DEMO_USERS[2].avatarUri,
-    topic: "تجارة وأعمال",
-    listeners: 148,
-    speakers: [
-      { name: "كريم", avatarUri: DEMO_USERS[2].avatarUri, speaking: true },
-      { name: "ياسين", avatarUri: DEMO_USERS[0].avatarUri, speaking: false },
-      { name: "سارة", avatarUri: DEMO_USERS[1].avatarUri, speaking: false },
-    ],
-  },
-  {
-    id: "ar_2",
-    title: "قعدة وسهرة جزائرية مفتوحة 🎙️☕",
-    hostName: "سارة منصوري",
-    hostAvatarUri: DEMO_USERS[1].avatarUri,
-    topic: "دردشة وتسلية",
-    listeners: 94,
-    speakers: [
-      { name: "سارة", avatarUri: DEMO_USERS[1].avatarUri, speaking: true },
-      { name: "أمين", avatarUri: DEMO_USERS[3].avatarUri, speaking: false },
-    ],
-  },
-];
+const INITIAL_AUDIO_ROOMS: AudioRoom[] = [];
 
 const AppContext = createContext<AppContextValue | null>(null);
 
@@ -592,9 +372,6 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
           read: Boolean(n.isRead),
         }));
         const latest = mapped[0];
-        if (latest && !latest.read && lastNotifIdRef.current && lastNotifIdRef.current !== latest.id) {
-          void showLocalSystemNotification(`SHAHINAZ ${latest.emoji}`, latest.text);
-        }
         if (latest) lastNotifIdRef.current = latest.id;
         setNotifications(mapped);
       }

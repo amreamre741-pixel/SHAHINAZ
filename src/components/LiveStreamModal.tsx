@@ -366,8 +366,8 @@ export default function LiveStreamModal({ visible, onClose }: { visible: boolean
           style={styles.stageRoot}
           behavior={Platform.OS === "ios" ? "padding" : undefined}
         >
-          {/* Background: Real Host Camera OR Sleek Studio Backdrop */}
-          {isHost && cameraPerm?.granted ? (
+          {/* Background: Sleek Studio Backdrop (WebView handles live camera exclusively to avoid Android camera lock) */}
+          {isHost && cameraPerm?.granted && !liveStageUrl ? (
             <CameraView facing={facing} style={StyleSheet.absoluteFillObject} />
           ) : (
             <LinearGradient colors={["#1F1535", "#0C0E18", "#05060B"]} style={StyleSheet.absoluteFillObject}>

@@ -35,59 +35,11 @@ const TRENDING_TAGS = ["#عالمي", "#تحدي_الأسبوع", "#SHAHINAZ", "
 const WILAYA_FILTERS = ["الكل", "دبي", "القاهرة", "الرياض", "لندن", "باريس"];
 const MARKET_CATEGORIES = ["الكل", "إلكترونيات 📱", "أزياء 👕", "منزل 🏠", "سيارات 🚗", "خدمات ⚡"];
 
-const SHOP_REELS = [
-  {
-    id: "r_1",
-    author: "كريم تكنولوجي",
-    avatarUri: "https://images.unsplash.com/photo-1500648767791-00dcc994a43e?w=200&q=80",
-    imageUri: "https://images.unsplash.com/photo-1523275335684-37898b6baf30?w=900&q=85",
-    title: "ساعة ذكية Ultra مقاومة للماء + شاحن مغناطيسي ⌚🔥 شحن دولي سريع!",
-    productTitle: "ساعة ذكية Ultra مقاومة للماء",
-    priceDzd: 4900,
-    sellerPhone: "0550123456",
-    likes: 12500,
-    comments: 510,
-  },
-  {
-    id: "r_2",
-    author: "سارة منصوري",
-    avatarUri: "https://images.unsplash.com/photo-1494790108377-be9c29b29330?w=200&q=80",
-    imageUri: "https://images.unsplash.com/photo-1507525428034-b723cf961d3e?w=900&q=85",
-    title: "أجمل الإطلالات البحرية العالمية هذا الصباح 🌊☀️ #تحدي_الأسبوع",
-    productTitle: "",
-    priceDzd: 0,
-    sellerPhone: "",
-    likes: 8920,
-    comments: 318,
-  },
-  {
-    id: "r_3",
-    author: "ياسين بن علي",
-    avatarUri: "https://images.unsplash.com/photo-1507003211169-0a1dd7228f2d?w=200&q=80",
-    imageUri: "https://images.unsplash.com/photo-1511707171634-5f897ff02aa9?w=900&q=85",
-    title: "سماعات بلوتوث عازلة للصوت — عرض خاص لمتابعي SHAHINAZ 🎧⚡",
-    productTitle: "سماعات بلوتوث عازلة للصوت",
-    priceDzd: 3200,
-    sellerPhone: "0661234567",
-    likes: 4280,
-    comments: 142,
-  },
-];
+const SHOP_REELS: any[] = [];
 
-const INITIAL_REEL_COMMENTS: Record<string, { id: string; user: string; text: string }[]> = {
-  r_1: [
-    { id: "rc1", user: "أمين فوتو", text: "السعر ممتاز جداً! هل التوصيل متوفر دولياً؟ 🔥" },
-    { id: "rc2", user: "سارة منصوري", text: "طلبت واحدة ووصلت في 24 ساعة 👏" },
-  ],
-  r_2: [{ id: "rc3", user: "ياسين بن علي", text: "ما شاء الله على جمال الطبيعة 🌊🌍" }],
-  r_3: [{ id: "rc4", user: "كريم تكنولوجي", text: "جودة الصوت رائعة مقارنة بالسعر 🎧" }],
-};
+const INITIAL_REEL_COMMENTS: Record<string, { id: string; user: string; text: string }[]> = {};
 
-const LEADERBOARD = [
-  { rank: 1, name: "سارة منصوري", wilaya: "دبي", points: 2840, avatarUri: "https://images.unsplash.com/photo-1494790108377-be9c29b29330?w=200&q=80" },
-  { rank: 2, name: "ياسين بن علي", wilaya: "القاهرة", points: 2190, avatarUri: "https://images.unsplash.com/photo-1507003211169-0a1dd7228f2d?w=200&q=80" },
-  { rank: 3, name: "كريم تكنولوجي", wilaya: "الرياض", points: 1750, avatarUri: "https://images.unsplash.com/photo-1500648767791-00dcc994a43e?w=200&q=80" },
-];
+const LEADERBOARD: { rank: number; name: string; wilaya: string; points: number; avatarUri: string }[] = [];
 
 export default function ExploreScreen() {
   const {

@@ -64,6 +64,8 @@ export default function InAppWebStageModal({ visible, url, onClose }: InAppWebSt
             allowsInlineMediaPlayback
             mediaPlaybackRequiresUserAction={false}
             mediaCapturePermissionGrantType="grant"
+            androidLayerType="hardware"
+            mixedContentMode="always"
             startInLoadingState
             renderLoading={() => (
               <View style={styles.loaderOverlay}>

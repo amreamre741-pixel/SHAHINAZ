@@ -33,41 +33,7 @@ interface ReelItem {
   isRealPost?: boolean;
 }
 
-const SHOWCASE_REELS: ReelItem[] = [
-  {
-    id: "reel_dz_1",
-    authorName: "ياسين بن علي",
-    username: "yassine_dz",
-    verified: true,
-    caption: "أجواء خيالية في شوارع دبي العالمية مع غروب الشمس 🌍✨ #SHAHINAZ #ريلز #عالمي",
-    videoUri: "https://commondatastorage.googleapis.com/gtv-videos-bucket/sample/ForBiggerEscapes.mp4",
-    likes: 1842,
-    likedByMe: false,
-    location: "دبي، الإمارات",
-  },
-  {
-    id: "reel_dz_2",
-    authorName: "سارة منصوري",
-    username: "sara_style",
-    verified: true,
-    caption: "إطلالة اليوم الفاخرة من باريس — شاركوني رأيكم في التعليقات 💎🤍 #ستايل #باريس #SHAHINAZ",
-    videoUri: "https://commondatastorage.googleapis.com/gtv-videos-bucket/sample/ForBiggerJoyrides.mp4",
-    likes: 2310,
-    likedByMe: false,
-    location: "باريس، فرنسا",
-  },
-  {
-    id: "reel_dz_3",
-    authorName: "كريم تكنولوجي",
-    username: "karim_tech",
-    verified: true,
-    caption: "مراجعة سريعة لأحدث الإكسسوارات الذكية — الشحن الدولي متوفر لكل العالم 🔥📦 #تكنولوجيا #SHAHINAZ",
-    videoUri: "https://commondatastorage.googleapis.com/gtv-videos-bucket/sample/ForBiggerBlazes.mp4",
-    likes: 964,
-    likedByMe: false,
-    location: "إسطنبول، تركيا",
-  },
-];
+const SHOWCASE_REELS: ReelItem[] = [];
 
 function ReelSlide({
   item,

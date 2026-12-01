@@ -34,11 +34,13 @@
   .msg { align-self:flex-start; background:rgba(0,0,0,.48); padding:6px 11px; border-radius:14px; font-size:12.5px; line-height:1.45; max-width:88%; }
   .msg.sys { background:rgba(245,196,81,.26); color:#fde68a; font-weight:800; }
   .msg b { color:#38bdf8; }
-  #giftTray { display:none; background:rgba(15,23,42,.92); border:1px solid rgba(245,196,81,.45); border-radius:16px; padding:10px; }
-  .giftHead { display:flex; justify-content:space-between; font-size:11.5px; margin-bottom:8px; color:#fde68a; font-weight:900; }
-  .giftRow { display:flex; gap:8px; overflow-x:auto; }
-  .giftBtn { min-width:72px; background:rgba(255,255,255,.08); border:1px solid rgba(255,255,255,.16); border-radius:13px; padding:8px 10px; color:#fff;
-             display:flex; flex-direction:column; align-items:center; gap:2px; cursor:pointer; }
+  #giftTray { display:none; background:rgba(12,15,28,.94); backdrop-filter:blur(14px); border:1px solid rgba(245,196,81,.5); border-radius:18px; padding:12px; animation:slideUpFade .22s ease-out; box-shadow:0 -10px 30px rgba(0,0,0,.55); }
+  @keyframes slideUpFade { from{ opacity:0; transform:translateY(14px) } to{ opacity:1; transform:translateY(0) } }
+  .giftHead { display:flex; justify-content:space-between; font-size:11.5px; margin-bottom:10px; color:#fde68a; font-weight:900; }
+  .giftRow { display:flex; gap:9px; overflow-x:auto; padding-bottom:2px; }
+  .giftBtn { min-width:76px; background:linear-gradient(160deg,rgba(255,255,255,.11),rgba(255,255,255,.04)); border:1px solid rgba(245,196,81,.28); border-radius:14px; padding:9px 10px; color:#fff;
+             display:flex; flex-direction:column; align-items:center; gap:3px; cursor:pointer; transition:transform .14s ease, border-color .14s ease; }
+  .giftBtn:active { transform:scale(.92); border-color:var(--gold); }
   .giftBtn small { color:var(--gold); font-weight:900; font-size:11px; }
   .reactRow { display:flex; gap:8px; overflow-x:auto; }
   .reactBtn { width:36px; height:36px; border-radius:50%; border:none; background:rgba(255,255,255,.15); font-size:17px; cursor:pointer; flex-shrink:0; }
@@ -47,6 +49,16 @@
   .sendBtn { width:40px; height:40px; border-radius:50%; border:none; background:var(--gold); color:#111; font-size:16px; font-weight:900; cursor:pointer; flex-shrink:0; }
   .giftToggle { width:40px; height:40px; border-radius:50%; border:1px solid var(--gold); background:rgba(245,196,81,.24); font-size:18px; cursor:pointer; flex-shrink:0; }
   #toast { position:fixed; top:calc(72px + env(safe-area-inset-top)); right:12px; left:12px; z-index:20; display:none; background:rgba(15,23,42,.92); border:1px solid var(--gold); color:#fff; padding:10px 14px; border-radius:14px; text-align:center; font-weight:800; font-size:13px; }
+  #giftBanner { position:fixed; top:calc(118px + env(safe-area-inset-top)); right:12px; z-index:22; display:none; align-items:center; gap:10px;
+                background:linear-gradient(135deg,rgba(15,23,42,.92),rgba(180,83,9,.85)); backdrop-filter:blur(12px);
+                border:1.5px solid var(--gold); border-radius:999px; padding:7px 14px 7px 16px; box-shadow:0 10px 28px rgba(0,0,0,.55);
+                animation:giftSlideIn .38s cubic-bezier(.22,1,.36,1); max-width:88%; }
+  @keyframes giftSlideIn { from{ opacity:0; transform:translateX(60px) scale(.9) } to{ opacity:1; transform:translateX(0) scale(1) } }
+  .gbEmoji { font-size:32px; line-height:1; animation:gbPop .7s ease infinite alternate; }
+  @keyframes gbPop { from{ transform:scale(1) } to{ transform:scale(1.18) } }
+  .gbMeta { display:flex; flex-direction:column; gap:1px; }
+  .gbSender { font-size:12.5px; font-weight:900; color:#fde68a; }
+  .gbDesc { font-size:11.5px; font-weight:700; color:#fff; }
   .floatEm { position:fixed; bottom:130px; left:24px; font-size:32px; pointer-events:none; z-index:15; animation:floatUp 1.8s ease-out forwards; }
   @keyframes floatUp { 0%{ transform:translateY(0) scale(.7); opacity:1 } 100%{ transform:translateY(-240px) scale(1.25); opacity:0 } }
   #endedOverlay { position:fixed; inset:0; background:rgba(7,7,12,.92); z-index:30; display:none; align-items:center; justify-content:center; flex-direction:column; gap:14px; text-align:center; padding:24px; }
@@ -76,6 +88,7 @@
 <button id="soundBtn">🔊 اضغط لتشغيل صوت البث</button>
 <div id="waitBanner">🎥 جاري توصيل البث المباشر...</div>
 <div id="toast"></div>
+<div id="giftBanner"><span class="gbEmoji" id="gbEmoji">🎁</span><div class="gbMeta"><div class="gbSender" id="gbSender"></div><div class="gbDesc" id="gbDesc"></div></div></div>
 
 <div class="bottom">
   <div id="chatBox"></div>
@@ -244,6 +257,23 @@
     } catch (e) {}
   }
 
+  let chatPrimed = false;
+  const seenGiftIds = new Set();
+  function showGiftCelebration(senderName, text) {
+    const emojiMatch = text.match(/(🌹|☕|🔥|👑|💎|🎁)/);
+    const em = emojiMatch ? emojiMatch[1] : "🎁";
+    $("gbEmoji").textContent = em;
+    $("gbSender").textContent = senderName || "متابع مميز";
+    $("gbDesc").textContent = text.replace(/^🎁\s*/, "");
+    const b = $("giftBanner");
+    b.style.display = "none";
+    void b.offsetWidth;
+    b.style.display = "flex";
+    clearTimeout(b._tm);
+    b._tm = setTimeout(() => { b.style.display = "none"; }, 3400);
+    burst(em); burst("✨"); burst("💛");
+  }
+
   async function pollChat() {
     if (ended) return;
     try {
@@ -258,6 +288,11 @@
         div.className = "msg" + (isSys ? " sys" : "");
         if (isSys) {
           div.textContent = m.text;
+          const gid = m.id || m.text;
+          if (!seenGiftIds.has(gid)) {
+            seenGiftIds.add(gid);
+            if (chatPrimed) showGiftCelebration(m.userName, m.text);
+          }
         } else {
           const b = document.createElement("b");
           b.textContent = `${m.userName}: `;
@@ -266,8 +301,41 @@
         }
         box.appendChild(div);
       }
+      chatPrimed = true;
       box.scrollTop = box.scrollHeight;
     } catch (e) {}
+  }
+
+  let recoveringCam = false;
+  async function recoverCameraTrack() {
+    if (recoveringCam || ended || role !== "host") return;
+    recoveringCam = true;
+    try {
+      const ns = await navigator.mediaDevices.getUserMedia({
+        video: { facingMode: { ideal: facing }, width: { ideal: 720, max: 1280 }, height: { ideal: 1280, max: 1280 }, frameRate: { ideal: 24, max: 30 } },
+      });
+      const nt = ns.getVideoTracks()[0];
+      if (!nt) return;
+      attachVideoRecovery(nt);
+      for (const st of hostPcs.values()) {
+        const sender = st.pc.getSenders().find((s) => s.track && s.track.kind === "video");
+        if (sender) await sender.replaceTrack(nt).catch(() => {});
+      }
+      if (localStream) {
+        localStream.getVideoTracks().forEach((t) => { try { t.stop(); localStream.removeTrack(t); } catch (e) {} });
+        localStream.addTrack(nt);
+        const vid = $("video");
+        vid.srcObject = localStream;
+        vid.play().catch(() => {});
+      }
+    } catch (e) {} finally {
+      recoveringCam = false;
+    }
+  }
+
+  function attachVideoRecovery(track) {
+    if (!track) return;
+    track.onended = () => { void recoverCameraTrack(); };
   }
 
   function finishLive() {
@@ -281,6 +349,7 @@
 
   async function init() {
     if (!roomId || !k) return finishLive();
+    try { if (navigator.wakeLock) await navigator.wakeLock.request("screen"); } catch (e) {}
     const r = await fetch(api("/info"));
     info = await r.json();
     if (!r.ok || info.ended) return finishLive();
@@ -301,13 +370,15 @@
       $("waitBanner").textContent = "🎥 جاري تشغيل الكاميرا...";
       try {
         localStream = await navigator.mediaDevices.getUserMedia({
-          video: { facingMode: facing, width: { ideal: 1280 }, height: { ideal: 720 } },
+          video: { facingMode: { ideal: facing }, width: { ideal: 720, max: 1280 }, height: { ideal: 1280, max: 1280 }, frameRate: { ideal: 24, max: 30 } },
           audio: { echoCancellation: true, noiseSuppression: true },
         });
+        attachVideoRecovery(localStream.getVideoTracks()[0]);
         const vid = $("video");
         vid.muted = true;
         vid.classList.add("mirror");
         vid.srcObject = localStream;
+        vid.play().catch(() => {});
         $("waitBanner").style.display = "none";
       } catch (e) {
         $("waitBanner").textContent = "❌ اسمح بالوصول إلى الكاميرا والميكروفون لبدء البث";
@@ -329,8 +400,6 @@
             const res = await postJson(api("/gift"), { giftId: g.id });
             $("myCoins").textContent = `رصيدك: ${res.points} 🪙`;
             $("giftTray").style.display = "none";
-            burst(g.emoji); burst("✨");
-            showToast(`🎁 تم إرسال ${g.name} (${g.coins} 🪙) — حصل المذيع على ${res.hostShareCoins} 🪙!`);
             pollChat();
           } catch (err) {
             showToast(err.message || "تعذر إرسال الهدية");
@@ -342,7 +411,7 @@
       viewerPoll();
     }
 
-    setInterval(pollChat, 2200);
+    setInterval(pollChat, 1600);
     pollChat();
   }
 
@@ -371,8 +440,11 @@
     if (!localStream) return;
     facing = facing === "user" ? "environment" : "user";
     try {
-      const ns = await navigator.mediaDevices.getUserMedia({ video: { facingMode: facing } });
+      const ns = await navigator.mediaDevices.getUserMedia({
+        video: { facingMode: { ideal: facing }, width: { ideal: 720, max: 1280 }, height: { ideal: 1280, max: 1280 }, frameRate: { ideal: 24, max: 30 } },
+      });
       const nt = ns.getVideoTracks()[0];
+      attachVideoRecovery(nt);
       for (const st of hostPcs.values()) {
         const sender = st.pc.getSenders().find((s) => s.track && s.track.kind === "video");
         if (sender) await sender.replaceTrack(nt);
@@ -381,6 +453,7 @@
       localStream.addTrack(nt);
       const vid = $("video");
       vid.srcObject = localStream;
+      vid.play().catch(() => {});
       vid.classList.toggle("mirror", facing === "user");
     } catch (e) {}
   };

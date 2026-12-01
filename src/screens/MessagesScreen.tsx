@@ -86,6 +86,7 @@ export default function MessagesScreen() {
   const [deletedMsgIds, setDeletedMsgIds] = useState<Record<string, boolean>>({});
   const recTimerRef = useRef<ReturnType<typeof setInterval> | null>(null);
   const recordingObjRef = useRef<Audio.Recording | null>(null);
+  const chatListRef = useRef<FlatList<any>>(null);
 
   const MSG_REACTION_EMOJIS = ["❤️", "😂", "🔥", "😮", "👏", "😢"];
 
@@ -211,6 +212,14 @@ export default function MessagesScreen() {
       sub.remove();
     };
   }, [activeChat?.id, activeChat?.user.id]);
+
+  useEffect(() => {
+    if (!activeChat?.id) return;
+    const t = setTimeout(() => {
+      chatListRef.current?.scrollToEnd({ animated: false });
+    }, 90);
+    return () => clearTimeout(t);
+  }, [activeChat?.id, activeChat?.messages?.length]);
 
   function openChat(chatId: string) {
     markChatRead(chatId);
@@ -429,14 +438,17 @@ export default function MessagesScreen() {
         )}
 
         <FlatList
+          ref={chatListRef}
           style={{ flex: 1, paddingHorizontal: 14 }}
           contentContainerStyle={{ paddingVertical: 14 }}
           data={activeChat.messages}
           keyExtractor={(m) => m.id}
-          initialNumToRender={14}
-          maxToRenderPerBatch={10}
-          windowSize={7}
+          initialNumToRender={20}
+          maxToRenderPerBatch={12}
+          windowSize={9}
           removeClippedSubviews={Platform.OS !== "web"}
+          onContentSizeChange={() => chatListRef.current?.scrollToEnd({ animated: false })}
+          onLayout={() => chatListRef.current?.scrollToEnd({ animated: false })}
           ListEmptyComponent={
             <View style={{ alignItems: "center", paddingTop: 64, gap: 8 }}>
               <Ionicons name="chatbubble-ellipses-outline" size={40} color={theme.primary} />

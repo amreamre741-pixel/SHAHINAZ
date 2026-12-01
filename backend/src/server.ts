@@ -215,55 +215,13 @@ async function ensureDatabaseSchema() {
   }
 
   try {
-    const count = await prisma.user.count();
-    if (count < 3) {
-      const seedHash = await bcrypt.hash("Shahinaz2026!", 8);
-      const seeds = [
-        {
-          name: "سارة منصوري",
-          username: "sara_style",
-          email: "sara@shahinaz.dz",
-          bio: "يوميات، سفر، وأفكار إبداعية من حول العالم ✨",
-          avatarUrl: "https://images.unsplash.com/photo-1494790108377-be9c29b29330?w=240&q=80",
-          verified: true,
-        },
-        {
-          name: "ياسين بن علي",
-          username: "yassine_dz",
-          email: "yassine@shahinaz.dz",
-          bio: "مصور ومصمم محترف من دبي 📸🌍",
-          avatarUrl: "https://images.unsplash.com/photo-1507003211169-0a1dd7228f2d?w=240&q=80",
-          verified: true,
-        },
-        {
-          name: "كريم تكنولوجي",
-          username: "karim_tech",
-          email: "karim@shahinaz.dz",
-          bio: "تقنية وتجارة إلكترونية عالمية 🚀",
-          avatarUrl: "https://images.unsplash.com/photo-1500648767791-00dcc994a43e?w=240&q=80",
-          verified: true,
-        },
-        {
-          name: "أمين فوتو",
-          username: "amine_shots",
-          email: "amine@shahinaz.dz",
-          bio: "الطبيعة والمدن العالمية بعدستي 📷",
-          avatarUrl: "https://images.unsplash.com/photo-1539571696357-5a69c17a67c6?w=240&q=80",
-          verified: false,
-        },
-      ];
-      for (const s of seeds) {
-        await prisma.user
-          .upsert({
-            where: { username: s.username },
-            create: { ...s, passwordHash: seedHash },
-            update: {},
-          })
-          .catch(() => {});
-      }
-    }
+    await prisma.user.deleteMany({
+      where: {
+        username: { in: ["sara_style", "yassine_dz", "karim_tech", "amine_shots"] },
+      },
+    });
   } catch {
-    // ignore seed errors
+    // ignore cleanup errors
   }
 }
 
