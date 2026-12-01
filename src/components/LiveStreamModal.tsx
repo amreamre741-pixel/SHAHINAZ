@@ -7,6 +7,7 @@ import {
   FlatList,
   Image,
   KeyboardAvoidingView,
+  Linking,
   Modal,
   Platform,
   ScrollView,
@@ -196,6 +197,20 @@ export default function LiveStreamModal({ visible, onClose }: { visible: boolean
     });
   }
 
+  async function openRealVideoLive(roomId: string) {
+    if (!token) return;
+    try {
+      const res = await apiFetch<{ ok: boolean; url?: string }>(`/api/live-rtc/${roomId}/ticket`, token, {
+        method: "POST",
+      });
+      if (res?.url) {
+        await Linking.openURL(res.url);
+      }
+    } catch {
+      // non-fatal fallback to in-app stage
+    }
+  }
+
   async function enterRoom(room: LiveRoomItem, asHost = false) {
     setActiveRoom(room);
     setIsHost(asHost);
@@ -216,6 +231,7 @@ export default function LiveStreamModal({ visible, onClose }: { visible: boolean
           }
         })
         .catch(() => {});
+      void openRealVideoLive(room.id);
     }
   }
 
@@ -278,6 +294,7 @@ export default function LiveStreamModal({ visible, onClose }: { visible: boolean
         },
       };
       await enterRoom(room, true);
+      void openRealVideoLive(room.id);
     } catch (err) {
       Alert.alert("تعذر بدء البث", err instanceof Error ? err.message : "حاول مجدداً");
     } finally {
@@ -330,6 +347,7 @@ export default function LiveStreamModal({ visible, onClose }: { visible: boolean
           isSystem: true,
         },
       ]);
+      Alert.alert("تم الإرسال 🎁", `أرسلت ${gift.emoji} ${gift.name} (${gift.coins} 🪙)\nحصل المذيع على ${res.hostShareCoins} 🪙 (80%)`);
     } catch (err) {
       Alert.alert("تعذر إرسال الهدية", err instanceof Error ? err.message : "اشحن رصيدك من المحفظة أولاً!");
     } finally {
@@ -370,6 +388,24 @@ export default function LiveStreamModal({ visible, onClose }: { visible: boolean
                     #{activeRoom.topic} · بث مباشر الآن 🔴
                   </Text>
                 </View>
+                <TouchableOpacity
+                  onPress={() => void openRealVideoLive(activeRoom.id)}
+                  style={{
+                    marginTop: 14,
+                    backgroundColor: "#EF4444",
+                    paddingHorizontal: 18,
+                    paddingVertical: 10,
+                    borderRadius: 999,
+                    flexDirection: "row",
+                    alignItems: "center",
+                    gap: 8,
+                  }}
+                >
+                  <Ionicons name="videocam" size={18} color="#fff" />
+                  <Text style={{ color: "#fff", fontWeight: "900", fontSize: 13 }}>
+                    🎥 مشاهدة البث المباشر (صوت وصورة)
+                  </Text>
+                </TouchableOpacity>
               </View>
             </LinearGradient>
           )}

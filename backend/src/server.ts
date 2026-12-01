@@ -12,6 +12,7 @@ import { ensureArenaSocialTables, mountArenaSocialRoutes } from "./arenaSocial";
 import { ensureEmpireTables, mountEmpireRoutes, pushCloudNotification } from "./empire";
 import { mountCallRoutes } from "./calls";
 import { ensureAdminEmpireTables, mountAdminEmpireRoutes } from "./adminEmpire";
+import { mountLiveRtcRoutes } from "./liveRtc";
 
 const prisma = new PrismaClient();
 const app = express();
@@ -1567,6 +1568,7 @@ mountArenaSocialRoutes(app, prisma, requireAuth);
 mountEmpireRoutes(app, prisma, requireAuth);
 mountCallRoutes(app, prisma, requireAuth);
 mountAdminEmpireRoutes(app, prisma, requireAdminPin);
+mountLiveRtcRoutes(app, prisma, requireAuth);
 
 // Clean JSON 404 Fallback
 app.use((req: Request, res: Response) => {

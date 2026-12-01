@@ -1,0 +1,403 @@
+<!doctype html>
+<html lang="ar" dir="rtl">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, user-scalable=no" />
+<meta name="theme-color" content="#07070c" />
+<title>SHAHINAZ · البث المباشر 🔴</title>
+<style>
+  :root { --gold:#F5C451; --bg:#07070c; --red:#EF4444; --green:#22C55E; }
+  * { box-sizing:border-box; margin:0; padding:0; -webkit-tap-highlight-color:transparent; }
+  html,body { height:100%; background:#000; color:#fff; font-family:system-ui,-apple-system,"Segoe UI",Tahoma,sans-serif; overflow:hidden; }
+  #video { position:fixed; inset:0; width:100%; height:100%; object-fit:cover; background:#090a0f; }
+  .mirror { transform:scaleX(-1); }
+  .vignette { position:fixed; inset:0; pointer-events:none; background:linear-gradient(180deg, rgba(0,0,0,.58) 0%, transparent 26%, transparent 58%, rgba(0,0,0,.84) 100%); z-index:2; }
+  .topBar { position:fixed; top:calc(12px + env(safe-area-inset-top)); left:12px; right:12px; display:flex; align-items:center; justify-content:space-between; gap:8px; z-index:10; }
+  .hostPill { display:flex; align-items:center; gap:8px; background:rgba(0,0,0,.52); backdrop-filter:blur(10px); padding:5px 10px 5px 12px; border-radius:999px; max-width:58%; }
+  .avatar { width:34px; height:34px; border-radius:50%; background:linear-gradient(135deg,#F5C451,#B45309); display:flex; align-items:center; justify-content:center; font-weight:900; color:#111; overflow:hidden; flex-shrink:0; }
+  .avatar img { width:100%; height:100%; object-fit:cover; }
+  .hostMeta { overflow:hidden; }
+  .hostName { font-size:13px; font-weight:900; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
+  .topicSub { font-size:10.5px; color:#cbd5e1; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
+  .rightControls { display:flex; align-items:center; gap:6px; }
+  .liveBadge { display:flex; align-items:center; gap:5px; background:rgba(0,0,0,.55); padding:6px 10px; border-radius:999px; font-size:11px; font-weight:900; }
+  .dot { width:8px; height:8px; border-radius:50%; background:#ff3b30; animation:blink 1.2s infinite; }
+  @keyframes blink { 0%,100%{opacity:1} 50%{opacity:.3} }
+  .ctrlBtn { width:36px; height:36px; border-radius:50%; border:none; background:rgba(0,0,0,.55); color:#fff; font-size:16px; display:flex; align-items:center; justify-content:center; cursor:pointer; }
+  .endBtn { background:var(--red); color:#fff; border:none; border-radius:999px; padding:8px 13px; font-size:12px; font-weight:900; cursor:pointer; }
+  #soundBtn { position:fixed; top:calc(68px + env(safe-area-inset-top)); left:50%; transform:translateX(-50%); z-index:12; display:none;
+              background:var(--gold); color:#111; border:none; border-radius:999px; padding:8px 16px; font-weight:900; font-size:13px; cursor:pointer; box-shadow:0 6px 20px rgba(0,0,0,.45); }
+  #waitBanner { position:fixed; top:50%; left:50%; transform:translate(-50%,-50%); z-index:6; background:rgba(0,0,0,.62); backdrop-filter:blur(10px);
+                padding:14px 20px; border-radius:18px; text-align:center; font-size:14px; font-weight:800; color:#e2e8f0; border:1px solid rgba(255,255,255,.12); }
+  .bottom { position:fixed; left:12px; right:12px; bottom:calc(14px + env(safe-area-inset-bottom)); z-index:10; display:flex; flex-direction:column; gap:6px; }
+  #chatBox { max-height:195px; overflow-y:auto; display:flex; flex-direction:column; gap:5px; }
+  .msg { align-self:flex-start; background:rgba(0,0,0,.48); padding:6px 11px; border-radius:14px; font-size:12.5px; line-height:1.45; max-width:88%; }
+  .msg.sys { background:rgba(245,196,81,.26); color:#fde68a; font-weight:800; }
+  .msg b { color:#38bdf8; }
+  #giftTray { display:none; background:rgba(15,23,42,.92); border:1px solid rgba(245,196,81,.45); border-radius:16px; padding:10px; }
+  .giftHead { display:flex; justify-content:space-between; font-size:11.5px; margin-bottom:8px; color:#fde68a; font-weight:900; }
+  .giftRow { display:flex; gap:8px; overflow-x:auto; }
+  .giftBtn { min-width:72px; background:rgba(255,255,255,.08); border:1px solid rgba(255,255,255,.16); border-radius:13px; padding:8px 10px; color:#fff;
+             display:flex; flex-direction:column; align-items:center; gap:2px; cursor:pointer; }
+  .giftBtn small { color:var(--gold); font-weight:900; font-size:11px; }
+  .reactRow { display:flex; gap:8px; overflow-x:auto; }
+  .reactBtn { width:36px; height:36px; border-radius:50%; border:none; background:rgba(255,255,255,.15); font-size:17px; cursor:pointer; flex-shrink:0; }
+  .inputRow { display:flex; gap:8px; align-items:center; }
+  #chatInput { flex:1; background:rgba(0,0,0,.58); border:1px solid rgba(255,255,255,.22); border-radius:999px; color:#fff; padding:10px 14px; font-size:13px; outline:none; }
+  .sendBtn { width:40px; height:40px; border-radius:50%; border:none; background:var(--gold); color:#111; font-size:16px; font-weight:900; cursor:pointer; flex-shrink:0; }
+  .giftToggle { width:40px; height:40px; border-radius:50%; border:1px solid var(--gold); background:rgba(245,196,81,.24); font-size:18px; cursor:pointer; flex-shrink:0; }
+  #toast { position:fixed; top:calc(72px + env(safe-area-inset-top)); right:12px; left:12px; z-index:20; display:none; background:rgba(15,23,42,.92); border:1px solid var(--gold); color:#fff; padding:10px 14px; border-radius:14px; text-align:center; font-weight:800; font-size:13px; }
+  .floatEm { position:fixed; bottom:130px; left:24px; font-size:32px; pointer-events:none; z-index:15; animation:floatUp 1.8s ease-out forwards; }
+  @keyframes floatUp { 0%{ transform:translateY(0) scale(.7); opacity:1 } 100%{ transform:translateY(-240px) scale(1.25); opacity:0 } }
+  #endedOverlay { position:fixed; inset:0; background:rgba(7,7,12,.92); z-index:30; display:none; align-items:center; justify-content:center; flex-direction:column; gap:14px; text-align:center; padding:24px; }
+  .pill { padding:11px 22px; border-radius:999px; background:var(--gold); color:#111; font-weight:900; border:none; font-size:14px; cursor:pointer; }
+</style>
+</head>
+<body>
+<video id="video" autoplay playsinline></video>
+<div class="vignette"></div>
+
+<div class="topBar">
+  <div class="hostPill">
+    <div class="avatar" id="hostAvatar">؟</div>
+    <div class="hostMeta">
+      <div class="hostName" id="hostName">SHAHINAZ Live</div>
+      <div class="topicSub" id="roomTitle">بث مباشر</div>
+    </div>
+  </div>
+  <div class="rightControls">
+    <div class="liveBadge"><span class="dot"></span><span>LIVE</span><span id="viewers">👁️ 1</span></div>
+    <button class="ctrlBtn" id="btnFlip" style="display:none" title="قلب الكاميرا">🔄</button>
+    <button class="ctrlBtn" id="btnMic" style="display:none" title="الميكروفون">🎙️</button>
+    <button class="endBtn" id="btnExit">إغلاق</button>
+  </div>
+</div>
+
+<button id="soundBtn">🔊 اضغط لتشغيل صوت البث</button>
+<div id="waitBanner">🎥 جاري توصيل البث المباشر...</div>
+<div id="toast"></div>
+
+<div class="bottom">
+  <div id="chatBox"></div>
+
+  <div id="giftTray">
+    <div class="giftHead">
+      <span>🎁 هدايا البث (80% للمذيع · 20% للتطبيق)</span>
+      <span id="myCoins">رصيدك: -- 🪙</span>
+    </div>
+    <div class="giftRow" id="giftRow"></div>
+  </div>
+
+  <div class="reactRow">
+    <button class="reactBtn" onclick="burst('❤️')">❤️</button>
+    <button class="reactBtn" onclick="burst('🔥')">🔥</button>
+    <button class="reactBtn" onclick="burst('👏')">👏</button>
+    <button class="reactBtn" onclick="burst('😂')">😂</button>
+    <button class="reactBtn" onclick="burst('😍')">😍</button>
+    <button class="reactBtn" onclick="burst('👑')">👑</button>
+  </div>
+
+  <div class="inputRow">
+    <input id="chatInput" placeholder="اكتب تعليقاً في البث المباشر..." />
+    <button class="giftToggle" id="btnGiftToggle" style="display:none">🎁</button>
+    <button class="sendBtn" id="btnSend">➤</button>
+  </div>
+</div>
+
+<div id="endedOverlay">
+  <h2 id="endTitle">انتهى البث المباشر</h2>
+  <p style="color:#cbd5e1;font-size:14px">شكراً لمشاركتك في بث SHAHINAZ المباشر 👑</p>
+  <button class="pill" onclick="closeWin()">العودة للتطبيق</button>
+</div>
+
+<script>
+(() => {
+  const qs = new URLSearchParams(location.search);
+  const roomId = qs.get("r"), role = qs.get("role"), k = qs.get("k"), v = qs.get("v") || "";
+  const $ = (id) => document.getElementById(id);
+  const authQs = `role=${encodeURIComponent(role)}&k=${encodeURIComponent(k)}${v ? `&v=${encodeURIComponent(v)}` : ""}`;
+  const api = (p) => `/api/live-rtc/${encodeURIComponent(roomId)}${p}${p.includes("?") ? "&" : "?"}${authQs}`;
+
+  let info, localStream, facing = "user", ended = false;
+  const hostPcs = new Map(); // viewerId -> { pc, remoteSet, queue }
+  let viewerPc = null, viewerRemoteSet = false, viewerCandQueue = [];
+
+  window.closeWin = () => { try { window.close(); } catch (e) {} if (history.length > 1) history.back(); };
+  window.burst = (em) => {
+    const el = document.createElement("div");
+    el.className = "floatEm";
+    el.textContent = em;
+    el.style.left = `${18 + Math.random() * 50}px`;
+    document.body.appendChild(el);
+    setTimeout(() => el.remove(), 1900);
+  };
+  function showToast(msg) {
+    const t = $("toast"); t.textContent = msg; t.style.display = "block";
+    clearTimeout(t._tm); t._tm = setTimeout(() => { t.style.display = "none"; }, 2600);
+  }
+
+  async function postJson(url, body) {
+    const r = await fetch(url, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) });
+    const d = await r.json().catch(() => ({}));
+    if (!r.ok) throw new Error(d.error || "فشل الطلب");
+    return d;
+  }
+
+  async function sendSignal(kind, data, to = "") {
+    await postJson(api("/signal"), { kind, data, to }).catch(() => {});
+  }
+
+  // Host: create RTCPeerConnection for a viewer
+  async function connectViewer(viewerId) {
+    if (hostPcs.has(viewerId) || !localStream) return;
+    const pc = new RTCPeerConnection({ iceServers: info.iceServers, iceCandidatePoolSize: 3 });
+    const state = { pc, remoteSet: false, queue: [] };
+    hostPcs.set(viewerId, state);
+
+    localStream.getTracks().forEach((t) => pc.addTrack(t, localStream));
+    pc.onicecandidate = (e) => { if (e.candidate) sendSignal("candidate", e.candidate.toJSON(), viewerId); };
+    pc.onconnectionstatechange = () => {
+      if (pc.connectionState === "failed" || pc.connectionState === "closed") {
+        try { pc.close(); } catch (e) {}
+        hostPcs.delete(viewerId);
+      }
+    };
+    const offer = await pc.createOffer();
+    await pc.setLocalDescription(offer);
+    await sendSignal("offer", pc.localDescription, viewerId);
+  }
+
+  async function handleHostSignal(viewerId, s) {
+    const st = hostPcs.get(viewerId);
+    if (!st) return;
+    if (s.kind === "answer" && !st.remoteSet) {
+      await st.pc.setRemoteDescription(s.data);
+      st.remoteSet = true;
+      for (const c of st.queue) { try { await st.pc.addIceCandidate(c); } catch (e) {} }
+      st.queue = [];
+    } else if (s.kind === "candidate") {
+      if (!st.remoteSet) st.queue.push(s.data);
+      else { try { await st.pc.addIceCandidate(s.data); } catch (e) {} }
+    }
+  }
+
+  async function hostPoll() {
+    if (ended) return;
+    try {
+      const r = await fetch(api("/host-poll"));
+      const d = await r.json();
+      if (!r.ok || d.ended) return finishLive();
+      $("viewers").textContent = `👁️ ${Math.max(1, (d.viewerIds || []).length + 1)}`;
+      const activeSet = new Set(d.viewerIds || []);
+      for (const [vid, st] of hostPcs) {
+        if (!activeSet.has(vid)) { try { st.pc.close(); } catch (e) {} hostPcs.delete(vid); }
+      }
+      for (const vid of activeSet) {
+        if (!hostPcs.has(vid)) await connectViewer(vid);
+      }
+      for (const item of d.incoming || []) {
+        for (const s of item.signals) await handleHostSignal(item.viewerId, s);
+      }
+    } catch (e) {}
+  }
+
+  // Viewer: receive offer and stream video
+  async function handleViewerSignal(s) {
+    if (s.kind === "offer") {
+      if (viewerPc) { try { viewerPc.close(); } catch (e) {} }
+      viewerRemoteSet = false; viewerCandQueue = [];
+      viewerPc = new RTCPeerConnection({ iceServers: info.iceServers });
+      viewerPc.onicecandidate = (e) => { if (e.candidate) sendSignal("candidate", e.candidate.toJSON()); };
+      viewerPc.ontrack = (e) => {
+        const vid = $("video");
+        if (vid.srcObject !== e.streams[0]) {
+          vid.srcObject = e.streams[0];
+          $("waitBanner").style.display = "none";
+          vid.play().catch(() => {
+            vid.muted = true;
+            vid.play().catch(() => {});
+            $("soundBtn").style.display = "block";
+          });
+        }
+      };
+      await viewerPc.setRemoteDescription(s.data);
+      viewerRemoteSet = true;
+      for (const c of viewerCandQueue) { try { await viewerPc.addIceCandidate(c); } catch (e) {} }
+      viewerCandQueue = [];
+      const answer = await viewerPc.createAnswer();
+      await viewerPc.setLocalDescription(answer);
+      await sendSignal("answer", viewerPc.localDescription);
+    } else if (s.kind === "candidate" && viewerPc) {
+      if (!viewerRemoteSet) viewerCandQueue.push(s.data);
+      else { try { await viewerPc.addIceCandidate(s.data); } catch (e) {} }
+    }
+  }
+
+  async function viewerPoll() {
+    if (ended) return;
+    try {
+      const r = await fetch(api("/viewer-poll"));
+      const d = await r.json();
+      if (!r.ok || d.ended) return finishLive();
+      $("viewers").textContent = `👁️ ${d.viewersCount || 1}`;
+      for (const s of d.signals || []) await handleViewerSignal(s);
+    } catch (e) {}
+  }
+
+  async function pollChat() {
+    if (ended) return;
+    try {
+      const r = await fetch(api("/chat"));
+      const d = await r.json();
+      if (!r.ok) return;
+      const box = $("chatBox");
+      box.innerHTML = "";
+      for (const m of d.messages || []) {
+        const div = document.createElement("div");
+        const isSys = m.text && m.text.startsWith("🎁");
+        div.className = "msg" + (isSys ? " sys" : "");
+        if (isSys) {
+          div.textContent = m.text;
+        } else {
+          const b = document.createElement("b");
+          b.textContent = `${m.userName}: `;
+          div.appendChild(b);
+          div.appendChild(document.createTextNode(m.text));
+        }
+        box.appendChild(div);
+      }
+      box.scrollTop = box.scrollHeight;
+    } catch (e) {}
+  }
+
+  function finishLive() {
+    if (ended) return;
+    ended = true;
+    try { localStream && localStream.getTracks().forEach((t) => t.stop()); } catch (e) {}
+    try { viewerPc && viewerPc.close(); } catch (e) {}
+    for (const st of hostPcs.values()) { try { st.pc.close(); } catch (e) {} }
+    $("endedOverlay").style.display = "flex";
+  }
+
+  async function init() {
+    if (!roomId || !k) return finishLive();
+    const r = await fetch(api("/info"));
+    info = await r.json();
+    if (!r.ok || info.ended) return finishLive();
+
+    $("hostName").textContent = info.hostName || "SHAHINAZ";
+    $("roomTitle").textContent = info.title || "بث مباشر";
+    if (info.hostAvatar) {
+      const img = document.createElement("img"); img.src = info.hostAvatar;
+      $("hostAvatar").textContent = ""; $("hostAvatar").appendChild(img);
+    } else {
+      $("hostAvatar").textContent = (info.hostName || "؟").slice(0, 1);
+    }
+
+    if (role === "host") {
+      $("btnFlip").style.display = "flex";
+      $("btnMic").style.display = "flex";
+      $("btnExit").textContent = "إنهاء البث";
+      $("waitBanner").textContent = "🎥 جاري تشغيل الكاميرا...";
+      try {
+        localStream = await navigator.mediaDevices.getUserMedia({
+          video: { facingMode: facing, width: { ideal: 1280 }, height: { ideal: 720 } },
+          audio: { echoCancellation: true, noiseSuppression: true },
+        });
+        const vid = $("video");
+        vid.muted = true;
+        vid.classList.add("mirror");
+        vid.srcObject = localStream;
+        $("waitBanner").style.display = "none";
+      } catch (e) {
+        $("waitBanner").textContent = "❌ اسمح بالوصول إلى الكاميرا والميكروفون لبدء البث";
+        return;
+      }
+      setInterval(hostPoll, 1000);
+      hostPoll();
+    } else {
+      $("btnGiftToggle").style.display = "block";
+      $("myCoins").textContent = `رصيدك: ${info.myPoints ?? 0} 🪙`;
+      $("waitBanner").textContent = "📡 جاري الاتصال بكاميرا المذيع...";
+      const row = $("giftRow");
+      for (const g of info.gifts || []) {
+        const btn = document.createElement("button");
+        btn.className = "giftBtn";
+        btn.innerHTML = `<span style="font-size:24px">${g.emoji}</span><span style="font-size:11px;font-weight:800">${g.name}</span><small>${g.coins} 🪙</small>`;
+        btn.onclick = async () => {
+          try {
+            const res = await postJson(api("/gift"), { giftId: g.id });
+            $("myCoins").textContent = `رصيدك: ${res.points} 🪙`;
+            $("giftTray").style.display = "none";
+            burst(g.emoji); burst("✨");
+            showToast(`🎁 تم إرسال ${g.name} (${g.coins} 🪙) — حصل المذيع على ${res.hostShareCoins} 🪙!`);
+            pollChat();
+          } catch (err) {
+            showToast(err.message || "تعذر إرسال الهدية");
+          }
+        };
+        row.appendChild(btn);
+      }
+      setInterval(viewerPoll, 900);
+      viewerPoll();
+    }
+
+    setInterval(pollChat, 2200);
+    pollChat();
+  }
+
+  $("soundBtn").onclick = () => {
+    const vid = $("video"); vid.muted = false; vid.play().catch(() => {});
+    $("soundBtn").style.display = "none";
+  };
+  $("btnGiftToggle").onclick = () => {
+    const t = $("giftTray");
+    t.style.display = t.style.display === "block" ? "none" : "block";
+  };
+  $("btnSend").onclick = async () => {
+    const inp = $("chatInput"), txt = inp.value.trim();
+    if (!txt) return;
+    inp.value = "";
+    await postJson(api("/chat"), { text: txt }).catch(() => {});
+    pollChat();
+  };
+  $("chatInput").addEventListener("keydown", (e) => { if (e.key === "Enter") $("btnSend").click(); });
+  $("btnMic").onclick = () => {
+    if (!localStream) return;
+    const t = localStream.getAudioTracks()[0]; if (!t) return;
+    t.enabled = !t.enabled; $("btnMic").textContent = t.enabled ? "🎙️" : "🔇";
+  };
+  $("btnFlip").onclick = async () => {
+    if (!localStream) return;
+    facing = facing === "user" ? "environment" : "user";
+    try {
+      const ns = await navigator.mediaDevices.getUserMedia({ video: { facingMode: facing } });
+      const nt = ns.getVideoTracks()[0];
+      for (const st of hostPcs.values()) {
+        const sender = st.pc.getSenders().find((s) => s.track && s.track.kind === "video");
+        if (sender) await sender.replaceTrack(nt);
+      }
+      localStream.getVideoTracks().forEach((t) => { t.stop(); localStream.removeTrack(t); });
+      localStream.addTrack(nt);
+      const vid = $("video");
+      vid.srcObject = localStream;
+      vid.classList.toggle("mirror", facing === "user");
+    } catch (e) {}
+  };
+  $("btnExit").onclick = async () => {
+    if (role === "host") {
+      await fetch(api("/end"), { method: "POST" }).catch(() => {});
+    }
+    finishLive();
+  };
+  window.addEventListener("pagehide", () => {
+    if (role === "host" && !ended && navigator.sendBeacon) {
+      navigator.sendBeacon(api("/end"));
+    }
+  });
+
+  init();
+})();
+</script>
+</body>
+</html>
