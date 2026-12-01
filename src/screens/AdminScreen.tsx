@@ -323,7 +323,7 @@ export default function AdminScreen({ onClose }: { onClose: () => void }) {
               </TouchableOpacity>
               <TouchableOpacity style={styles.kpiCard} onPress={() => setTab("content")}>
                 <Text style={[styles.kpiNum, { color: COLORS.warn }]}>{codOrders.length}</Text>
-                <Text style={styles.kpiLabel}>🛍️ طلبات 58 ولاية</Text>
+                <Text style={styles.kpiLabel}>🛍️ طلبات السوق</Text>
               </TouchableOpacity>
             </View>
 
@@ -859,11 +859,11 @@ export default function AdminScreen({ onClose }: { onClose: () => void }) {
             </View>
 
             <View style={styles.card}>
-              <Text style={styles.cardTitle}>🛍️ طلبات 58 ولاية ({codOrders.length}) · 🎙️ غرف ({audioRooms.length}) · 🛒 سوق ({marketItems.length})</Text>
+              <Text style={styles.cardTitle}>🛍️ طلبات السوق ({codOrders.length}) · 🎙️ غرف ({audioRooms.length}) · 🛒 سوق ({marketItems.length})</Text>
               {codOrders.map((o) => (
                 <View key={o.id} style={styles.itemBox}>
                   <Text style={styles.itemTitle}>
-                    🛍️ {o.productTitle} — {o.priceDzd.toLocaleString("fr-DZ")} دج
+                    🛍️ {o.productTitle} — {o.priceDzd.toLocaleString("en-US")} $
                   </Text>
                   <Text style={styles.itemSub}>
                     {o.buyerName} · 📞 {o.phone} · 📍 {o.wilaya}

@@ -57,15 +57,15 @@ export default function ShahinazAiModal({
         const net = sell - buy - ship;
         const margin = sell > 0 ? Math.round((net / sell) * 100) : 0;
         setOutput(
-          `💰 تحليل الربح لمنتج «${clean}»:\n• الشراء: ${buy.toLocaleString("fr-DZ")} دج\n• البيع: ${sell.toLocaleString("fr-DZ")} دج\n• التوصيل: ${ship.toLocaleString("fr-DZ")} دج\n✅ الصافي: ${net.toLocaleString("fr-DZ")} دج (${margin}%)`
+          `💰 تحليل الربح لمنتج «${clean}»:\n• الشراء: ${buy.toLocaleString("en-US")} $\n• البيع: ${sell.toLocaleString("en-US")} $\n• التوصيل: ${ship.toLocaleString("en-US")} $\n✅ الصافي: ${net.toLocaleString("en-US")} $ (${margin}%)`
         );
       } else {
         setOutput(
-          `✨ إعلان جاهز لـ «${clean}» (${tone}):\n🔥 عرض حصري في الجزائر 🇩🇿!\n🚚 توصيل سريع لـ 58 ولاية مع الدفع عند الاستلام 💵\n👇 راسلنا أو اطلب مباشرة!\n#SHAHINAZ #الجزائر`
+          `✨ إعلان جاهز لـ «${clean}» (${tone}):\n🔥 عرض حصري عالمياً 🌍!\n🚚 توصيل دولي سريع لجميع الدول مع ضمان الجودة 💵\n👇 راسلنا أو اطلب مباشرة!\n#SHAHINAZ #عالمي`
         );
       }
     } catch {
-      setOutput(`✨ عرض خاص لـ «${clean}» — توصيل سريع لـ 58 ولاية مع SHAHINAZ 🇩🇿`);
+      setOutput(`✨ عرض خاص لـ «${clean}» — شحن دولي سريع مع SHAHINAZ 🌍`);
     } finally {
       setLoading(false);
     }
@@ -105,7 +105,7 @@ export default function ShahinazAiModal({
           <ScrollView showsVerticalScrollIndicator={false} contentContainerStyle={{ gap: 12, paddingBottom: 26 }}>
             <View style={styles.toolsGrid}>
               {[
-                { key: "ad", label: "✍️ إعلان 58 ولاية" },
+                { key: "ad", label: "✍️ إعلان عالمي" },
                 { key: "chat", label: "💬 استشارة ذكية" },
                 { key: "reels", label: "🎬 سيناريو ريلز" },
                 { key: "profit", label: "💰 حاسبة ربح" },
@@ -168,7 +168,7 @@ export default function ShahinazAiModal({
                   : tool === "profit"
                   ? "اسم المنتج (مثال: مدفأة شتوية / ساعة ذكية)"
                   : tool === "bio"
-                  ? "مجالك أو اسم متجرك (مثال: مصور من وهران)"
+                  ? "مجالك أو اسم متجرك (مثال: مصمم ومصور عالمي)"
                   : "اكتب اسم المنتج أو الفكرة هنا..."
               }
               placeholderTextColor={theme.muted}
@@ -180,7 +180,7 @@ export default function ShahinazAiModal({
               <View style={{ gap: 8 }}>
                 <TextInput
                   style={[styles.input, { backgroundColor: theme.surface, color: theme.text, borderColor: theme.border }]}
-                  placeholder="سعر الشراء بالجملة (دج)"
+                  placeholder="سعر الشراء بالجملة ($)"
                   placeholderTextColor={theme.muted}
                   keyboardType="number-pad"
                   value={buyPrice}
@@ -188,7 +188,7 @@ export default function ShahinazAiModal({
                 />
                 <TextInput
                   style={[styles.input, { backgroundColor: theme.surface, color: theme.text, borderColor: theme.border }]}
-                  placeholder="سعر البيع للزبون (دج)"
+                  placeholder="سعر البيع للزبون ($)"
                   placeholderTextColor={theme.muted}
                   keyboardType="number-pad"
                   value={sellPrice}
@@ -196,7 +196,7 @@ export default function ShahinazAiModal({
                 />
                 <TextInput
                   style={[styles.input, { backgroundColor: theme.surface, color: theme.text, borderColor: theme.border }]}
-                  placeholder="تكلفة التوصيل / الإعلان للطلب (دج)"
+                  placeholder="تكلفة التوصيل / الإعلان للطلب ($)"
                   placeholderTextColor={theme.muted}
                   keyboardType="number-pad"
                   value={deliveryCost}

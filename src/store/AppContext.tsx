@@ -191,7 +191,7 @@ const DEMO_USERS: User[] = [
     id: "u_1",
     name: "ياسين بن علي",
     username: "yassine_dz",
-    bio: "مصور ومصمم من الجزائر العاصمة 📸",
+    bio: "مصور ومصمم عالمي 📸",
     avatarEmoji: "🧔🏻",
     avatarUri: "https://images.unsplash.com/photo-1507003211169-0a1dd7228f2d?w=240&q=80",
     verified: true,
@@ -213,7 +213,7 @@ const DEMO_USERS: User[] = [
     id: "u_3",
     name: "كريم تكنولوجي",
     username: "karim_tech",
-    bio: "تقنية وتجارة إلكترونية في الجزائر 🚀",
+    bio: "تقنية وتجارة إلكترونية عالمية 🚀",
     avatarEmoji: "👨🏻‍💻",
     avatarUri: "https://images.unsplash.com/photo-1500648767791-00dcc994a43e?w=240&q=80",
     verified: true,
@@ -224,7 +224,7 @@ const DEMO_USERS: User[] = [
     id: "u_4",
     name: "أمين فوتو",
     username: "amine_shots",
-    bio: "الطبيعة والمدن الجزائرية بعدستي 🇩🇿",
+    bio: "الطبيعة والمدن العالمية بعدستي 🌍",
     avatarEmoji: "📷",
     avatarUri: "https://images.unsplash.com/photo-1539571696357-5a69c17a67c6?w=240&q=80",
     verified: false,
@@ -240,7 +240,7 @@ const INITIAL_STORIES: Story[] = [
     avatarEmoji: "🧔🏻",
     avatarUri: DEMO_USERS[0].avatarUri,
     imageUri: "https://images.unsplash.com/photo-1519681393784-d120267933ba?w=900&q=80",
-    text: "ليلة ساحرة تحت النجوم ✨🇩🇿",
+    text: "ليلة ساحرة تحت النجوم ✨🌍",
     seen: false,
   },
   {
@@ -249,7 +249,7 @@ const INITIAL_STORIES: Story[] = [
     avatarEmoji: "👩🏻‍🎨",
     avatarUri: DEMO_USERS[1].avatarUri,
     imageUri: "https://images.unsplash.com/photo-1507525428034-b723cf961d3e?w=900&q=80",
-    text: "أجواء البحر في وهران الباهية 🌊☀️",
+    text: "أجواء البحر الساحرة 🌊☀️",
     seen: false,
   },
   {
@@ -283,7 +283,7 @@ const INITIAL_MARKET: MarketItem[] = [
     id: "mk_1",
     title: "هاتف Samsung A55 5G جديد في العلبة",
     priceDzd: 58000,
-    city: "الجزائر العاصمة",
+    city: "دبي، الإمارات",
     sellerName: "كريم تكنولوجي",
     phone: "0550123456",
     imageUri: "https://images.unsplash.com/photo-1511707171634-5f897ff02aa9?w=700&q=80",
@@ -294,7 +294,7 @@ const INITIAL_MARKET: MarketItem[] = [
     id: "mk_2",
     title: "ساعة ذكية أصلية مقاومة للماء",
     priceDzd: 6500,
-    city: "سطيف",
+    city: "الرياض، السعودية",
     sellerName: "ياسين بن علي",
     phone: "0661234567",
     imageUri: "https://images.unsplash.com/photo-1523275335684-37898b6baf30?w=700&q=80",
@@ -307,9 +307,9 @@ const INITIAL_POSTS: Post[] = [
   {
     id: "p_1",
     author: DEMO_USERS[0],
-    content: "أهلاً بكم في SHAHINAZ Ultra ✨ تصميم عصري وسرعة خيالية تجمع بين أناقة إنستغرام وقوة فيسبوك #الجزائر #SHAHINAZ",
+    content: "أهلاً بكم في SHAHINAZ Ultra ✨ تصميم عصري وسرعة خيالية تجمع بين أناقة إنستغرام وقوة فيسبوك #عالمي #SHAHINAZ",
     imageUri: "https://images.unsplash.com/photo-1519681393784-d120267933ba?w=1000&q=85",
-    location: "الجزائر العاصمة",
+    location: "دبي، الإمارات",
     likes: 1248,
     likedByMe: false,
     savedByMe: false,
@@ -321,9 +321,9 @@ const INITIAL_POSTS: Post[] = [
   {
     id: "p_2",
     author: DEMO_USERS[1],
-    content: "صباح الأجواء الهادئة من وهران الباهية 🌊☕ ما هي خططكم لنهاية الأسبوع؟ #وهران",
+    content: "صباح الأجواء الهادئة وإطلالة البحر 🌊☕ ما هي خططكم لنهاية الأسبوع؟ #عالمي",
     imageUri: "https://images.unsplash.com/photo-1507525428034-b723cf961d3e?w=1000&q=85",
-    location: "وهران",
+    location: "القاهرة، مصر",
     likes: 2840,
     likedByMe: true,
     savedByMe: true,
@@ -335,7 +335,7 @@ const INITIAL_POSTS: Post[] = [
     author: DEMO_USERS[2],
     content: "ما هو المجال الذي تفضلون البدء فيه في التجارة الإلكترونية هذه السنة؟ 👇 #تجارة #تقنية",
     imageUri: "https://images.unsplash.com/photo-1460925895917-afdab827c52f?w=1000&q=85",
-    location: "سطيف",
+    location: "الرياض، السعودية",
     poll: {
       options: [
         { id: "po_1", label: "الإلكترونيات وإكسسوارات الهواتف 📱", votes: 64 },
@@ -352,7 +352,7 @@ const INITIAL_POSTS: Post[] = [
   {
     id: "p_4",
     author: DEMO_USERS[3],
-    content: "هدوء الجبال والطبيعة الخلابة عند شروق الشمس 🌄 #الجزائر",
+    content: "هدوء الجبال والطبيعة الخلابة عند شروق الشمس 🌄 #عالمي",
     imageUri: "https://images.unsplash.com/photo-1469474968028-56623f02e42e?w=1000&q=85",
     location: "تيكجدة",
     likes: 3420,
@@ -383,14 +383,14 @@ const INITIAL_CHATS: ChatThread[] = [
 ];
 
 const INITIAL_GROUPS: GroupItem[] = [
-  { id: "gr_1", name: "التجارة الإلكترونية في الجزائر", emoji: "🚀", members: 12400, joined: true },
+  { id: "gr_1", name: "التجارة الإلكترونية العالمية", emoji: "🚀", members: 12400, joined: true },
   { id: "gr_2", name: "عشاق السيارات والشاحنات DZ", emoji: "🚗", members: 8900, joined: false },
   { id: "gr_3", name: "تقنية وبرمجة وهواتف", emoji: "💻", members: 6300, joined: false },
   { id: "gr_4", name: "طبخ وحلويات جزائرية", emoji: "🍰", members: 15200, joined: false },
 ];
 
 const INITIAL_NOTES: NoteItem[] = [
-  { id: "nt_1", userId: "u_1", userName: "ياسين", avatarUri: DEMO_USERS[0].avatarUri, avatarEmoji: "🧔🏻", text: "قهوة المساء ☕🇩🇿" },
+  { id: "nt_1", userId: "u_1", userName: "ياسين", avatarUri: DEMO_USERS[0].avatarUri, avatarEmoji: "🧔🏻", text: "قهوة المساء ☕🌍" },
   { id: "nt_2", userId: "u_2", userName: "سارة", avatarUri: DEMO_USERS[1].avatarUri, avatarEmoji: "👩🏻‍🎨", text: "شكون راه صاحي؟ ✨" },
   { id: "nt_3", userId: "u_3", userName: "كريم", avatarUri: DEMO_USERS[2].avatarUri, avatarEmoji: "👨🏻‍💻", text: "مشروع جديد قريباً 🚀" },
   { id: "nt_4", userId: "u_4", userName: "أمين", avatarUri: DEMO_USERS[3].avatarUri, avatarEmoji: "📷", text: "خارج للتصوير 📸" },
@@ -399,7 +399,7 @@ const INITIAL_NOTES: NoteItem[] = [
 const INITIAL_AUDIO_ROOMS: AudioRoom[] = [
   {
     id: "ar_1",
-    title: "أسرار التجارة الإلكترونية في 58 ولاية 🚀",
+    title: "أسرار التجارة الإلكترونية العالمية 🚀",
     hostName: "كريم تكنولوجي",
     hostAvatarUri: DEMO_USERS[2].avatarUri,
     topic: "تجارة وأعمال",
@@ -541,7 +541,7 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
           category: m.category || "عام",
           description: m.description || "",
           priceDzd: Number(m.priceDzd) || 0,
-          city: m.city || "الجزائر",
+          city: m.city || "دولي 🌍",
           sellerName: m.sellerName || "تاجر SHAHINAZ",
           phone: m.phone || "",
           imageUri: m.imageUrl || undefined,

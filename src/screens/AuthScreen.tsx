@@ -73,7 +73,7 @@ export default function AuthScreen() {
             </Text>
           </View>
           <Text style={[styles.subtitle, { color: theme.muted }]}>
-            عالمك الاجتماعي الفاخر للتواصل، الإبداع، وتجارة 58 ولاية
+            عالمك الاجتماعي الفاخر للتواصل، الإبداع، والتجارة العالمية 🌍
           </Text>
         </View>
 

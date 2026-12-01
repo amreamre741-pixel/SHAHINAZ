@@ -178,7 +178,7 @@ export default function OrdersAdminPanel({
         <View style={styles.kpiRow}>
           <View style={styles.kpiBox}>
             <Text style={[styles.kpiVal, { color: "#F59E0B" }]}>
-              {summary.totalRevenueDzd.toLocaleString("fr-DZ")} دج
+              {summary.totalRevenueDzd.toLocaleString("en-US")} $
             </Text>
             <Text style={styles.kpiLbl}>💰 إجمالي المبيعات</Text>
           </View>
@@ -198,7 +198,7 @@ export default function OrdersAdminPanel({
           <TextInput
             value={query}
             onChangeText={setQuery}
-            placeholder="🔍 ابحث بالمنتج، الزبون، الولاية أو الهاتف..."
+            placeholder="🔍 ابحث بالمنتج، الزبون، المدينة أو الهاتف..."
             placeholderTextColor="#64748B"
             style={styles.searchInput}
           />
@@ -228,7 +228,7 @@ export default function OrdersAdminPanel({
               <View key={ord.id} style={styles.card}>
                 <View style={styles.cardTop}>
                   <Text style={{ color: "#F59E0B", fontWeight: "900", fontSize: 13 }}>
-                    {(ord.priceDzd + (ord.deliveryFee || 0)).toLocaleString("fr-DZ")} دج
+                    {(ord.priceDzd + (ord.deliveryFee || 0)).toLocaleString("en-US")} $
                   </Text>
                   <Text style={{ color: "#F8FAFC", fontWeight: "900", fontSize: 14, flex: 1, textAlign: "right" }}>
                     {ord.productTitle}
@@ -282,7 +282,7 @@ export default function OrdersAdminPanel({
                       {it.emoji} {it.title}
                     </Text>
                     <Text style={{ color: "#94A3B8", fontSize: 12 }}>
-                      {it.priceDzd.toLocaleString("fr-DZ")} دج · 📍 {it.city} · 👤 {it.sellerName || "تاجر"}
+                      {it.priceDzd.toLocaleString("en-US")} $ · 📍 {it.city} · 👤 {it.sellerName || "تاجر"}
                     </Text>
                   </View>
                 </View>

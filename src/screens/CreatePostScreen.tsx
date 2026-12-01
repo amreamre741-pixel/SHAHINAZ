@@ -17,16 +17,16 @@ const BG_SWATCHES: { id: string; colors: [string, string]; label?: string }[] = 
   { id: "#0284C7", colors: ["#38BDF8", "#1E3A8A"] },
 ];
 
-const QUICK_WILAYAS = ["الجزائر العاصمة", "وهران", "قسنطينة", "سطيف", "عنابة", "بجاية", "تلمسان", "غرداية"];
-const QUICK_HASHTAGS = ["#SHAHINAZ", "#الجزائر", "#يوميات", "#توصيل_58_ولاية", "#ريلز", "#عروض"];
+const QUICK_WILAYAS = ["دبي", "القاهرة", "الرياض", "الدار البيضاء", "لندن", "باريس", "إسطنبول", "نيويورك"];
+const QUICK_HASHTAGS = ["#SHAHINAZ", "#عالمي", "#يوميات", "#شحن_دولي", "#ريلز", "#عروض"];
 
 const AI_TEMPLATES = {
   product: (seed: string) =>
-    `🔥 عرض حصري متوفر الآن! ${seed || "منتج أصلي بجودة عالية وسعر منافس"}\n🚚 التوصيل السريع متوفر لـ 58 ولاية 🇩🇿\n💵 الدفع عند الاستلام بكل أمان\n👇 اطلب الآن أو تواصل معنا في الرسائل!\n#الجزائر #تجارة #SHAHINAZ`,
+    `🔥 عرض حصري متوفر الآن! ${seed || "منتج أصلي بجودة عالية وسعر منافس"}\n🚚 التوصيل السريع متوفر لجميع الدول 🌍\n💵 الدفع عند الاستلام بكل أمان\n👇 اطلب الآن أو تواصل معنا في الرسائل!\n#عالمي #تجارة #SHAHINAZ`,
   daily: (seed: string) =>
-    `✨ ${seed || "لحظات جميلة تستحق المشاركة معكم اليوم"} 🤍\nما رأيكم أنتم؟ شاركوني في التعليقات 👇\n#SHAHINAZ #الجزائر #يوميات`,
+    `✨ ${seed || "لحظات جميلة تستحق المشاركة معكم اليوم"} 🤍\nما رأيكم أنتم؟ شاركوني في التعليقات 👇\n#SHAHINAZ #عالمي #يوميات`,
   challenge: (seed: string) =>
-    `🏆 مشاركتي في تحدي الأسبوع على SHAHINAZ! ${seed || "أجمل لقطة من ولايتي 🇩🇿📸"}\nادعموني بـ ❤️ ورأيكم في التعليقات!\n#تحدي_الأسبوع #الجزائر #SHAHINAZ`,
+    `🏆 مشاركتي في تحدي الأسبوع على SHAHINAZ! ${seed || "أجمل لقطة من مدينتي 🌍📸"}\nادعموني بـ ❤️ ورأيكم في التعليقات!\n#تحدي_الأسبوع #عالمي #SHAHINAZ`,
 };
 
 const STUDIO_FILTERS: { id: string; label: string; tint: string }[] = [
@@ -38,7 +38,7 @@ const STUDIO_FILTERS: { id: string; label: string; tint: string }[] = [
   { id: "mono", label: "كلاسيك 🎞️", tint: "rgba(15,23,42,0.42)" },
 ];
 
-const STUDIO_STICKERS = ["🔥 حصري", "👑 VIP", "✨ SHAHINAZ", "🇩🇿 الجزائر", "❤️", "🎵 ريلز"];
+const STUDIO_STICKERS = ["🔥 حصري", "👑 VIP", "✨ SHAHINAZ", "🌍 عالمي", "❤️", "🎵 ريلز"];
 
 export default function CreatePostScreen({ onDone }: { onDone: () => void }) {
   const { currentUser, token, theme, createPost, maintenanceMode, bannedWords, rolePermissions, aiDraftForPost, setAiDraftForPost } = useApp();
@@ -218,7 +218,7 @@ export default function CreatePostScreen({ onDone }: { onDone: () => void }) {
             <Text style={[styles.aiTitle, { color: theme.primary }]}>✦ اختر قالباً ليجهّزه الذكاء الاصطناعي فوراً:</Text>
             <View style={styles.aiChips}>
               <TouchableOpacity style={[styles.aiChip, { backgroundColor: theme.surface2, borderColor: theme.border }]} onPress={() => applyAi("product")}>
-                <Text style={{ color: theme.text, fontSize: 12, fontWeight: "700" }}>🛍️ إعلان 58 ولاية</Text>
+                <Text style={{ color: theme.text, fontSize: 12, fontWeight: "700" }}>🛍️ إعلان تجاري</Text>
               </TouchableOpacity>
               <TouchableOpacity style={[styles.aiChip, { backgroundColor: theme.surface2, borderColor: theme.border }]} onPress={() => applyAi("daily")}>
                 <Text style={{ color: theme.text, fontSize: 12, fontWeight: "700" }}>✨ منشور يومي راقٍ</Text>
@@ -359,7 +359,7 @@ export default function CreatePostScreen({ onDone }: { onDone: () => void }) {
           <Ionicons name="location-outline" size={18} color={theme.primary} />
           <TextInput
             style={{ flex: 1, color: theme.text, textAlign: "right", paddingVertical: 12, fontSize: 13.5 }}
-            placeholder="الولاية أو الموقع (مثال: وهران الباهية)"
+            placeholder="المدينة أو الدولة (مثال: دبي، القاهرة، باريس)"
             placeholderTextColor={theme.muted}
             value={location}
             onChangeText={setLocation}

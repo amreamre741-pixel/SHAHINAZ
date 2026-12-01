@@ -84,7 +84,7 @@ export function mountAdminEmpireRoutes(
       config: {
         announcement:
           cfg.announcement ??
-          "👑 مرحباً بكم في SHAHINAZ v6.0 — تطبيق التواصل الجزائري الذكي · مكالمات + ساحة + سوق 58 ولاية 🇩🇿",
+          "👑 مرحباً بكم في SHAHINAZ v6.0 — الشبكة الاجتماعية العالمية الفاخرة · مكالمات + ساحة + سوق عالمي 🌍",
         maintenanceMode: cfg.maintenanceMode === "true",
         allowRegistration: cfg.allowRegistration !== "false",
         marketEnabled: cfg.marketEnabled !== "false",

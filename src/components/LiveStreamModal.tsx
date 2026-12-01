@@ -34,7 +34,7 @@ const FALLBACK_CHANNELS: LiveRoomItem[] = [
   {
     id: "live_1",
     host: "كريم تكنولوجي",
-    title: "تخفيضات الساعات الذكية والهواتف — توصيل 58 ولاية ⌚🔥",
+    title: "تخفيضات الساعات الذكية والهواتف — شحن دولي سريع ⌚🔥",
     viewers: 1420,
     avatarUri: "https://images.unsplash.com/photo-1500648767791-00dcc994a43e?w=200&q=80",
     coverUri: "https://images.unsplash.com/photo-1523275335684-37898b6baf30?w=1000&q=85",
@@ -43,7 +43,7 @@ const FALLBACK_CHANNELS: LiveRoomItem[] = [
   {
     id: "live_2",
     host: "سارة منصوري",
-    title: "بث مباشر من كورنيش وهران — تحدي الأسبوع 🌊✨",
+    title: "بث مباشر من دبي مارينا — تحدي الأسبوع 🌊✨",
     viewers: 985,
     avatarUri: "https://images.unsplash.com/photo-1494790108377-be9c29b29330?w=200&q=80",
     coverUri: "https://images.unsplash.com/photo-1507525428034-b723cf961d3e?w=1000&q=85",
@@ -236,7 +236,7 @@ export default function LiveStreamModal({ visible, onClose }: { visible: boolean
       priceDzd: activeChannel.pinnedProduct.priceDzd,
       buyerName: currentUser?.name || "زبون SHAHINAZ",
       phone: "0550000000",
-      wilaya: "16 - الجزائر العاصمة",
+      wilaya: "دولي 🌍",
     });
     Alert.alert("🛍️ تم حجز العرض المباشر!", `تم تسجيل طلبك لـ "${activeChannel.pinnedProduct.title}" ويمكنك تتبعه من (طلباتي)!`);
   }
@@ -429,7 +429,7 @@ export default function LiveStreamModal({ visible, onClose }: { visible: boolean
                   {activeChannel.pinnedProduct.title}
                 </Text>
                 <Text style={{ color: "#34D399", fontSize: 12.5, fontWeight: "900" }}>
-                  {activeChannel.pinnedProduct.priceDzd.toLocaleString("fr-DZ")} دج (توصيل 58 ولاية)
+                  {activeChannel.pinnedProduct.priceDzd.toLocaleString("en-US")} $ (شحن دولي سريع)
                 </Text>
               </View>
             </View>

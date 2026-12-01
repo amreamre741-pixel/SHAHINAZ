@@ -30,8 +30,8 @@ import ReelsModal from "../components/ReelsModal";
 const { width: SCREEN_WIDTH } = Dimensions.get("window");
 const GRID_SIZE = (SCREEN_WIDTH - 36) / 3;
 
-const TRENDING_TAGS = ["#الجزائر", "#تحدي_الأسبوع", "#SHAHINAZ", "#وهران", "#تجارة"];
-const WILAYA_FILTERS = ["الكل", "الجزائر", "وهران", "سطيف", "قسنطينة", "عنابة"];
+const TRENDING_TAGS = ["#عالمي", "#تحدي_الأسبوع", "#SHAHINAZ", "#إبداع", "#تجارة"];
+const WILAYA_FILTERS = ["الكل", "دبي", "القاهرة", "الرياض", "لندن", "باريس"];
 const MARKET_CATEGORIES = ["الكل", "إلكترونيات 📱", "أزياء 👕", "منزل 🏠", "سيارات 🚗", "خدمات ⚡"];
 
 const SHOP_REELS = [
@@ -40,7 +40,7 @@ const SHOP_REELS = [
     author: "كريم تكنولوجي",
     avatarUri: "https://images.unsplash.com/photo-1500648767791-00dcc994a43e?w=200&q=80",
     imageUri: "https://images.unsplash.com/photo-1523275335684-37898b6baf30?w=900&q=85",
-    title: "ساعة ذكية Ultra مقاومة للماء + شاحن مغناطيسي ⌚🔥 التوصيل لـ 58 ولاية!",
+    title: "ساعة ذكية Ultra مقاومة للماء + شاحن مغناطيسي ⌚🔥 شحن دولي سريع!",
     productTitle: "ساعة ذكية Ultra مقاومة للماء",
     priceDzd: 4900,
     sellerPhone: "0550123456",
@@ -52,7 +52,7 @@ const SHOP_REELS = [
     author: "سارة منصوري",
     avatarUri: "https://images.unsplash.com/photo-1494790108377-be9c29b29330?w=200&q=80",
     imageUri: "https://images.unsplash.com/photo-1507525428034-b723cf961d3e?w=900&q=85",
-    title: "أجمل شواطئ وهران الصافية هذا الصباح 🌊☀️ #تحدي_الأسبوع",
+    title: "أجمل الإطلالات البحرية العالمية هذا الصباح 🌊☀️ #تحدي_الأسبوع",
     productTitle: "",
     priceDzd: 0,
     sellerPhone: "",
@@ -75,17 +75,17 @@ const SHOP_REELS = [
 
 const INITIAL_REEL_COMMENTS: Record<string, { id: string; user: string; text: string }[]> = {
   r_1: [
-    { id: "rc1", user: "أمين فوتو", text: "السعر ممتاز جداً! هل التوصيل متوفر لوهران؟ 🔥" },
+    { id: "rc1", user: "أمين فوتو", text: "السعر ممتاز جداً! هل التوصيل متوفر دولياً؟ 🔥" },
     { id: "rc2", user: "سارة منصوري", text: "طلبت واحدة ووصلت في 24 ساعة 👏" },
   ],
-  r_2: [{ id: "rc3", user: "ياسين بن علي", text: "ما شاء الله على جمال وهران 🌊🇩🇿" }],
+  r_2: [{ id: "rc3", user: "ياسين بن علي", text: "ما شاء الله على جمال الطبيعة 🌊🌍" }],
   r_3: [{ id: "rc4", user: "كريم تكنولوجي", text: "جودة الصوت رائعة مقارنة بالسعر 🎧" }],
 };
 
 const LEADERBOARD = [
-  { rank: 1, name: "سارة منصوري", wilaya: "وهران", points: 2840, avatarUri: "https://images.unsplash.com/photo-1494790108377-be9c29b29330?w=200&q=80" },
-  { rank: 2, name: "ياسين بن علي", wilaya: "الجزائر", points: 2190, avatarUri: "https://images.unsplash.com/photo-1507003211169-0a1dd7228f2d?w=200&q=80" },
-  { rank: 3, name: "كريم تكنولوجي", wilaya: "سطيف", points: 1750, avatarUri: "https://images.unsplash.com/photo-1500648767791-00dcc994a43e?w=200&q=80" },
+  { rank: 1, name: "سارة منصوري", wilaya: "دبي", points: 2840, avatarUri: "https://images.unsplash.com/photo-1494790108377-be9c29b29330?w=200&q=80" },
+  { rank: 2, name: "ياسين بن علي", wilaya: "القاهرة", points: 2190, avatarUri: "https://images.unsplash.com/photo-1507003211169-0a1dd7228f2d?w=200&q=80" },
+  { rank: 3, name: "كريم تكنولوجي", wilaya: "الرياض", points: 1750, avatarUri: "https://images.unsplash.com/photo-1500648767791-00dcc994a43e?w=200&q=80" },
 ];
 
 export default function ExploreScreen() {
@@ -152,7 +152,7 @@ export default function ExploreScreen() {
   } | null>(null);
   const [buyerName, setBuyerName] = useState("");
   const [buyerPhone, setBuyerPhone] = useState("");
-  const [buyerWilaya, setBuyerWilaya] = useState("16 - الجزائر العاصمة");
+  const [buyerWilaya, setBuyerWilaya] = useState("دولي 🌍");
 
   const [activeRoom, setActiveRoom] = useState<AudioRoom | null>(null);
   const [micOn, setMicOn] = useState(false);
@@ -315,9 +315,9 @@ export default function ExploreScreen() {
 
   function getEstimatedDelivery(wilaya: string) {
     const w = wilaya.toLowerCase();
-    if (/الجزائر|البليدة|بومرداس|تيبازة/.test(w)) return 400;
-    if (/تمنراست|أدرار|إليزي|تندوف|بشار|الوادي/.test(w)) return 950;
-    return 600;
+    if (/دبي|القاهرة|الرياض|عاصمة/.test(w)) return 5;
+    if (/لندن|باريس|نيويورك|دولي/.test(w)) return 15;
+    return 10;
   }
 
   function handleConfirmCod() {
@@ -335,11 +335,11 @@ export default function ExploreScreen() {
       deliveryFee: fee,
       buyerName: buyerName.trim(),
       phone: buyerPhone.trim(),
-      wilaya: buyerWilaya.trim() || "الجزائر",
+      wilaya: buyerWilaya.trim() || "دولي 🌍",
     });
     const sellerDigits = (codProduct.phone || "").replace(/\D/g, "");
     const intl = sellerDigits.startsWith("0") ? `213${sellerDigits.slice(1)}` : sellerDigits;
-    const msg = `🛍️ طلب جديد من SHAHINAZ:\nالمنتج: ${codProduct.title}\nالسعر: ${codProduct.priceDzd} دج + توصيل ~${fee} دج\nالاسم: ${buyerName}\nالهاتف: ${buyerPhone}\nالولاية: ${buyerWilaya}`;
+    const msg = `🛍️ طلب جديد من SHAHINAZ:\nالمنتج: ${codProduct.title}\nالسعر: ${codProduct.priceDzd} $ + توصيل ~${fee} $\nالاسم: ${buyerName}\nالهاتف: ${buyerPhone}\nالولاية: ${buyerWilaya}`;
     setCodProduct(null);
     setBuyerName("");
     setBuyerPhone("");
@@ -361,7 +361,7 @@ export default function ExploreScreen() {
       title: pTitle.trim(),
       category: pCategory,
       priceDzd: price,
-      city: pCity.trim() || "الجزائر",
+      city: pCity.trim() || "دولي 🌍",
       phone: pPhone.trim(),
       imageUri: pImageUri,
       emoji: "🛍️",
@@ -470,7 +470,7 @@ export default function ExploreScreen() {
                       استوديو SHAHINAZ AI للتجار والمبدعين ✨
                     </Text>
                     <Text style={{ color: theme.muted, fontSize: 11 }}>
-                      كاتب إعلانات 58 ولاية · أفكار ريلز · حاسبة ربح دج
+                      كاتب إعلانات عالمي · أفكار ريلز · حاسبة ربح $
                     </Text>
                   </View>
                 </View>
@@ -640,7 +640,7 @@ export default function ExploreScreen() {
                     }
                   >
                     <Ionicons name={liked ? "heart" : "heart-outline"} size={28} color={liked ? theme.heart : "#fff"} />
-                    <Text style={styles.reelStat}>{(item.likes + (liked ? 1 : 0)).toLocaleString("fr-DZ")}</Text>
+                    <Text style={styles.reelStat}>{(item.likes + (liked ? 1 : 0)).toLocaleString("en-US")}</Text>
                   </TouchableOpacity>
 
                   <TouchableOpacity
@@ -689,7 +689,7 @@ export default function ExploreScreen() {
                       <LinearGradient colors={theme.btnGrad} start={{ x: 0, y: 0 }} end={{ x: 1, y: 0 }} style={styles.codCtaBtn}>
                         <Ionicons name="bag-handle" size={16} color={theme.btnText} />
                         <Text style={{ color: theme.btnText, fontWeight: "900", fontSize: 13 }}>
-                          اطلب الآن · {item.priceDzd.toLocaleString("fr-DZ")} دج (58 ولاية)
+                          اطلب الآن · {item.priceDzd.toLocaleString("en-US")} $ (شحن دولي)
                         </Text>
                       </LinearGradient>
                     </TouchableOpacity>
@@ -859,7 +859,7 @@ export default function ExploreScreen() {
                       onPress={() => setWilayaFilter(w)}
                     >
                       <Text style={{ color: active ? theme.primary : theme.text, fontSize: 12, fontWeight: active ? "900" : "700" }}>
-                        {w === "الكل" ? "🇩🇿 كل الولايات" : `📍 ${w}`}
+                        {w === "الكل" ? "🌍 كل المدن" : `📍 ${w}`}
                       </Text>
                     </TouchableOpacity>
                   );
@@ -916,8 +916,8 @@ export default function ExploreScreen() {
                     ))}
                   </ScrollView>
                   <TextInput style={[styles.input, { backgroundColor: theme.surface2, color: theme.text }]} placeholder="اسم المنتج" placeholderTextColor={theme.muted} value={pTitle} onChangeText={setPTitle} />
-                  <TextInput style={[styles.input, { backgroundColor: theme.surface2, color: theme.text }]} placeholder="السعر (دج)" placeholderTextColor={theme.muted} keyboardType="number-pad" value={pPrice} onChangeText={setPPrice} />
-                  <TextInput style={[styles.input, { backgroundColor: theme.surface2, color: theme.text }]} placeholder="الولاية (مثال: سطيف)" placeholderTextColor={theme.muted} value={pCity} onChangeText={setPCity} />
+                  <TextInput style={[styles.input, { backgroundColor: theme.surface2, color: theme.text }]} placeholder="السعر ($)" placeholderTextColor={theme.muted} keyboardType="number-pad" value={pPrice} onChangeText={setPPrice} />
+                  <TextInput style={[styles.input, { backgroundColor: theme.surface2, color: theme.text }]} placeholder="المدينة / الدولة (مثال: دبي)" placeholderTextColor={theme.muted} value={pCity} onChangeText={setPCity} />
                   <TextInput style={[styles.input, { backgroundColor: theme.surface2, color: theme.text }]} placeholder="رقم الهاتف (لواتساب)" placeholderTextColor={theme.muted} keyboardType="phone-pad" value={pPhone} onChangeText={setPPhone} />
                   <TouchableOpacity
                     onPress={pickProductImage}
@@ -954,7 +954,7 @@ export default function ExploreScreen() {
                         />
                         <LinearGradient colors={theme.btnGrad} style={styles.priceOverlayPill}>
                           <Text style={{ color: theme.btnText, fontWeight: "900", fontSize: 13 }}>
-                            {item.priceDzd.toLocaleString("fr-DZ")} دج
+                            {item.priceDzd.toLocaleString("en-US")} $
                           </Text>
                         </LinearGradient>
                         <View style={styles.cityOverlayPill}>
@@ -967,7 +967,7 @@ export default function ExploreScreen() {
                         <Text style={[styles.cardTitle, { color: theme.text, flex: 1 }]}>{item.title}</Text>
                         {!item.imageUri && (
                           <Text style={{ color: theme.primary, fontWeight: "900", fontSize: 15 }}>
-                            {item.priceDzd.toLocaleString("fr-DZ")} دج
+                            {item.priceDzd.toLocaleString("en-US")} $
                           </Text>
                         )}
                       </View>
@@ -998,7 +998,7 @@ export default function ExploreScreen() {
                           <LinearGradient colors={theme.btnGrad} start={{ x: 0, y: 0 }} end={{ x: 1, y: 0 }} style={styles.waBtn}>
                             <Ionicons name="bag-handle" size={16} color={theme.btnText} />
                             <Text style={{ color: theme.btnText, fontWeight: "900", fontSize: 12 }}>
-                              اطلب الآن (58 ولاية)
+                              اطلب الآن (شحن دولي)
                             </Text>
                           </LinearGradient>
                         </TouchableOpacity>
@@ -1041,14 +1041,14 @@ export default function ExploreScreen() {
             <View style={[styles.modalSheet, { backgroundColor: theme.bgAlt, borderColor: theme.borderGlow }]}>
               <Text style={[styles.sheetTitle, { color: theme.text }]}>🛍️ طلب سريع — الدفع عند الاستلام</Text>
               <Text style={{ color: theme.primary, fontWeight: "800", textAlign: "right", marginBottom: 8 }}>
-                {codProduct.title} · {codProduct.priceDzd.toLocaleString("fr-DZ")} دج
+                {codProduct.title} · {codProduct.priceDzd.toLocaleString("en-US")} $
               </Text>
               <Text style={{ color: theme.success, fontSize: 11.5, fontWeight: "800", textAlign: "right", marginBottom: 10 }}>
-                🚚 تكلفة التوصيل التقديرية لـ {buyerWilaya || "ولايتك"}: {getEstimatedDelivery(buyerWilaya)} دج · الإجمالي: {(codProduct.priceDzd + getEstimatedDelivery(buyerWilaya)).toLocaleString("fr-DZ")} دج
+                🚚 تكلفة التوصيل التقديرية إلى {buyerWilaya || "مدينتك"}: {getEstimatedDelivery(buyerWilaya)} $ · الإجمالي: {(codProduct.priceDzd + getEstimatedDelivery(buyerWilaya)).toLocaleString("en-US")} $
               </Text>
               <TextInput style={[styles.input, { backgroundColor: theme.surface2, color: theme.text }]} placeholder="الاسم واللقب" placeholderTextColor={theme.muted} value={buyerName} onChangeText={setBuyerName} />
               <TextInput style={[styles.input, { backgroundColor: theme.surface2, color: theme.text }]} placeholder="رقم الهاتف (مثال: 0550...)" placeholderTextColor={theme.muted} keyboardType="phone-pad" value={buyerPhone} onChangeText={setBuyerPhone} />
-              <TextInput style={[styles.input, { backgroundColor: theme.surface2, color: theme.text }]} placeholder="الولاية (58 ولاية)" placeholderTextColor={theme.muted} value={buyerWilaya} onChangeText={setBuyerWilaya} />
+              <TextInput style={[styles.input, { backgroundColor: theme.surface2, color: theme.text }]} placeholder="الولاية (شحن دولي)" placeholderTextColor={theme.muted} value={buyerWilaya} onChangeText={setBuyerWilaya} />
               <View style={{ flexDirection: "row-reverse", gap: 8, marginTop: 6 }}>
                 <TouchableOpacity style={{ flex: 1 }} onPress={handleConfirmCod}>
                   <LinearGradient colors={theme.btnGrad} style={[styles.sellBtn, { marginBottom: 0 }]}>
@@ -1367,7 +1367,7 @@ export default function ExploreScreen() {
         <View style={styles.lightbox}>
           <View style={[styles.modalSheet, { backgroundColor: theme.bgAlt, borderColor: theme.borderGlow, maxHeight: "82%" }]}>
             <View style={{ flexDirection: "row-reverse", justifyContent: "space-between", alignItems: "center", marginBottom: 12 }}>
-              <Text style={[styles.sheetTitle, { color: theme.text, marginBottom: 0 }]}>📦 تتبع طلباتي (58 ولاية)</Text>
+              <Text style={[styles.sheetTitle, { color: theme.text, marginBottom: 0 }]}>📦 تتبع طلباتي (شحن دولي)</Text>
               <TouchableOpacity onPress={() => setOrdersOpen(false)}>
                 <Ionicons name="close" size={24} color={theme.text} />
               </TouchableOpacity>
@@ -1400,7 +1400,7 @@ export default function ExploreScreen() {
                         {ord.productTitle}
                       </Text>
                       <Text style={{ color: theme.primary, fontWeight: "900", fontSize: 13 }}>
-                        {ord.priceDzd.toLocaleString("fr-DZ")} دج
+                        {ord.priceDzd.toLocaleString("en-US")} $
                       </Text>
                     </View>
                     <Text style={{ color: theme.muted, fontSize: 11.5, textAlign: "right" }}>

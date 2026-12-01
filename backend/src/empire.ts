@@ -34,7 +34,7 @@ export async function ensureEmpireTables(prisma: PrismaClient) {
       "title" TEXT NOT NULL,
       "category" TEXT NOT NULL DEFAULT 'عام',
       "priceDzd" INTEGER NOT NULL DEFAULT 0,
-      "city" TEXT NOT NULL DEFAULT 'الجزائر',
+      "city" TEXT NOT NULL DEFAULT 'دولي 🌍',
       "phone" TEXT NOT NULL DEFAULT '',
       "imageUrl" TEXT NOT NULL DEFAULT '',
       "emoji" TEXT NOT NULL DEFAULT '🛍️',
@@ -166,11 +166,11 @@ async function getWalletPoints(prisma: PrismaClient, userId: string): Promise<nu
   return rows[0]?.points ?? 200;
 }
 
-function estimateDeliveryDzd(wilaya: string): number {
-  const w = wilaya.toLowerCase();
-  if (/الجزائر|البليدة|بومرداس|تيبازة|alger|blida/.test(w)) return 400;
-  if (/تمنراست|أدرار|إليزي|تندوف|تيميمون|برج باجي|إن صالح|جانت|بشار|أولاد جلال|الوادي/.test(w)) return 950;
-  return 600;
+function estimateDeliveryDzd(region: string): number {
+  const w = region.toLowerCase();
+  if (/عاصمة|مركز|دبي|الرياض|القاهرة|لندن|باريس|central|city/.test(w)) return 5;
+  if (/دولي|شحن|international|global/.test(w)) return 15;
+  return 10;
 }
 
 function pickWeightedSlice() {
@@ -252,7 +252,7 @@ export function mountEmpireRoutes(
       const title = String(req.body?.title || "").trim().slice(0, 120);
       const category = String(req.body?.category || "عام").trim().slice(0, 40);
       const priceDzd = Math.max(1, Math.round(Number(req.body?.priceDzd) || 0));
-      const city = String(req.body?.city || "الجزائر").trim().slice(0, 60);
+      const city = String(req.body?.city || "دولي 🌍").trim().slice(0, 60);
       const phone = String(req.body?.phone || "").trim().slice(0, 30);
       const imageUrl = String(req.body?.imageUrl || "").trim();
       const emoji = String(req.body?.emoji || "🛍️").slice(0, 8);
@@ -291,7 +291,7 @@ export function mountEmpireRoutes(
       const sellerId = String(req.body?.sellerId || "");
       const buyerName = String(req.body?.buyerName || "").trim();
       const phone = String(req.body?.phone || "").trim();
-      const wilaya = String(req.body?.wilaya || "الجزائر").trim();
+      const wilaya = String(req.body?.wilaya || "دولي 🌍").trim();
       if (!productTitle || !buyerName || !phone) {
         return res.status(400).json({ error: "يرجى إكمال بيانات الطلب" });
       }
@@ -612,8 +612,8 @@ export function mountEmpireRoutes(
     const prompt = String(req.body?.prompt || "").trim();
     const buyPrice = Number(req.body?.buyPrice) || 0;
     const sellPrice = Number(req.body?.sellPrice) || 0;
-    const deliveryCost = Number(req.body?.deliveryCost) || 600;
-    const wilaya = String(req.body?.wilaya || "58 ولاية").trim();
+    const deliveryCost = Number(req.body?.deliveryCost) || 10;
+    const wilaya = String(req.body?.wilaya || "كل الدول 🌍").trim();
     const tone = String(req.body?.tone || "فخم").trim();
     const topic = prompt || "منتج مميز";
 
@@ -624,14 +624,14 @@ export function mountEmpireRoutes(
       const maxAdCpa = Math.max(0, Math.round(net * 0.45));
       const reply = [
         `💰 التحليل المالي الاحترافي لمنتج «${topic}»:`,
-        `• سعر الشراء بالجملة: ${buyPrice.toLocaleString("fr-DZ")} دج`,
-        `• سعر البيع للزبون: ${sellPrice.toLocaleString("fr-DZ")} دج`,
-        `• التوصيل والمصاريف: ${shipping.toLocaleString("fr-DZ")} دج`,
+        `• سعر الشراء بالجملة: ${buyPrice.toLocaleString("en-US")} $`,
+        `• سعر البيع للزبون: ${sellPrice.toLocaleString("en-US")} $`,
+        `• التوصيل والمصاريف: ${shipping.toLocaleString("en-US")} $`,
         `━━━━━━━━━━━━━━`,
-        `${net > 0 ? "✅" : "⚠️"} الربح الصافي للقطعة: ${net.toLocaleString("fr-DZ")} دج (${margin}%)`,
-        `📢 أقصى تكلفة إعلان آمنة للطلب (CPA): ${maxAdCpa.toLocaleString("fr-DZ")} دج`,
-        `📈 توقع 30 طلب شهرياً: ${(net * 30).toLocaleString("fr-DZ")} دج صافي`,
-        `🚀 توقع 100 طلب شهرياً: ${(net * 100).toLocaleString("fr-DZ")} دج صافي`,
+        `${net > 0 ? "✅" : "⚠️"} الربح الصافي للقطعة: ${net.toLocaleString("en-US")} $ (${margin}%)`,
+        `📢 أقصى تكلفة إعلان آمنة للطلب (CPA): ${maxAdCpa.toLocaleString("en-US")} $`,
+        `📈 توقع 30 طلب شهرياً: ${(net * 30).toLocaleString("en-US")} $ صافي`,
+        `🚀 توقع 100 طلب شهرياً: ${(net * 100).toLocaleString("en-US")} $ صافي`,
       ].join("\n");
       return res.json({ ok: true, reply });
     }
@@ -639,11 +639,11 @@ export function mountEmpireRoutes(
     if (tool === "ad") {
       const opening =
         tone === "حماسي"
-          ? `🔥 الحق ما تلحقش! الكمية محدودة في الجزائر 🇩🇿`
+          ? `🔥 عرض عالمي حصري! الكمية محدودة الآن 🌍`
           : tone === "مقنع"
-          ? `💡 لماذا يختار الجزائريون ${topic}؟ الجودة والضمان قبل كل شيء ✨`
+          ? `💡 لماذا يختار العملاء حول العالم ${topic}؟ الجودة والضمان قبل كل شيء ✨`
           : `👑 فخامة حصرية من SHAHINAZ — ${topic} بين يديك الآن ✨`;
-      const reply = `${opening}\n\n📦 ${topic}\n✅ جودة أصلية مضمونة 100%\n🚚 توصيل سريع لـ ${wilaya} مع معاينة المنتج قبل الدفع 💵\n🎁 عرض خاص لفترة محدودة — اطلب الآن أو راسلنا مباشرة في التطبيق!\n\n#SHAHINAZ #الجزائر #توصيل_سريع #دفع_عند_الاستلام`;
+      const reply = `${opening}\n\n📦 ${topic}\n✅ جودة أصلية مضمونة 100%\n🚚 توصيل دولي سريع إلى ${wilaya} مع ضمان المعاينة 💵\n🎁 عرض خاص لفترة محدودة — اطلب الآن أو راسلنا مباشرة في التطبيق!\n\n#SHAHINAZ #عالمي #توصيل_سريع #جودة_عالية`;
       return res.json({ ok: true, reply });
     }
 
@@ -651,10 +651,10 @@ export function mountEmpireRoutes(
       const reply = [
         `🎬 سيناريو ريلز فيروسي لـ «${topic}» (مدة 22 ثانية):`,
         ``,
-        `⏱️ [0-3 ثوانٍ - الخطّاف البصري]: ابدأ بسؤال صادم أو لقطة قريبة: "لو كنت تدير ${topic} بهذه الطريقة راك تخسر بزاف!"`,
+        `⏱️ [0-3 ثوانٍ - الخطّاف البصري]: ابدأ بسؤال صادم أو لقطة قريبة: "هل جربت ${topic} بهذه الطريقة الاحترافية؟"`,
         `⏱️ [3-12 ثانية - الإثبات السريع]: صوّر التجربة الحقيقية أو قبل/بعد بإضاءة واضحة وموسيقى حماسية.`,
-        `⏱️ [12-18 ثانية - الميزة القوية]: ركّز على سرعة التوصيل لـ 58 ولاية + ضمان المعاينة.`,
-        `⏱️ [18-22 ثانية - النداء للعمل CTA]: "اكتب (السعر) أو اسم ولايتك في التعليقات وراح يوصلك الرد فوراً 👇🔥"`,
+        `⏱️ [12-18 ثانية - الميزة القوية]: ركّز على سرعة التوصيل الدولي + ضمان الجودة.`,
+        `⏱️ [18-22 ثانية - النداء للعمل CTA]: "اكتب (السعر) أو اسم مدينتك في التعليقات وسيصلك الرد فوراً 👇🔥"`,
       ].join("\n");
       return res.json({ ok: true, reply });
     }
@@ -663,9 +663,9 @@ export function mountEmpireRoutes(
       const reply = [
         `✨ 3 خيارات بايو VIP احترافية لحسابك على SHAHINAZ:`,
         ``,
-        `1️⃣ 👑 ${topic} | جودة أصلية 💎\n🚚 توصيل سريع 58 ولاية 🇩🇿 | الدفع عند الاستلام\n📩 الطلب في الخاص`,
+        `1️⃣ 👑 ${topic} | جودة عالمية 💎\n🚚 توصيل سريع لجميع الدول 🌍 | الدفع المرن\n📩 الطلب في الخاص`,
         ``,
-        `2️⃣ ⚡ صانع محتوى وتجارة من الجزائر 🇩🇿\n🎯 ${topic} · تحديثات وعروض يومية 🔥`,
+        `2️⃣ ⚡ صانع محتوى وتجارة عالمية 🌍\n🎯 ${topic} · تحديثات وعروض يومية 🔥`,
         ``,
         `3️⃣ ✦ ${topic} ✦\nأفكار حصرية · تحديات 1v1 · تواصل مباشر 🤍`,
       ].join("\n");
@@ -676,21 +676,21 @@ export function mountEmpireRoutes(
       const slug = topic.replace(/[^\p{L}\p{N}_]+/gu, "_").replace(/^_|_$/g, "") || "SHAHINAZ";
       return res.json({
         ok: true,
-        reply: `🏷️ باقة هاشتاقات مضاعفة للوصول في الجزائر:\n\n#${slug} #SHAHINAZ #الجزائر #ترند_الجزائر #وهران #الجزائر_العاصمة #قسنطينة #سطيف #تجارة_الكترونية #توصيل_58_ولاية #عروض_الجزائر`,
+        reply: `🏷️ باقة هاشتاقات مضاعفة للوصول العالمي:\n\n#${slug} #SHAHINAZ #عالمي #ترند_اليوم #إبداع #لايف #تجارة_عالمية #تحدي #عروض_حصرية`,
       });
     }
 
-    // Conversational AI chat assistant for Darija/Arabic queries
+    // Conversational AI chat assistant
     const lower = topic.toLowerCase();
     let reply = "";
     if (/مبيعات|إعلان|منتج|زبائن|بيع|سوق/.test(lower)) {
-      reply = `🚀 خطة عملية لمضاعفة المبيعات على SHAHINAZ لـ «${topic}»:\n\n1️⃣ انشر ريلز قصير (أقل من 20 ثانية) يظهر المنتج وهو يُستعمل فعلياً.\n2️⃣ اعرض المنتج في **سوق شاهيناز** مع صورة واضحة وتفعيل ميزة الدفع عند الاستلام.\n3️⃣ قدّم عرضاً واضحاً: "التوصيل مجاني عند طلب قطعتين + المعاينة قبل الدفع".\n4️⃣ استخدم **حاسبة الربح** هنا للتأكد أن هامش الربح يغطي الإعلان ويبقي لك فائداً صافياً ممتازاً!`;
+      reply = `🚀 خطة عملية لمضاعفة المبيعات على SHAHINAZ لـ «${topic}»:\n\n1️⃣ انشر ريلز قصير (أقل من 20 ثانية) يظهر المنتج وهو يُستعمل فعلياً.\n2️⃣ اعرض المنتج في **سوق شاهيناز** مع صورة واضحة وتوضيح تفاصيل الشحن.\n3️⃣ قدّم عرضاً واضحاً: "شحن مجاني عند طلب قطعتين + ضمان الجودة".\n4️⃣ استخدم **حاسبة الربح** هنا للتأكد أن هامش الربح يغطي الإعلان ويبقي لك فائداً صافياً ممتازاً!`;
     } else if (/فوز|لعبة|لودو|دومينو|نقاط|كوينز|تحدي/.test(lower)) {
-      reply = `🎮 أسرار جمع النقاط (الكوينز) بسرعة في SHAHINAZ:\n\n• 🎡 أدر **عجلة الحظ اليومية** مجاناً كل يوم (+10 إلى +1,000 🪙)!\n• 🔥 حافظ على **الستريك اليومي** (حتى +500 🪙 في اليوم السابع).\n• 🎯 أنجز **المهام اليومية** الثلاث (3 إعجابات + تعليق + حفظ).\n• ⚔️ العب في **ساحة 1v1** (الدومينو، اللودو، ركلات الترجيح) وانضم لقبيلة لتربح كؤوساً وجوائز مضاعفة!`;
+      reply = `🎮 أسرار جمع النقاط (الكوينز) بسرعة في SHAHINAZ:\n\n• 🎡 أدر **عجلة الحظ اليومية** مجاناً كل يوم (+10 إلى +1,000 🪙)!\n• 🔥 حافظ على **الستريك اليومي** (حتى +500 🪙 في اليوم السابع).\n• 🎯 أنجز **المهام اليومية** واجمع نقاط الخبرة XP.\n• ⚔️ العب في **ساحة 1v1** (الدومينو، اللودو، ركلات الترجيح) وانضم لقبيلة لتربح كؤوساً وجوائز مضاعفة!`;
     } else if (/متابعين|مشاهدات|ريلز|تفاعل|محتوى/.test(lower)) {
-      reply = `📈 4 أسرار لتصدّر صفحة "ترند 🔥" وزيادة متابعيك في SHAHINAZ:\n\n1️⃣ انشر صورة عالية الجودة مع استطلاع رأي (Poll) — التعليقات والتصويت يرفعان تقييم المنشور 3 أضعاف.\n2️⃣ استخدم هاشتاق ولايتك (#وهران #الجزائر #سطيف) مع #SHAHINAZ.\n3️⃣ اطرح سؤالاً بسيطاً في نهاية المنشور لتشجيع النقاش.\n4️⃣ فعّل إطار VIP مميزاً على صورتك ليلفت الانتباه فوراً!`;
+      reply = `📈 4 أسرار لتصدّر صفحة "ترند 🔥" وزيادة متابعيك في SHAHINAZ:\n\n1️⃣ انشر صورة عالية الجودة مع استطلاع رأي (Poll) — التعليقات والتصويت يرفعان تقييم المنشور 3 أضعاف.\n2️⃣ استخدم هاشتاق مدينتك أو مجالك مع #SHAHINAZ.\n3️⃣ اطرح سؤالاً بسيطاً في نهاية المنشور لتشجيع النقاش.\n4️⃣ فعّل إطار VIP مميزاً على صورتك ليلفت الانتباه فوراً!`;
     } else {
-      reply = `✨ أهلاً بك في **SHAHINAZ AI Pro**!\n\nسؤالك: «${topic}»\n\nإليك توصية سريعة لك:\n• إذا كنت تبني جمهورك: ركّز على فيديوهات قصيرة واضحة في أول 3 ثوانٍ ونشر منتظم يومياً في وقت المساء (19:00 – 22:00 بتوقيت الجزائر 🇩🇿).\n• إذا كنت تبيع منتجاً: اذكر السعر والتوصيل لـ 58 ولاية بوضوح واربطه بسوق شاهيناز.\n\n💡 جرّب أيضاً أدوات الاستوديو في الأعلى (كاتب إعلانات، أفكار ريلز، حاسبة ربح، وصانع البايو)!`;
+      reply = `✨ أهلاً بك في **SHAHINAZ AI Pro**!\n\nسؤالك: «${topic}»\n\nإليك توصية سريعة لك:\n• إذا كنت تبني جمهورك: ركّز على فيديوهات قصيرة واضحة في أول 3 ثوانٍ ونشر منتظم يومياً في أوقات الذروة المسائية 🌍.\n• إذا كنت تبيع منتجاً: اذكر السعر والتوصيل الدولي بوضوح واربطه بسوق شاهيناز.\n\n💡 جرّب أيضاً أدوات الاستوديو في الأعلى (كاتب إعلانات، أفكار ريلز، حاسبة ربح، وصانع البايو)!`;
     }
     res.json({ ok: true, reply });
   });

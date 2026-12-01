@@ -33,7 +33,7 @@ export async function ensureArenaSocialTables(prisma: PrismaClient) {
       "name" TEXT NOT NULL UNIQUE,
       "tag" TEXT NOT NULL,
       "emoji" TEXT NOT NULL DEFAULT '🦁',
-      "wilaya" TEXT NOT NULL DEFAULT 'الجزائر العاصمة',
+      "wilaya" TEXT NOT NULL DEFAULT 'عالمي 🌍',
       "leaderId" TEXT NOT NULL,
       "leaderName" TEXT NOT NULL,
       "trophies" INTEGER NOT NULL DEFAULT 0,
@@ -306,7 +306,7 @@ export function mountArenaSocialRoutes(
   });
 
   // ==========================================
-  // 2) CLANS & GUILD WARS (دوري قبائل الجزائر)
+  // 2) CLANS & GUILD WARS (دوري القبائل العالمي)
   // ==========================================
   app.get("/api/clans", requireAuth, async (req: AuthReq, res: Response) => {
     try {
@@ -339,9 +339,9 @@ export function mountArenaSocialRoutes(
     try {
       const userId = req.userId!;
       const name = String(req.body?.name || "").trim().slice(0, 32);
-      const tag = String(req.body?.tag || "DZ").trim().toUpperCase().slice(0, 4);
+      const tag = String(req.body?.tag || "PRO").trim().toUpperCase().slice(0, 4);
       const emoji = String(req.body?.emoji || "🦁").slice(0, 4);
-      const wilaya = String(req.body?.wilaya || "الجزائر العاصمة").trim().slice(0, 32);
+      const wilaya = String(req.body?.wilaya || "عالمي 🌍").trim().slice(0, 32);
       const createCost = 200;
 
       if (name.length < 3) return res.status(400).json({ error: "اسم القبيلة يجب أن يكون 3 أحرف على الأقل" });

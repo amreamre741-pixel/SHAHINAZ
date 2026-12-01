@@ -838,7 +838,7 @@ export default function ArenaModal({ visible, onClose }: { visible: boolean; onC
             {leaders.length > 0 && (
               <View style={[styles.card, { backgroundColor: theme.surface, borderColor: theme.borderGlow, gap: 8 }]}>
                 <Text style={{ color: theme.primary, fontWeight: "900", fontSize: 13.5, textAlign: "right" }}>
-                  🏆 أبطال ساحة SHAHINAZ (Top 10 الجزائر 🇩🇿)
+                  🏆 أبطال ساحة SHAHINAZ (Top 10 العالمي 🌍)
                 </Text>
                 {leaders.map((l, idx) => (
                   <View

@@ -15,8 +15,8 @@ import { LinearGradient } from "expo-linear-gradient";
 import { useApp } from "../store/AppContext";
 import { apiFetch } from "../services/api";
 
-const CLAN_EMOJIS = ["🦁", "👑", "🦅", "🔥", "⚔️", "🐺", "💎", "🇩🇿"];
-const QUICK_WILAYAS = ["الجزائر العاصمة", "وهران", "قسنطينة", "سطيف", "عنابة", "بجاية", "تلمسان", "تيزي وزو"];
+const CLAN_EMOJIS = ["🦁", "👑", "🦅", "🔥", "⚔️", "🐺", "💎", "🌍"];
+const QUICK_WILAYAS = ["دبي", "القاهرة", "الرياض", "الدار البيضاء", "لندن", "باريس", "إسطنبول", "نيويورك"];
 const CUP_GAMES = [
   { id: "ludo", label: "🎲 لودو" },
   { id: "domino", label: "🀄 دومينو" },
@@ -47,9 +47,9 @@ export default function TournamentsClansModal({
   const [myClanId, setMyClanId] = useState("");
   const [myClanMembers, setMyClanMembers] = useState<any[]>([]);
   const [clanName, setClanName] = useState("");
-  const [clanTag, setClanTag] = useState("DZ");
+  const [clanTag, setClanTag] = useState("PRO");
   const [clanEmoji, setClanEmoji] = useState("🦁");
-  const [clanWilaya, setClanWilaya] = useState("الجزائر العاصمة");
+  const [clanWilaya, setClanWilaya] = useState("دبي");
 
   async function refreshAll() {
     if (!token) return;
@@ -131,17 +131,17 @@ export default function TournamentsClansModal({
   async function handleCreateClan() {
     if (!token) return;
     if (clanName.trim().length < 3) {
-      return Alert.alert("تنبيه", "اكتب اسم قبيلة (3 أحرف على الأقل) مثل: أسود وهران");
+      return Alert.alert("تنبيه", "اكتب اسم قبيلة (3 أحرف على الأقل) مثل: نسور القمة");
     }
     setLoading(true);
     try {
       const res = await apiFetch<any>("/api/clans/create", token, {
         method: "POST",
-        body: JSON.stringify({ name: clanName.trim(), tag: clanTag.trim() || "DZ", emoji: clanEmoji, wilaya: clanWilaya }),
+        body: JSON.stringify({ name: clanName.trim(), tag: clanTag.trim() || "PRO", emoji: clanEmoji, wilaya: clanWilaya }),
       });
       if (typeof res?.points === "number") setMyPoints(res.points);
       setClanName("");
-      Alert.alert("🛡️ مبروك!", "تم تأسيس قبيلتك في دوري قبائل الجزائر! كل فوز في الألعاب يضيف +50 كأساً لقبيلتك!");
+      Alert.alert("🛡️ مبروك!", "تم تأسيس قبيلتك في دوري القبائل العالمي! كل فوز في الألعاب يضيف +50 كأساً لقبيلتك!");
       refreshAll();
     } catch (err) {
       Alert.alert("تعذر التأسيس", err instanceof Error ? err.message : "خطأ غير متوقع");
@@ -186,7 +186,7 @@ export default function TournamentsClansModal({
             <Ionicons name="close" size={20} color={theme.text} />
           </TouchableOpacity>
           <View style={{ alignItems: "flex-end" }}>
-            <Text style={{ color: theme.text, fontWeight: "900", fontSize: 16 }}>🏆 بطولات الكأس وقبائل الجزائر</Text>
+            <Text style={{ color: theme.text, fontWeight: "900", fontSize: 16 }}>🏆 بطولات الكأس والقبائل العالمية</Text>
             <Text style={{ color: theme.primary, fontWeight: "800", fontSize: 11.5 }}>
               🪙 رصيدك: {(currentUser?.points ?? 150).toLocaleString("fr-DZ")}
             </Text>
@@ -379,12 +379,12 @@ export default function TournamentsClansModal({
               {!myClan && (
                 <View style={[styles.card, { backgroundColor: theme.surface, borderColor: theme.borderGlow, gap: 9 }]}>
                   <Text style={{ color: theme.primary, fontWeight: "900", fontSize: 14, textAlign: "right" }}>
-                    🛡️ أسّس قبيلتك في دوري قبائل الجزائر (200 🪙)
+                    🛡️ أسّس قبيلتك في دوري القبائل العالمي (200 🪙)
                   </Text>
                   <View style={{ flexDirection: "row-reverse", gap: 8 }}>
                     <TextInput
                       style={[styles.input, { flex: 1, backgroundColor: theme.surface2, color: theme.text, borderColor: theme.border }]}
-                      placeholder="اسم القبيلة (مثال: أسود وهران)"
+                      placeholder="اسم القبيلة (مثال: نسور القمة)"
                       placeholderTextColor={theme.muted}
                       value={clanName}
                       onChangeText={setClanName}
@@ -430,7 +430,7 @@ export default function TournamentsClansModal({
 
               {/* Clans War Leaderboard */}
               <Text style={{ color: theme.text, fontWeight: "900", fontSize: 13.5, textAlign: "right", marginTop: 4 }}>
-                🏆 ترتيب قبائل الجزائر (Clans Leaderboard 🇩🇿):
+                🏆 ترتيب القبائل العالمية (Clans Leaderboard 🌍):
               </Text>
               {clans.length === 0 ? (
                 <View style={[styles.card, { backgroundColor: theme.surface, borderColor: theme.border, alignItems: "center" }]}>

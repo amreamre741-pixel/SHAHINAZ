@@ -235,7 +235,7 @@ export default function CloudBroadcastPanel({
               void saveCloudConfig({ marketEnabled: v });
             }}
           />
-          <Text style={styles.toggleLbl}>🛍️ تفعيل سوق 58 ولاية</Text>
+          <Text style={styles.toggleLbl}>🛍️ تفعيل السوق العالمي</Text>
         </View>
         <View style={styles.toggleRow}>
           <Switch

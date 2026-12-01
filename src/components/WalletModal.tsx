@@ -124,7 +124,7 @@ export default function WalletModal({ visible, onClose }: { visible: boolean; on
               </LinearGradient>
               <View style={{ alignItems: "flex-end" }}>
                 <Text style={[styles.title, { color: theme.text }]}>محفظة SHAHINAZ Pay</Text>
-                <Text style={{ color: theme.muted, fontSize: 11 }}>بطاقتك الملكية · التحويلات · مبيعات 58 ولاية</Text>
+                <Text style={{ color: theme.muted, fontSize: 11 }}>بطاقتك الملكية · التحويلات · مبيعات السوق العالمي</Text>
               </View>
             </View>
             <TouchableOpacity onPress={onClose} style={[styles.closeBtn, { backgroundColor: theme.surface2 }]}>
@@ -156,10 +156,10 @@ export default function WalletModal({ visible, onClose }: { visible: boolean; on
               <View style={{ alignItems: "flex-end", marginVertical: 14 }}>
                 <Text style={{ color: "rgba(255,255,255,0.68)", fontSize: 11, fontWeight: "700" }}>الرصيد المتاح</Text>
                 <Text style={{ color: "#FFFFFF", fontSize: 30, fontWeight: "900", marginTop: 2 }}>
-                  🪙 {coins.toLocaleString("fr-DZ")}
+                  🪙 {coins.toLocaleString("en-US")}
                 </Text>
                 <Text style={{ color: "#FDE68A", fontSize: 12, fontWeight: "700", marginTop: 2 }}>
-                  القيمة التقديرية: ≈ {estDzdValue.toLocaleString("fr-DZ")} دج
+                  القيمة التقديرية: ≈ {estDzdValue.toLocaleString("en-US")} $
                 </Text>
               </View>
 
@@ -173,17 +173,17 @@ export default function WalletModal({ visible, onClose }: { visible: boolean; on
               </View>
             </LinearGradient>
 
-            {/* 58-Wilaya COD Commerce Summary */}
+            {/* Global Commerce Summary */}
             <View style={{ flexDirection: "row-reverse", gap: 10 }}>
               <View style={[styles.statMini, { backgroundColor: theme.surface, borderColor: theme.border }]}>
-                <Text style={{ color: theme.muted, fontSize: 11, fontWeight: "700" }}>طلبات 58 ولاية</Text>
+                <Text style={{ color: theme.muted, fontSize: 11, fontWeight: "700" }}>طلبات السوق العالمي</Text>
                 <Text style={{ color: theme.text, fontSize: 20, fontWeight: "900", marginTop: 4 }}>{codOrders.length}</Text>
-                <Text style={{ color: theme.success, fontSize: 10.5, fontWeight: "700" }}>الدفع عند الاستلام</Text>
+                <Text style={{ color: theme.success, fontSize: 10.5, fontWeight: "700" }}>توصيل سريع</Text>
               </View>
               <View style={[styles.statMini, { backgroundColor: theme.surface, borderColor: theme.border }]}>
-                <Text style={{ color: theme.muted, fontSize: 11, fontWeight: "700" }}>قيمة الطلبات (دج)</Text>
+                <Text style={{ color: theme.muted, fontSize: 11, fontWeight: "700" }}>قيمة الطلبات ($)</Text>
                 <Text style={{ color: theme.primary, fontSize: 18, fontWeight: "900", marginTop: 4 }}>
-                  {totalCodVolume.toLocaleString("fr-DZ")} دج
+                  {totalCodVolume.toLocaleString("en-US")} $
                 </Text>
                 <Text style={{ color: theme.muted, fontSize: 10.5 }}>محدّث تلقائياً</Text>
               </View>

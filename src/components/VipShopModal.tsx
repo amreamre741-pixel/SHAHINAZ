@@ -28,14 +28,14 @@ export const VIP_FRAMES: VipFrame[] = [
   { id: "diamond", label: "ماسي فاخر 💎", emoji: "💎", cost: 400, colors: ["#E0F2FE", "#38BDF8", "#6366F1"] },
   { id: "cyber", label: "نيون سيبر ⚡", emoji: "⚡", cost: 300, colors: ["#F472B6", "#A855F7", "#22D3EE"] },
   { id: "emerald", label: "زمردي 🌙", emoji: "🌙", cost: 250, colors: ["#6EE7B7", "#10B981", "#047857"] },
-  { id: "dz", label: "فخر الجزائر 🇩🇿", emoji: "🇩🇿", cost: 200, colors: ["#10B981", "#FFFFFF", "#EF4444"] },
+  { id: "dz", label: "النجم العالمي 🌍", emoji: "🌍", cost: 200, colors: ["#10B981", "#38BDF8", "#6366F1"] },
 ];
 
 export const VIP_TITLES: VipTitle[] = [
   { id: "king", label: "👑 ملك الساحة", cost: 450, bg: "rgba(245,158,11,0.22)", color: "#FDE68A" },
   { id: "legend", label: "🔥 أسطورة 1v1", cost: 350, bg: "rgba(239,68,68,0.22)", color: "#FCA5A5" },
   { id: "vip", label: "💎 نخبة VIP", cost: 400, bg: "rgba(168,85,247,0.22)", color: "#D8B4FE" },
-  { id: "striker", label: "⚽ هداف الجزائر", cost: 250, bg: "rgba(16,185,129,0.22)", color: "#6EE7B7" },
+  { id: "striker", label: "⚽ هداف العالم", cost: 250, bg: "rgba(16,185,129,0.22)", color: "#6EE7B7" },
   { id: "domino", label: "🀄 زعيم الدومينو", cost: 250, bg: "rgba(56,189,248,0.22)", color: "#7DD3FC" },
   { id: "creator", label: "✨ مبدع شاهيناز", cost: 200, bg: "rgba(236,72,153,0.22)", color: "#F9A8D4" },
 ];

@@ -186,7 +186,7 @@ export default function FriendsModal({ visible, onClose, onStartChat }: FriendsM
             onPress={() =>
               Share.share({
                 message:
-                  "انضم إليّ في تطبيق SHAHINAZ (دردشة فويس، لايف، فيديوهات، وسوق 58 ولاية) 👑🇩🇿!\nحمّل التطبيق الآن: https://expo.dev/accounts/shahinaz-1994/projects/shahinaz-1994/builds",
+                  "انضم إليّ في تطبيق SHAHINAZ (مكالمات فيديو وصوت، لايف، تحديات 1v1، وسوق عالمي) 👑🌍!\nحمّل التطبيق الآن: https://shahinaz.onrender.com/download",
               })
             }
           >
