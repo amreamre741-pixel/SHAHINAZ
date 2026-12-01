@@ -22,6 +22,7 @@ import { Ionicons } from "@expo/vector-icons";
 import { LinearGradient } from "expo-linear-gradient";
 import { useApp } from "../store/AppContext";
 import { apiFetch } from "../services/api";
+import InAppWebStageModal from "./InAppWebStageModal";
 
 interface LiveRoomItem {
   id: string;
@@ -89,6 +90,7 @@ export default function LiveStreamModal({ visible, onClose }: { visible: boolean
   const [giftTrayOpen, setGiftTrayOpen] = useState(false);
   const [sendingGiftId, setSendingGiftId] = useState<string | null>(null);
   const [reactions, setReactions] = useState<FloatingReaction[]>([]);
+  const [liveStageUrl, setLiveStageUrl] = useState<string | null>(null);
   const listRef = useRef<FlatList<LiveChatMsg>>(null);
 
   async function loadRooms() {
@@ -204,7 +206,7 @@ export default function LiveStreamModal({ visible, onClose }: { visible: boolean
         method: "POST",
       });
       if (res?.url) {
-        await Linking.openURL(res.url);
+        setLiveStageUrl(res.url);
       }
     } catch {
       // non-fatal fallback to in-app stage
@@ -757,6 +759,14 @@ export default function LiveStreamModal({ visible, onClose }: { visible: boolean
           )}
         </View>
       )}
+      <InAppWebStageModal
+        visible={Boolean(liveStageUrl)}
+        url={liveStageUrl}
+        onClose={() => {
+          setLiveStageUrl(null);
+          void leaveRoom();
+        }}
+      />
     </Modal>
   );
 }

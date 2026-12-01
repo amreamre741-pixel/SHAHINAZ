@@ -1,18 +1,26 @@
 import React, { useEffect, useRef, useState } from "react";
-import { Animated, AppState, Image, Linking, Modal, Pressable, StyleSheet, Text, Vibration, View } from "react-native";
+import { Animated, AppState, Image, Modal, Pressable, StyleSheet, Text, Vibration, View } from "react-native";
 import { Ionicons } from "@expo/vector-icons";
 import { LinearGradient } from "expo-linear-gradient";
 import { useApp } from "../store/AppContext";
-import { declineCall, fetchIncomingCall, IncomingCall } from "../services/calls";
+import { declineCall, fetchIncomingCall, IncomingCall, subscribeInAppCallUrl } from "../services/calls";
+import InAppWebStageModal from "./InAppWebStageModal";
 
 const POLL_MS = 4000;
 
-/** Polls for incoming calls while the app is in the foreground and shows a full-screen ringing UI. */
+/** Polls for incoming calls and hosts the in-app WebRTC call screen (zero external browser). */
 export default function IncomingCallWatcher() {
   const { token } = useApp();
   const [call, setCall] = useState<IncomingCall | null>(null);
+  const [activeCallUrl, setActiveCallUrl] = useState<string | null>(null);
   const handledRef = useRef<Set<string>>(new Set());
   const pulse = useRef(new Animated.Value(0)).current;
+
+  useEffect(() => {
+    return subscribeInAppCallUrl((url) => {
+      setActiveCallUrl(url);
+    });
+  }, []);
 
   useEffect(() => {
     if (!token) return;
@@ -67,20 +75,30 @@ export default function IncomingCallWatcher() {
     };
   }, [call?.callId]);
 
-  if (!call) return null;
-
-  const accept = async () => {
+  const accept = () => {
+    if (!call) return;
     handledRef.current.add(call.callId);
     const url = call.joinUrl;
     setCall(null);
-    await Linking.openURL(url).catch(() => {});
+    setActiveCallUrl(url);
   };
   const decline = async () => {
+    if (!call) return;
     handledRef.current.add(call.callId);
     const id = call.callId;
     setCall(null);
     if (token) await declineCall(token, id);
   };
+
+  if (!call) {
+    return (
+      <InAppWebStageModal
+        visible={Boolean(activeCallUrl)}
+        url={activeCallUrl}
+        onClose={() => setActiveCallUrl(null)}
+      />
+    );
+  }
 
   const ringScale = pulse.interpolate({ inputRange: [0, 1], outputRange: [1, 1.9] });
   const ringOpacity = pulse.interpolate({ inputRange: [0, 1], outputRange: [0.7, 0] });

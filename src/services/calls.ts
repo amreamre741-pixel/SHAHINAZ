@@ -1,9 +1,23 @@
-import { Alert, Linking } from "react-native";
+import { Alert } from "react-native";
 import { apiFetch } from "./api";
 
 export type CallKind = "audio" | "video";
 
-/** Starts a real voice/video call: the server rings the other user, then the call opens in the phone browser (WebRTC). */
+type StageListener = (url: string) => void;
+const stageListeners = new Set<StageListener>();
+
+export function subscribeInAppCallUrl(fn: StageListener) {
+  stageListeners.add(fn);
+  return () => {
+    stageListeners.delete(fn);
+  };
+}
+
+export function openCallInsideApp(url: string) {
+  stageListeners.forEach((fn) => fn(url));
+}
+
+/** Starts a real voice/video call inside SHAHINAZ (no external browser). */
 export async function startCall(token: string | null, calleeId: string, type: CallKind): Promise<boolean> {
   if (!token) {
     Alert.alert("تسجيل الدخول مطلوب", "سجّل الدخول بحسابك السحابي لإجراء المكالمات.");
@@ -19,7 +33,7 @@ export async function startCall(token: string | null, calleeId: string, type: Ca
       body: JSON.stringify({ calleeId, type }),
     });
     if (!res?.joinUrl) throw new Error("تعذر بدء المكالمة");
-    await Linking.openURL(res.joinUrl);
+    openCallInsideApp(res.joinUrl);
     return true;
   } catch (err) {
     Alert.alert("تعذر الاتصال", err instanceof Error ? err.message : "حاول مرة أخرى");
