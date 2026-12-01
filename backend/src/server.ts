@@ -742,6 +742,9 @@ app.post("/api/messages/:userId", requireAuth, async (req: AuthReq, res) => {
         durationSec: Number(durationSec) || 0,
       },
     });
+    const sender = await prisma.user.findUnique({ where: { id: myId }, select: { name: true } }).catch(() => null);
+    const preview = text ? String(text).slice(0, 70) : audioUrl ? "🎙️ رسالة صوتية" : "📷 صورة";
+    void pushCloudNotification(prisma, peerId, "💬", `${sender?.name || "رسالة جديدة"}: ${preview}`);
     res.json(msg);
   } catch (err) {
     const msg = err instanceof Error ? err.message : "Send message failed";

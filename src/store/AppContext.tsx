@@ -1,6 +1,8 @@
 import React, { createContext, useContext, useEffect, useRef, useState } from "react";
+import { AppState } from "react-native";
 import AsyncStorage from "@react-native-async-storage/async-storage";
 import { apiFetch } from "../services/api";
+import { registerForPushNotifications, showLocalSystemNotification } from "../services/pushNotifications";
 import { THEMES, type AppTheme, type ThemeId } from "../theme";
 import type {
   AdminLogItem,
@@ -574,24 +576,53 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
     }
   }
 
+  const lastNotifIdRef = useRef<string | null>(null);
+
   async function refreshNotifications(activeToken?: string | null) {
     const t = activeToken ?? token;
     if (!t) return;
     try {
       const res = await apiFetch<{ ok: boolean; notifications?: any[] }>("/api/notifications", t);
       if (Array.isArray(res?.notifications) && res.notifications.length > 0) {
-        setNotifications(
-          res.notifications.map((n) => ({
-            id: n.id,
-            emoji: n.emoji || "✨",
-            text: n.text,
-            time: new Date(n.createdAt).toLocaleTimeString("ar-DZ", { hour: "2-digit", minute: "2-digit" }),
-            read: Boolean(n.isRead),
-          }))
-        );
+        const mapped = res.notifications.map((n) => ({
+          id: n.id,
+          emoji: n.emoji || "✨",
+          text: n.text,
+          time: new Date(n.createdAt).toLocaleTimeString("en-US", { hour: "2-digit", minute: "2-digit" }),
+          read: Boolean(n.isRead),
+        }));
+        const latest = mapped[0];
+        if (latest && !latest.read && lastNotifIdRef.current && lastNotifIdRef.current !== latest.id) {
+          void showLocalSystemNotification(`SHAHINAZ ${latest.emoji}`, latest.text);
+        }
+        if (latest) lastNotifIdRef.current = latest.id;
+        setNotifications(mapped);
       }
     } catch {}
   }
+
+  useEffect(() => {
+    if (!token) return;
+    void registerForPushNotifications(token);
+    let timer: ReturnType<typeof setInterval> | null = null;
+    const start = () => {
+      void refreshNotifications(token);
+      if (timer) clearInterval(timer);
+      timer = setInterval(() => void refreshNotifications(token), 6000);
+    };
+    const stop = () => {
+      if (timer) {
+        clearInterval(timer);
+        timer = null;
+      }
+    };
+    start();
+    const sub = AppState.addEventListener("change", (s) => (s === "active" ? start() : stop()));
+    return () => {
+      stop();
+      sub.remove();
+    };
+  }, [token]);
 
   async function refreshAudioRooms(activeToken?: string | null) {
     const t = activeToken ?? token;

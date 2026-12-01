@@ -360,6 +360,23 @@ export function mountEmpireRoutes(
     }
   });
 
+  app.post("/api/notifications/push-token", requireAuth, async (req: AuthReq, res: Response) => {
+    try {
+      const token = String(req.body?.token || "").trim();
+      if (!token) return res.status(400).json({ error: "token required" });
+      await prisma.$executeRaw`
+        INSERT INTO "DevicePushToken" ("expoPushToken", "userId", "updatedAt")
+        VALUES (${token}, ${req.userId!}, CURRENT_TIMESTAMP)
+        ON CONFLICT ("expoPushToken") DO UPDATE SET
+          "userId" = ${req.userId!},
+          "updatedAt" = CURRENT_TIMESTAMP
+      `;
+      res.json({ ok: true });
+    } catch (err) {
+      res.status(500).json({ error: err instanceof Error ? err.message : "Failed to save push token" });
+    }
+  });
+
   // ==========================================
   // 4) VIP COSMETICS CLOUD SYNC
   // ==========================================
