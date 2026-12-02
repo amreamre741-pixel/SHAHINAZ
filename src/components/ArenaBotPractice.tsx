@@ -3,8 +3,11 @@ import { Alert, StyleSheet, Text, TouchableOpacity, View } from "react-native";
 import { LinearGradient } from "expo-linear-gradient";
 import type { AppTheme } from "../theme";
 import { apiFetch } from "../services/api";
+import RealLudoBoard from "./RealLudoBoard";
 
-type BotMode = "xo" | "rps" | "math";
+type BotMode = "ludo" | "xo" | "rps" | "math";
+
+const SAFE_GLOBAL = new Set([0, 8, 13, 21, 26, 34, 39, 47]);
 
 export default function ArenaBotPractice({
   theme,
@@ -17,7 +20,18 @@ export default function ArenaBotPractice({
   onPointsUpdated: (pts: number) => void;
   onClose: () => void;
 }) {
-  const [mode, setMode] = useState<BotMode>("xo");
+  const [mode, setMode] = useState<BotMode>("ludo");
+
+  // Solo Ludo vs Bot state
+  const [ludo, setLudo] = useState({
+    hostTokens: [0, 0, 0, 0],
+    guestTokens: [0, 0, 0, 0],
+    turn: "host" as "host" | "guest",
+    lastRoll: 0,
+    rollReady: false,
+    lastLog: "اضغط 🎲 لرمي النرد! (تحتاج 6 لإخراج حجر من القاعدة)",
+    winner: null as "host" | "guest" | null,
+  });
 
   // XO state
   const [xoBoard, setXoBoard] = useState<string[]>(Array(9).fill(""));
@@ -170,6 +184,116 @@ export default function ArenaBotPractice({
     setXoResult(null);
   }, [mode]);
 
+  const canLudoMove = (pos: number, roll: number) => (pos === 0 ? roll === 6 : pos < 57 && pos + roll <= 57);
+
+  function applyLudoMove(side: "host" | "guest", idx: number, curState = ludo) {
+    const my = [...(side === "host" ? curState.hostTokens : curState.guestTokens)];
+    const opp = [...(side === "host" ? curState.guestTokens : curState.hostTokens)];
+    const myOff = side === "host" ? 0 : 26;
+    const oppOff = side === "host" ? 26 : 0;
+    const roll = curState.lastRoll;
+    const cur = my[idx];
+    const nextPos = cur === 0 ? 1 : cur + roll;
+    my[idx] = nextPos;
+
+    let captured = false;
+    if (nextPos >= 1 && nextPos <= 51) {
+      const myGlobal = (myOff + nextPos - 1) % 52;
+      if (!SAFE_GLOBAL.has(myGlobal)) {
+        opp.forEach((opPos, oi) => {
+          if (opPos >= 1 && opPos <= 51 && (oppOff + opPos - 1) % 52 === myGlobal) {
+            opp[oi] = 0;
+            captured = true;
+          }
+        });
+      }
+    }
+
+    const reachedHome = nextPos === 57;
+    const won = my.every((p) => p === 57);
+    const bonus = roll === 6 || captured || reachedHome;
+    const nextTurn: "host" | "guest" = won ? side : bonus ? side : side === "host" ? "guest" : "host";
+
+    const nextState = {
+      hostTokens: side === "host" ? my : opp,
+      guestTokens: side === "guest" ? my : opp,
+      turn: nextTurn,
+      lastRoll: roll,
+      rollReady: false,
+      lastLog: won
+        ? side === "host"
+          ? "🏆 مبروك! فزت في لعبة لودو!"
+          : "🤖 فاز الروبوت هذه الجولة!"
+        : captured
+        ? "💥 أكلت حجراً وأعدته للقاعدة! دور إضافي!"
+        : reachedHome
+        ? "👑 وصل حجر إلى التاج! دور إضافي!"
+        : cur === 0
+        ? "🚀 خرج حجر جديد إلى الساحة!"
+        : `تحرّك الحجر ${roll} خطوات`,
+      winner: won ? side : null,
+    };
+    setLudo(nextState);
+    if (won && side === "host") void grantBotWinReward();
+  }
+
+  function handlePlayerLudoRoll() {
+    if (ludo.turn !== "host" || ludo.rollReady || ludo.winner) return;
+    const roll = Math.floor(1 + Math.random() * 6);
+    const canMove = ludo.hostTokens.some((p) => canLudoMove(p, roll));
+    if (!canMove) {
+      setLudo((s) => ({
+        ...s,
+        lastRoll: roll,
+        rollReady: false,
+        turn: "guest",
+        lastLog: `🎲 نرد ${roll} — لا توجد حركة متاحة، دور الروبوت!`,
+      }));
+    } else {
+      setLudo((s) => ({
+        ...s,
+        lastRoll: roll,
+        rollReady: true,
+        lastLog: `🎲 ظهر ${roll} — اضغط على الحجر المضيء للتحرك!`,
+      }));
+    }
+  }
+
+  // Smart AI turn for Solo Ludo
+  useEffect(() => {
+    if (mode !== "ludo" || ludo.turn !== "guest" || ludo.winner) return;
+    const t = setTimeout(() => {
+      const roll = Math.floor(1 + Math.random() * 6);
+      const valid = ludo.guestTokens
+        .map((pos, idx) => ({ pos, idx }))
+        .filter((x) => canLudoMove(x.pos, roll));
+      if (valid.length === 0) {
+        setLudo((s) => ({
+          ...s,
+          lastRoll: roll,
+          rollReady: false,
+          turn: "host",
+          lastLog: `🤖 رمى الروبوت ${roll} — لا توجد حركة، دورك الآن!`,
+        }));
+        return;
+      }
+      // Prefer: home (57) -> capture -> leave base (0) -> furthest token
+      const pick =
+        valid.find((x) => x.pos + roll === 57) ||
+        valid.find((x) => {
+          const np = x.pos === 0 ? 1 : x.pos + roll;
+          if (np > 51) return false;
+          const g = (26 + np - 1) % 52;
+          return !SAFE_GLOBAL.has(g) && ludo.hostTokens.some((hp) => hp >= 1 && hp <= 51 && (hp - 1) % 52 === g);
+        }) ||
+        valid.find((x) => x.pos === 0) ||
+        valid.sort((a, b) => b.pos - a.pos)[0];
+
+      applyLudoMove("guest", pick.idx, { ...ludo, lastRoll: roll, rollReady: true });
+    }, 850);
+    return () => clearTimeout(t);
+  }, [mode, ludo.turn, ludo.rollReady, ludo.winner, JSON.stringify(ludo.guestTokens), JSON.stringify(ludo.hostTokens)]);
+
   return (
     <View style={[styles.wrap, { backgroundColor: theme.surface, borderColor: theme.borderGlow }]}>
       <View style={styles.topRow}>
@@ -177,13 +301,14 @@ export default function ArenaBotPractice({
           <Text style={{ color: theme.muted, fontSize: 11.5, fontWeight: "800" }}>✕ إغلاق التدريب</Text>
         </TouchableOpacity>
         <View style={{ alignItems: "flex-end" }}>
-          <Text style={{ color: theme.primary, fontWeight: "900", fontSize: 14.5 }}>🤖 وضع التدريب ضد روبوت شاهيناز</Text>
+          <Text style={{ color: theme.primary, fontWeight: "900", fontSize: 14.5 }}>🤖 وضع اللعب الفردي</Text>
           <Text style={{ color: theme.success, fontSize: 11, fontWeight: "800" }}>العب الآن في أي وقت · الفوز = +25 🪙</Text>
         </View>
       </View>
 
-      <View style={{ flexDirection: "row-reverse", gap: 6 }}>
+      <View style={{ flexDirection: "row-reverse", gap: 6, flexWrap: "wrap" }}>
         {[
+          { id: "ludo" as const, label: "🎲 لودو" },
           { id: "xo" as const, label: "❌⭕ إكس-أو" },
           { id: "rps" as const, label: "🪨 حجر ورقة" },
           { id: "math" as const, label: "🧮 سرعة حساب" },
@@ -205,6 +330,37 @@ export default function ArenaBotPractice({
           </TouchableOpacity>
         ))}
       </View>
+
+      {mode === "ludo" && (
+        <View style={{ gap: 8 }}>
+          <RealLudoBoard
+            hostTokens={ludo.hostTokens}
+            guestTokens={ludo.guestTokens}
+            turn={ludo.turn}
+            lastRoll={ludo.lastRoll}
+            rollReady={ludo.rollReady}
+            lastLog={ludo.lastLog}
+            isHost={true}
+            theme={theme}
+            hostLabel="أنت 🔴"
+            guestLabel="الروبوت 🟡"
+            onRoll={handlePlayerLudoRoll}
+            onMoveToken={(idx) => applyLudoMove("host", idx)}
+            onForfeit={() =>
+              setLudo({
+                hostTokens: [0, 0, 0, 0],
+                guestTokens: [0, 0, 0, 0],
+                turn: "host",
+                lastRoll: 0,
+                rollReady: false,
+                lastLog: "اضغط 🎲 لرمي النرد! (تحتاج 6 لإخراج حجر من القاعدة)",
+                winner: null,
+              })
+            }
+            forfeitLabel="🔄 إعادة"
+          />
+        </View>
+      )}
 
       {mode === "xo" && (
         <View style={{ alignItems: "center", gap: 10 }}>

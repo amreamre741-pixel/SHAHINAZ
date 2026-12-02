@@ -54,12 +54,13 @@ function makeCheckersBoard() {
 export function buildProInitialState(gameType: ProGameType) {
   if (gameType === "ludo") {
     return {
-      hostTokens: [1, 0], // 0 = base, 1..24 = track, 25 = home
-      guestTokens: [1, 0],
+      hostTokens: [0, 0, 0, 0], // 0 = base, 1..51 = main track, 52..56 = home stretch, 57 = finished
+      guestTokens: [0, 0, 0, 0],
       turn: "host",
       lastRoll: 0,
       rollReady: false,
-      lastLog: "اضغط 🎲 لرمي النرد!",
+      sixStreak: 0,
+      lastLog: "اضغط 🎲 لرمي النرد! (تحتاج 6 لإخراج حجر من القاعدة)",
     };
   }
   if (gameType === "domino") {
@@ -151,19 +152,42 @@ export function applyProMove(
     const action = String(body?.action || "roll");
     const myTokens: number[] = isHost ? state.hostTokens : state.guestTokens;
     const oppTokens: number[] = isHost ? state.guestTokens : state.hostTokens;
+    const myOffset = isHost ? 0 : 26;
+    const oppOffset = isHost ? 26 : 0;
+    const SAFE_GLOBAL = new Set([0, 8, 13, 21, 26, 34, 39, 47]);
+
+    const canTokenMove = (pos: number, roll: number) => {
+      if (pos === 57) return false;
+      if (pos === 0) return roll === 6;
+      return pos + roll <= 57;
+    };
 
     if (action === "roll") {
-      if (state.rollReady) return { error: "لقد رميت النرد بالفعل — حرّك إحدى قطعك!" };
+      if (state.rollReady) return { error: "لقد رميت النرد بالفعل — حرّك أحد أحجارك!" };
       const roll = Math.floor(1 + Math.random() * 6);
       state.lastRoll = roll;
-      const canMove = myTokens.some((pos) => (pos === 0 ? roll === 6 : pos < 25));
+      if (roll === 6) {
+        state.sixStreak = (state.sixStreak || 0) + 1;
+        if (state.sixStreak >= 3) {
+          state.sixStreak = 0;
+          state.rollReady = false;
+          state.turn = isHost ? "guest" : "host";
+          state.lastLog = "🎲 ثلاث ستات متتالية! انتقل الدور للخصم";
+          return { winner: null };
+        }
+      } else {
+        state.sixStreak = 0;
+      }
+
+      const canMove = myTokens.some((pos) => canTokenMove(pos, roll));
       if (!canMove) {
         state.rollReady = false;
+        state.sixStreak = 0;
         state.turn = isHost ? "guest" : "host";
         state.lastLog = `🎲 نرد ${roll} — لا توجد حركة متاحة، انتقل الدور!`;
       } else {
         state.rollReady = true;
-        state.lastLog = `🎲 ظهر الرقم ${roll} — اختر قطعة لتحريكها!`;
+        state.lastLog = `🎲 ظهر الرقم ${roll} — اضغط على الحجر المضيء لتحريكه!`;
       }
       return { winner: null };
     }
@@ -171,39 +195,52 @@ export function applyProMove(
     if (action === "move") {
       if (!state.rollReady) return { error: "ارمِ النرد أولاً 🎲" };
       const idx = Number(body?.tokenIdx);
-      if (idx !== 0 && idx !== 1) return { error: "قطعة غير صالحة" };
+      if (![0, 1, 2, 3].includes(idx)) return { error: "حجر غير صالح" };
       const cur = myTokens[idx];
       const roll = state.lastRoll;
-      if (cur === 25) return { error: "هذه القطعة وصلت للهدف بالفعل!" };
-      if (cur === 0 && roll !== 6) return { error: "تحتاج رقم 6 لإخراج قطعة من القاعدة!" };
+      if (cur === 57) return { error: "هذا الحجر وصل للتاج بالفعل!" };
+      if (cur === 0 && roll !== 6) return { error: "تحتاج رقم 6 لإخراج حجر من القاعدة!" };
+      if (cur > 0 && cur + roll > 57) return { error: "تحتاج رقماً مطابقاً لدخول التاج!" };
 
-      const nextPos = cur === 0 ? 1 : Math.min(25, cur + roll);
+      const nextPos = cur === 0 ? 1 : cur + roll;
       myTokens[idx] = nextPos;
 
-      // Capture opponent if on same shared cell (1..24, excluding safe squares 1, 8, 13, 20)
-      const safeSquares = new Set([1, 8, 13, 20, 25]);
+      // Capture opponent if landing on main track (1..51) on a non-safe global cell
       let captured = false;
-      if (!safeSquares.has(nextPos)) {
-        oppTokens.forEach((opPos, oi) => {
-          if (opPos === nextPos) {
-            oppTokens[oi] = 0;
-            captured = true;
-          }
-        });
+      if (nextPos >= 1 && nextPos <= 51) {
+        const myGlobal = (myOffset + nextPos - 1) % 52;
+        if (!SAFE_GLOBAL.has(myGlobal)) {
+          oppTokens.forEach((opPos, oi) => {
+            if (opPos >= 1 && opPos <= 51) {
+              const opGlobal = (oppOffset + opPos - 1) % 52;
+              if (opGlobal === myGlobal) {
+                oppTokens[oi] = 0;
+                captured = true;
+              }
+            }
+          });
+        }
       }
 
+      const reachedHome = nextPos === 57;
       state.rollReady = false;
       state.lastLog = captured
-        ? `💥 أكلت قطعة خصمك وأرجعتها للقاعدة!`
-        : nextPos === 25
-        ? `🏁 وصلت قطعة إلى خط النهاية!`
-        : `تحركت القطعة إلى الخانة ${nextPos}`;
+        ? "💥 أكلت حجر خصمك وأرجعته للقاعدة! دور إضافي!"
+        : reachedHome
+        ? "👑 وصل حجر إلى التاج! دور إضافي!"
+        : cur === 0
+        ? "🚀 خرج حجر جديد إلى الساحة!"
+        : roll === 6
+        ? "🎲 رقم 6! تحرّك الحجر ولك دور إضافي!"
+        : `تحرك الحجر #${idx + 1} (${roll} خطوات)`;
 
-      if (myTokens[0] === 25 && myTokens[1] === 25) {
+      if (myTokens.every((p) => p === 57)) {
         return { winner: isHost ? hostId : guestId };
       }
-      // Bonus turn on 6 or capture
-      if (roll !== 6 && !captured) {
+
+      // Bonus turn on 6, capture, or reaching home
+      if (roll !== 6 && !captured && !reachedHome) {
+        state.sixStreak = 0;
         state.turn = isHost ? "guest" : "host";
       }
       return { winner: null };

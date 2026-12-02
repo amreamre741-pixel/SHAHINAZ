@@ -63,7 +63,7 @@ interface ArenaMatch {
 }
 
 const GAMES: { id: GameType; emoji: string; title: string; desc: string }[] = [
-  { id: "ludo", emoji: "🎲", title: "لودو سريعة", desc: "قطعتان + أكل الخصم" },
+  { id: "ludo", emoji: "🎲", title: "لودو كلاسيك 👑", desc: "4 أحجار + لوحة حقيقية" },
   { id: "domino", emoji: "🀄", title: "دومينو DZ", desc: "7 قطع مقهى جزائري" },
   { id: "penalty", emoji: "⚽", title: "ركلات الترجيح", desc: "6 ركلات ضد الحارس" },
   { id: "battleship", emoji: "⚓", title: "معركة السفن", desc: "أغرق 4 سفن مخفية" },

@@ -1,5 +1,6 @@
 import React, { useEffect, useRef, useState } from "react";
 import { ActivityIndicator, ScrollView, StyleSheet, Text, TouchableOpacity, View } from "react-native";
+import RealLudoBoard from "./RealLudoBoard";
 
 interface ProBoardProps {
   gameType: "ludo" | "domino" | "battleship" | "checkers" | "math";
@@ -40,92 +41,24 @@ export default function ArenaProBoards({
     mathStartRef.current = Date.now();
   }, [gameType]);
 
-  // 1) LUDO EXPRESS (2 tokens each, 24-cell track)
+  // 1) REAL 15x15 CLASSIC LUDO (4 tokens each, 52-cell ring + home stretch)
   if (gameType === "ludo") {
-    const myTokens: number[] = (isHost ? st.hostTokens : st.guestTokens) || [1, 0];
-    const oppTokens: number[] = (isHost ? st.guestTokens : st.hostTokens) || [1, 0];
     return (
-      <View style={[styles.card, { backgroundColor: theme.surface, borderColor: theme.borderGlow, gap: 12 }]}>
-        <View style={styles.rowBetween}>
-          <Text style={{ color: myTurn ? "#34D399" : theme.primary, fontWeight: "900", fontSize: 13.5 }}>
-            {myTurn ? "🎲 دورك الآن!" : "⏳ دور خصمك..."}
-          </Text>
-          <Text style={{ color: "#F59E0B", fontWeight: "900", fontSize: 15 }}>
-            النرد: {st.lastRoll ? `🎲 ${st.lastRoll}` : "—"}
-          </Text>
-        </View>
-        {!!st.lastLog && (
-          <Text style={{ color: theme.muted, fontSize: 11.5, textAlign: "center", fontWeight: "700" }}>{st.lastLog}</Text>
-        )}
-
-        {/* Compact 24-step Track Progress */}
-        <View style={styles.ludoTrack}>
-          {Array.from({ length: 25 }, (_, i) => {
-            const pos = i + 1;
-            const hasMine = myTokens.includes(pos);
-            const hasOpp = oppTokens.includes(pos);
-            const isSafe = pos === 1 || pos === 8 || pos === 13 || pos === 20 || pos === 25;
-            return (
-              <View
-                key={pos}
-                style={[
-                  styles.ludoCell,
-                  {
-                    backgroundColor:
-                      pos === 25 ? "rgba(16,185,129,0.28)" : isSafe ? "rgba(245,198,92,0.16)" : theme.surface2,
-                    borderColor: hasMine ? "#34D399" : hasOpp ? "#EF4444" : theme.border,
-                  },
-                ]}
-              >
-                <Text style={{ fontSize: 11, fontWeight: "900", color: theme.text }}>
-                  {hasMine && hasOpp ? "⚔️" : hasMine ? "🟢" : hasOpp ? "🔴" : pos === 25 ? "🏁" : isSafe ? "⭐" : pos}
-                </Text>
-              </View>
-            );
-          })}
-        </View>
-
-        {myTurn && !st.rollReady && (
-          <TouchableOpacity
-            onPress={() => onMove({ action: "roll" })}
-            style={[styles.actionBtn, { backgroundColor: theme.primarySoft, borderColor: theme.primary }]}
-          >
-            <Text style={{ color: theme.primary, fontWeight: "900", fontSize: 15 }}>🎲 ارمِ النرد الآن!</Text>
-          </TouchableOpacity>
-        )}
-
-        {myTurn && st.rollReady && (
-          <View style={{ flexDirection: "row-reverse", gap: 8 }}>
-            {myTokens.map((pos, idx) => {
-              const disabled = pos === 25 || (pos === 0 && st.lastRoll !== 6);
-              return (
-                <TouchableOpacity
-                  key={idx}
-                  disabled={disabled}
-                  onPress={() => onMove({ action: "move", tokenIdx: idx })}
-                  style={[
-                    styles.actionBtn,
-                    {
-                      flex: 1,
-                      opacity: disabled ? 0.4 : 1,
-                      backgroundColor: "rgba(16,185,129,0.2)",
-                      borderColor: "#10B981",
-                    },
-                  ]}
-                >
-                  <Text style={{ color: "#34D399", fontWeight: "900", fontSize: 12.5 }}>
-                    🟢 قطعة #{idx + 1} ({pos === 0 ? "القاعدة" : pos === 25 ? "وصلت 🏁" : `خانة ${pos}`})
-                  </Text>
-                </TouchableOpacity>
-              );
-            })}
-          </View>
-        )}
-
-        <TouchableOpacity onPress={onForfeit} style={{ alignSelf: "center" }}>
-          <Text style={{ color: "#FCA5A5", fontSize: 12, fontWeight: "700" }}>🏳️ انسحاب</Text>
-        </TouchableOpacity>
-      </View>
+      <RealLudoBoard
+        hostTokens={Array.isArray(st.hostTokens) ? st.hostTokens : [0, 0, 0, 0]}
+        guestTokens={Array.isArray(st.guestTokens) ? st.guestTokens : [0, 0, 0, 0]}
+        turn={st.turn === "guest" ? "guest" : "host"}
+        lastRoll={Number(st.lastRoll || 0)}
+        rollReady={Boolean(st.rollReady)}
+        lastLog={st.lastLog}
+        isHost={isHost}
+        theme={theme}
+        hostLabel={isHost ? "أنت 🔴" : "المضيف 🔴"}
+        guestLabel={!isHost ? "أنت 🟡" : "الضيف 🟡"}
+        onRoll={() => onMove({ action: "roll" })}
+        onMoveToken={(tokenIdx) => onMove({ action: "move", tokenIdx })}
+        onForfeit={onForfeit}
+      />
     );
   }
 
