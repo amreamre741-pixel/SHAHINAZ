@@ -18,6 +18,7 @@ import { apiFetch } from "../services/api";
 import ArenaExtraBoards from "./ArenaExtraBoards";
 import ArenaProBoards from "./ArenaProBoards";
 import ArenaBotPractice from "./ArenaBotPractice";
+import { gameSounds } from "../services/ludoSounds";
 
 type GameType =
   | "xo"
@@ -260,11 +261,23 @@ export default function ArenaModal({ visible, onClose }: { visible: boolean; onC
   async function handleMove(body: Record<string, any>) {
     if (!token || !activeMatch) return;
     try {
+      const gt = activeMatch.gameType;
+      if (gt === "connect4") gameSounds.drop();
+      else if (gt === "penalty") gameSounds.kick();
+      else if (gt === "memory") gameSounds.flip();
+      else if (gt !== "ludo") gameSounds.tap();
+
       const data = await apiFetch<any>(`/api/arena/match/${activeMatch.id}/move`, token, {
         method: "POST",
         body: JSON.stringify(body),
       });
-      if (data?.match) setActiveMatch(data.match);
+      if (data?.match) {
+        setActiveMatch(data.match);
+        if (data.match.status === "FINISHED") {
+          if (data.match.winnerId === currentUser?.id) gameSounds.win();
+          else if (data.match.winnerId && data.match.winnerId !== "DRAW") gameSounds.lose();
+        }
+      }
       if (data?.wallet) applyServerWallet(data.wallet);
     } catch (err) {
       Alert.alert("تنبيه", err instanceof Error ? err.message : "تعذر تنفيذ الحركة");
@@ -629,7 +642,7 @@ export default function ArenaModal({ visible, onClose }: { visible: boolean; onC
                       🤖 تحدّى روبوت شاهيناز الآن (لعب فوري!)
                     </Text>
                     <Text style={{ color: "#A5B4FC", fontSize: 11, marginTop: 2 }}>
-                      العب وحدك ضد الذكاء الاصطناعي في أي وقت · كل فوز = +25 🪙
+                      العب مجاناً ضد الذكاء الاصطناعي في أي وقت · بدون عملات 🎮
                     </Text>
                   </View>
                   <View style={{ backgroundColor: "#F5C65C", paddingHorizontal: 12, paddingVertical: 7, borderRadius: 999 }}>

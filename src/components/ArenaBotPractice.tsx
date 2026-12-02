@@ -1,29 +1,66 @@
-import React, { useEffect, useState } from "react";
-import { Alert, StyleSheet, Text, TouchableOpacity, View } from "react-native";
+import React, { useEffect, useRef, useState } from "react";
+import { Animated, ScrollView, StyleSheet, Text, TouchableOpacity, View } from "react-native";
 import { LinearGradient } from "expo-linear-gradient";
+import { Ionicons } from "@expo/vector-icons";
 import type { AppTheme } from "../theme";
-import { apiFetch } from "../services/api";
 import RealLudoBoard from "./RealLudoBoard";
+import { gameSounds, getLudoMuted, setLudoMuted } from "../services/ludoSounds";
 
-type BotMode = "ludo" | "xo" | "rps" | "math";
+type BotMode = "ludo" | "connect4" | "penalty" | "memory" | "xo" | "rps" | "math";
 
 const SAFE_GLOBAL = new Set([0, 8, 13, 21, 26, 34, 39, 47]);
+const MEMORY_ICONS = ["👑", "💎", "🔥", "⚡", "🦁", "🚀"];
+
+function makeMemoryDeck() {
+  const deck = [...MEMORY_ICONS, ...MEMORY_ICONS]
+    .sort(() => Math.random() - 0.5)
+    .map((emoji, idx) => ({ id: idx, emoji, flipped: false, matched: false }));
+  return deck;
+}
+
+function checkC4Winner(b: string[]): "R" | "Y" | "DRAW" | null {
+  const R = 6;
+  const C = 7;
+  const dirs = [
+    [0, 1],
+    [1, 0],
+    [1, 1],
+    [1, -1],
+  ];
+  for (let r = 0; r < R; r++) {
+    for (let c = 0; c < C; c++) {
+      const v = b[r * C + c];
+      if (!v) continue;
+      for (const [dr, dc] of dirs) {
+        let count = 1;
+        for (let k = 1; k < 4; k++) {
+          const nr = r + dr * k;
+          const nc = c + dc * k;
+          if (nr >= 0 && nr < R && nc >= 0 && nc < C && b[nr * C + nc] === v) count++;
+          else break;
+        }
+        if (count === 4) return v as "R" | "Y";
+      }
+    }
+  }
+  if (b.every((x) => x !== "")) return "DRAW";
+  return null;
+}
 
 export default function ArenaBotPractice({
   theme,
-  token,
-  onPointsUpdated,
   onClose,
 }: {
   theme: AppTheme;
-  token: string | null;
-  onPointsUpdated: (pts: number) => void;
+  token?: string | null;
+  onPointsUpdated?: (pts: number) => void;
   onClose: () => void;
 }) {
   const [mode, setMode] = useState<BotMode>("ludo");
-  const [ludoFullOpen, setLudoFullOpen] = useState(true);
+  const [muted, setMuted] = useState(getLudoMuted());
+  const [ludoFullOpen, setLudoFullOpen] = useState(false);
 
-  // Solo Ludo vs Bot state
+  // 1) Ludo vs AI
   const [ludo, setLudo] = useState({
     hostTokens: [0, 0, 0, 0],
     guestTokens: [0, 0, 0, 0],
@@ -35,17 +72,42 @@ export default function ArenaBotPractice({
     winner: null as "host" | "guest" | null,
   });
 
-  // XO state
+  // 2) Connect-4 vs AI
+  const [c4Board, setC4Board] = useState<string[]>(Array(42).fill(""));
+  const [c4Turn, setC4Turn] = useState<"R" | "Y">("R");
+  const [c4Winner, setC4Winner] = useState<"R" | "Y" | "DRAW" | null>(null);
+
+  // 3) Penalty Shootout vs AI
+  const [penRound, setPenRound] = useState(1);
+  const [penScore, setPenScore] = useState({ me: 0, bot: 0 });
+  const [penKeeperDir, setPenKeeperDir] = useState<"left" | "center" | "right">("center");
+  const [penBallDir, setPenBallDir] = useState<"left" | "center" | "right" | null>(null);
+  const [penMsg, setPenMsg] = useState("⚽ اختر زاوية التسديد في المرمى!");
+  const ballAnim = useRef(new Animated.Value(0)).current;
+
+  // 4) Memory Cards
+  const [cards, setCards] = useState(() => makeMemoryDeck());
+  const [picked, setPicked] = useState<number[]>([]);
+  const [moves, setMoves] = useState(0);
+  const [memLock, setMemLock] = useState(false);
+
+  // 5) XO
   const [xoBoard, setXoBoard] = useState<string[]>(Array(9).fill(""));
   const [xoResult, setXoResult] = useState<"WIN" | "LOSE" | "DRAW" | null>(null);
 
-  // RPS state
-  const [rpsScore, setRpsScore] = useState({ me: 0, bot: 0, round: 1, lastNote: "اختر حجر أو ورقة أو مقص!" });
+  // 6) RPS
+  const [rpsScore, setRpsScore] = useState({ me: 0, bot: 0, lastNote: "اختر حجر أو ورقة أو مقص!" });
 
-  // Math state
+  // 7) Speed Math
   const [mathQ, setMathQ] = useState(() => makeMathQuestion());
   const [mathScore, setMathScore] = useState(0);
   const [mathDone, setMathDone] = useState(false);
+
+  function toggleMute() {
+    const next = !muted;
+    setMuted(next);
+    setLudoMuted(next);
+  }
 
   function makeMathQuestion() {
     const a = Math.floor(11 + Math.random() * 29);
@@ -63,129 +125,7 @@ export default function ArenaBotPractice({
     };
   }
 
-  async function grantBotWinReward() {
-    if (!token) {
-      Alert.alert("🎉 فزت على الروبوت!", "أحسنت! سجّل الدخول بحسابك لحفظ مكافأة +25 🪙 في رصيدك الدائم.");
-      return;
-    }
-    try {
-      const res = await apiFetch<{ ok: boolean; reward?: number; wallet?: { points: number } }>(
-        "/api/arena/bot-reward",
-        token,
-        { method: "POST" }
-      );
-      if (typeof res?.wallet?.points === "number") {
-        onPointsUpdated(res.wallet.points);
-      }
-      Alert.alert("🏆 انتصار على الروبوت الذكي!", "تم إضافة +25 🪙 إلى محفظتك تلقائياً!");
-    } catch {}
-  }
-
-  function checkXo(b: string[]): "X" | "O" | "DRAW" | null {
-    const lines = [
-      [0, 1, 2],
-      [3, 4, 5],
-      [6, 7, 8],
-      [0, 3, 6],
-      [1, 4, 7],
-      [2, 5, 8],
-      [0, 4, 8],
-      [2, 4, 6],
-    ];
-    for (const [a, c, d] of lines) {
-      if (b[a] && b[a] === b[c] && b[a] === b[d]) return b[a] as "X" | "O";
-    }
-    return b.every(Boolean) ? "DRAW" : null;
-  }
-
-  function handleXoMove(idx: number) {
-    if (xoResult || xoBoard[idx]) return;
-    const next = [...xoBoard];
-    next[idx] = "X";
-    const w1 = checkXo(next);
-    if (w1 === "X") {
-      setXoBoard(next);
-      setXoResult("WIN");
-      grantBotWinReward();
-      return;
-    }
-    if (w1 === "DRAW") {
-      setXoBoard(next);
-      setXoResult("DRAW");
-      return;
-    }
-    // Smart Bot move: win if possible, block X, center, else random
-    const empty = next.map((v, i) => (!v ? i : -1)).filter((i) => i >= 0);
-    let pick = empty[0];
-    for (const sym of ["O", "X"]) {
-      const found = empty.find((pos) => {
-        const test = [...next];
-        test[pos] = sym;
-        return checkXo(test) === sym;
-      });
-      if (found !== undefined) {
-        pick = found;
-        break;
-      }
-    }
-    if (pick === empty[0] && next[4] === "") pick = 4;
-    else if (pick === empty[0] && Math.random() < 0.7) pick = empty[Math.floor(Math.random() * empty.length)];
-    next[pick] = "O";
-    setXoBoard(next);
-    const w2 = checkXo(next);
-    if (w2 === "O") setXoResult("LOSE");
-    else if (w2 === "DRAW") setXoResult("DRAW");
-  }
-
-  function playRps(pick: "rock" | "paper" | "scissors") {
-    if (rpsScore.me >= 2 || rpsScore.bot >= 2) return;
-    const opts = ["rock", "paper", "scissors"] as const;
-    const labels: Record<string, string> = { rock: "🪨 حجر", paper: "📄 ورقة", scissors: "✂️ مقص" };
-    const bot = opts[Math.floor(Math.random() * 3)];
-    let mePts = rpsScore.me;
-    let botPts = rpsScore.bot;
-    let status = "تعادل الجولة!";
-    if (
-      (pick === "rock" && bot === "scissors") ||
-      (pick === "paper" && bot === "rock") ||
-      (pick === "scissors" && bot === "paper")
-    ) {
-      mePts += 1;
-      status = "أنت ربحت الجولة 🔥";
-    } else if (pick !== bot) {
-      botPts += 1;
-      status = "الروبوت كسب الجولة 🤖";
-    }
-    setRpsScore({
-      me: mePts,
-      bot: botPts,
-      round: rpsScore.round + 1,
-      lastNote: `أنت: ${labels[pick]} | الروبوت: ${labels[bot]} ← ${status}`,
-    });
-    if (mePts >= 2) grantBotWinReward();
-  }
-
-  function answerMath(val: number) {
-    if (mathDone) return;
-    if (val === mathQ.ans) {
-      const nextScore = mathScore + 1;
-      setMathScore(nextScore);
-      if (nextScore >= 5) {
-        setMathDone(true);
-        grantBotWinReward();
-        return;
-      }
-    } else {
-      Alert.alert("إجابة خاطئة", `الجواب الصحيح كان ${mathQ.ans} — حاول في السؤال التالي!`);
-    }
-    setMathQ(makeMathQuestion());
-  }
-
-  useEffect(() => {
-    setXoBoard(Array(9).fill(""));
-    setXoResult(null);
-  }, [mode]);
-
+  // ===== LUDO LOGIC =====
   const canLudoMove = (pos: number, roll: number) => (pos === 0 ? roll === 6 : pos < 57 && pos + roll <= 57);
 
   function applyLudoMove(side: "host" | "guest", idx: number, curState = ludo) {
@@ -216,7 +156,7 @@ export default function ArenaBotPractice({
     const bonus = roll === 6 || captured || reachedHome;
     const nextTurn: "host" | "guest" = won ? side : bonus ? side : side === "host" ? "guest" : "host";
 
-    const nextState = {
+    setLudo({
       hostTokens: side === "host" ? my : opp,
       guestTokens: side === "guest" ? my : opp,
       turn: nextTurn,
@@ -235,9 +175,7 @@ export default function ArenaBotPractice({
         ? "🚀 خرج حجر جديد إلى الساحة!"
         : `تحرّك الحجر ${roll} خطوات`,
       winner: won ? side : null,
-    };
-    setLudo(nextState);
-    if (won && side === "host") void grantBotWinReward();
+    });
   }
 
   function handleLudoChat(text: string) {
@@ -262,6 +200,7 @@ export default function ArenaBotPractice({
     const roll = Math.floor(1 + Math.random() * 6);
     const canMove = ludo.hostTokens.some((p) => canLudoMove(p, roll));
     if (!canMove) {
+      gameSounds.wrong();
       setLudo((s) => ({
         ...s,
         lastRoll: roll,
@@ -279,14 +218,11 @@ export default function ArenaBotPractice({
     }
   }
 
-  // Smart AI turn for Solo Ludo
   useEffect(() => {
-    if (mode !== "ludo" || ludo.turn !== "guest" || ludo.winner) return;
+    if (mode !== "ludo" || ludo.turn !== "guest" || ludo.winner || !ludoFullOpen) return;
     const t = setTimeout(() => {
       const roll = Math.floor(1 + Math.random() * 6);
-      const valid = ludo.guestTokens
-        .map((pos, idx) => ({ pos, idx }))
-        .filter((x) => canLudoMove(x.pos, roll));
+      const valid = ludo.guestTokens.map((pos, idx) => ({ pos, idx })).filter((x) => canLudoMove(x.pos, roll));
       if (valid.length === 0) {
         setLudo((s) => ({
           ...s,
@@ -297,7 +233,6 @@ export default function ArenaBotPractice({
         }));
         return;
       }
-      // Prefer: home (57) -> capture -> leave base (0) -> furthest token
       const pick =
         valid.find((x) => x.pos + roll === 57) ||
         valid.find((x) => {
@@ -308,34 +243,252 @@ export default function ArenaBotPractice({
         }) ||
         valid.find((x) => x.pos === 0) ||
         valid.sort((a, b) => b.pos - a.pos)[0];
-
       applyLudoMove("guest", pick.idx, { ...ludo, lastRoll: roll, rollReady: true });
     }, 850);
     return () => clearTimeout(t);
-  }, [mode, ludo.turn, ludo.rollReady, ludo.winner, JSON.stringify(ludo.guestTokens), JSON.stringify(ludo.hostTokens)]);
+  }, [mode, ludoFullOpen, ludo.turn, ludo.rollReady, ludo.winner, JSON.stringify(ludo.guestTokens), JSON.stringify(ludo.hostTokens)]);
+
+  // ===== CONNECT-4 LOGIC =====
+  function dropC4(col: number) {
+    if (c4Turn !== "R" || c4Winner) return;
+    const next = [...c4Board];
+    let placedRow = -1;
+    for (let r = 5; r >= 0; r--) {
+      if (!next[r * 7 + col]) {
+        next[r * 7 + col] = "R";
+        placedRow = r;
+        break;
+      }
+    }
+    if (placedRow === -1) return;
+    gameSounds.drop();
+    setC4Board(next);
+    const w = checkC4Winner(next);
+    if (w) {
+      setC4Winner(w);
+      if (w === "R") gameSounds.win();
+      return;
+    }
+    setC4Turn("Y");
+    setTimeout(() => {
+      const availCols = [0, 1, 2, 3, 4, 5, 6].filter((c) => !next[c]);
+      if (availCols.length === 0) return;
+      // Smart AI: try winning move, then block player, else center/random
+      let pickCol = availCols[Math.floor(Math.random() * availCols.length)];
+      for (const sym of ["Y", "R"]) {
+        for (const c of availCols) {
+          const sim = [...next];
+          for (let r = 5; r >= 0; r--) {
+            if (!sim[r * 7 + c]) { sim[r * 7 + c] = sym; break; }
+          }
+          if (checkC4Winner(sim) === sym) { pickCol = c; break; }
+        }
+        if (pickCol !== undefined && next[pickCol] === "") {
+          // check if found
+          const sim = [...next];
+          for (let r = 5; r >= 0; r--) { if (!sim[r * 7 + pickCol]) { sim[r * 7 + pickCol] = sym; break; } }
+          if (checkC4Winner(sim) === sym) break;
+        }
+      }
+      const afterBot = [...next];
+      for (let r = 5; r >= 0; r--) {
+        if (!afterBot[r * 7 + pickCol]) {
+          afterBot[r * 7 + pickCol] = "Y";
+          break;
+        }
+      }
+      gameSounds.drop();
+      setC4Board(afterBot);
+      const bw = checkC4Winner(afterBot);
+      if (bw) {
+        setC4Winner(bw);
+        if (bw === "Y") gameSounds.lose();
+      } else {
+        setC4Turn("R");
+      }
+    }, 450);
+  }
+
+  // ===== PENALTY LOGIC =====
+  function shootPenalty(dir: "left" | "center" | "right") {
+    if (penRound > 5 || penBallDir) return;
+    gameSounds.kick();
+    const dirs: ("left" | "center" | "right")[] = ["left", "center", "right"];
+    const keeper = dirs[Math.floor(Math.random() * 3)];
+    setPenBallDir(dir);
+    setPenKeeperDir(keeper);
+    ballAnim.setValue(0);
+    Animated.timing(ballAnim, { toValue: 1, duration: 420, useNativeDriver: true }).start(() => {
+      const scored = dir !== keeper;
+      if (scored) {
+        gameSounds.goal();
+        setPenScore((s) => ({ ...s, me: s.me + 1 }));
+        setPenMsg("⚽ جوووول! تسديدة صاروخية في الشباك! 🔥");
+      } else {
+        gameSounds.save();
+        setPenScore((s) => ({ ...s, bot: s.bot + 1 }));
+        setPenMsg("🧤 تصدى الحارس للكرة!");
+      }
+      setTimeout(() => {
+        setPenBallDir(null);
+        setPenKeeperDir("center");
+        setPenRound((r) => r + 1);
+      }, 950);
+    });
+  }
+
+  // ===== MEMORY LOGIC =====
+  function flipCard(idx: number) {
+    if (memLock || cards[idx].flipped || cards[idx].matched) return;
+    gameSounds.flip();
+    const nextCards = cards.map((c, i) => (i === idx ? { ...c, flipped: true } : c));
+    setCards(nextCards);
+    const nextPicked = [...picked, idx];
+    setPicked(nextPicked);
+
+    if (nextPicked.length === 2) {
+      setMoves((m) => m + 1);
+      setMemLock(true);
+      const [a, b] = nextPicked;
+      if (nextCards[a].emoji === nextCards[b].emoji) {
+        setTimeout(() => {
+          const matchedDeck = nextCards.map((c, i) => (i === a || i === b ? { ...c, matched: true } : c));
+          setCards(matchedDeck);
+          setPicked([]);
+          setMemLock(false);
+          if (matchedDeck.every((c) => c.matched)) gameSounds.win();
+          else gameSounds.match();
+        }, 280);
+      } else {
+        setTimeout(() => {
+          setCards(nextCards.map((c, i) => (i === a || i === b ? { ...c, flipped: false } : c)));
+          setPicked([]);
+          setMemLock(false);
+        }, 700);
+      }
+    }
+  }
+
+  // ===== XO LOGIC =====
+  function checkXoWinner(b: string[]): "X" | "O" | "DRAW" | null {
+    const lines = [
+      [0, 1, 2], [3, 4, 5], [6, 7, 8],
+      [0, 3, 6], [1, 4, 7], [2, 5, 8],
+      [0, 4, 8], [2, 4, 6],
+    ];
+    for (const [a, c, d] of lines) {
+      if (b[a] && b[a] === b[c] && b[a] === b[d]) return b[a] as "X" | "O";
+    }
+    if (b.every((x) => x !== "")) return "DRAW";
+    return null;
+  }
+
+  function handleXoMove(idx: number) {
+    if (xoBoard[idx] || xoResult) return;
+    gameSounds.tap();
+    const next = [...xoBoard];
+    next[idx] = "X";
+    const w1 = checkXoWinner(next);
+    if (w1) {
+      setXoBoard(next);
+      setXoResult(w1 === "X" ? "WIN" : "DRAW");
+      if (w1 === "X") gameSounds.win();
+      return;
+    }
+    const empty = next.map((v, i) => (v === "" ? i : -1)).filter((i) => i !== -1);
+    const findBest = (sym: string) =>
+      empty.find((i) => {
+        const copy = [...next];
+        copy[i] = sym;
+        return checkXoWinner(copy) === sym;
+      });
+    const botPick = findBest("O") ?? findBest("X") ?? (empty.includes(4) ? 4 : empty[Math.floor(Math.random() * empty.length)]);
+    if (botPick !== undefined) next[botPick] = "O";
+    const w2 = checkXoWinner(next);
+    setXoBoard(next);
+    if (w2) {
+      setXoResult(w2 === "O" ? "LOSE" : "DRAW");
+      if (w2 === "O") gameSounds.lose();
+    }
+  }
+
+  // ===== RPS LOGIC =====
+  function playRps(pick: "rock" | "paper" | "scissors") {
+    if (rpsScore.me >= 2 || rpsScore.bot >= 2) return;
+    gameSounds.tap();
+    const opts: ("rock" | "paper" | "scissors")[] = ["rock", "paper", "scissors"];
+    const bot = opts[Math.floor(Math.random() * 3)];
+    let myPts = rpsScore.me;
+    let botPts = rpsScore.bot;
+    const win =
+      (pick === "rock" && bot === "scissors") ||
+      (pick === "paper" && bot === "rock") ||
+      (pick === "scissors" && bot === "paper");
+    if (win) { myPts += 1; gameSounds.match(); }
+    else if (pick !== bot) { botPts += 1; gameSounds.wrong(); }
+    const labels = { rock: "🪨 حجر", paper: "📄 ورقة", scissors: "✂️ مقص" };
+    const status = win ? "فزت بالجولة! 🔥" : pick === bot ? "تعادل! 🤝" : "فاز الروبوت 🤖";
+    setRpsScore({ me: myPts, bot: botPts, lastNote: `أنت: ${labels[pick]} | الروبوت: ${labels[bot]} ← ${status}` });
+    if (myPts >= 2) gameSounds.win();
+    else if (botPts >= 2) gameSounds.lose();
+  }
+
+  // ===== MATH LOGIC =====
+  function answerMath(val: number) {
+    if (mathDone) return;
+    if (val === mathQ.ans) {
+      const next = mathScore + 1;
+      setMathScore(next);
+      if (next >= 5) {
+        setMathDone(true);
+        gameSounds.win();
+      } else {
+        gameSounds.match();
+        setMathQ(makeMathQuestion());
+      }
+    } else {
+      gameSounds.wrong();
+      setMathQ(makeMathQuestion());
+    }
+  }
+
+  const ballTranslateY = ballAnim.interpolate({ inputRange: [0, 1], outputRange: [0, -82] });
+  const ballTranslateX = ballAnim.interpolate({
+    inputRange: [0, 1],
+    outputRange: [0, penBallDir === "left" ? -78 : penBallDir === "right" ? 78 : 0],
+  });
 
   return (
     <View style={[styles.wrap, { backgroundColor: theme.surface, borderColor: theme.borderGlow }]}>
       <View style={styles.topRow}>
-        <TouchableOpacity onPress={onClose} style={[styles.exitPill, { backgroundColor: theme.surface2 }]}>
-          <Text style={{ color: theme.muted, fontSize: 11.5, fontWeight: "800" }}>✕ إغلاق التدريب</Text>
-        </TouchableOpacity>
+        <View style={{ flexDirection: "row", alignItems: "center", gap: 6 }}>
+          <TouchableOpacity onPress={onClose} style={[styles.exitPill, { backgroundColor: theme.surface2 }]}>
+            <Text style={{ color: theme.muted, fontSize: 11.5, fontWeight: "800" }}>✕ إغلاق</Text>
+          </TouchableOpacity>
+          <TouchableOpacity onPress={toggleMute} style={[styles.soundPill, { borderColor: theme.borderGlow }]}>
+            <Ionicons name={muted ? "volume-mute" : "volume-high"} size={16} color={theme.primary} />
+          </TouchableOpacity>
+        </View>
         <View style={{ alignItems: "flex-end" }}>
-          <Text style={{ color: theme.primary, fontWeight: "900", fontSize: 14.5 }}>🤖 وضع اللعب الفردي</Text>
-          <Text style={{ color: theme.success, fontSize: 11, fontWeight: "800" }}>العب الآن في أي وقت · الفوز = +25 🪙</Text>
+          <Text style={{ color: theme.primary, fontWeight: "900", fontSize: 14.5 }}>🎮 صالة الألعاب الفردية</Text>
+          <Text style={{ color: theme.success, fontSize: 11, fontWeight: "800" }}>لعب مجاني بالكامل · بدون عملات ✨</Text>
         </View>
       </View>
 
-      <View style={{ flexDirection: "row-reverse", gap: 6, flexWrap: "wrap" }}>
+      <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ gap: 6, flexDirection: "row-reverse" }}>
         {[
           { id: "ludo" as const, label: "🎲 لودو" },
+          { id: "connect4" as const, label: "🔴 4 على التوالي" },
+          { id: "penalty" as const, label: "⚽ ركلات الترجيح" },
+          { id: "memory" as const, label: "🃏 الذاكرة" },
           { id: "xo" as const, label: "❌⭕ إكس-أو" },
           { id: "rps" as const, label: "🪨 حجر ورقة" },
-          { id: "math" as const, label: "🧮 سرعة حساب" },
+          { id: "math" as const, label: "🧮 الحساب" },
         ].map((m) => (
           <TouchableOpacity
             key={m.id}
             onPress={() => {
+              gameSounds.tap();
               setMode(m.id);
               if (m.id === "ludo") setLudoFullOpen(true);
             }}
@@ -352,15 +505,18 @@ export default function ArenaBotPractice({
             </Text>
           </TouchableOpacity>
         ))}
-      </View>
+      </ScrollView>
 
+      {/* 1) LUDO */}
       {mode === "ludo" && (
         <View style={{ gap: 10, alignItems: "center", paddingVertical: 14 }}>
-          <TouchableOpacity
-            onPress={() => setLudoFullOpen(true)}
-            style={{ backgroundColor: theme.primary, paddingHorizontal: 22, paddingVertical: 12, borderRadius: 14 }}
-          >
-            <Text style={{ color: theme.btnText, fontWeight: "900", fontSize: 14 }}>🎲 فتح لودو بشاشة كاملة 👑</Text>
+          <Text style={{ color: theme.muted, fontSize: 12, textAlign: "center" }}>
+            لوحة 15×15 حقيقية بأحجار متحركة، أصوات، ودردشة ضد الذكاء الاصطناعي!
+          </Text>
+          <TouchableOpacity onPress={() => setLudoFullOpen(true)} style={{ width: "100%" }}>
+            <LinearGradient colors={theme.btnGrad} style={styles.launchFullBtn}>
+              <Text style={{ color: theme.btnText, fontWeight: "900", fontSize: 14.5 }}>🎲 دخول لودو بشاشة كاملة 👑</Text>
+            </LinearGradient>
           </TouchableOpacity>
           {ludoFullOpen && (
             <RealLudoBoard
@@ -385,6 +541,137 @@ export default function ArenaBotPractice({
         </View>
       )}
 
+      {/* 2) CONNECT-4 */}
+      {mode === "connect4" && (
+        <View style={{ alignItems: "center", gap: 10 }}>
+          <Text style={{ color: c4Winner ? "#34D399" : theme.primary, fontWeight: "900", fontSize: 13.5 }}>
+            {c4Winner === "R" ? "🏆 مبروك! فزت بـ 4 على التوالي!" : c4Winner === "Y" ? "🤖 فاز الروبوت!" : c4Winner === "DRAW" ? "🤝 تعادل!" : c4Turn === "R" ? "🔴 دورك — اضغط على أي عمود" : "🟡 الروبوت يفكر..."}
+          </Text>
+          <View style={styles.c4Frame}>
+            {Array.from({ length: 6 }, (_, r) => (
+              <View key={r} style={{ flexDirection: "row", gap: 5 }}>
+                {Array.from({ length: 7 }, (_, c) => {
+                  const val = c4Board[r * 7 + c];
+                  return (
+                    <TouchableOpacity
+                      key={c}
+                      onPress={() => dropC4(c)}
+                      style={[
+                        styles.c4Slot,
+                        {
+                          backgroundColor: val === "R" ? "#EF4444" : val === "Y" ? "#FACC15" : "#0F172A",
+                          borderColor: val ? "#fff" : "#334155",
+                        },
+                      ]}
+                    />
+                  );
+                })}
+              </View>
+            ))}
+          </View>
+          {c4Winner && (
+            <TouchableOpacity onPress={() => { setC4Board(Array(42).fill("")); setC4Turn("R"); setC4Winner(null); }}>
+              <LinearGradient colors={theme.btnGrad} style={styles.retryBtn}>
+                <Text style={{ color: theme.btnText, fontWeight: "900", fontSize: 12.5 }}>🔄 مباراة جديدة</Text>
+              </LinearGradient>
+            </TouchableOpacity>
+          )}
+        </View>
+      )}
+
+      {/* 3) PENALTY SHOOTOUT */}
+      {mode === "penalty" && (
+        <View style={{ alignItems: "center", gap: 10 }}>
+          <Text style={{ color: theme.text, fontWeight: "900", fontSize: 13.5 }}>
+            ⚽ أنت {penScore.me} — {penScore.bot} الحارس (الركلة {Math.min(5, penRound)} / 5)
+          </Text>
+          <LinearGradient colors={["#064E3B", "#047857", "#065F46"]} style={styles.pitchBox}>
+            <View style={styles.goalNet}>
+              <Text
+                style={{
+                  fontSize: 32,
+                  alignSelf: penKeeperDir === "left" ? "flex-start" : penKeeperDir === "right" ? "flex-end" : "center",
+                }}
+              >
+                🧤
+              </Text>
+            </View>
+            <Animated.Text
+              style={{
+                fontSize: 28,
+                marginTop: 48,
+                transform: [{ translateY: ballTranslateY }, { translateX: ballTranslateX }],
+              }}
+            >
+              ⚽
+            </Animated.Text>
+          </LinearGradient>
+          <Text style={{ color: "#FDE68A", fontSize: 12, fontWeight: "800", textAlign: "center" }}>{penMsg}</Text>
+          {penRound <= 5 ? (
+            <View style={{ flexDirection: "row-reverse", gap: 8, width: "100%" }}>
+              {[
+                { id: "right" as const, label: "➡️ يمين" },
+                { id: "center" as const, label: "⬆️ وسط" },
+                { id: "left" as const, label: "⬅️ يسار" },
+              ].map((d) => (
+                <TouchableOpacity
+                  key={d.id}
+                  disabled={Boolean(penBallDir)}
+                  onPress={() => shootPenalty(d.id)}
+                  style={[styles.choiceBtn, { backgroundColor: theme.surface2, borderColor: theme.borderGlow }]}
+                >
+                  <Text style={{ color: theme.text, fontWeight: "900", fontSize: 13 }}>{d.label}</Text>
+                </TouchableOpacity>
+              ))}
+            </View>
+          ) : (
+            <TouchableOpacity
+              onPress={() => { setPenRound(1); setPenScore({ me: 0, bot: 0 }); setPenMsg("⚽ اختر زاوية التسديد في المرمى!"); }}
+            >
+              <LinearGradient colors={theme.btnGrad} style={styles.retryBtn}>
+                <Text style={{ color: theme.btnText, fontWeight: "900", fontSize: 12.5 }}>
+                  {penScore.me > penScore.bot ? "🏆 فزت! العب مجدداً" : "🔄 جولة جديدة"}
+                </Text>
+              </LinearGradient>
+            </TouchableOpacity>
+          )}
+        </View>
+      )}
+
+      {/* 4) MEMORY CARDS */}
+      {mode === "memory" && (
+        <View style={{ alignItems: "center", gap: 10 }}>
+          <Text style={{ color: theme.primary, fontWeight: "900", fontSize: 13 }}>
+            🃏 المحاولات: {moves} · المطابقة: {cards.filter((c) => c.matched).length / 2} / 6
+          </Text>
+          <View style={styles.memGrid}>
+            {cards.map((c, idx) => (
+              <TouchableOpacity
+                key={c.id}
+                onPress={() => flipCard(idx)}
+                style={[
+                  styles.memCard,
+                  {
+                    backgroundColor: c.matched ? "rgba(34,197,94,0.25)" : c.flipped ? "#1E293B" : theme.surface2,
+                    borderColor: c.matched ? "#22C55E" : c.flipped ? theme.primary : theme.borderGlow,
+                  },
+                ]}
+              >
+                <Text style={{ fontSize: 26 }}>{c.flipped || c.matched ? c.emoji : "❔"}</Text>
+              </TouchableOpacity>
+            ))}
+          </View>
+          {cards.every((c) => c.matched) && (
+            <TouchableOpacity onPress={() => { setCards(makeMemoryDeck()); setPicked([]); setMoves(0); }}>
+              <LinearGradient colors={theme.btnGrad} style={styles.retryBtn}>
+                <Text style={{ color: theme.btnText, fontWeight: "900", fontSize: 12.5 }}>🏆 ممتاز! جولة جديدة</Text>
+              </LinearGradient>
+            </TouchableOpacity>
+          )}
+        </View>
+      )}
+
+      {/* 5) XO */}
       {mode === "xo" && (
         <View style={{ alignItems: "center", gap: 10 }}>
           <View style={styles.xoGrid}>
@@ -401,15 +688,10 @@ export default function ArenaBotPractice({
             ))}
           </View>
           {xoResult && (
-            <TouchableOpacity
-              onPress={() => {
-                setXoBoard(Array(9).fill(""));
-                setXoResult(null);
-              }}
-            >
+            <TouchableOpacity onPress={() => { setXoBoard(Array(9).fill("")); setXoResult(null); }}>
               <LinearGradient colors={theme.btnGrad} style={styles.retryBtn}>
                 <Text style={{ color: theme.btnText, fontWeight: "900", fontSize: 12.5 }}>
-                  {xoResult === "WIN" ? "🏆 فزت! العب جولة أخرى (+25 🪙)" : xoResult === "DRAW" ? "🤝 تعادل! أعد اللعب" : "🤖 فاز الروبوت! انتقم الآن"}
+                  {xoResult === "WIN" ? "🏆 فزت! العب جولة أخرى" : xoResult === "DRAW" ? "🤝 تعادل! أعد اللعب" : "🤖 فاز الروبوت! انتقم الآن"}
                 </Text>
               </LinearGradient>
             </TouchableOpacity>
@@ -417,6 +699,7 @@ export default function ArenaBotPractice({
         </View>
       )}
 
+      {/* 6) RPS */}
       {mode === "rps" && (
         <View style={{ alignItems: "center", gap: 10 }}>
           <Text style={{ color: theme.text, fontWeight: "900", fontSize: 14 }}>
@@ -440,10 +723,10 @@ export default function ArenaBotPractice({
             ))}
           </View>
           {(rpsScore.me >= 2 || rpsScore.bot >= 2) && (
-            <TouchableOpacity onPress={() => setRpsScore({ me: 0, bot: 0, round: 1, lastNote: "جولة جديدة!" })}>
+            <TouchableOpacity onPress={() => setRpsScore({ me: 0, bot: 0, lastNote: "جولة جديدة!" })}>
               <LinearGradient colors={theme.btnGrad} style={styles.retryBtn}>
                 <Text style={{ color: theme.btnText, fontWeight: "900", fontSize: 12.5 }}>
-                  {rpsScore.me >= 2 ? "🏆 مبروك +25 🪙! العب مجدداً" : "🔄 جولة جديدة"}
+                  {rpsScore.me >= 2 ? "🏆 مبروك! العب مجدداً" : "🔄 جولة جديدة"}
                 </Text>
               </LinearGradient>
             </TouchableOpacity>
@@ -451,10 +734,11 @@ export default function ArenaBotPractice({
         </View>
       )}
 
+      {/* 7) MATH */}
       {mode === "math" && (
         <View style={{ alignItems: "center", gap: 10 }}>
           <Text style={{ color: theme.primary, fontWeight: "900", fontSize: 13 }}>
-            التقدم نحو +25 🪙: {mathScore} / 5 إجابات صحيحة
+            التقدم: {mathScore} / 5 إجابات صحيحة
           </Text>
           <Text style={{ color: theme.text, fontSize: 22, fontWeight: "900" }}>{mathQ.text}</Text>
           <View style={{ flexDirection: "row-reverse", flexWrap: "wrap", gap: 8, justifyContent: "center" }}>
@@ -469,15 +753,9 @@ export default function ArenaBotPractice({
             ))}
           </View>
           {mathDone && (
-            <TouchableOpacity
-              onPress={() => {
-                setMathScore(0);
-                setMathDone(false);
-                setMathQ(makeMathQuestion());
-              }}
-            >
+            <TouchableOpacity onPress={() => { setMathScore(0); setMathDone(false); setMathQ(makeMathQuestion()); }}>
               <LinearGradient colors={theme.btnGrad} style={styles.retryBtn}>
-                <Text style={{ color: theme.btnText, fontWeight: "900", fontSize: 12.5 }}>🔄 تحدي حساب جديد (+25 🪙)</Text>
+                <Text style={{ color: theme.btnText, fontWeight: "900", fontSize: 12.5 }}>🏆 ممتاز! تحدي جديد</Text>
               </LinearGradient>
             </TouchableOpacity>
           )}
@@ -488,13 +766,22 @@ export default function ArenaBotPractice({
 }
 
 const styles = StyleSheet.create({
-  wrap: { borderRadius: 20, padding: 14, borderWidth: 1, gap: 12 },
+  wrap: { borderRadius: 18, borderWidth: 1, padding: 14, gap: 12 },
   topRow: { flexDirection: "row", justifyContent: "space-between", alignItems: "center" },
   exitPill: { paddingHorizontal: 10, paddingVertical: 5, borderRadius: 999 },
-  tab: { flex: 1, paddingVertical: 8, borderRadius: 12, borderWidth: 1, alignItems: "center" },
-  xoGrid: { width: 228, flexDirection: "row", flexWrap: "wrap", gap: 6 },
-  xoCell: { width: 72, height: 72, borderRadius: 14, borderWidth: 1, alignItems: "center", justifyContent: "center" },
-  retryBtn: { paddingHorizontal: 16, paddingVertical: 9, borderRadius: 999 },
-  rpsBtn: { width: 82, height: 76, borderRadius: 16, borderWidth: 1, alignItems: "center", justifyContent: "center", gap: 3 },
-  mathOpt: { width: "44%", paddingVertical: 12, borderRadius: 14, borderWidth: 1, alignItems: "center" },
+  soundPill: { width: 32, height: 32, borderRadius: 16, borderWidth: 1, alignItems: "center", justifyContent: "center" },
+  tab: { paddingHorizontal: 12, paddingVertical: 8, borderRadius: 12, borderWidth: 1, alignItems: "center" },
+  launchFullBtn: { borderRadius: 14, paddingVertical: 13, alignItems: "center" },
+  c4Frame: { backgroundColor: "#1D4ED8", padding: 8, borderRadius: 14, gap: 5, borderWidth: 2, borderColor: "#60A5FA" },
+  c4Slot: { width: 34, height: 34, borderRadius: 17, borderWidth: 1.5 },
+  pitchBox: { width: "100%", height: 155, borderRadius: 16, padding: 12, alignItems: "center", justifyContent: "space-between", borderWidth: 1.5, borderColor: "#34D399" },
+  goalNet: { width: "86%", height: 48, borderTopWidth: 3, borderLeftWidth: 3, borderRightWidth: 3, borderColor: "#fff", borderTopLeftRadius: 8, borderTopRightRadius: 8, paddingHorizontal: 10, justifyContent: "center" },
+  choiceBtn: { flex: 1, paddingVertical: 11, borderRadius: 12, borderWidth: 1, alignItems: "center" },
+  memGrid: { flexDirection: "row", flexWrap: "wrap", width: 256, gap: 8, justifyContent: "center" },
+  memCard: { width: 56, height: 56, borderRadius: 12, borderWidth: 1.5, alignItems: "center", justifyContent: "center" },
+  xoGrid: { flexDirection: "row", flexWrap: "wrap", width: 210, gap: 6, justifyContent: "center" },
+  xoCell: { width: 64, height: 64, borderRadius: 14, borderWidth: 1, alignItems: "center", justifyContent: "center" },
+  rpsBtn: { width: 82, height: 76, borderRadius: 14, borderWidth: 1, alignItems: "center", justifyContent: "center", gap: 4 },
+  mathOpt: { width: 96, paddingVertical: 12, borderRadius: 12, borderWidth: 1, alignItems: "center" },
+  retryBtn: { paddingHorizontal: 18, paddingVertical: 9, borderRadius: 12 },
 });

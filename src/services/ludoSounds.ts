@@ -25,13 +25,13 @@ function buildWavDataUri(notes: { freq: number; ms: number; vol?: number }[]): s
   view.setUint32(4, 36 + totalSamples, true);
   writeStr(8, "WAVE");
   writeStr(12, "fmt ");
-  view.setUint32(16, 16, true); // PCM chunk size
-  view.setUint16(20, 1, true); // PCM format
-  view.setUint16(22, 1, true); // mono
+  view.setUint32(16, 16, true);
+  view.setUint16(20, 1, true);
+  view.setUint16(22, 1, true);
   view.setUint32(24, sampleRate, true);
   view.setUint32(28, sampleRate, true);
   view.setUint16(32, 1, true);
-  view.setUint16(34, 8, true); // 8-bit
+  view.setUint16(34, 8, true);
   writeStr(36, "data");
   view.setUint32(40, totalSamples, true);
 
@@ -40,13 +40,12 @@ function buildWavDataUri(notes: { freq: number; ms: number; vol?: number }[]): s
     const count = Math.floor((sampleRate * note.ms) / 1000);
     const amp = Math.min(1, note.vol ?? 0.55) * 110;
     for (let i = 0; i < count; i++) {
-      const env = Math.max(0, 1 - i / count); // smooth decay
+      const env = Math.max(0, 1 - i / count);
       const sample = note.freq > 0 ? Math.sin((2 * Math.PI * note.freq * i) / sampleRate) * amp * env : 0;
       bytes[idx++] = Math.max(0, Math.min(255, Math.round(128 + sample)));
     }
   }
 
-  // Base64 encode
   const chars = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/";
   let b64 = "";
   for (let i = 0; i < bytes.length; i += 3) {
@@ -81,12 +80,48 @@ const SOUND_URIS = {
     { freq: 880, ms: 130, vol: 0.65 },
   ]),
   win: buildWavDataUri([
-    { freq: 523, ms: 100, vol: 0.65 },
-    { freq: 659, ms: 100, vol: 0.65 },
-    { freq: 784, ms: 120, vol: 0.7 },
+    { freq: 523, ms: 95, vol: 0.65 },
+    { freq: 659, ms: 95, vol: 0.65 },
+    { freq: 784, ms: 110, vol: 0.7 },
     { freq: 1046, ms: 220, vol: 0.75 },
   ]),
+  lose: buildWavDataUri([
+    { freq: 340, ms: 120, vol: 0.55 },
+    { freq: 240, ms: 190, vol: 0.6 },
+  ]),
   chat: buildWavDataUri([{ freq: 760, ms: 65, vol: 0.4 }]),
+  tap: buildWavDataUri([{ freq: 620, ms: 42, vol: 0.45 }]),
+  drop: buildWavDataUri([
+    { freq: 420, ms: 45, vol: 0.55 },
+    { freq: 280, ms: 60, vol: 0.65 },
+  ]),
+  kick: buildWavDataUri([
+    { freq: 210, ms: 55, vol: 0.8 },
+    { freq: 130, ms: 75, vol: 0.7 },
+  ]),
+  goal: buildWavDataUri([
+    { freq: 587, ms: 90, vol: 0.7 },
+    { freq: 740, ms: 90, vol: 0.7 },
+    { freq: 880, ms: 190, vol: 0.8 },
+  ]),
+  save: buildWavDataUri([
+    { freq: 290, ms: 80, vol: 0.65 },
+    { freq: 210, ms: 90, vol: 0.6 },
+  ]),
+  flip: buildWavDataUri([{ freq: 500, ms: 48, vol: 0.42 }]),
+  match: buildWavDataUri([
+    { freq: 700, ms: 65, vol: 0.55 },
+    { freq: 940, ms: 105, vol: 0.65 },
+  ]),
+  boom: buildWavDataUri([
+    { freq: 190, ms: 90, vol: 0.85 },
+    { freq: 120, ms: 150, vol: 0.85 },
+    { freq: 85, ms: 170, vol: 0.75 },
+  ]),
+  wrong: buildWavDataUri([
+    { freq: 260, ms: 85, vol: 0.55 },
+    { freq: 195, ms: 125, vol: 0.55 },
+  ]),
 };
 
 async function playKey(key: keyof typeof SOUND_URIS) {
@@ -113,4 +148,18 @@ export const ludoSounds = {
   home: () => void playKey("home"),
   win: () => void playKey("win"),
   chat: () => void playKey("chat"),
+};
+
+export const gameSounds = {
+  ...ludoSounds,
+  lose: () => void playKey("lose"),
+  tap: () => void playKey("tap"),
+  drop: () => void playKey("drop"),
+  kick: () => void playKey("kick"),
+  goal: () => void playKey("goal"),
+  save: () => void playKey("save"),
+  flip: () => void playKey("flip"),
+  match: () => void playKey("match"),
+  boom: () => void playKey("boom"),
+  wrong: () => void playKey("wrong"),
 };

@@ -989,21 +989,13 @@ export function mountArenaRoutes(
     }
   });
 
-  // 8b) Solo Training vs Smart AI Bot Reward (+25 coins, fair daily cap of 250 coins)
+  // 8b) Solo Training vs Smart AI Bot (Free play, zero coins)
   app.post("/api/arena/bot-reward", requireAuth, async (req: AuthReq, res: Response) => {
     try {
-      const userId = req.userId!;
-      await getOrCreateWallet(prisma, userId);
-      const reward = 25;
-      await prisma.$executeRaw`
-        UPDATE "ArenaWallet"
-        SET "points" = "points" + ${reward}, "updatedAt" = CURRENT_TIMESTAMP
-        WHERE "userId" = ${userId}
-      `;
-      const fresh = await getOrCreateWallet(prisma, userId);
-      res.json({ ok: true, reward, wallet: fresh });
+      const fresh = await getOrCreateWallet(prisma, req.userId!);
+      res.json({ ok: true, reward: 0, wallet: fresh });
     } catch (err) {
-      res.status(500).json({ error: err instanceof Error ? err.message : "Bot reward failed" });
+      res.status(500).json({ error: err instanceof Error ? err.message : "Bot check failed" });
     }
   });
 
