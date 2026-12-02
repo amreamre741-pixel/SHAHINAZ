@@ -679,24 +679,44 @@ export default function ArenaModal({ visible, onClose }: { visible: boolean; onC
                   return (
                     <TouchableOpacity
                       key={g.id}
-                      onPress={() => setSelectedGame(g.id)}
-                      style={[
-                        styles.gameCard,
-                        {
-                          flex: 0,
-                          width: "31.5%",
-                          backgroundColor: active ? theme.primarySoft : theme.surface,
-                          borderColor: active ? theme.primary : theme.border,
-                        },
-                      ]}
+                      activeOpacity={0.85}
+                      onPress={() => {
+                        gameSounds.tap();
+                        setSelectedGame(g.id);
+                      }}
+                      style={{ width: "31.5%" }}
                     >
-                      <Text style={{ fontSize: 21 }}>{g.emoji}</Text>
-                      <Text style={{ color: active ? theme.primary : theme.text, fontWeight: "900", fontSize: 11, textAlign: "center" }}>
-                        {g.title}
-                      </Text>
-                      <Text style={{ color: theme.muted, fontSize: 9.5, textAlign: "center" }} numberOfLines={1}>
-                        {g.desc}
-                      </Text>
+                      <LinearGradient
+                        colors={active ? ["#2B2108", "#17140A"] : [theme.surface, theme.surface2]}
+                        style={[
+                          styles.gameCard,
+                          {
+                            flex: 0,
+                            width: "100%",
+                            borderColor: active ? "#F5C451" : theme.border,
+                            borderWidth: active ? 1.8 : 1,
+                          },
+                        ]}
+                      >
+                        <View
+                          style={{
+                            width: 38,
+                            height: 38,
+                            borderRadius: 19,
+                            backgroundColor: active ? "rgba(245,196,81,0.22)" : "rgba(255,255,255,0.06)",
+                            alignItems: "center",
+                            justifyContent: "center",
+                          }}
+                        >
+                          <Text style={{ fontSize: 21 }}>{g.emoji}</Text>
+                        </View>
+                        <Text style={{ color: active ? "#FDE68A" : theme.text, fontWeight: "900", fontSize: 11, textAlign: "center" }}>
+                          {g.title}
+                        </Text>
+                        <Text style={{ color: theme.muted, fontSize: 9.5, textAlign: "center" }} numberOfLines={1}>
+                          {g.desc}
+                        </Text>
+                      </LinearGradient>
                     </TouchableOpacity>
                   );
                 })}

@@ -6,17 +6,31 @@ import { useApp } from "../store/AppContext";
 export function InAppToast() {
   const { notifications, theme } = useApp();
   const [visibleItem, setVisibleItem] = useState<{ id: string; emoji: string; text: string } | null>(null);
-  const lastSeenIdRef = useRef<string | null>(notifications[0]?.id || null);
+  const seenIdsRef = useRef<Set<string>>(new Set());
+  const primedRef = useRef(false);
   const translateY = useRef(new Animated.Value(-110)).current;
   const opacity = useRef(new Animated.Value(0)).current;
   const timerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
 
   useEffect(() => {
+    if (notifications.length === 0) return;
+
+    // On initial hydration, record all existing notifications without popping a toast
+    if (!primedRef.current) {
+      primedRef.current = true;
+      for (const n of notifications) seenIdsRef.current.add(n.id);
+      return;
+    }
+
     const latest = notifications[0];
-    if (!latest || latest.id === lastSeenIdRef.current) return;
-    lastSeenIdRef.current = latest.id;
+    if (!latest || latest.read || seenIdsRef.current.has(latest.id)) return;
+    seenIdsRef.current.add(latest.id);
 
     setVisibleItem({ id: latest.id, emoji: latest.emoji || "🔔", text: latest.text });
+  }, [notifications]);
+
+  useEffect(() => {
+    if (!visibleItem) return;
     if (timerRef.current) clearTimeout(timerRef.current);
 
     Animated.parallel([
@@ -26,12 +40,12 @@ export function InAppToast() {
 
     timerRef.current = setTimeout(() => {
       dismiss();
-    }, 3400);
+    }, 3200);
 
     return () => {
       if (timerRef.current) clearTimeout(timerRef.current);
     };
-  }, [notifications]);
+  }, [visibleItem?.id]);
 
   function dismiss() {
     Animated.parallel([

@@ -986,6 +986,7 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
 
   function markChatRead(chatId: string) {
     setChats((prev) => prev.map((ch) => (ch.id === chatId ? { ...ch, unread: 0 } : ch)));
+    markAllNotificationsRead();
   }
 
   function startChatWithUser(user: User): string {
