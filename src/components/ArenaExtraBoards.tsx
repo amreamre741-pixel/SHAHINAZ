@@ -1,5 +1,6 @@
 import React, { useEffect, useRef, useState } from "react";
 import { ActivityIndicator, StyleSheet, Text, TextInput, TouchableOpacity, View } from "react-native";
+import { LinearGradient } from "expo-linear-gradient";
 
 interface BoardProps {
   gameType: "penalty" | "connect4" | "mines" | "reflex" | "number" | "memory";
@@ -77,28 +78,37 @@ export default function ArenaExtraBoards({
     }
   }
 
-  // 1) PENALTY SHOOTOUT
+  // 1) PENALTY SHOOTOUT (Lush Stadium Pitch + Goal Net)
   if (gameType === "penalty") {
     const hostShoots = (st.round || 1) % 2 === 1;
     const amShooter = (isHost && hostShoots) || (!isHost && !hostShoots);
     const myPick = isHost ? st.hostPick : st.guestPick;
+    const lastHist = Array.isArray(st.history) && st.history.length > 0 ? st.history[st.history.length - 1] : null;
     return (
-      <View style={[styles.card, { backgroundColor: theme.surface, borderColor: theme.borderGlow, gap: 12 }]}>
+      <View style={[styles.card, { backgroundColor: "#042419", borderColor: "#34D399", gap: 12 }]}>
         <View style={styles.rowBetween}>
-          <Text style={{ color: theme.primary, fontWeight: "900", fontSize: 13 }}>
+          <Text style={{ color: "#6EE7B7", fontWeight: "900", fontSize: 13 }}>
             الركلة {st.round || 1} / {st.maxRounds || 6}
           </Text>
-          <Text style={{ color: theme.text, fontWeight: "900", fontSize: 14 }}>
-            ⚽ {st.hostScore || 0} - {st.guestScore || 0}
-          </Text>
+          <View style={styles.scorePill}>
+            <Text style={{ color: "#fff", fontWeight: "900", fontSize: 13.5 }}>
+              ⚽ {st.hostScore || 0} - {st.guestScore || 0}
+            </Text>
+          </View>
         </View>
-        <Text style={{ color: amShooter ? "#34D399" : "#38BDF8", fontWeight: "900", fontSize: 14, textAlign: "center" }}>
+        <LinearGradient colors={["#064E3B", "#047857", "#065F46"]} style={styles.pitchBox}>
+          <View style={styles.goalNet}>
+            <Text style={{ fontSize: 30, alignSelf: "center" }}>🧤</Text>
+          </View>
+          <Text style={{ fontSize: 28 }}>⚽</Text>
+        </LinearGradient>
+        <Text style={{ color: amShooter ? "#34D399" : "#38BDF8", fontWeight: "900", fontSize: 13.5, textAlign: "center" }}>
           {amShooter ? "⚽ دورك في التسديد! اختر زاوية المرمى" : "🧤 دورك كحارس مرمى! توقّع زاوية الخصم"}
         </Text>
         {myPick ? (
-          <View style={{ alignItems: "center", paddingVertical: 16, gap: 8 }}>
-            <ActivityIndicator color={theme.primary} />
-            <Text style={{ color: "#34D399", fontWeight: "800", fontSize: 13 }}>تم تثبيت اختيارك — بانتظار خصمك...</Text>
+          <View style={{ alignItems: "center", paddingVertical: 14, gap: 8 }}>
+            <ActivityIndicator color="#34D399" />
+            <Text style={{ color: "#6EE7B7", fontWeight: "800", fontSize: 13 }}>تم تثبيت اختيارك — بانتظار خصمك...</Text>
           </View>
         ) : (
           <View style={{ flexDirection: "row-reverse", gap: 8 }}>
@@ -106,21 +116,17 @@ export default function ArenaExtraBoards({
               <TouchableOpacity
                 key={d.id}
                 onPress={() => onMove({ pick: d.id })}
-                style={[styles.choiceBtn, { backgroundColor: theme.surface2, borderColor: theme.borderGlow }]}
+                style={[styles.choiceBtn, { backgroundColor: "rgba(255,255,255,0.08)", borderColor: "#34D399" }]}
               >
-                <Text style={{ color: theme.text, fontWeight: "900", fontSize: 13 }}>{d.label}</Text>
+                <Text style={{ color: "#fff", fontWeight: "900", fontSize: 13 }}>{d.label}</Text>
               </TouchableOpacity>
             ))}
           </View>
         )}
-        {Array.isArray(st.history) && st.history.length > 0 && (
-          <View style={{ gap: 4 }}>
-            {st.history.slice(-3).map((h: any, idx: number) => (
-              <Text key={idx} style={{ color: theme.muted, fontSize: 11.5, textAlign: "right" }}>
-                ركلة {h.round}: {h.goal ? "⚽ هدف!" : "🧤 تصدي الحارس!"}
-              </Text>
-            ))}
-          </View>
+        {lastHist && (
+          <Text style={{ color: "#FDE68A", fontSize: 12, textAlign: "center", fontWeight: "800" }}>
+            آخر ركلة ({lastHist.round}): {lastHist.goal ? "⚽ جوووول!" : "🧤 تصدي الحارس!"}
+          </Text>
         )}
         <TouchableOpacity onPress={onForfeit} style={{ alignSelf: "center" }}>
           <Text style={{ color: "#FCA5A5", fontSize: 12, fontWeight: "700" }}>🏳️ انسحاب</Text>
@@ -129,12 +135,12 @@ export default function ArenaExtraBoards({
     );
   }
 
-  // 2) CONNECT 4 (7x6)
+  // 2) CONNECT 4 (3D Royal Arcade Frame + Glossy Discs)
   if (gameType === "connect4") {
     const board: string[] = st.board || Array(42).fill("");
     return (
-      <View style={[styles.card, { backgroundColor: theme.surface, borderColor: theme.borderGlow, alignItems: "center", gap: 10 }]}>
-        <Text style={{ color: myTurn ? "#34D399" : theme.primary, fontWeight: "900", fontSize: 14 }}>
+      <View style={[styles.card, { backgroundColor: "#09132B", borderColor: "#60A5FA", alignItems: "center", gap: 10 }]}>
+        <Text style={{ color: myTurn ? "#34D399" : "#FDE68A", fontWeight: "900", fontSize: 14 }}>
           {myTurn ? `⚡ دورك! اختر عموداً لإسقاط قرصك (${isHost ? "🔴" : "🟡"})` : "⏳ انتظر حركة خصمك..."}
         </Text>
         {/* Column drop buttons */}
@@ -146,29 +152,33 @@ export default function ArenaExtraBoards({
               onPress={() => onMove({ col })}
               style={[
                 styles.c4DropBtn,
-                { backgroundColor: myTurn ? theme.primarySoft : theme.surface2, borderColor: theme.borderGlow },
+                { backgroundColor: myTurn ? "rgba(59,130,246,0.28)" : "#1E293B", borderColor: "#60A5FA" },
               ]}
             >
-              <Text style={{ color: theme.primary, fontWeight: "900", fontSize: 12 }}>⬇️</Text>
+              <Text style={{ color: "#FDE68A", fontWeight: "900", fontSize: 12 }}>▼</Text>
             </TouchableOpacity>
           ))}
         </View>
-        {/* 6x7 Grid */}
-        <View style={styles.c4Grid}>
-          {board.map((v, idx) => (
-            <TouchableOpacity
-              key={idx}
-              disabled={!myTurn}
-              onPress={() => onMove({ col: idx % 7 })}
-              style={[
-                styles.c4Cell,
-                {
-                  backgroundColor: v === "R" ? "#EF4444" : v === "Y" ? "#FACC15" : theme.surface2,
-                  borderColor: st.lastMove === idx ? "#fff" : theme.border,
-                },
-              ]}
-            />
-          ))}
+        {/* 6x7 3D Arcade Grid */}
+        <View style={styles.c4Frame}>
+          <View style={styles.c4Grid}>
+            {board.map((v, idx) => (
+              <TouchableOpacity
+                key={idx}
+                disabled={!myTurn}
+                onPress={() => onMove({ col: idx % 7 })}
+                style={[
+                  styles.c4Cell,
+                  {
+                    backgroundColor: v === "R" ? "#EF4444" : v === "Y" ? "#FACC15" : "#070D1D",
+                    borderColor: st.lastMove === idx ? "#FFFFFF" : v ? "rgba(255,255,255,0.45)" : "#1E3A8A",
+                  },
+                ]}
+              >
+                {!!v && <View style={[styles.c4Shine, { backgroundColor: v === "R" ? "#FCA5A5" : "#FEF9C3" }]} />}
+              </TouchableOpacity>
+            ))}
+          </View>
         </View>
         <TouchableOpacity onPress={onForfeit}>
           <Text style={{ color: "#FCA5A5", fontSize: 12, fontWeight: "700" }}>🏳️ انسحاب</Text>
@@ -177,13 +187,13 @@ export default function ArenaExtraBoards({
     );
   }
 
-  // 3) MINES DUEL (4x4)
+  // 3) MINES DUEL (4x4 Cyber-Vault Grid)
   if (gameType === "mines") {
     const opened: number[] = st.opened || [];
     return (
-      <View style={[styles.card, { backgroundColor: theme.surface, borderColor: theme.borderGlow, alignItems: "center", gap: 12 }]}>
-        <Text style={{ color: myTurn ? "#34D399" : theme.primary, fontWeight: "900", fontSize: 14, textAlign: "center" }}>
-          {myTurn ? "💎 دورك! افتح مربعاً وتجنّب القنابل الـ 3 💣" : "⏳ دور خصمك في فتح مربع..."}
+      <View style={[styles.card, { backgroundColor: "#0B1120", borderColor: "#F5C451", alignItems: "center", gap: 12 }]}>
+        <Text style={{ color: myTurn ? "#34D399" : "#FDE68A", fontWeight: "900", fontSize: 14, textAlign: "center" }}>
+          {myTurn ? "💎 دورك! افتح خزنة وتجنّب القنابل الـ 3 💣" : "⏳ دور خصمك في فتح خزنة..."}
         </Text>
         <View style={styles.minesGrid}>
           {Array.from({ length: 16 }, (_, idx) => {
@@ -197,12 +207,12 @@ export default function ArenaExtraBoards({
                 style={[
                   styles.mineCell,
                   {
-                    backgroundColor: isBoom ? "#DC2626" : isOpen ? "rgba(16,185,129,0.22)" : theme.surface2,
-                    borderColor: isOpen ? "#10B981" : theme.borderGlow,
+                    backgroundColor: isBoom ? "#DC2626" : isOpen ? "rgba(16,185,129,0.22)" : "#1E293B",
+                    borderColor: isBoom ? "#FCA5A5" : isOpen ? "#34D399" : "#475569",
                   },
                 ]}
               >
-                <Text style={{ fontSize: 22 }}>{isBoom ? "💥" : isOpen ? "💎" : "❓"}</Text>
+                <Text style={{ fontSize: 24 }}>{isBoom ? "💥" : isOpen ? "💎" : "🛡️"}</Text>
               </TouchableOpacity>
             );
           })}
@@ -372,10 +382,15 @@ export default function ArenaExtraBoards({
 const styles = StyleSheet.create({
   card: { borderRadius: 18, borderWidth: 1, padding: 14 },
   rowBetween: { flexDirection: "row", alignItems: "center", justifyContent: "space-between" },
-  choiceBtn: { flex: 1, borderRadius: 14, borderWidth: 1, paddingVertical: 14, alignItems: "center", justifyContent: "center" },
-  c4DropBtn: { width: 38, height: 30, borderRadius: 8, borderWidth: 1, alignItems: "center", justifyContent: "center" },
+  scorePill: { backgroundColor: "rgba(255,255,255,0.1)", paddingHorizontal: 10, paddingVertical: 4, borderRadius: 999 },
+  pitchBox: { width: "100%", height: 135, borderRadius: 16, padding: 10, alignItems: "center", justifyContent: "space-between", borderWidth: 1.5, borderColor: "#34D399" },
+  goalNet: { width: "84%", height: 46, borderTopWidth: 3, borderLeftWidth: 3, borderRightWidth: 3, borderColor: "#fff", borderTopLeftRadius: 8, borderTopRightRadius: 8, justifyContent: "center" },
+  choiceBtn: { flex: 1, borderRadius: 14, borderWidth: 1.2, paddingVertical: 13, alignItems: "center", justifyContent: "center" },
+  c4DropBtn: { width: 38, height: 28, borderRadius: 8, borderWidth: 1, alignItems: "center", justifyContent: "center" },
+  c4Frame: { padding: 7, borderRadius: 14, backgroundColor: "#1D4ED8", borderWidth: 2, borderColor: "#60A5FA" },
   c4Grid: { width: 296, flexDirection: "row", flexWrap: "wrap", gap: 5, justifyContent: "center" },
-  c4Cell: { width: 38, height: 38, borderRadius: 19, borderWidth: 1.5 },
+  c4Cell: { width: 38, height: 38, borderRadius: 19, borderWidth: 1.8, alignItems: "center", justifyContent: "center" },
+  c4Shine: { width: 16, height: 16, borderRadius: 8, opacity: 0.55 },
   minesGrid: { width: 272, flexDirection: "row", flexWrap: "wrap", gap: 8, justifyContent: "center" },
   mineCell: { width: 62, height: 62, borderRadius: 14, borderWidth: 1.5, alignItems: "center", justifyContent: "center" },
   reflexPad: { width: "100%", height: 150, borderRadius: 20, borderWidth: 1.5, alignItems: "center", justifyContent: "center", padding: 16 },

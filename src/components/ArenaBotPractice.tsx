@@ -736,11 +736,25 @@ export default function ArenaBotPractice({
                       style={[
                         styles.c4Slot,
                         {
-                          backgroundColor: val === "R" ? "#EF4444" : val === "Y" ? "#FACC15" : "#0F172A",
-                          borderColor: val ? "#fff" : "#334155",
+                          backgroundColor: val === "R" ? "#EF4444" : val === "Y" ? "#FACC15" : "#070D1D",
+                          borderColor: val ? "rgba(255,255,255,0.55)" : "#1E3A8A",
+                          alignItems: "center",
+                          justifyContent: "center",
                         },
                       ]}
-                    />
+                    >
+                      {!!val && (
+                        <View
+                          style={{
+                            width: 14,
+                            height: 14,
+                            borderRadius: 7,
+                            backgroundColor: val === "R" ? "#FCA5A5" : "#FEF9C3",
+                            opacity: 0.55,
+                          }}
+                        />
+                      )}
+                    </TouchableOpacity>
                   );
                 })}
               </View>
