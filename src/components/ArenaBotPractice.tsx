@@ -4,9 +4,10 @@ import { LinearGradient } from "expo-linear-gradient";
 import { Ionicons } from "@expo/vector-icons";
 import type { AppTheme } from "../theme";
 import RealLudoBoard from "./RealLudoBoard";
+import RealDominoBoard from "./RealDominoBoard";
 import { gameSounds, getLudoMuted, setLudoMuted } from "../services/ludoSounds";
 
-type BotMode = "ludo" | "connect4" | "penalty" | "memory" | "xo" | "rps" | "math";
+type BotMode = "ludo" | "domino" | "connect4" | "penalty" | "memory" | "xo" | "rps" | "math";
 
 const SAFE_GLOBAL = new Set([0, 8, 13, 21, 26, 34, 39, 47]);
 const MEMORY_ICONS = ["👑", "💎", "🔥", "⚡", "🦁", "🚀"];
@@ -59,6 +60,28 @@ export default function ArenaBotPractice({
   const [mode, setMode] = useState<BotMode>("ludo");
   const [muted, setMuted] = useState(getLudoMuted());
   const [ludoFullOpen, setLudoFullOpen] = useState(false);
+  const [dominoFullOpen, setDominoFullOpen] = useState(false);
+
+  function makeDominoState() {
+    const tiles: [number, number][] = [];
+    for (let i = 0; i <= 6; i++) for (let j = i; j <= 6; j++) tiles.push([i, j]);
+    tiles.sort(() => Math.random() - 0.5);
+    return {
+      myHand: tiles.slice(0, 7),
+      botHand: tiles.slice(7, 14),
+      pool: tiles.slice(14),
+      chain: [] as [number, number][],
+      leftEnd: -1,
+      rightEnd: -1,
+      turn: "host" as "host" | "guest",
+      passes: 0,
+      chat: [] as { id: string; isHost: boolean; text: string; ts: number }[],
+      lastLog: "العب أول قطعة دومينو على الطاولة! 🀄",
+      winner: null as "host" | "guest" | "DRAW" | null,
+    };
+  }
+
+  const [domino, setDomino] = useState(() => makeDominoState());
 
   // 1) Ludo vs AI
   const [ludo, setLudo] = useState({
@@ -452,6 +475,116 @@ export default function ArenaBotPractice({
     }
   }
 
+  // ===== DOMINOES LOGIC =====
+  function playDominoTile(side: "host" | "guest", tileIdx: number, endSide: "left" | "right", cur = domino) {
+    if (cur.winner) return;
+    const hand = [...(side === "host" ? cur.myHand : cur.botHand)];
+    const [a, b] = hand[tileIdx];
+    const chain = [...cur.chain];
+    let leftEnd = cur.leftEnd;
+    let rightEnd = cur.rightEnd;
+
+    if (chain.length === 0) {
+      chain.push([a, b]);
+      leftEnd = a;
+      rightEnd = b;
+    } else if (endSide === "left") {
+      if (b === leftEnd) { chain.unshift([a, b]); leftEnd = a; }
+      else if (a === leftEnd) { chain.unshift([b, a]); leftEnd = b; }
+      else return;
+    } else {
+      if (a === rightEnd) { chain.push([a, b]); rightEnd = b; }
+      else if (b === rightEnd) { chain.push([b, a]); rightEnd = a; }
+      else return;
+    }
+    hand.splice(tileIdx, 1);
+    const won = hand.length === 0 ? side : null;
+    if (won === "host") gameSounds.win();
+    else if (won === "guest") gameSounds.lose();
+
+    setDomino({
+      ...cur,
+      myHand: side === "host" ? hand : cur.myHand,
+      botHand: side === "guest" ? hand : cur.botHand,
+      chain,
+      leftEnd,
+      rightEnd,
+      passes: 0,
+      turn: won ? side : side === "host" ? "guest" : "host",
+      lastLog: won
+        ? won === "host" ? "🏆 مبروك! فزت في الدومينو!" : "🤖 فاز الروبوت في الدومينو!"
+        : `${side === "host" ? "أنت" : "الروبوت"} لعب [${a}|${b}]`,
+      winner: won,
+    });
+  }
+
+  function drawOrPassDomino(side: "host" | "guest", cur = domino) {
+    if (cur.winner) return;
+    const hand = [...(side === "host" ? cur.myHand : cur.botHand)];
+    const pool = [...cur.pool];
+    if (pool.length > 0) {
+      const drawn = pool.pop()!;
+      hand.push(drawn);
+      setDomino({
+        ...cur,
+        myHand: side === "host" ? hand : cur.myHand,
+        botHand: side === "guest" ? hand : cur.botHand,
+        pool,
+        passes: 0,
+        lastLog: `${side === "host" ? "سحبت قطعة من المخزن 🃏" : "سحب الروبوت قطعة من المخزن 🃏"}`,
+      });
+    } else {
+      const passes = cur.passes + 1;
+      let winner: "host" | "guest" | "DRAW" | null = null;
+      if (passes >= 2) {
+        const sum = (h: [number, number][]) => h.reduce((s, [x, y]) => s + x + y, 0);
+        const ms = sum(cur.myHand);
+        const bs = sum(cur.botHand);
+        winner = ms < bs ? "host" : bs < ms ? "guest" : "DRAW";
+        if (winner === "host") gameSounds.win();
+        else if (winner === "guest") gameSounds.lose();
+      }
+      setDomino({
+        ...cur,
+        passes,
+        turn: winner ? cur.turn : side === "host" ? "guest" : "host",
+        winner,
+        lastLog: winner
+          ? winner === "host" ? "🏆 فزت بأقل مجموع نقاط!" : winner === "guest" ? "🤖 فاز الروبوت بأقل مجموع!" : "🤝 تعادل!"
+          : `${side === "host" ? "مررت الدور" : "مرر الروبوت الدور"} ⏭️`,
+      });
+    }
+  }
+
+  function handleDominoChat(text: string) {
+    const clean = text.trim();
+    if (!clean) return;
+    const myMsg = { id: `dc_${Date.now()}`, isHost: true, text: clean, ts: Date.now() };
+    setDomino((s) => ({ ...s, chat: [...s.chat, myMsg].slice(-30) }));
+    setTimeout(() => {
+      const replies = ["ضربة معلم! 🀄", "لعب نظيف 🔥", "انتبه من المخزن! 😎", "أحسنت 👏"];
+      const botMsg = { id: `dc_b_${Date.now()}`, isHost: false, text: replies[Math.floor(Math.random() * replies.length)], ts: Date.now() };
+      setDomino((s) => ({ ...s, chat: [...s.chat, botMsg].slice(-30) }));
+    }, 650);
+  }
+
+  useEffect(() => {
+    if (mode !== "domino" || domino.turn !== "guest" || domino.winner || !dominoFullOpen) return;
+    const t = setTimeout(() => {
+      const idx = domino.botHand.findIndex(
+        ([a, b]) => domino.chain.length === 0 || a === domino.leftEnd || b === domino.leftEnd || a === domino.rightEnd || b === domino.rightEnd
+      );
+      if (idx !== -1) {
+        const [a, b] = domino.botHand[idx];
+        const endSide: "left" | "right" = domino.chain.length === 0 || a === domino.rightEnd || b === domino.rightEnd ? "right" : "left";
+        playDominoTile("guest", idx, endSide, domino);
+      } else {
+        drawOrPassDomino("guest", domino);
+      }
+    }, 850);
+    return () => clearTimeout(t);
+  }, [mode, dominoFullOpen, domino.turn, domino.winner, domino.botHand.length, domino.pool.length, domino.chain.length]);
+
   const ballTranslateY = ballAnim.interpolate({ inputRange: [0, 1], outputRange: [0, -82] });
   const ballTranslateX = ballAnim.interpolate({
     inputRange: [0, 1],
@@ -478,6 +611,7 @@ export default function ArenaBotPractice({
       <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ gap: 6, flexDirection: "row-reverse" }}>
         {[
           { id: "ludo" as const, label: "🎲 لودو" },
+          { id: "domino" as const, label: "🀄 دومينو" },
           { id: "connect4" as const, label: "🔴 4 على التوالي" },
           { id: "penalty" as const, label: "⚽ ركلات الترجيح" },
           { id: "memory" as const, label: "🃏 الذاكرة" },
@@ -491,6 +625,7 @@ export default function ArenaBotPractice({
               gameSounds.tap();
               setMode(m.id);
               if (m.id === "ludo") setLudoFullOpen(true);
+              if (m.id === "domino") setDominoFullOpen(true);
             }}
             style={[
               styles.tab,
@@ -506,6 +641,48 @@ export default function ArenaBotPractice({
           </TouchableOpacity>
         ))}
       </ScrollView>
+
+      {/* 1b) DOMINOES VIP */}
+      {mode === "domino" && (
+        <View style={{ gap: 10, alignItems: "center", paddingVertical: 14 }}>
+          <Text style={{ color: theme.muted, fontSize: 12, textAlign: "center" }}>
+            طاولة دومينو خضراء VIP بنقاط حقيقية 3D، أصوات، ودردشة ضد الذكاء الاصطناعي!
+          </Text>
+          <View style={{ flexDirection: "row-reverse", gap: 8, width: "100%" }}>
+            <TouchableOpacity onPress={() => setDominoFullOpen(true)} style={{ flex: 1 }}>
+              <LinearGradient colors={theme.btnGrad} style={styles.launchFullBtn}>
+                <Text style={{ color: theme.btnText, fontWeight: "900", fontSize: 14 }}>🀄 دخول الدومينو بشاشة كاملة</Text>
+              </LinearGradient>
+            </TouchableOpacity>
+            <TouchableOpacity
+              onPress={() => { setDomino(makeDominoState()); setDominoFullOpen(true); }}
+              style={[styles.tab, { justifyContent: "center", borderColor: theme.borderGlow, backgroundColor: theme.surface2 }]}
+            >
+              <Text style={{ color: theme.primary, fontWeight: "900", fontSize: 12 }}>🔄 جديدة</Text>
+            </TouchableOpacity>
+          </View>
+          {dominoFullOpen && (
+            <RealDominoBoard
+              myHand={domino.myHand}
+              oppCount={domino.botHand.length}
+              poolCount={domino.pool.length}
+              chain={domino.chain}
+              leftEnd={domino.leftEnd}
+              rightEnd={domino.rightEnd}
+              myTurn={domino.turn === "host" && !domino.winner}
+              isHost={true}
+              oppLabel="الروبوت 🤖"
+              lastLog={domino.lastLog}
+              chat={domino.chat}
+              onPlayTile={(idx, side) => playDominoTile("host", idx, side)}
+              onDrawOrPass={() => drawOrPassDomino("host")}
+              onSendChat={handleDominoChat}
+              onExit={() => setDominoFullOpen(false)}
+              exitLabel="خروج"
+            />
+          )}
+        </View>
+      )}
 
       {/* 1) LUDO */}
       {mode === "ludo" && (

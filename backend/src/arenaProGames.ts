@@ -79,6 +79,7 @@ export function buildProInitialState(gameType: ProGameType) {
       rightEnd: -1,
       turn: "host",
       consecutivePasses: 0,
+      chat: [] as { id: string; isHost: boolean; text: string; ts: number }[],
     };
   }
   if (gameType === "battleship") {
@@ -263,9 +264,22 @@ export function applyProMove(
   }
 
   if (gameType === "domino") {
+    const action = String(body?.action || "play");
+    if (action === "chat") {
+      const text = String(body?.text || "").trim().slice(0, 140);
+      if (!text) return { error: "اكتب رسالة أولاً" };
+      const list = Array.isArray(state.chat) ? state.chat : [];
+      list.push({
+        id: `dc_${Date.now()}_${Math.random().toString(36).slice(2, 6)}`,
+        isHost,
+        text,
+        ts: Date.now(),
+      });
+      state.chat = list.slice(-30);
+      return { winner: null };
+    }
     if (state.turn !== expectedTurn) return { error: "ليس دورك الآن!" };
     const hand: [number, number][] = isHost ? state.hostHand : state.guestHand;
-    const action = String(body?.action || "play");
 
     if (action === "draw") {
       if (state.pool.length > 0) {

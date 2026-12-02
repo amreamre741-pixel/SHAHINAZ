@@ -140,6 +140,7 @@ export default function RealLudoBoard({
 
   const [muted, setMuted] = useState(getLudoMuted());
   const [chatText, setChatText] = useState("");
+  const [eventBanner, setEventBanner] = useState<string | null>(null);
   const chatScrollRef = useRef<ScrollView>(null);
 
   // Animated display tokens for step-by-step hopping
@@ -175,13 +176,24 @@ export default function RealLudoBoard({
     }
   }, [lastRoll, rollReady, turn, diceSpin]);
 
-  // Sound cues for captures, reaching crown, and winning
+  // Sound cues + floating celebration banner for captures, reaching crown, and winning
   useEffect(() => {
     if (!lastLog || lastLog === prevLogRef.current) return;
     prevLogRef.current = lastLog;
-    if (lastLog.includes("فزت") || lastLog.includes("🏆")) ludoSounds.win();
-    else if (lastLog.includes("أكلت")) ludoSounds.capture();
-    else if (lastLog.includes("التاج")) ludoSounds.home();
+    if (lastLog.includes("فزت") || lastLog.includes("🏆")) {
+      ludoSounds.win();
+      setEventBanner("🏆 مبروك الفوز!");
+    } else if (lastLog.includes("أكلت")) {
+      ludoSounds.capture();
+      setEventBanner("💥 أكلت حجر الخصم!");
+    } else if (lastLog.includes("التاج")) {
+      ludoSounds.home();
+      setEventBanner("👑 وصل للتاج!");
+    } else {
+      return;
+    }
+    const t = setTimeout(() => setEventBanner(null), 2100);
+    return () => clearTimeout(t);
   }, [lastLog]);
 
   // Chat sound + auto-scroll
@@ -400,10 +412,20 @@ export default function RealLudoBoard({
                 </View>
               </View>
 
-              {/* Center Crown Home */}
+              {/* 4-Color Luxury Center Crown Home */}
               <View style={styles.centerHome}>
-                <Text style={{ fontSize: CELL * 1.45 }}>👑</Text>
+                <View style={[styles.centerCorner, { top: 0, left: 0, backgroundColor: "rgba(34,197,94,0.35)" }]} />
+                <View style={[styles.centerCorner, { top: 0, right: 0, backgroundColor: "rgba(234,179,8,0.35)" }]} />
+                <View style={[styles.centerCorner, { bottom: 0, left: 0, backgroundColor: "rgba(239,68,68,0.35)" }]} />
+                <View style={[styles.centerCorner, { bottom: 0, right: 0, backgroundColor: "rgba(59,130,246,0.35)" }]} />
+                <Text style={{ fontSize: CELL * 1.45, zIndex: 2 }}>👑</Text>
               </View>
+
+              {eventBanner && (
+                <View style={styles.eventBanner} pointerEvents="none">
+                  <Text style={{ color: "#111", fontWeight: "900", fontSize: 15 }}>{eventBanner}</Text>
+                </View>
+              )}
 
               {/* Yard circles */}
               {RED_YARD_SLOTS.map(([r, c], i) => (
@@ -472,8 +494,8 @@ export default function RealLudoBoard({
             </View>
           </View>
 
-          {/* Dice Action Bar */}
-          <View style={styles.diceBar}>
+          {/* Dice Action Bar + Quick Auto-Move when 1 valid token */}
+          <View style={[styles.diceBar, { flexDirection: "row-reverse", gap: 8, alignItems: "center" }]}>
             <TouchableOpacity
               disabled={!myTurn || rollReady}
               onPress={onRoll}
@@ -481,6 +503,7 @@ export default function RealLudoBoard({
               style={[
                 styles.rollBtn,
                 {
+                  flex: 1,
                   backgroundColor: myTurn && !rollReady ? theme.primary : "#1E293B",
                   opacity: myTurn && !rollReady ? 1 : 0.6,
                 },
@@ -498,6 +521,18 @@ export default function RealLudoBoard({
                 </Text>
               </View>
             </TouchableOpacity>
+            {myTurn && rollReady && (() => {
+              const valid = [0, 1, 2, 3].filter((i) => canMoveIdx(i));
+              if (valid.length === 0) return null;
+              return (
+                <TouchableOpacity
+                  onPress={() => onMoveToken(valid[0])}
+                  style={styles.quickMoveBtn}
+                >
+                  <Text style={{ color: "#111", fontWeight: "900", fontSize: 12 }}>⚡ تحريك</Text>
+                </TouchableOpacity>
+              );
+            })()}
           </View>
 
           {/* Opponent Live Chat Panel */}
@@ -689,6 +724,34 @@ const styles = StyleSheet.create({
     backgroundColor: "#1E293B",
     borderWidth: 1.5,
     borderColor: "#F5C451",
+    alignItems: "center",
+    justifyContent: "center",
+    overflow: "hidden",
+  },
+  centerCorner: {
+    position: "absolute",
+    width: "50%",
+    height: "50%",
+  },
+  eventBanner: {
+    position: "absolute",
+    top: "42%",
+    alignSelf: "center",
+    backgroundColor: "#F5C451",
+    paddingHorizontal: 16,
+    paddingVertical: 8,
+    borderRadius: 999,
+    zIndex: 50,
+    shadowColor: "#000",
+    shadowOpacity: 0.6,
+    shadowRadius: 8,
+    elevation: 10,
+  },
+  quickMoveBtn: {
+    backgroundColor: "#34D399",
+    paddingHorizontal: 14,
+    paddingVertical: 14,
+    borderRadius: 14,
     alignItems: "center",
     justifyContent: "center",
   },

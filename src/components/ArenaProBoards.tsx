@@ -1,6 +1,7 @@
 import React, { useEffect, useRef, useState } from "react";
 import { ActivityIndicator, ScrollView, StyleSheet, Text, TouchableOpacity, View } from "react-native";
 import RealLudoBoard from "./RealLudoBoard";
+import RealDominoBoard from "./RealDominoBoard";
 
 interface ProBoardProps {
   gameType: "ludo" | "domino" | "battleship" | "checkers" | "math";
@@ -64,117 +65,26 @@ export default function ArenaProBoards({
     );
   }
 
-  // 2) DOMINOES DZ (7 tiles each)
+  // 2) REAL DOMINOES VIP (7 tiles each, felt table + pip dots + sound + chat)
   if (gameType === "domino") {
-    const myHand: [number, number][] = st.myHand || [];
-    const chain: [number, number][] = st.chain || [];
     return (
-      <View style={[styles.card, { backgroundColor: theme.surface, borderColor: theme.borderGlow, gap: 12 }]}>
-        <View style={styles.rowBetween}>
-          <Text style={{ color: myTurn ? "#34D399" : theme.primary, fontWeight: "900", fontSize: 13 }}>
-            {myTurn ? "🀄 دورك! اختر قطعة للعب" : "⏳ دور خصمك..."}
-          </Text>
-          <Text style={{ color: theme.muted, fontSize: 11.5, fontWeight: "800" }}>
-            خصمك: {st.oppCount ?? 7} قطع · المخزن: {st.poolCount ?? 0}
-          </Text>
-        </View>
-
-        {/* Domino Table Chain */}
-        <View style={[styles.tableBox, { backgroundColor: theme.surface2, borderColor: theme.border }]}>
-          {chain.length === 0 ? (
-            <Text style={{ color: theme.muted, fontSize: 12, textAlign: "center" }}>الطاولة فارغة — العب أول قطعة دومينو! 🀄</Text>
-          ) : (
-            <>
-              <Text style={{ color: theme.primary, fontSize: 11, fontWeight: "900", textAlign: "center", marginBottom: 6 }}>
-                الطرف الأيسر: [{st.leftEnd}]  ◀━━▶  الطرف الأيمن: [{st.rightEnd}]
-              </Text>
-              <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ gap: 6 }}>
-                {chain.map(([a, b], i) => (
-                  <View key={i} style={[styles.dominoChip, { backgroundColor: "#1E293B", borderColor: theme.borderGlow }]}>
-                    <Text style={{ color: "#FDE68A", fontWeight: "900", fontSize: 13 }}>
-                      {a} | {b}
-                    </Text>
-                  </View>
-                ))}
-              </ScrollView>
-            </>
-          )}
-        </View>
-
-        {/* My Hand */}
-        <Text style={{ color: theme.text, fontWeight: "800", fontSize: 12, textAlign: "right" }}>قطعك ({myHand.length}):</Text>
-        <View style={{ flexDirection: "row-reverse", flexWrap: "wrap", gap: 7, justifyContent: "center" }}>
-          {myHand.map(([a, b], idx) => {
-            const active = dominoTileIdx === idx;
-            return (
-              <TouchableOpacity
-                key={idx}
-                disabled={!myTurn}
-                onPress={() => {
-                  if (chain.length === 0) {
-                    onMove({ action: "play", tileIdx: idx, side: "right" });
-                    setDominoTileIdx(null);
-                  } else {
-                    setDominoTileIdx(active ? null : idx);
-                  }
-                }}
-                style={[
-                  styles.dominoHandTile,
-                  {
-                    backgroundColor: active ? theme.primarySoft : theme.surface2,
-                    borderColor: active ? theme.primary : theme.borderGlow,
-                  },
-                ]}
-              >
-                <Text style={{ color: active ? theme.primary : theme.text, fontWeight: "900", fontSize: 15 }}>
-                  {a} | {b}
-                </Text>
-              </TouchableOpacity>
-            );
-          })}
-        </View>
-
-        {myTurn && dominoTileIdx !== null && chain.length > 0 && (
-          <View style={{ flexDirection: "row-reverse", gap: 8 }}>
-            <TouchableOpacity
-              onPress={() => {
-                onMove({ action: "play", tileIdx: dominoTileIdx, side: "right" });
-                setDominoTileIdx(null);
-              }}
-              style={[styles.actionBtn, { flex: 1, backgroundColor: "rgba(16,185,129,0.2)", borderColor: "#10B981" }]}
-            >
-              <Text style={{ color: "#34D399", fontWeight: "900", fontSize: 12.5 }}>العب يمين ({st.rightEnd}) ➡️</Text>
-            </TouchableOpacity>
-            <TouchableOpacity
-              onPress={() => {
-                onMove({ action: "play", tileIdx: dominoTileIdx, side: "left" });
-                setDominoTileIdx(null);
-              }}
-              style={[styles.actionBtn, { flex: 1, backgroundColor: "rgba(56,189,248,0.2)", borderColor: "#38BDF8" }]}
-            >
-              <Text style={{ color: "#38BDF8", fontWeight: "900", fontSize: 12.5 }}>⬅️ العب يسار ({st.leftEnd})</Text>
-            </TouchableOpacity>
-          </View>
-        )}
-
-        {myTurn && (
-          <TouchableOpacity
-            onPress={() => {
-              setDominoTileIdx(null);
-              onMove({ action: "draw" });
-            }}
-            style={[styles.actionBtn, { backgroundColor: theme.surface2, borderColor: theme.border }]}
-          >
-            <Text style={{ color: theme.text, fontWeight: "800", fontSize: 12.5 }}>
-              {(st.poolCount ?? 0) > 0 ? "🃏 اسحب قطعة من المخزن" : "⏭️ تمرير الدور (Pass)"}
-            </Text>
-          </TouchableOpacity>
-        )}
-
-        <TouchableOpacity onPress={onForfeit} style={{ alignSelf: "center" }}>
-          <Text style={{ color: "#FCA5A5", fontSize: 12, fontWeight: "700" }}>🏳️ انسحاب</Text>
-        </TouchableOpacity>
-      </View>
+      <RealDominoBoard
+        myHand={st.myHand || []}
+        oppCount={Number(st.oppCount ?? 7)}
+        poolCount={Number(st.poolCount ?? 0)}
+        chain={st.chain || []}
+        leftEnd={Number(st.leftEnd ?? -1)}
+        rightEnd={Number(st.rightEnd ?? -1)}
+        myTurn={myTurn}
+        isHost={isHost}
+        oppLabel={isHost ? "الضيف" : "المضيف"}
+        chat={Array.isArray(st.chat) ? st.chat : []}
+        onPlayTile={(tileIdx, side) => onMove({ action: "play", tileIdx, side })}
+        onDrawOrPass={() => onMove({ action: "draw" })}
+        onSendChat={(text) => onMove({ action: "chat", text })}
+        onExit={onForfeit}
+        exitLabel="🏳️ انسحاب"
+      />
     );
   }
 
