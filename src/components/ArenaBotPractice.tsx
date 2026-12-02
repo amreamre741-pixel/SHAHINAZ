@@ -6,10 +6,12 @@ import CanvasGameStage, { type CanvasGameId } from "./CanvasGameStage";
 import { gameSounds } from "../services/ludoSounds";
 
 const ARCADE_GAMES: { id: CanvasGameId; emoji: string; title: string; sub: string; grad: [string, string] }[] = [
-  { id: "ludo", emoji: "🎲", title: "لودو كلاسيك 3D", sub: "لوحة 15×15 · صوت · دردشة", grad: ["#7C2D12", "#B45309"] },
+  { id: "airhockey", emoji: "🏒", title: "هوكي النيون 60fps", sub: "فيزياء حقيقية · تصادم", grad: ["#0E7490", "#1D4ED8"] },
+  { id: "ludo", emoji: "🎲", title: "لودو كلاسيك Pro", sub: "لوحة 15×15 · صوت · دردشة", grad: ["#7C2D12", "#B45309"] },
   { id: "domino", emoji: "🀄", title: "دومينو الكافيه VIP", sub: "طاولة خضراء 3D · دردشة", grad: ["#064E3B", "#047857"] },
-  { id: "penalty", emoji: "⚽", title: "ركلات الترجيح 3D", sub: "ملعب ليلي · حارس متحرك", grad: ["#0F766E", "#0369A1"] },
-  { id: "connect4", emoji: "🔴🟡", title: "4 على التوالي 3D", sub: "فيزياء سقوط · أركيد", grad: ["#1E3A8A", "#4338CA"] },
+  { id: "penalty", emoji: "⚽", title: "ركلات الترجيح Pro", sub: "ملعب ليلي · جمهور", grad: ["#0F766E", "#0369A1"] },
+  { id: "connect4", emoji: "🔴🟡", title: "4 على التوالي Pro", sub: "فيزياء سقوط · ليزر", grad: ["#1E3A8A", "#4338CA"] },
+  { id: "mines", emoji: "💣", title: "تحدي الألغام Pro", sub: "خزنات · انفجار + اهتزاز", grad: ["#991B1B", "#7F1D1D"] },
   { id: "memory", emoji: "🃏", title: "ذاكرة البطاقات 3D", sub: "قلب ثلاثي الأبعاد", grad: ["#4C1D95", "#7E22CE"] },
   { id: "xo", emoji: "❌⭕", title: "إكس-أو نيون", sub: "شرارات ليزر · سريع", grad: ["#1E293B", "#0F172A"] },
 ];
