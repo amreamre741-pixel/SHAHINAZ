@@ -98,6 +98,23 @@ function buildGameHtml(initialGame: CanvasGameId): string {
 </div>
 
 <script>
+if (!CanvasRenderingContext2D.prototype.roundRect) {
+  CanvasRenderingContext2D.prototype.roundRect = function (x, y, w, h, r) {
+    const rad = Math.min(Array.isArray(r) ? r[0] : (r || 0), w / 2, h / 2);
+    this.beginPath();
+    this.moveTo(x + rad, y);
+    this.lineTo(x + w - rad, y);
+    this.quadraticCurveTo(x + w, y, x + w, y + rad);
+    this.lineTo(x + w, y + h - rad);
+    this.quadraticCurveTo(x + w, y + h, x + w - rad, y + h);
+    this.lineTo(x + rad, y + h);
+    this.quadraticCurveTo(x, y + h, x, y + h - rad);
+    this.lineTo(x, y + rad);
+    this.quadraticCurveTo(x, y, x + rad, y);
+    this.closePath();
+    return this;
+  };
+}
 const GAME = ${JSON.stringify(initialGame)};
 const stage = document.getElementById("stage");
 const hud = document.getElementById("hud");
@@ -195,7 +212,7 @@ function initLudo(){
   const RED_Y=[[10.7,1.7],[10.7,3.3],[12.3,1.7],[12.3,3.3]];
   const YEL_Y=[[1.7,10.7],[1.7,12.3],[3.3,10.7],[3.3,12.3]];
 
-  const S = Math.min(window.innerWidth-24, window.innerHeight-275, 370);
+  const S = Math.max(260, Math.min((window.innerWidth||360)-24, (window.innerHeight||640)-285, 365));
   const dpr = window.devicePixelRatio||2;
   const cvs = document.createElement("canvas");
   cvs.width=S*dpr; cvs.height=S*dpr; cvs.style.width=S+"px"; cvs.style.height=S+"px";
@@ -466,7 +483,7 @@ function initDomino(){
 function initPenalty(){
   gTitle.textContent = "⚽ ركلات الترجيح 3D";
   gSub.textContent = "ملعب ليلي · تسديد مباشر";
-  const W=Math.min(window.innerWidth-24,370), H=Math.min(window.innerHeight-230,360);
+  const W=Math.max(260, Math.min((window.innerWidth||360)-24,370)), H=Math.max(260, Math.min((window.innerHeight||640)-230,360));
   const dpr=window.devicePixelRatio||2;
   const cvs=document.createElement("canvas");
   cvs.width=W*dpr; cvs.height=H*dpr; cvs.style.width=W+"px"; cvs.style.height=H+"px";
@@ -528,7 +545,7 @@ function initPenalty(){
 function initConnect4(){
   gTitle.textContent = "🔴🟡 4 على التوالي 3D";
   gSub.textContent = "لعب مجاني ضد الروبوت";
-  const W=Math.min(window.innerWidth-24,350), C=W/7, H=C*6;
+  const W=Math.max(260, Math.min((window.innerWidth||360)-24,350)), C=W/7, H=C*6;
   const dpr=window.devicePixelRatio||2;
   const cvs=document.createElement("canvas");
   cvs.width=W*dpr; cvs.height=H*dpr; cvs.style.width=W+"px"; cvs.style.height=H+"px";
@@ -640,7 +657,7 @@ function initMemory(){
 function initXO(){
   gTitle.textContent = "❌⭕ إكس-أو نيون";
   gSub.textContent = "تحدي الذكاء الاصطناعي · لعب مجاني";
-  const W=Math.min(window.innerWidth-36,315), C=W/3;
+  const W=Math.max(250, Math.min((window.innerWidth||360)-36,315)), C=W/3;
   const dpr=window.devicePixelRatio||2;
   const cvs=document.createElement("canvas");
   cvs.width=W*dpr; cvs.height=W*dpr; cvs.style.width=W+"px"; cvs.style.height=W+"px";
@@ -701,8 +718,9 @@ export default function CanvasGameStage({ visible, gameId, onClose }: CanvasGame
     <Modal visible={visible} animationType="fade" presentationStyle="fullScreen" statusBarTranslucent onRequestClose={onClose}>
       <View style={styles.root}>
         <WebView
+          key={gameId}
           originWhitelist={["*"]}
-          source={{ html: buildGameHtml(gameId) }}
+          source={{ html: buildGameHtml(gameId), baseUrl: "https://shahinaz.local" }}
           style={styles.web}
           javaScriptEnabled
           domStorageEnabled
