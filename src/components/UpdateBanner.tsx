@@ -22,6 +22,9 @@ export default function UpdateBanner() {
     if (ota.status === "ready") {
       setOtaReady(true);
       setDismissed(false);
+      setTimeout(() => {
+        void applyOtaUpdateNow();
+      }, 1200);
     }
     const srv = await checkServerVersionUpdate();
     if (srv) {

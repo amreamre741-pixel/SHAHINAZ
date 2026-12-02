@@ -5,17 +5,16 @@ on:
     branches:
       - main
     paths:
+      - "src/**"
+      - "assets/**"
       - "App.tsx"
       - "app.json"
       - "package.json"
-      - "src/**"
-      - "assets/**"
-      - ".github/workflows/ota-update.yml"
   workflow_dispatch:
 
 jobs:
-  publish-ota:
-    name: Publish Instant OTA Update (EAS Update)
+  ota-update:
+    name: Publish OTA Update (preview)
     runs-on: ubuntu-latest
     steps:
       - name: Checkout repository
@@ -27,40 +26,14 @@ jobs:
           node-version: 22
           cache: npm
 
-      - name: Check EXPO_TOKEN secret
-        id: check_token
-        env:
-          EXPO_TOKEN: ${{ secrets.EXPO_TOKEN }}
-        run: |
-          if [ -z "$EXPO_TOKEN" ]; then
-            echo "has_token=false" >> "$GITHUB_OUTPUT"
-            echo "EXPO_TOKEN secret is not configured yet. Skipping automatic EAS OTA publish."
-          else
-            echo "has_token=true" >> "$GITHUB_OUTPUT"
-          fi
-
       - name: Setup Expo and EAS CLI
-        if: steps.check_token.outputs.has_token == 'true'
         uses: expo/expo-github-action@v8
         with:
           eas-version: latest
           token: ${{ secrets.EXPO_TOKEN }}
 
       - name: Install dependencies
-        if: steps.check_token.outputs.has_token == 'true'
-        run: |
-          npm ci || npm install
+        run: npm ci || npm install
 
-      - name: Publish OTA to preview channel
-        if: steps.check_token.outputs.has_token == 'true'
-        env:
-          OTA_MSG: ${{ github.event.head_commit.message || 'SHAHINAZ Auto OTA Update' }}
-        run: |
-          eas update --channel preview --platform android --message "$OTA_MSG" --non-interactive
-
-      - name: Publish OTA to production channel
-        if: steps.check_token.outputs.has_token == 'true'
-        env:
-          OTA_MSG: ${{ github.event.head_commit.message || 'SHAHINAZ Auto OTA Update' }}
-        run: |
-          eas update --channel production --platform android --message "$OTA_MSG" --non-interactive
+      - name: Publish EAS OTA Update (preview)
+        run: eas update --channel preview --message "${{ github.event.head_commit.message || 'SHAHINAZ Auto OTA Update' }}" --non-interactive
