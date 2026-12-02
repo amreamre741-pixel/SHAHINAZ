@@ -232,7 +232,7 @@ let appVersionConfig = {
   forceUpdate: false,
   releaseNotes:
     "إصدار SHAHINAZ v2.0.0 الحقيقي — إضافة أصدقاء وطلبات صداقة أونلاين + رفع وتشغيل فيديوهات حقيقية + تسجيل وتشغيل رسائل صوتية (فويس) حقيقية + كاميرا بث مباشر حقيقية + غرف صوتية حقيقية!",
-  downloadUrl: "https://expo.dev/accounts/shahinaz-1994/projects/shahinaz-1994/builds/60ef51af-e2bc-49f0-88a0-3f13424a8585",
+  downloadUrl: "https://expo.dev/accounts/shahinaz-1994/projects/shahinaz-1994/builds/8bec5915-1fdb-43f4-9bec-009e6ed793af",
 };
 
 app.get("/api/app/version", (_req, res) => {
