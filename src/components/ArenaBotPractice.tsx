@@ -21,6 +21,7 @@ export default function ArenaBotPractice({
   onClose: () => void;
 }) {
   const [mode, setMode] = useState<BotMode>("ludo");
+  const [ludoFullOpen, setLudoFullOpen] = useState(true);
 
   // Solo Ludo vs Bot state
   const [ludo, setLudo] = useState({
@@ -29,6 +30,7 @@ export default function ArenaBotPractice({
     turn: "host" as "host" | "guest",
     lastRoll: 0,
     rollReady: false,
+    chat: [] as { id: string; isHost: boolean; text: string; ts: number }[],
     lastLog: "اضغط 🎲 لرمي النرد! (تحتاج 6 لإخراج حجر من القاعدة)",
     winner: null as "host" | "guest" | null,
   });
@@ -220,6 +222,7 @@ export default function ArenaBotPractice({
       turn: nextTurn,
       lastRoll: roll,
       rollReady: false,
+      chat: curState.chat,
       lastLog: won
         ? side === "host"
           ? "🏆 مبروك! فزت في لعبة لودو!"
@@ -235,6 +238,23 @@ export default function ArenaBotPractice({
     };
     setLudo(nextState);
     if (won && side === "host") void grantBotWinReward();
+  }
+
+  function handleLudoChat(text: string) {
+    const clean = text.trim();
+    if (!clean) return;
+    const myMsg = { id: `lc_${Date.now()}`, isHost: true, text: clean, ts: Date.now() };
+    setLudo((s) => ({ ...s, chat: [...s.chat, myMsg].slice(-30) }));
+    setTimeout(() => {
+      const replies = ["بالتوفيق يا بطل! 🎲", "لعبة ممتعة جداً 🔥", "استعد، دوري قادم! 😎", "أحسنت 👏"];
+      const botMsg = {
+        id: `lc_b_${Date.now()}`,
+        isHost: false,
+        text: replies[Math.floor(Math.random() * replies.length)],
+        ts: Date.now(),
+      };
+      setLudo((s) => ({ ...s, chat: [...s.chat, botMsg].slice(-30) }));
+    }, 650);
   }
 
   function handlePlayerLudoRoll() {
@@ -315,7 +335,10 @@ export default function ArenaBotPractice({
         ].map((m) => (
           <TouchableOpacity
             key={m.id}
-            onPress={() => setMode(m.id)}
+            onPress={() => {
+              setMode(m.id);
+              if (m.id === "ludo") setLudoFullOpen(true);
+            }}
             style={[
               styles.tab,
               {
@@ -332,33 +355,33 @@ export default function ArenaBotPractice({
       </View>
 
       {mode === "ludo" && (
-        <View style={{ gap: 8 }}>
-          <RealLudoBoard
-            hostTokens={ludo.hostTokens}
-            guestTokens={ludo.guestTokens}
-            turn={ludo.turn}
-            lastRoll={ludo.lastRoll}
-            rollReady={ludo.rollReady}
-            lastLog={ludo.lastLog}
-            isHost={true}
-            theme={theme}
-            hostLabel="أنت 🔴"
-            guestLabel="الروبوت 🟡"
-            onRoll={handlePlayerLudoRoll}
-            onMoveToken={(idx) => applyLudoMove("host", idx)}
-            onForfeit={() =>
-              setLudo({
-                hostTokens: [0, 0, 0, 0],
-                guestTokens: [0, 0, 0, 0],
-                turn: "host",
-                lastRoll: 0,
-                rollReady: false,
-                lastLog: "اضغط 🎲 لرمي النرد! (تحتاج 6 لإخراج حجر من القاعدة)",
-                winner: null,
-              })
-            }
-            forfeitLabel="🔄 إعادة"
-          />
+        <View style={{ gap: 10, alignItems: "center", paddingVertical: 14 }}>
+          <TouchableOpacity
+            onPress={() => setLudoFullOpen(true)}
+            style={{ backgroundColor: theme.primary, paddingHorizontal: 22, paddingVertical: 12, borderRadius: 14 }}
+          >
+            <Text style={{ color: theme.btnText, fontWeight: "900", fontSize: 14 }}>🎲 فتح لودو بشاشة كاملة 👑</Text>
+          </TouchableOpacity>
+          {ludoFullOpen && (
+            <RealLudoBoard
+              hostTokens={ludo.hostTokens}
+              guestTokens={ludo.guestTokens}
+              turn={ludo.turn}
+              lastRoll={ludo.lastRoll}
+              rollReady={ludo.rollReady}
+              lastLog={ludo.lastLog}
+              isHost={true}
+              theme={theme}
+              hostLabel="أنت 🔴"
+              guestLabel="الروبوت 🟡"
+              chat={ludo.chat}
+              onSendChat={handleLudoChat}
+              onRoll={handlePlayerLudoRoll}
+              onMoveToken={(idx) => applyLudoMove("host", idx)}
+              onExitFullscreen={() => setLudoFullOpen(false)}
+              forfeitLabel="خروج"
+            />
+          )}
         </View>
       )}
 

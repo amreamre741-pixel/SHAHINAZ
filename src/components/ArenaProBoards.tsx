@@ -55,6 +55,8 @@ export default function ArenaProBoards({
         theme={theme}
         hostLabel={isHost ? "أنت 🔴" : "المضيف 🔴"}
         guestLabel={!isHost ? "أنت 🟡" : "الضيف 🟡"}
+        chat={Array.isArray(st.chat) ? st.chat : []}
+        onSendChat={(text) => onMove({ action: "chat", text })}
         onRoll={() => onMove({ action: "roll" })}
         onMoveToken={(tokenIdx) => onMove({ action: "move", tokenIdx })}
         onForfeit={onForfeit}

@@ -60,6 +60,7 @@ export function buildProInitialState(gameType: ProGameType) {
       lastRoll: 0,
       rollReady: false,
       sixStreak: 0,
+      chat: [] as { id: string; isHost: boolean; text: string; ts: number }[],
       lastLog: "اضغط 🎲 لرمي النرد! (تحتاج 6 لإخراج حجر من القاعدة)",
     };
   }
@@ -148,8 +149,21 @@ export function applyProMove(
   const expectedTurn = isHost ? "host" : "guest";
 
   if (gameType === "ludo") {
-    if (state.turn !== expectedTurn) return { error: "ليس دورك الآن!" };
     const action = String(body?.action || "roll");
+    if (action === "chat") {
+      const text = String(body?.text || "").trim().slice(0, 140);
+      if (!text) return { error: "اكتب رسالة أولاً" };
+      const list = Array.isArray(state.chat) ? state.chat : [];
+      list.push({
+        id: `lc_${Date.now()}_${Math.random().toString(36).slice(2, 6)}`,
+        isHost,
+        text,
+        ts: Date.now(),
+      });
+      state.chat = list.slice(-30);
+      return { winner: null };
+    }
+    if (state.turn !== expectedTurn) return { error: "ليس دورك الآن!" };
     const myTokens: number[] = isHost ? state.hostTokens : state.guestTokens;
     const oppTokens: number[] = isHost ? state.guestTokens : state.hostTokens;
     const myOffset = isHost ? 0 : 26;

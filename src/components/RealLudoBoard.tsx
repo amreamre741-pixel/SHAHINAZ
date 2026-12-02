@@ -1,7 +1,23 @@
 import React, { useEffect, useMemo, useRef, useState } from "react";
-import { Animated, Dimensions, StyleSheet, Text, TouchableOpacity, View } from "react-native";
+import {
+  Animated,
+  Dimensions,
+  KeyboardAvoidingView,
+  Modal,
+  Platform,
+  ScrollView,
+  StyleSheet,
+  Text,
+  TextInput,
+  TouchableOpacity,
+  View,
+} from "react-native";
+import { LinearGradient } from "expo-linear-gradient";
+import { Ionicons } from "@expo/vector-icons";
+import { getLudoMuted, ludoSounds, setLudoMuted } from "../services/ludoSounds";
 
-const BOARD_SIZE = Math.min(Dimensions.get("window").width - 40, 345);
+const { width: SCREEN_W } = Dimensions.get("window");
+const BOARD_SIZE = Math.min(SCREEN_W - 18, 384);
 const CELL = BOARD_SIZE / 15;
 
 // 52-cell clockwise outer Ludo ring [row, col] starting from Red's start (13, 6)
@@ -21,7 +37,6 @@ const RING: [number, number][] = [
   [14, 6],
 ];
 
-const SAFE_GLOBAL = new Set([0, 8, 13, 21, 26, 34, 39, 47]);
 const STAR_GLOBAL = new Set([8, 21, 34, 47]);
 
 const RED_HOME_PATH: [number, number][] = [
@@ -37,6 +52,8 @@ const RED_YARD_SLOTS: [number, number][] = [
 const YELLOW_YARD_SLOTS: [number, number][] = [
   [1.7, 10.7], [1.7, 12.3], [3.3, 10.7], [3.3, 12.3],
 ];
+
+const QUICK_CHATS = ["هلا 👋", "حظ موفق 🎲", "ضربة قوية 💥", "ههه 😂", "أحسنت 👏"];
 
 function getTokenCoord(side: "host" | "guest", idx: number, step: number): [number, number] {
   if (step <= 0) {
@@ -72,6 +89,13 @@ function DiceFace({ value }: { value: number }) {
   );
 }
 
+export interface LudoChatMsg {
+  id: string;
+  isHost: boolean;
+  text: string;
+  ts?: number;
+}
+
 interface RealLudoBoardProps {
   hostTokens: number[];
   guestTokens: number[];
@@ -83,10 +107,13 @@ interface RealLudoBoardProps {
   theme: any;
   hostLabel?: string;
   guestLabel?: string;
+  chat?: LudoChatMsg[];
+  onSendChat?: (text: string) => void;
   onRoll: () => void;
   onMoveToken: (tokenIdx: number) => void;
   onForfeit?: () => void;
   forfeitLabel?: string;
+  onExitFullscreen?: () => void;
 }
 
 export default function RealLudoBoard({
@@ -100,19 +127,30 @@ export default function RealLudoBoard({
   theme,
   hostLabel = "الأحمر",
   guestLabel = "الأصفر",
+  chat = [],
+  onSendChat,
   onRoll,
   onMoveToken,
   onForfeit,
   forfeitLabel = "🏳️ انسحاب",
+  onExitFullscreen,
 }: RealLudoBoardProps) {
   const myTurn = (isHost && turn === "host") || (!isHost && turn === "guest");
   const myTokens = isHost ? hostTokens : guestTokens;
+
+  const [muted, setMuted] = useState(getLudoMuted());
+  const [chatText, setChatText] = useState("");
+  const chatScrollRef = useRef<ScrollView>(null);
 
   // Animated display tokens for step-by-step hopping
   const [dispHost, setDispHost] = useState<number[]>(hostTokens);
   const [dispGuest, setDispGuest] = useState<number[]>(guestTokens);
   const prevHostRef = useRef<number[]>(hostTokens);
   const prevGuestRef = useRef<number[]>(guestTokens);
+  const prevRollKeyRef = useRef<string>("");
+  const prevLogRef = useRef<string>("");
+  const prevChatLenRef = useRef<number>(chat.length);
+
   const pulseAnim = useRef(new Animated.Value(1)).current;
   const diceSpin = useRef(new Animated.Value(0)).current;
 
@@ -128,13 +166,35 @@ export default function RealLudoBoard({
   }, [pulseAnim]);
 
   useEffect(() => {
-    if (lastRoll > 0) {
+    const key = `${lastRoll}_${rollReady}_${turn}`;
+    if (lastRoll > 0 && prevRollKeyRef.current !== key) {
+      prevRollKeyRef.current = key;
       diceSpin.setValue(0);
       Animated.timing(diceSpin, { toValue: 1, duration: 320, useNativeDriver: true }).start();
+      if (rollReady) ludoSounds.dice();
     }
-  }, [lastRoll, rollReady, diceSpin]);
+  }, [lastRoll, rollReady, turn, diceSpin]);
 
-  // Step-by-step hop animation whenever token positions advance
+  // Sound cues for captures, reaching crown, and winning
+  useEffect(() => {
+    if (!lastLog || lastLog === prevLogRef.current) return;
+    prevLogRef.current = lastLog;
+    if (lastLog.includes("فزت") || lastLog.includes("🏆")) ludoSounds.win();
+    else if (lastLog.includes("أكلت")) ludoSounds.capture();
+    else if (lastLog.includes("التاج")) ludoSounds.home();
+  }, [lastLog]);
+
+  // Chat sound + auto-scroll
+  useEffect(() => {
+    if (chat.length > prevChatLenRef.current) {
+      const newest = chat[chat.length - 1];
+      if (newest && newest.isHost !== isHost) ludoSounds.chat();
+      setTimeout(() => chatScrollRef.current?.scrollToEnd({ animated: true }), 60);
+    }
+    prevChatLenRef.current = chat.length;
+  }, [chat.length, isHost]);
+
+  // Step-by-step hop animation + step sound
   useEffect(() => {
     const prev = prevHostRef.current;
     prevHostRef.current = [...hostTokens];
@@ -147,6 +207,7 @@ export default function RealLudoBoard({
     const target = hostTokens[changedIdx];
     const timer = setInterval(() => {
       step += 1;
+      ludoSounds.step();
       setDispHost((cur) => {
         const next = [...cur];
         next[changedIdx] = Math.min(step, target);
@@ -169,6 +230,7 @@ export default function RealLudoBoard({
     const target = guestTokens[changedIdx];
     const timer = setInterval(() => {
       step += 1;
+      ludoSounds.step();
       setDispGuest((cur) => {
         const next = [...cur];
         next[changedIdx] = Math.min(step, target);
@@ -187,7 +249,7 @@ export default function RealLudoBoard({
     return pos + lastRoll <= 57;
   };
 
-  // Precompute 15x15 track cells (excluding the four 6x6 corner yards and 3x3 center)
+  // Precompute 15x15 track cells
   const trackCells = useMemo(() => {
     const cells: { r: number; c: number; bg: string; star?: boolean; arrow?: string }[] = [];
     for (let r = 0; r < 15; r++) {
@@ -200,19 +262,16 @@ export default function RealLudoBoard({
         let star = false;
         let arrow = "";
 
-        // Colored home columns
-        if (c === 7 && r >= 9 && r <= 13) bg = "#FCA5A5"; // Red home stretch
-        else if (c === 7 && r >= 1 && r <= 5) bg = "#FDE047"; // Yellow home stretch
-        else if (r === 7 && c >= 1 && c <= 5) bg = "#86EFAC"; // Green home stretch
-        else if (r === 7 && c >= 9 && c <= 13) bg = "#93C5FD"; // Blue home stretch
+        if (c === 7 && r >= 9 && r <= 13) bg = "#FCA5A5";
+        else if (c === 7 && r >= 1 && r <= 5) bg = "#FDE047";
+        else if (r === 7 && c >= 1 && c <= 5) bg = "#86EFAC";
+        else if (r === 7 && c >= 9 && c <= 13) bg = "#93C5FD";
 
-        // Colored start squares
         if (r === 13 && c === 6) { bg = "#EF4444"; arrow = "▲"; }
         else if (r === 6 && c === 1) { bg = "#22C55E"; arrow = "▶"; }
         else if (r === 1 && c === 8) { bg = "#EAB308"; arrow = "▼"; }
         else if (r === 8 && c === 13) { bg = "#3B82F6"; arrow = "◀"; }
 
-        // Safe star cells
         const ringIdx = RING.findIndex(([rr, cc]) => rr === r && cc === c);
         if (ringIdx !== -1 && STAR_GLOBAL.has(ringIdx)) {
           star = true;
@@ -224,7 +283,6 @@ export default function RealLudoBoard({
     return cells;
   }, []);
 
-  // Group overlapping tokens on the same coordinate for slight visual offset
   const allTokens = useMemo(() => {
     const list: { side: "host" | "guest"; idx: number; coord: [number, number] }[] = [];
     dispHost.forEach((step, idx) => list.push({ side: "host", idx, coord: getTokenCoord("host", idx, step) }));
@@ -234,197 +292,339 @@ export default function RealLudoBoard({
 
   const diceRotate = diceSpin.interpolate({ inputRange: [0, 1], outputRange: ["0deg", "360deg"] });
 
+  function toggleMute() {
+    const next = !muted;
+    setMuted(next);
+    setLudoMuted(next);
+  }
+
+  function handleSend(msg?: string) {
+    const clean = (msg ?? chatText).trim();
+    if (!clean || !onSendChat) return;
+    if (!msg) setChatText("");
+    onSendChat(clean);
+  }
+
   return (
-    <View style={[styles.wrap, { backgroundColor: theme.surface, borderColor: theme.borderGlow }]}>
-      {/* Top Turn & Status Header */}
-      <View style={styles.headerRow}>
-        <View style={[styles.playerBadge, { borderColor: turn === "host" ? "#EF4444" : "transparent", backgroundColor: "rgba(239,68,68,0.14)" }]}>
-          <Text style={{ color: "#FCA5A5", fontWeight: "900", fontSize: 12 }}>🔴 {hostLabel}</Text>
-          <Text style={{ color: "#fff", fontSize: 10, fontWeight: "800" }}>{dispHost.filter((p) => p === 57).length}/4 👑</Text>
-        </View>
+    <Modal
+      visible
+      animationType="fade"
+      presentationStyle="fullScreen"
+      statusBarTranslucent
+      onRequestClose={() => (onExitFullscreen ? onExitFullscreen() : onForfeit?.())}
+    >
+      <LinearGradient colors={["#090D1A", "#05070E", "#0B1120"]} style={styles.fullRoot}>
+        <KeyboardAvoidingView
+          style={{ flex: 1 }}
+          behavior={Platform.OS === "ios" ? "padding" : undefined}
+        >
+          {/* Full-Screen Top Bar */}
+          <View style={styles.topBar}>
+            <View style={{ flexDirection: "row", alignItems: "center", gap: 8 }}>
+              <TouchableOpacity
+                onPress={onExitFullscreen || onForfeit}
+                style={styles.iconPill}
+              >
+                <Ionicons name="close" size={18} color="#FCA5A5" />
+                <Text style={{ color: "#FCA5A5", fontSize: 11.5, fontWeight: "900" }}>
+                  {onExitFullscreen ? "خروج" : forfeitLabel}
+                </Text>
+              </TouchableOpacity>
+              <TouchableOpacity onPress={toggleMute} style={styles.soundPill}>
+                <Ionicons name={muted ? "volume-mute" : "volume-high"} size={18} color="#F5C451" />
+              </TouchableOpacity>
+            </View>
 
-        <View style={{ alignItems: "center" }}>
-          <Text style={{ color: myTurn ? "#34D399" : theme.primary, fontWeight: "900", fontSize: 13 }}>
-            {myTurn ? "🎲 دورك الآن!" : "⏳ دور الخصم..."}
-          </Text>
-        </View>
-
-        <View style={[styles.playerBadge, { borderColor: turn === "guest" ? "#EAB308" : "transparent", backgroundColor: "rgba(234,179,8,0.14)" }]}>
-          <Text style={{ color: "#FDE047", fontWeight: "900", fontSize: 12 }}>🟡 {guestLabel}</Text>
-          <Text style={{ color: "#fff", fontSize: 10, fontWeight: "800" }}>{dispGuest.filter((p) => p === 57).length}/4 👑</Text>
-        </View>
-      </View>
-
-      {!!lastLog && (
-        <Text style={{ color: "#E2E8F0", fontSize: 11.5, textAlign: "center", fontWeight: "800" }}>{lastLog}</Text>
-      )}
-
-      {/* 15x15 Classic Ludo Board */}
-      <View style={styles.board}>
-        {/* Track cells */}
-        {trackCells.map((cell) => (
-          <View
-            key={`${cell.r}_${cell.c}`}
-            style={[
-              styles.cell,
-              {
-                top: cell.r * CELL,
-                left: cell.c * CELL,
-                backgroundColor: cell.bg,
-              },
-            ]}
-          >
-            {cell.star ? <Text style={{ fontSize: CELL * 0.62, color: "#475569", fontWeight: "900" }}>★</Text> : null}
-            {cell.arrow ? <Text style={{ fontSize: CELL * 0.55, color: "#fff", fontWeight: "900" }}>{cell.arrow}</Text> : null}
+            <View style={{ alignItems: "flex-end" }}>
+              <Text style={{ color: "#F5C451", fontWeight: "900", fontSize: 15 }}>🎲 لودو كلاسيك 👑</Text>
+              <Text style={{ color: myTurn ? "#34D399" : "#94A3B8", fontWeight: "800", fontSize: 11 }}>
+                {myTurn ? "دورك الآن!" : "انتظر دور الخصم..."}
+              </Text>
+            </View>
           </View>
-        ))}
 
-        {/* 4 Corner Yards */}
-        <View style={[styles.yard, { top: 0, left: 0, backgroundColor: "#22C55E" }]}>
-          <View style={styles.yardInner}>
-            {[0, 1, 2, 3].map((i) => <View key={i} style={[styles.yardDot, { borderColor: "#22C55E" }]} />)}
+          {/* Players HUD */}
+          <View style={styles.headerRow}>
+            <View style={[styles.playerBadge, { borderColor: turn === "host" ? "#EF4444" : "rgba(255,255,255,0.1)", backgroundColor: "rgba(239,68,68,0.16)" }]}>
+              <Text style={{ color: "#FCA5A5", fontWeight: "900", fontSize: 12.5 }}>🔴 {hostLabel}</Text>
+              <Text style={{ color: "#fff", fontSize: 10.5, fontWeight: "800" }}>{dispHost.filter((p) => p === 57).length}/4 👑</Text>
+            </View>
+
+            <View style={styles.logPill}>
+              <Text style={{ color: "#FDE68A", fontSize: 11, fontWeight: "800", textAlign: "center" }} numberOfLines={2}>
+                {lastLog || "اضغط على النرد للبدء"}
+              </Text>
+            </View>
+
+            <View style={[styles.playerBadge, { borderColor: turn === "guest" ? "#EAB308" : "rgba(255,255,255,0.1)", backgroundColor: "rgba(234,179,8,0.16)" }]}>
+              <Text style={{ color: "#FDE047", fontWeight: "900", fontSize: 12.5 }}>🟡 {guestLabel}</Text>
+              <Text style={{ color: "#fff", fontSize: 10.5, fontWeight: "800" }}>{dispGuest.filter((p) => p === 57).length}/4 👑</Text>
+            </View>
           </View>
-        </View>
-        <View style={[styles.yard, { top: 0, left: 9 * CELL, backgroundColor: "#EAB308" }]}>
-          <View style={styles.yardInner} />
-        </View>
-        <View style={[styles.yard, { top: 9 * CELL, left: 0, backgroundColor: "#EF4444" }]}>
-          <View style={styles.yardInner} />
-        </View>
-        <View style={[styles.yard, { top: 9 * CELL, left: 9 * CELL, backgroundColor: "#3B82F6" }]}>
-          <View style={styles.yardInner}>
-            {[0, 1, 2, 3].map((i) => <View key={i} style={[styles.yardDot, { borderColor: "#3B82F6" }]} />)}
+
+          {/* 15x15 Classic Ludo Board */}
+          <View style={{ alignItems: "center", justifyContent: "center" }}>
+            <View style={styles.board}>
+              {trackCells.map((cell) => (
+                <View
+                  key={`${cell.r}_${cell.c}`}
+                  style={[
+                    styles.cell,
+                    {
+                      top: cell.r * CELL,
+                      left: cell.c * CELL,
+                      backgroundColor: cell.bg,
+                    },
+                  ]}
+                >
+                  {cell.star ? <Text style={{ fontSize: CELL * 0.62, color: "#475569", fontWeight: "900" }}>★</Text> : null}
+                  {cell.arrow ? <Text style={{ fontSize: CELL * 0.55, color: "#fff", fontWeight: "900" }}>{cell.arrow}</Text> : null}
+                </View>
+              ))}
+
+              {/* 4 Corner Yards */}
+              <View style={[styles.yard, { top: 0, left: 0, backgroundColor: "#22C55E" }]}>
+                <View style={styles.yardInner}>
+                  {[0, 1, 2, 3].map((i) => <View key={i} style={[styles.yardDot, { borderColor: "#22C55E" }]} />)}
+                </View>
+              </View>
+              <View style={[styles.yard, { top: 0, left: 9 * CELL, backgroundColor: "#EAB308" }]}>
+                <View style={styles.yardInner} />
+              </View>
+              <View style={[styles.yard, { top: 9 * CELL, left: 0, backgroundColor: "#EF4444" }]}>
+                <View style={styles.yardInner} />
+              </View>
+              <View style={[styles.yard, { top: 9 * CELL, left: 9 * CELL, backgroundColor: "#3B82F6" }]}>
+                <View style={styles.yardInner}>
+                  {[0, 1, 2, 3].map((i) => <View key={i} style={[styles.yardDot, { borderColor: "#3B82F6" }]} />)}
+                </View>
+              </View>
+
+              {/* Center Crown Home */}
+              <View style={styles.centerHome}>
+                <Text style={{ fontSize: CELL * 1.45 }}>👑</Text>
+              </View>
+
+              {/* Yard circles */}
+              {RED_YARD_SLOTS.map(([r, c], i) => (
+                <View
+                  key={`ry_${i}`}
+                  style={[styles.yardSlotCircle, { top: r * CELL - CELL * 0.52, left: c * CELL - CELL * 0.52, borderColor: "#DC2626" }]}
+                />
+              ))}
+              {YELLOW_YARD_SLOTS.map(([r, c], i) => (
+                <View
+                  key={`yy_${i}`}
+                  style={[styles.yardSlotCircle, { top: r * CELL - CELL * 0.52, left: c * CELL - CELL * 0.52, borderColor: "#CA8A04" }]}
+                />
+              ))}
+
+              {/* Movable Tokens */}
+              {allTokens.map((t, listIdx) => {
+                const isMine = (isHost && t.side === "host") || (!isHost && t.side === "guest");
+                const movable = isMine && canMoveIdx(t.idx);
+                const sameCellBefore = allTokens
+                  .slice(0, listIdx)
+                  .filter((o) => Math.abs(o.coord[0] - t.coord[0]) < 0.1 && Math.abs(o.coord[1] - t.coord[1]) < 0.1).length;
+                const dx = sameCellBefore ? ((sameCellBefore % 2 === 0 ? -1 : 1) * CELL * 0.18) : 0;
+                const dy = sameCellBefore > 1 ? -CELL * 0.18 : 0;
+
+                const top = t.coord[0] * CELL + CELL * 0.08 + dy;
+                const left = t.coord[1] * CELL + CELL * 0.08 + dx;
+                const bg = t.side === "host" ? "#EF4444" : "#FACC15";
+                const ringColor = t.side === "host" ? "#7F1D1D" : "#854D0E";
+
+                return (
+                  <Animated.View
+                    key={`${t.side}_${t.idx}`}
+                    style={[
+                      styles.tokenWrap,
+                      {
+                        top,
+                        left,
+                        zIndex: movable ? 30 : 15,
+                        transform: [{ scale: movable ? pulseAnim : 1 }],
+                      },
+                    ]}
+                  >
+                    <TouchableOpacity
+                      disabled={!movable}
+                      onPress={() => onMoveToken(t.idx)}
+                      activeOpacity={0.7}
+                      style={[
+                        styles.tokenPiece,
+                        {
+                          backgroundColor: bg,
+                          borderColor: movable ? "#FFFFFF" : ringColor,
+                          borderWidth: movable ? 2.5 : 1.8,
+                          shadowColor: movable ? "#FFFFFF" : "#000",
+                          shadowOpacity: movable ? 0.95 : 0.45,
+                          shadowRadius: movable ? 6 : 3,
+                          elevation: movable ? 8 : 3,
+                        },
+                      ]}
+                    >
+                      <View style={[styles.tokenInnerDot, { backgroundColor: t.side === "host" ? "#FECACA" : "#FEF9C3" }]} />
+                    </TouchableOpacity>
+                  </Animated.View>
+                );
+              })}
+            </View>
           </View>
-        </View>
 
-        {/* Center Crown Home (3x3) */}
-        <View style={styles.centerHome}>
-          <Text style={{ fontSize: CELL * 1.4 }}>👑</Text>
-        </View>
-
-        {/* Yard circles for Host (Red) & Guest (Yellow) */}
-        {RED_YARD_SLOTS.map(([r, c], i) => (
-          <View
-            key={`ry_${i}`}
-            style={[styles.yardSlotCircle, { top: r * CELL - CELL * 0.52, left: c * CELL - CELL * 0.52, borderColor: "#DC2626" }]}
-          />
-        ))}
-        {YELLOW_YARD_SLOTS.map(([r, c], i) => (
-          <View
-            key={`yy_${i}`}
-            style={[styles.yardSlotCircle, { top: r * CELL - CELL * 0.52, left: c * CELL - CELL * 0.52, borderColor: "#CA8A04" }]}
-          />
-        ))}
-
-        {/* Real Movable Tokens */}
-        {allTokens.map((t, listIdx) => {
-          const isMine = (isHost && t.side === "host") || (!isHost && t.side === "guest");
-          const movable = isMine && canMoveIdx(t.idx);
-          const sameCellBefore = allTokens
-            .slice(0, listIdx)
-            .filter((o) => Math.abs(o.coord[0] - t.coord[0]) < 0.1 && Math.abs(o.coord[1] - t.coord[1]) < 0.1).length;
-          const dx = sameCellBefore ? ((sameCellBefore % 2 === 0 ? -1 : 1) * CELL * 0.18) : 0;
-          const dy = sameCellBefore > 1 ? -CELL * 0.18 : 0;
-
-          const top = t.coord[0] * CELL + CELL * 0.08 + dy;
-          const left = t.coord[1] * CELL + CELL * 0.08 + dx;
-          const bg = t.side === "host" ? "#EF4444" : "#FACC15";
-          const ringColor = t.side === "host" ? "#7F1D1D" : "#854D0E";
-
-          return (
-            <Animated.View
-              key={`${t.side}_${t.idx}`}
+          {/* Dice Action Bar */}
+          <View style={styles.diceBar}>
+            <TouchableOpacity
+              disabled={!myTurn || rollReady}
+              onPress={onRoll}
+              activeOpacity={0.82}
               style={[
-                styles.tokenWrap,
+                styles.rollBtn,
                 {
-                  top,
-                  left,
-                  zIndex: movable ? 30 : 15,
-                  transform: [{ scale: movable ? pulseAnim : 1 }],
+                  backgroundColor: myTurn && !rollReady ? theme.primary : "#1E293B",
+                  opacity: myTurn && !rollReady ? 1 : 0.6,
                 },
               ]}
             >
-              <TouchableOpacity
-                disabled={!movable}
-                onPress={() => onMoveToken(t.idx)}
-                activeOpacity={0.7}
-                style={[
-                  styles.tokenPiece,
-                  {
-                    backgroundColor: bg,
-                    borderColor: movable ? "#FFFFFF" : ringColor,
-                    borderWidth: movable ? 2.5 : 1.8,
-                    shadowColor: movable ? "#FFFFFF" : "#000",
-                    shadowOpacity: movable ? 0.95 : 0.45,
-                    shadowRadius: movable ? 6 : 3,
-                    elevation: movable ? 8 : 3,
-                  },
-                ]}
-              >
-                <View style={[styles.tokenInnerDot, { backgroundColor: t.side === "host" ? "#FECACA" : "#FEF9C3" }]} />
-              </TouchableOpacity>
-            </Animated.View>
-          );
-        })}
-      </View>
-
-      {/* Bottom Dice & Controls */}
-      <View style={styles.controlsRow}>
-        <TouchableOpacity
-          disabled={!myTurn || rollReady}
-          onPress={onRoll}
-          activeOpacity={0.8}
-          style={[
-            styles.rollBtn,
-            {
-              backgroundColor: myTurn && !rollReady ? theme.primary : theme.surface2,
-              opacity: myTurn && !rollReady ? 1 : 0.55,
-            },
-          ]}
-        >
-          <Animated.View style={{ transform: [{ rotate: diceRotate }] }}>
-            {lastRoll > 0 ? <DiceFace value={lastRoll} /> : <Text style={{ fontSize: 22 }}>🎲</Text>}
-          </Animated.View>
-          <View style={{ alignItems: "flex-end" }}>
-            <Text style={{ color: myTurn && !rollReady ? theme.btnText : theme.text, fontWeight: "900", fontSize: 13.5 }}>
-              {myTurn ? (rollReady ? `اختر حجراً (${lastRoll})` : "ارمِ النرد الآن!") : "انتظر دورك"}
-            </Text>
-            <Text style={{ color: myTurn && !rollReady ? theme.btnText : theme.muted, fontSize: 10.5, fontWeight: "700" }}>
-              {rollReady ? "اضغط على الحجر المضيء للتحرك" : "الرقم 6 يخرج حجراً من القاعدة"}
-            </Text>
+              <Animated.View style={{ transform: [{ rotate: diceRotate }] }}>
+                {lastRoll > 0 ? <DiceFace value={lastRoll} /> : <Text style={{ fontSize: 22 }}>🎲</Text>}
+              </Animated.View>
+              <View style={{ alignItems: "flex-end" }}>
+                <Text style={{ color: myTurn && !rollReady ? theme.btnText : "#F8FAFC", fontWeight: "900", fontSize: 13.5 }}>
+                  {myTurn ? (rollReady ? `اختر حجراً (${lastRoll})` : "ارمِ النرد الآن!") : "انتظر دور الخصم"}
+                </Text>
+                <Text style={{ color: myTurn && !rollReady ? theme.btnText : "#94A3B8", fontSize: 10.5, fontWeight: "700" }}>
+                  {rollReady ? "اضغط على الحجر المضيء على اللوحة" : "الرقم 6 يخرج حجراً من القاعدة"}
+                </Text>
+              </View>
+            </TouchableOpacity>
           </View>
-        </TouchableOpacity>
 
-        {onForfeit ? (
-          <TouchableOpacity onPress={onForfeit} style={styles.forfeitBtn}>
-            <Text style={{ color: "#FCA5A5", fontSize: 11.5, fontWeight: "800" }}>{forfeitLabel}</Text>
-          </TouchableOpacity>
-        ) : null}
-      </View>
-    </View>
+          {/* Opponent Live Chat Panel */}
+          <View style={styles.chatPanel}>
+            <ScrollView
+              ref={chatScrollRef}
+              style={styles.chatMessages}
+              contentContainerStyle={{ gap: 4, paddingVertical: 4 }}
+              showsVerticalScrollIndicator={false}
+            >
+              {chat.length === 0 ? (
+                <Text style={{ color: "#64748B", fontSize: 11, textAlign: "center" }}>
+                  💬 أرسل رسالة أو تحية للخصم أثناء اللعب!
+                </Text>
+              ) : (
+                chat.slice(-15).map((m) => {
+                  const mine = m.isHost === isHost;
+                  return (
+                    <View
+                      key={m.id}
+                      style={[
+                        styles.chatBubble,
+                        {
+                          alignSelf: mine ? "flex-end" : "flex-start",
+                          backgroundColor: mine ? "rgba(245,196,81,0.22)" : "rgba(56,189,248,0.18)",
+                          borderColor: mine ? "rgba(245,196,81,0.45)" : "rgba(56,189,248,0.4)",
+                        },
+                      ]}
+                    >
+                      <Text style={{ color: mine ? "#FDE68A" : "#BAE6FD", fontSize: 11.5, fontWeight: "800" }}>
+                        {mine ? "أنت: " : `${isHost ? guestLabel : hostLabel}: `}
+                        <Text style={{ color: "#fff", fontWeight: "600" }}>{m.text}</Text>
+                      </Text>
+                    </View>
+                  );
+                })
+              )}
+            </ScrollView>
+
+            <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ gap: 6, paddingBottom: 4 }}>
+              {QUICK_CHATS.map((q) => (
+                <TouchableOpacity key={q} onPress={() => handleSend(q)} style={styles.quickChip}>
+                  <Text style={{ color: "#FDE68A", fontSize: 11, fontWeight: "800" }}>{q}</Text>
+                </TouchableOpacity>
+              ))}
+            </ScrollView>
+
+            <View style={styles.chatInputRow}>
+              <TouchableOpacity onPress={() => handleSend()} style={styles.chatSendBtn}>
+                <Ionicons name="send" size={16} color="#111" />
+              </TouchableOpacity>
+              <TextInput
+                value={chatText}
+                onChangeText={setChatText}
+                placeholder="اكتب رسالة للخصم..."
+                placeholderTextColor="#64748B"
+                style={styles.chatInput}
+                returnKeyType="send"
+                onSubmitEditing={() => handleSend()}
+              />
+            </View>
+          </View>
+        </KeyboardAvoidingView>
+      </LinearGradient>
+    </Modal>
   );
 }
 
 const styles = StyleSheet.create({
-  wrap: {
-    borderRadius: 20,
-    borderWidth: 1,
-    padding: 12,
-    gap: 10,
+  fullRoot: {
+    flex: 1,
+    paddingTop: Platform.OS === "ios" ? 50 : 34,
+    paddingBottom: Platform.OS === "ios" ? 22 : 12,
+    paddingHorizontal: 9,
+    justifyContent: "space-between",
+  },
+  topBar: {
+    flexDirection: "row",
     alignItems: "center",
+    justifyContent: "space-between",
+    paddingHorizontal: 4,
+    marginBottom: 4,
+  },
+  iconPill: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 4,
+    paddingHorizontal: 10,
+    paddingVertical: 6,
+    borderRadius: 999,
+    backgroundColor: "rgba(239,68,68,0.16)",
+    borderWidth: 1,
+    borderColor: "rgba(239,68,68,0.4)",
+  },
+  soundPill: {
+    width: 34,
+    height: 34,
+    borderRadius: 17,
+    alignItems: "center",
+    justifyContent: "center",
+    backgroundColor: "rgba(245,196,81,0.16)",
+    borderWidth: 1,
+    borderColor: "rgba(245,196,81,0.4)",
   },
   headerRow: {
-    width: "100%",
     flexDirection: "row-reverse",
     alignItems: "center",
     justifyContent: "space-between",
+    gap: 6,
+    marginBottom: 4,
   },
   playerBadge: {
-    paddingHorizontal: 10,
+    paddingHorizontal: 9,
     paddingVertical: 5,
     borderRadius: 12,
     borderWidth: 1.5,
     alignItems: "center",
+    minWidth: 80,
+  },
+  logPill: {
+    flex: 1,
+    backgroundColor: "rgba(255,255,255,0.06)",
+    borderRadius: 10,
+    paddingHorizontal: 8,
+    paddingVertical: 5,
+    alignItems: "center",
+    justifyContent: "center",
   },
   board: {
     width: BOARD_SIZE,
@@ -509,19 +709,15 @@ const styles = StyleSheet.create({
     height: "42%",
     borderRadius: 99,
   },
-  controlsRow: {
-    width: "100%",
-    flexDirection: "row-reverse",
-    alignItems: "center",
-    gap: 10,
+  diceBar: {
+    marginTop: 6,
   },
   rollBtn: {
-    flex: 1,
     flexDirection: "row-reverse",
     alignItems: "center",
     gap: 10,
     paddingHorizontal: 14,
-    paddingVertical: 10,
+    paddingVertical: 8,
     borderRadius: 14,
   },
   diceBox: {
@@ -547,10 +743,56 @@ const styles = StyleSheet.create({
     borderRadius: 2.5,
     backgroundColor: "#0F172A",
   },
-  forfeitBtn: {
+  chatPanel: {
+    marginTop: 6,
+    backgroundColor: "rgba(15,23,42,0.86)",
+    borderRadius: 14,
+    borderWidth: 1,
+    borderColor: "rgba(245,196,81,0.28)",
+    padding: 8,
+    gap: 5,
+  },
+  chatMessages: {
+    maxHeight: 68,
+  },
+  chatBubble: {
+    paddingHorizontal: 9,
+    paddingVertical: 4,
+    borderRadius: 10,
+    borderWidth: 1,
+    maxWidth: "88%",
+  },
+  quickChip: {
+    paddingHorizontal: 9,
+    paddingVertical: 4,
+    borderRadius: 999,
+    backgroundColor: "rgba(245,196,81,0.14)",
+    borderWidth: 1,
+    borderColor: "rgba(245,196,81,0.3)",
+  },
+  chatInputRow: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 6,
+  },
+  chatInput: {
+    flex: 1,
+    backgroundColor: "#0B1120",
+    borderRadius: 999,
+    borderWidth: 1,
+    borderColor: "rgba(255,255,255,0.16)",
+    color: "#fff",
     paddingHorizontal: 12,
-    paddingVertical: 10,
-    borderRadius: 12,
-    backgroundColor: "rgba(239,68,68,0.14)",
+    paddingVertical: 6,
+    fontSize: 12,
+    textAlign: "right",
+  },
+  chatSendBtn: {
+    width: 34,
+    height: 34,
+    borderRadius: 17,
+    backgroundColor: "#F5C451",
+    alignItems: "center",
+    justifyContent: "center",
   },
 });
