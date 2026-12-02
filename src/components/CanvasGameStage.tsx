@@ -1,6 +1,7 @@
 import React from "react";
 import { Modal, StyleSheet, View } from "react-native";
 import { WebView } from "react-native-webview";
+import { THREE_GAMES_SCRIPT } from "./threeGames";
 
 export type CanvasGameId = "airhockey" | "ludo" | "domino" | "penalty" | "connect4" | "mines" | "memory" | "xo";
 
@@ -16,6 +17,7 @@ function buildGameHtml(initialGame: CanvasGameId): string {
 <head>
 <meta charset="utf-8"/>
 <meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover"/>
+<script src="https://cdn.jsdelivr.net/npm/three@0.147.0/build/three.min.js"></script>
 <style>
   *{box-sizing:border-box;margin:0;padding:0;-webkit-tap-highlight-color:transparent;user-select:none}
   html,body{height:100%;width:100%;overflow:hidden;background:#050814;color:#fff;font-family:system-ui,-apple-system,"Segoe UI",Tahoma,sans-serif}
@@ -878,10 +880,19 @@ function initXO(){
   upd(); loop();
 }
 
+${THREE_GAMES_SCRIPT}
+
 function resetGame(){
   chatLog.innerHTML=""; particles=[]; rings=[];
-  if(GAME==="airhockey") initAirHockey();
-  else if(GAME==="ludo") initLudo();
+  const has3D = typeof THREE !== "undefined";
+  if(GAME==="airhockey"){
+    if(has3D){ try{ initAirHockey3D(); return; }catch(e){} }
+    initAirHockey();
+  }
+  else if(GAME==="ludo"){
+    if(has3D){ try{ initLudo3D(); return; }catch(e){} }
+    initLudo();
+  }
   else if(GAME==="domino") initDomino();
   else if(GAME==="penalty") initPenalty();
   else if(GAME==="connect4") initConnect4();
