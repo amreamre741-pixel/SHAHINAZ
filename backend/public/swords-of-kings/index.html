@@ -1,0 +1,313 @@
+<!doctype html>
+<html lang="ar" dir="rtl">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover" />
+  <meta name="theme-color" content="#131720" />
+  <meta name="apple-mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
+  <title>سيوف الملوك — SWORDS OF KINGS</title>
+  <link rel="manifest" href="./manifest.webmanifest" />
+  <link rel="icon" type="image/png" href="./assets/icon-192.png" />
+  <link rel="apple-touch-icon" href="./assets/icon-512.png" />
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Cairo:wght@600;700;800;900&family=Cinzel:wght@700;900&display=swap" rel="stylesheet" />
+  <link rel="stylesheet" href="./styles.css" />
+</head>
+<body>
+  <!-- Hidden SVG Sprite Definitions for Cohesive Forged Steel & Gold UI Icons -->
+  <svg xmlns="http://www.w3.org/2000/svg" style="display:none">
+    <defs>
+      <linearGradient id="g-gold" x1="0" y1="0" x2="1" y2="1">
+        <stop offset="0%" stop-color="#ffe89c" />
+        <stop offset="50%" stop-color="#d4a038" />
+        <stop offset="100%" stop-color="#7c5210" />
+      </linearGradient>
+      <linearGradient id="g-steel" x1="0" y1="0" x2="0" y2="1">
+        <stop offset="0%" stop-color="#f1f5f9" />
+        <stop offset="55%" stop-color="#94a3b8" />
+        <stop offset="100%" stop-color="#334155" />
+      </linearGradient>
+      <linearGradient id="g-wheat" x1="0" y1="0" x2="1" y2="1">
+        <stop offset="0%" stop-color="#fde047" />
+        <stop offset="100%" stop-color="#ca8a04" />
+      </linearGradient>
+      <linearGradient id="g-wood" x1="0" y1="0" x2="1" y2="1">
+        <stop offset="0%" stop-color="#d97706" />
+        <stop offset="100%" stop-color="#78350f" />
+      </linearGradient>
+      <linearGradient id="g-crimson" x1="0" y1="0" x2="0" y2="1">
+        <stop offset="0%" stop-color="#dc2626" />
+        <stop offset="100%" stop-color="#7f1d1d" />
+      </linearGradient>
+      <linearGradient id="g-emerald" x1="0" y1="0" x2="0" y2="1">
+        <stop offset="0%" stop-color="#4ade80" />
+        <stop offset="100%" stop-color="#15803d" />
+      </linearGradient>
+    </defs>
+
+    <!-- Royal King Crest Avatar -->
+    <symbol id="ico-king-crest" viewBox="0 0 64 64">
+      <rect width="64" height="64" rx="10" fill="#111622" />
+      <circle cx="32" cy="30" r="26" fill="url(#g-crimson)" opacity="0.55" />
+      <path d="M12 58 C12 43, 21 38, 32 38 C43 38, 52 43, 52 58 Z" fill="url(#g-steel)" stroke="#1e293b" stroke-width="1.5" />
+      <path d="M19 42 L32 54 L45 42" fill="none" stroke="url(#g-gold)" stroke-width="2.5" />
+      <circle cx="32" cy="27" r="10.5" fill="#d4a373" stroke="#7c5210" stroke-width="1.2" />
+      <path d="M22 28 C22 36, 27 40, 32 40 C37 40, 42 36, 42 28 L40 31 L36 33 L32 34 L28 33 L24 31 Z" fill="#2c241e" />
+      <path d="M19 20 L22 10 L27 16 L32 7 L37 16 L42 10 L45 20 Z" fill="url(#g-gold)" stroke="#5c3a08" stroke-width="1.3" />
+      <circle cx="32" cy="14" r="2.2" fill="#ef4444" />
+    </symbol>
+
+    <!-- Food (Golden Wheat Sheaf) -->
+    <symbol id="ico-food" viewBox="0 0 32 32">
+      <path d="M16 28 V9" stroke="#ca8a04" stroke-width="2.4" stroke-linecap="round" />
+      <ellipse cx="12" cy="12" rx="3.4" ry="2" transform="rotate(-35 12 12)" fill="url(#g-wheat)" />
+      <ellipse cx="20" cy="12" rx="3.4" ry="2" transform="rotate(35 20 12)" fill="url(#g-wheat)" />
+      <ellipse cx="11.5" cy="17" rx="3.6" ry="2.1" transform="rotate(-35 11.5 17)" fill="url(#g-wheat)" />
+      <ellipse cx="20.5" cy="17" rx="3.6" ry="2.1" transform="rotate(35 20.5 17)" fill="url(#g-wheat)" />
+      <ellipse cx="12.5" cy="22" rx="3.4" ry="2" transform="rotate(-35 12.5 22)" fill="url(#g-wheat)" />
+      <ellipse cx="19.5" cy="22" rx="3.4" ry="2" transform="rotate(35 19.5 22)" fill="url(#g-wheat)" />
+      <path d="M16 4 L18 9 H14 Z" fill="#fef08a" />
+    </symbol>
+
+    <!-- Wood (Stacked Timber Logs) -->
+    <symbol id="ico-wood" viewBox="0 0 32 32">
+      <rect x="6" y="16" width="14" height="8" rx="2" fill="url(#g-wood)" stroke="#451a03" stroke-width="1.2" />
+      <rect x="13" y="10" width="14" height="8" rx="2" fill="#b45309" stroke="#451a03" stroke-width="1.2" />
+      <circle cx="20" cy="20" r="4" fill="#fde68a" stroke="#78350f" stroke-width="1.4" />
+      <circle cx="27" cy="14" r="3.6" fill="#fde68a" stroke="#78350f" stroke-width="1.4" />
+      <circle cx="11" cy="20" r="4" fill="#fbbf24" stroke="#78350f" stroke-width="1.3" />
+    </symbol>
+
+    <!-- Iron (Forged Ingot) -->
+    <symbol id="ico-iron" viewBox="0 0 32 32">
+      <polygon points="8,11 24,11 28,22 4,22" fill="url(#g-steel)" stroke="#1e293b" stroke-width="1.5" stroke-linejoin="round" />
+      <polygon points="10,12 22,12 20,16 12,16" fill="#f8fafc" opacity="0.65" />
+      <path d="M8 22 L12 16 L20 16 L24 22 Z" fill="#475569" opacity="0.55" />
+    </symbol>
+
+    <!-- Gold (Royal Crown Coin) -->
+    <symbol id="ico-gold" viewBox="0 0 32 32">
+      <circle cx="16" cy="16" r="12" fill="url(#g-gold)" stroke="#5c3a08" stroke-width="1.8" />
+      <circle cx="16" cy="16" r="9" fill="none" stroke="#fef08a" stroke-width="1" opacity="0.8" />
+      <path d="M11 20 L12 12 L16 16 L20 12 L21 20 Z" fill="#7c2d12" />
+    </symbol>
+
+    <!-- Power (Crossed Swords) -->
+    <symbol id="ico-power" viewBox="0 0 32 32">
+      <path d="M6 26 L23 5 L26 6 L9 27 Z" fill="url(#g-steel)" stroke="#1e293b" stroke-width="1" />
+      <path d="M26 26 L9 5 L6 6 L23 27 Z" fill="url(#g-steel)" stroke="#1e293b" stroke-width="1" />
+      <path d="M5 20 L12 27 M27 20 L20 27" stroke="url(#g-gold)" stroke-width="3" stroke-linecap="round" />
+    </symbol>
+
+    <!-- Hammer (Upgrade / Build) -->
+    <symbol id="ico-hammer" viewBox="0 0 32 32">
+      <path d="M10 26 L21 15" stroke="#92400e" stroke-width="4" stroke-linecap="round" />
+      <path d="M13 8 L24 17 L20 22 L9 13 Z" fill="url(#g-steel)" stroke="#1e293b" stroke-width="1.4" stroke-linejoin="round" />
+      <path d="M21 10 L26 14 L24 17 L19 13 Z" fill="url(#g-gold)" />
+    </symbol>
+
+    <!-- Info / Details -->
+    <symbol id="ico-info" viewBox="0 0 32 32">
+      <circle cx="16" cy="16" r="11.5" fill="#1e293b" stroke="url(#g-gold)" stroke-width="2" />
+      <rect x="14.5" y="14" width="3" height="9" rx="1.5" fill="#fde68a" />
+      <circle cx="16" cy="10" r="1.8" fill="#fde68a" />
+    </symbol>
+
+    <!-- Army Helmet -->
+    <symbol id="ico-army" viewBox="0 0 32 32">
+      <path d="M8 23 C8 12, 11 7, 16 7 C21 7, 24 12, 24 23 L21 25 H18 V17 H14 V25 H11 Z" fill="url(#g-steel)" stroke="#1e293b" stroke-width="1.4" />
+      <path d="M15 4 C19 3, 22 5, 22 9 L16 8 Z" fill="url(#g-crimson)" />
+      <rect x="10" y="15" width="12" height="2.4" rx="1" fill="url(#g-gold)" />
+    </symbol>
+
+    <!-- Research Scroll -->
+    <symbol id="ico-research" viewBox="0 0 32 32">
+      <rect x="7" y="6" width="18" height="20" rx="3" fill="#fef3c7" stroke="#78350f" stroke-width="1.6" />
+      <rect x="5" y="5" width="22" height="4" rx="2" fill="url(#g-gold)" stroke="#5c3a08" stroke-width="1" />
+      <rect x="5" y="23" width="22" height="4" rx="2" fill="url(#g-gold)" stroke="#5c3a08" stroke-width="1" />
+      <path d="M11 13 H21 M11 17 H19" stroke="#78350f" stroke-width="2" stroke-linecap="round" />
+    </symbol>
+
+    <!-- Quests / Royal Decree -->
+    <symbol id="ico-quests" viewBox="0 0 32 32">
+      <path d="M7 5 H25 V27 L16 23 L7 27 Z" fill="url(#g-crimson)" stroke="url(#g-gold)" stroke-width="2" />
+      <polygon points="16,9 18,14 23,14 19,17 20.5,22 16,19 11.5,22 13,17 9,14 14,14" fill="url(#g-gold)" />
+    </symbol>
+
+    <!-- Bag / Inventory -->
+    <symbol id="ico-bag" viewBox="0 0 32 32">
+      <rect x="5" y="12" width="22" height="14" rx="3" fill="url(#g-wood)" stroke="url(#g-gold)" stroke-width="1.8" />
+      <path d="M5 14 C5 9, 27 9, 27 14 Z" fill="#92400e" stroke="url(#g-gold)" stroke-width="1.6" />
+      <rect x="13" y="13" width="6" height="5" rx="1.2" fill="url(#g-gold)" />
+    </symbol>
+
+    <!-- Mail / War Reports -->
+    <symbol id="ico-mail" viewBox="0 0 32 32">
+      <rect x="4" y="8" width="24" height="16" rx="3" fill="#e2e8f0" stroke="#7c5210" stroke-width="1.8" />
+      <path d="M5 9 L16 17 L27 9" fill="none" stroke="#475569" stroke-width="2" />
+      <circle cx="16" cy="17" r="3.4" fill="url(#g-crimson)" stroke="url(#g-gold)" stroke-width="1" />
+    </symbol>
+
+    <!-- Shield (Wall / Peace Shield) -->
+    <symbol id="ico-shield" viewBox="0 0 32 32">
+      <path d="M16 4 L26 8 V16 C26 22.5, 21 26.5, 16 28.5 C11 26.5, 6 22.5, 6 16 V8 Z" fill="url(#g-steel)" stroke="url(#g-gold)" stroke-width="2" />
+      <path d="M16 7.5 L22.5 10 V16 C22.5 20.5, 19.2 23.5, 16 25 C12.8 23.5, 9.5 20.5, 9.5 16 V10 Z" fill="#1d4ed8" opacity="0.85" />
+    </symbol>
+
+    <!-- Hourglass (Speedup) -->
+    <symbol id="ico-hourglass" viewBox="0 0 32 32">
+      <rect x="8" y="4" width="16" height="3" rx="1.5" fill="url(#g-gold)" />
+      <rect x="8" y="25" width="16" height="3" rx="1.5" fill="url(#g-gold)" />
+      <path d="M10 7 C10 13, 15 15, 16 16 C17 15, 22 13, 22 7 Z" fill="#bae6fd" opacity="0.85" stroke="#94a3b8" stroke-width="1.2" />
+      <path d="M10 25 C10 19, 15 17, 16 16 C17 17, 22 19, 22 25 Z" fill="#fbbf24" stroke="#94a3b8" stroke-width="1.2" />
+    </symbol>
+
+    <!-- World Map Globe -->
+    <symbol id="ico-world" viewBox="0 0 36 36">
+      <circle cx="18" cy="18" r="14" fill="#1e3a8a" stroke="url(#g-gold)" stroke-width="2.2" />
+      <path d="M11 11 C15 9, 21 10, 23 15 C20 18, 17 17, 15 21 C12 20, 9 16, 11 11 Z" fill="#22c55e" opacity="0.85" />
+      <path d="M21 19 C25 18, 28 21, 26 26 C22 27, 19 24, 21 19 Z" fill="#16a34a" opacity="0.85" />
+      <ellipse cx="18" cy="18" rx="14" ry="6" fill="none" stroke="#93c5fd" stroke-width="0.9" opacity="0.45" />
+      <line x1="18" y1="4" x2="18" y2="32" stroke="#93c5fd" stroke-width="0.9" opacity="0.45" />
+    </symbol>
+  </svg>
+
+  <!-- Main Fullscreen Game Shell -->
+  <div id="app" class="app-shell">
+    <!-- TOP ROYAL HUD -->
+    <header class="top-hud">
+      <div class="hud-top-row">
+        <button class="lord-plate" id="btn-lord-profile" type="button" aria-label="ملف الملك">
+          <div class="lord-avatar-wrap">
+            <svg class="lord-avatar-svg"><use href="#ico-king-crest" /></svg>
+            <span class="lord-lvl-badge" id="hud-lord-level">1</span>
+          </div>
+          <div class="lord-meta">
+            <div class="lord-name-row">
+              <span class="lord-name" id="hud-lord-name">الملك الفاتح</span>
+              <span class="vip-chip">VIP 1</span>
+            </div>
+            <div class="power-bar">
+              <svg class="svg-ico-sm"><use href="#ico-power" /></svg>
+              <span class="power-label">القوة</span>
+              <span class="power-val" id="hud-power">1,250</span>
+            </div>
+          </div>
+        </button>
+
+        <div class="castle-badge-mini">
+          <button class="shield-pill" id="btn-shield-status" type="button">
+            <svg class="svg-ico-sm"><use href="#ico-shield" /></svg>
+            <span id="hud-shield-text">درع السلام: مفعّل</span>
+          </button>
+          <button class="center-cam-btn" id="btn-recenter" type="button" title="توسيط القلعة">
+            <span>القلعة</span>
+          </button>
+        </div>
+      </div>
+
+      <!-- 4 RESOURCES BAR -->
+      <div class="resource-bar">
+        <button class="res-pill" data-res="food" type="button">
+          <svg class="res-ico"><use href="#ico-food" /></svg>
+          <div class="res-text">
+            <span class="res-val" id="res-food">0</span>
+          </div>
+        </button>
+        <button class="res-pill" data-res="wood" type="button">
+          <svg class="res-ico"><use href="#ico-wood" /></svg>
+          <div class="res-text">
+            <span class="res-val" id="res-wood">0</span>
+          </div>
+        </button>
+        <button class="res-pill" data-res="iron" type="button">
+          <svg class="res-ico"><use href="#ico-iron" /></svg>
+          <div class="res-text">
+            <span class="res-val" id="res-iron">0</span>
+          </div>
+        </button>
+        <button class="res-pill gold-res" data-res="gold" type="button">
+          <svg class="res-ico"><use href="#ico-gold" /></svg>
+          <div class="res-text">
+            <span class="res-val" id="res-gold">0</span>
+          </div>
+        </button>
+      </div>
+    </header>
+
+    <!-- LEFT FLOATING QUEUE STACK -->
+    <aside class="queue-stack" id="queue-stack"></aside>
+
+    <!-- RESOURCE RATE TOOLTIP POPOVER -->
+    <div class="res-popover hidden" id="res-popover"></div>
+
+    <!-- 2.5D ISOMETRIC CASTLE VIEWPORT -->
+    <main class="castle-viewport" id="castle-viewport">
+      <div class="castle-world" id="castle-world">
+        <img class="castle-ground" src="./assets/castle_ground.webp" alt="أرض القلعة" draggable="false" />
+        <div class="buildings-layer" id="buildings-layer"></div>
+        <canvas class="ambient-canvas" id="ambient-canvas"></canvas>
+        <div class="floating-fx-layer" id="floating-fx-layer"></div>
+        <div class="radial-menu hidden" id="radial-menu"></div>
+      </div>
+    </main>
+
+    <!-- BOTTOM PINNED QUEST STRIP + MAIN DOCK -->
+    <footer class="bottom-hud">
+      <div class="pinned-quest" id="pinned-quest"></div>
+
+      <nav class="main-dock">
+        <button class="dock-btn world-btn" id="dock-world" type="button">
+          <div class="world-orb">
+            <svg class="world-svg"><use href="#ico-world" /></svg>
+          </div>
+          <span>المملكة</span>
+        </button>
+
+        <div class="dock-items">
+          <button class="dock-btn" id="dock-army" type="button">
+            <svg class="dock-svg"><use href="#ico-army" /></svg>
+            <span>الجيش</span>
+          </button>
+          <button class="dock-btn" id="dock-research" type="button">
+            <svg class="dock-svg"><use href="#ico-research" /></svg>
+            <span>الأبحاث</span>
+          </button>
+          <button class="dock-btn" id="dock-quests" type="button">
+            <svg class="dock-svg"><use href="#ico-quests" /></svg>
+            <span>المهام</span>
+            <span class="dock-badge hidden" id="badge-quests">0</span>
+          </button>
+          <button class="dock-btn" id="dock-bag" type="button">
+            <svg class="dock-svg"><use href="#ico-bag" /></svg>
+            <span>الحقيبة</span>
+          </button>
+          <button class="dock-btn" id="dock-mail" type="button">
+            <svg class="dock-svg"><use href="#ico-mail" /></svg>
+            <span>البريد</span>
+            <span class="dock-badge hidden" id="badge-mail">1</span>
+          </button>
+        </div>
+      </nav>
+    </footer>
+
+    <!-- TOAST NOTIFICATIONS -->
+    <div class="toast-container" id="toast-container"></div>
+
+    <!-- MODAL BACKDROP & DIALOG CONTAINER -->
+    <div class="modal-backdrop hidden" id="modal-backdrop">
+      <section class="cok-modal" id="cok-modal" role="dialog" aria-modal="true">
+        <div class="modal-header">
+          <h2 class="modal-title" id="modal-title">نافذة</h2>
+          <button class="modal-close" id="modal-close" type="button" aria-label="إغلاق">✕</button>
+        </div>
+        <div class="modal-body" id="modal-body"></div>
+      </section>
+    </div>
+  </div>
+
+  <script src="./game.js"></script>
+</body>
+</html>
