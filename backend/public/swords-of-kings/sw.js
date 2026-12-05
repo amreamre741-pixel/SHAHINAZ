@@ -1,4 +1,4 @@
-const CACHE_NAME = "sok-pwa-v4";
+const CACHE_NAME = "sok-pwa-v5";
 const ASSETS = [
   "./",
   "./index.html",
@@ -9,6 +9,7 @@ const ASSETS = [
   "./assets/castle_ground.webp",
   "./assets/world_ground.webp",
   "./assets/keep.webp",
+  "./assets/keep_t2.webp",
   "./assets/barracks.webp",
   "./assets/stables.webp",
   "./assets/archery.webp",

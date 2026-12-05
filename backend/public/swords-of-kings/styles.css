@@ -372,6 +372,15 @@ button {
   cursor: grab;
 }
 
+.castle-viewport::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  z-index: 15;
+  background: radial-gradient(circle at 50% 48%, rgba(0, 0, 0, 0) 54%, rgba(5, 9, 16, 0.42) 100%);
+}
+
 .castle-viewport:active {
   cursor: grabbing;
 }
@@ -397,6 +406,7 @@ button {
   z-index: 1;
 }
 
+.ground-fx-canvas,
 .buildings-layer,
 .ambient-canvas,
 .floating-fx-layer {
@@ -404,6 +414,11 @@ button {
   inset: 0;
   width: 100%;
   height: 100%;
+}
+
+.ground-fx-canvas {
+  z-index: 5;
+  pointer-events: none;
 }
 
 .buildings-layer {
@@ -427,7 +442,7 @@ button {
   position: absolute;
   transform: translate(-50%, -52%);
   cursor: pointer;
-  transition: filter 0.18s ease, transform 0.18s ease;
+  transition: filter 0.22s ease, transform 0.22s ease, width 0.28s ease;
 }
 
 .building-node.selected {
@@ -451,10 +466,30 @@ button {
   pointer-events: none;
   position: relative;
   z-index: 2;
+  transition: transform 0.25s ease, filter 0.25s ease;
+}
+
+.building-node[data-tier="2"] .building-sprite {
+  transform: scale(1.03);
+  filter: brightness(1.04) contrast(1.04) drop-shadow(0 4px 8px rgba(59, 130, 246, 0.28));
+}
+
+.building-node[data-tier="3"] .building-sprite {
+  transform: scale(1.055);
+  filter: brightness(1.07) contrast(1.06) saturate(1.08) drop-shadow(0 5px 12px rgba(245, 158, 11, 0.42));
+}
+
+.building-node[data-tier="4"] .building-sprite {
+  transform: scale(1.08);
+  filter: brightness(1.1) contrast(1.08) saturate(1.14) drop-shadow(0 0 14px rgba(250, 204, 21, 0.65));
 }
 
 .building-node.upgrading .building-sprite {
-  filter: brightness(0.86) sepia(0.25);
+  filter: brightness(0.86) sepia(0.22) drop-shadow(0 0 10px rgba(251, 191, 36, 0.45));
+}
+
+.building-node.training .building-sprite {
+  filter: brightness(1.04) drop-shadow(0 0 10px rgba(239, 68, 68, 0.4));
 }
 
 .building-plaque {
@@ -482,13 +517,52 @@ button {
 }
 
 .plaque-lvl {
+  min-width: 22px;
+  height: 22px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  clip-path: polygon(50% 0%, 100% 18%, 94% 66%, 50% 100%, 6% 66%, 0% 18%);
   font-size: 10.5px;
   font-weight: 900;
-  color: var(--gold-bright);
-  background: rgba(168, 28, 36, 0.75);
-  border: 0.8px solid var(--gold-dark);
-  padding: 0 5px;
-  border-radius: 4px;
+  color: #fff;
+  text-shadow: 0 1px 2px rgba(0, 0, 0, 0.85);
+  padding: 0 4px;
+}
+
+.building-node[data-tier="1"] .plaque-lvl {
+  background: linear-gradient(180deg, #dc2626, #7f1d1d);
+}
+
+.building-node[data-tier="2"] .plaque-lvl {
+  background: linear-gradient(180deg, #2563eb, #1e3a8a);
+}
+
+.building-node[data-tier="2"] .building-plaque {
+  border-color: #93c5fd;
+}
+
+.building-node[data-tier="3"] .plaque-lvl {
+  background: linear-gradient(180deg, #eab308, #92400e);
+  color: #fffbeb;
+}
+
+.building-node[data-tier="3"] .building-plaque {
+  border-color: #fde047;
+}
+
+.building-node[data-tier="3"] .plaque-name {
+  color: #fef08a;
+}
+
+.building-node[data-tier="4"] .plaque-lvl {
+  background: linear-gradient(180deg, #9333ea, #581c87);
+  color: #fffbeb;
+}
+
+.building-node[data-tier="4"] .building-plaque {
+  border-color: #facc15;
+  box-shadow: 0 0 10px rgba(250, 204, 21, 0.5);
 }
 
 .upgrade-badge {
@@ -525,6 +599,21 @@ button {
   font-weight: 900;
   color: #4ade80;
   font-variant-numeric: tabular-nums;
+}
+
+.upg-bar {
+  width: 52px;
+  height: 4px;
+  border-radius: 99px;
+  background: rgba(255, 255, 255, 0.16);
+  overflow: hidden;
+}
+
+.upg-bar-fill {
+  height: 100%;
+  width: 0%;
+  background: linear-gradient(90deg, #f59e0b, #4ade80);
+  transition: width 0.25s linear;
 }
 
 .harvest-orb {

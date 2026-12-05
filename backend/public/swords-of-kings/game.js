@@ -668,6 +668,8 @@
     viewport: $("castle-viewport"),
     kingdomViewport: $("kingdom-viewport"),
     world: $("castle-world"),
+    groundFxCanvas: $("ground-fx-canvas"),
+    castleGround: document.querySelector(".castle-ground"),
     buildingsLayer: $("buildings-layer"),
     ambientCanvas: $("ambient-canvas"),
     fxLayer: $("floating-fx-layer"),
@@ -1542,28 +1544,56 @@
   }
 
   // ===== BUILDING NODES & RADIAL MENU =====
+  function getBuildingTier(lvl) {
+    if (lvl >= 10) return 4;
+    if (lvl >= 6) return 3;
+    if (lvl >= 3) return 2;
+    return 1;
+  }
+
+  function getBuildingSprite(bId, lvl) {
+    if (bId === "keep") {
+      if (lvl >= 6) return "./assets/wm_citadel.webp";
+      if (lvl >= 3) return "./assets/keep_t2.webp";
+      return "./assets/keep.webp";
+    }
+    return BUILDINGS[bId].sprite;
+  }
+
+  function getBuildingWidthPct(b, tier) {
+    if (b.id === "keep") {
+      return tier >= 3 ? 24.4 : tier === 2 ? 23.2 : b.w;
+    }
+    return b.w;
+  }
+
   function initBuildingNodes() {
     dom.buildingsLayer.innerHTML = "";
     for (const b of BUILDING_ORDER) {
+      const lvl = state.buildings[b.id] || 1;
+      const tier = getBuildingTier(lvl);
+      const initSprite = getBuildingSprite(b.id, lvl);
       const node = document.createElement("div");
       node.className = "building-node";
       node.id = `bnode-${b.id}`;
       node.dataset.buildingId = b.id;
+      node.dataset.tier = String(tier);
       node.style.left = `${b.x}%`;
       node.style.top = `${b.y}%`;
-      node.style.width = `${b.w}%`;
+      node.style.width = `${getBuildingWidthPct(b, tier)}%`;
       node.style.zIndex = String(Math.round(b.y * 10));
 
       node.innerHTML = `
         <div class="building-shadow"></div>
-        <img class="building-sprite" src="${b.sprite}" alt="${b.name}" draggable="false" />
+        <img class="building-sprite" src="${initSprite}" data-src-path="${initSprite}" alt="${b.name}" draggable="false" />
         <div class="building-plaque">
           <span class="plaque-name">${b.name}</span>
-          <span class="plaque-lvl" id="plaque-lvl-${b.id}">1</span>
+          <span class="plaque-lvl" id="plaque-lvl-${b.id}">${lvl}</span>
         </div>
         <div class="upgrade-badge hidden" id="upg-badge-${b.id}">
           <svg class="upgrade-hammer-anim"><use href="#ico-hammer" /></svg>
           <span class="upgrade-mini-time" id="upg-time-${b.id}">00:00</span>
+          <div class="upg-bar"><div class="upg-bar-fill" id="upg-fill-${b.id}"></div></div>
         </div>
         ${
           b.produces
@@ -1580,24 +1610,44 @@
 
   function updateBuildingNodesUI() {
     const qBuild = state.queues.build;
+    const qTrain = state.queues.train;
     const now = Date.now();
     for (const b of BUILDING_ORDER) {
       const node = $(`bnode-${b.id}`);
       const lvlEl = $(`plaque-lvl-${b.id}`);
       const upgEl = $(`upg-badge-${b.id}`);
       const upgTimeEl = $(`upg-time-${b.id}`);
+      const upgFillEl = $(`upg-fill-${b.id}`);
       if (!node || !lvlEl) continue;
 
-      lvlEl.textContent = String(state.buildings[b.id] || 1);
+      const lvl = state.buildings[b.id] || 1;
+      const tier = getBuildingTier(lvl);
+      lvlEl.textContent = String(lvl);
+      node.dataset.tier = String(tier);
+      node.style.width = `${getBuildingWidthPct(b, tier)}%`;
+
+      const img = node.querySelector(".building-sprite");
+      const nextSprite = getBuildingSprite(b.id, lvl);
+      if (img && img.dataset.srcPath !== nextSprite) {
+        img.dataset.srcPath = nextSprite;
+        img.src = nextSprite;
+      }
+
       node.classList.toggle("selected", selectedBuildingId === b.id);
 
       const isUpgrading = qBuild && qBuild.id === b.id;
       node.classList.toggle("upgrading", Boolean(isUpgrading));
+      node.classList.toggle("training", Boolean(qTrain && qTrain.buildingId === b.id));
+
       if (upgEl && upgTimeEl) {
         upgEl.classList.toggle("hidden", !isUpgrading);
         if (isUpgrading) {
           const rem = Math.max(0, (qBuild.endAt - now) / 1000);
           upgTimeEl.textContent = rem <= FREE_FINISH_SEC ? "مجاني!" : fmtTime(rem);
+          if (upgFillEl) {
+            const pct = Math.min(100, Math.max(4, ((now - qBuild.startedAt) / Math.max(1, qBuild.totalMs)) * 100));
+            upgFillEl.style.width = `${pct.toFixed(1)}%`;
+          }
         }
       }
 
@@ -2780,11 +2830,14 @@
     }
   }
 
-  // ===== 60FPS AMBIENT CASTLE CANVAS FX =====
+  // ===== 60FPS DUAL-CANVAS LIVING CASTLE RENDERER =====
   const sparkles = [];
+  const castleRings = [];
   function spawnSparkles(pctX, pctY, color = "#fde047") {
     const cx = (pctX / 100) * WORLD_W;
     const cy = (pctY / 100) * WORLD_H;
+    castleRings.push({ x: cx, y: cy, r: 10, maxR: 68, life: 1.0, speed: 1.85, width: 3.0, color });
+    castleRings.push({ x: cx, y: cy, r: 4, maxR: 44, life: 0.85, speed: 1.25, width: 1.8, color: "#fffbeb" });
     for (let i = 0; i < 24; i++) {
       const ang = (Math.PI * 2 * i) / 24 + Math.random() * 0.3;
       const spd = 0.8 + Math.random() * 2.4;
@@ -2801,26 +2854,98 @@
   }
 
   function startAmbientCanvas() {
+    const gCanvas = dom.groundFxCanvas;
     const canvas = dom.ambientCanvas;
+    if (!gCanvas || !canvas) return;
+    gCanvas.width = WORLD_W;
+    gCanvas.height = WORLD_H;
     canvas.width = WORLD_W;
     canvas.height = WORLD_H;
+    const gCtx = gCanvas.getContext("2d");
     const ctx = canvas.getContext("2d");
 
-    const clouds = Array.from({ length: 4 }, (_, i) => ({
-      x: i * 350,
-      y: 120 + (i % 3) * 210,
-      rx: 170 + (i % 2) * 60,
-      ry: 55 + (i % 2) * 18,
-      spd: 0.14 + i * 0.03,
+    const cavSprite = new Image();
+    cavSprite.src = "./assets/wm_cavalry.webp";
+
+    const clouds = Array.from({ length: 5 }, (_, i) => ({
+      x: (i * 280) % WORLD_W,
+      y: 110 + (i % 3) * 205,
+      rx: 165 + (i % 2) * 58,
+      ry: 56 + (i % 2) * 20,
+      spd: 0.13 + (i % 3) * 0.035,
+      vy: 0.03 + (i % 2) * 0.015,
     }));
 
-    const embers = [];
-    const torches = [
-      { x: WORLD_W * 0.445, y: WORLD_H * 0.545 },
-      { x: WORLD_W * 0.512, y: WORLD_H * 0.545 },
-      { x: WORLD_W * 0.735, y: WORLD_H * 0.39 },
-      { x: WORLD_W * 0.88, y: WORLD_H * 0.205 },
+    // River / moat shimmer glints along eastern cliff river & bridge arch
+    const riverWaypoints = [
+      [1055, 290],
+      [1088, 375],
+      [1072, 470],
+      [990, 545],
+      [885, 610],
+      [790, 650],
+      [670, 720],
+      [560, 805],
     ];
+    const riverGlints = [];
+    for (let i = 0; i < riverWaypoints.length - 1; i++) {
+      const [x1, y1] = riverWaypoints[i];
+      const [x2, y2] = riverWaypoints[i + 1];
+      const steps = i === riverWaypoints.length - 2 ? 2 : 4;
+      for (let k = 0; k < steps; k++) {
+        const f = (k + 0.5) / steps;
+        riverGlints.push({
+          x: x1 + (x2 - x1) * f + ((i + k) % 2 === 0 ? 8 : -10),
+          y: y1 + (y2 - y1) * f + ((k % 3) - 1) * 6,
+          phase: i * 1.4 + k * 0.85,
+          len: 7 + ((i + k) % 3) * 3.5,
+        });
+      }
+    }
+
+    const torches = [
+      [0.442, 0.562],
+      [0.476, 0.562],
+      [0.498, 0.556],
+      [0.425, 0.248],
+      [0.578, 0.248],
+      [0.345, 0.206],
+      [0.666, 0.206],
+      [0.226, 0.298],
+      [0.776, 0.302],
+      [0.332, 0.49],
+      [0.668, 0.495],
+      [0.744, 0.408],
+      [0.908, 0.228],
+      [0.862, 0.852],
+    ].map(([px, py], i) => ({ x: WORLD_W * px, y: WORLD_H * py, phase: i * 0.77 }));
+
+    const chimneys = [
+      { x: WORLD_W * 0.739, y: WORLD_H * 0.358, rate: 0.34, sparks: true, spread: 5 },
+      { x: WORLD_W * 0.918, y: WORLD_H * 0.198, rate: 0.26, sparks: false, spread: 4 },
+      { x: WORLD_W * 0.66, y: WORLD_H * 0.288, rate: 0.14, sparks: false, spread: 3 },
+      { x: WORLD_W * 0.426, y: WORLD_H * 0.325, rate: 0.14, sparks: false, spread: 3 },
+    ];
+
+    const perimeterFlags = [
+      { x: WORLD_W * 0.412, y: WORLD_H * 0.114, h: 17, col: "#b91c1c" },
+      { x: WORLD_W * 0.595, y: WORLD_H * 0.114, h: 17, col: "#b91c1c" },
+      { x: WORLD_W * 0.345, y: WORLD_H * 0.192, h: 15, col: "#991b1b" },
+      { x: WORLD_W * 0.668, y: WORLD_H * 0.192, h: 15, col: "#991b1b" },
+    ];
+    const keepImperialFlags = [
+      { x: WORLD_W * 0.468, y: WORLD_H * 0.125, h: 19, col: "#d97706" },
+      { x: WORLD_W * 0.532, y: WORLD_H * 0.125, h: 19, col: "#d97706" },
+    ];
+
+    const sunMotes = Array.from({ length: 18 }, (_, i) => ({
+      x: ((i * 73) % WORLD_W),
+      y: ((i * 59) % WORLD_H),
+      vx: 0.08 + (i % 3) * 0.04,
+      vy: 0.05 + (i % 2) * 0.03,
+      r: 1.2 + (i % 3) * 0.7,
+      phase: i * 0.9,
+    }));
 
     const birds = Array.from({ length: 5 }, (_, i) => ({
       cx: WORLD_W * (0.28 + i * 0.11),
@@ -2830,83 +2955,619 @@
       spd: 0.011 + i * 0.002,
     }));
 
-    const guards = [
-      { x1: WORLD_W * 0.43, x2: WORLD_W * 0.56, y: WORLD_H * 0.455, t: 0.1, dir: 1, spd: 0.0026 },
-      { x1: WORLD_W * 0.36, x2: WORLD_W * 0.47, y: WORLD_H * 0.59, t: 0.6, dir: -1, spd: 0.0022 },
-      { x1: WORLD_W * 0.53, x2: WORLD_W * 0.64, y: WORLD_H * 0.585, t: 0.35, dir: 1, spd: 0.0024 },
+    // Real cobblestone walkways passing naturally under gate archways
+    const cavRoutes = [
+      {
+        pts: [
+          [0.79, 0.86],
+          [0.68, 0.78],
+          [0.56, 0.7],
+          [0.47, 0.63],
+          [0.46, 0.55],
+          [0.475, 0.44],
+          [0.52, 0.37],
+          [0.505, 0.3],
+        ],
+        phase: 0.15,
+        spd: 0.00045,
+        always: true,
+      },
+      {
+        pts: [
+          [0.515, 0.39],
+          [0.59, 0.425],
+          [0.655, 0.45],
+        ],
+        phase: 0.85,
+        spd: 0.0006,
+        always: true,
+      },
     ];
 
+    const infPatrols = [
+      {
+        pts: [
+          [0.46, 0.46],
+          [0.515, 0.39],
+          [0.535, 0.32],
+          [0.495, 0.31],
+        ],
+        phase: 0.0,
+        spd: 0.00055,
+      },
+      {
+        pts: [
+          [0.46, 0.46],
+          [0.515, 0.39],
+          [0.535, 0.32],
+          [0.495, 0.31],
+        ],
+        phase: 0.42,
+        spd: 0.00055,
+      },
+      {
+        pts: [
+          [0.465, 0.44],
+          [0.395, 0.415],
+          [0.355, 0.395],
+        ],
+        phase: 0.25,
+        spd: 0.00062,
+      },
+      {
+        pts: [
+          [0.465, 0.44],
+          [0.395, 0.415],
+          [0.355, 0.395],
+        ],
+        phase: 0.68,
+        spd: 0.00062,
+      },
+      {
+        pts: [
+          [0.52, 0.67],
+          [0.64, 0.75],
+          [0.75, 0.83],
+        ],
+        phase: 0.1,
+        spd: 0.0005,
+      },
+      {
+        pts: [
+          [0.52, 0.67],
+          [0.64, 0.75],
+          [0.75, 0.83],
+        ],
+        phase: 0.9,
+        spd: 0.0005,
+      },
+    ];
+
+    const particles = [];
+    const MAX_PARTICLES = 180;
+    function spawnParticle(kind, x, y, spread = 5) {
+      if (particles.length >= MAX_PARTICLES) return;
+      const ox = x + (Math.random() - 0.5) * spread * 2;
+      const oy = y + (Math.random() - 0.5) * spread * 0.7;
+      if (kind === "smoke") {
+        particles.push({
+          kind,
+          x: ox,
+          y: oy,
+          vx: 0.14 + (Math.random() - 0.5) * 0.18,
+          vy: -0.45 - Math.random() * 0.3,
+          r: 4.5 + Math.random() * 4.5,
+          life: 1.0,
+          decay: 0.013 + Math.random() * 0.008,
+        });
+      } else if (kind === "ember") {
+        particles.push({
+          kind,
+          x: ox,
+          y: oy,
+          vx: (Math.random() - 0.5) * 0.45 + 0.08,
+          vy: -0.65 - Math.random() * 0.55,
+          r: 1.3 + Math.random() * 1.4,
+          life: 1.0,
+          decay: 0.025 + Math.random() * 0.015,
+        });
+      } else if (kind === "spark") {
+        particles.push({
+          kind,
+          x: ox,
+          y: oy,
+          vx: (Math.random() - 0.5) * 1.1,
+          vy: -0.9 - Math.random() * 0.9,
+          r: 1.6 + Math.random() * 1.4,
+          life: 1.0,
+          decay: 0.032 + Math.random() * 0.018,
+        });
+      } else if (kind === "dust") {
+        particles.push({
+          kind,
+          x: ox,
+          y: oy,
+          vx: (Math.random() - 0.5) * 0.22,
+          vy: -0.15 - Math.random() * 0.14,
+          r: 2.2 + Math.random() * 2.4,
+          life: 0.85,
+          decay: 0.028,
+        });
+      } else if (kind === "arcane") {
+        particles.push({
+          kind,
+          x: ox,
+          y: oy,
+          vx: (Math.random() - 0.5) * 0.26,
+          vy: -0.55 - Math.random() * 0.45,
+          r: 2.0 + Math.random() * 1.6,
+          life: 1.0,
+          decay: 0.022,
+        });
+      } else if (kind === "heal") {
+        particles.push({
+          kind,
+          x: ox,
+          y: oy,
+          vx: (Math.random() - 0.5) * 0.24,
+          vy: -0.5 - Math.random() * 0.4,
+          r: 2.0 + Math.random() * 1.5,
+          life: 1.0,
+          decay: 0.022,
+        });
+      }
+    }
+
+    function samplePolyline(ptsPct, phase) {
+      const u = 1 - Math.abs((phase % 2) - 1);
+      const n = ptsPct.length - 1;
+      const segF = u * n;
+      const idx = Math.min(n - 1, Math.max(0, Math.floor(segF)));
+      const frac = segF - idx;
+      const p0 = ptsPct[idx];
+      const p1 = ptsPct[idx + 1];
+      const x = (p0[0] + (p1[0] - p0[0]) * frac) * WORLD_W;
+      const y = (p0[1] + (p1[1] - p0[1]) * frac) * WORLD_H;
+      const movingForward = (phase % 2) < 1;
+      const rawDx = p1[0] - p0[0];
+      const rawDy = p1[1] - p0[1];
+      return {
+        x,
+        y,
+        dx: movingForward ? rawDx : -rawDx,
+        dy: movingForward ? rawDy : -rawDy,
+      };
+    }
+
+    function drawStarGlint(targetCtx, x, y, r, alpha) {
+      if (alpha <= 0.06) return;
+      targetCtx.save();
+      targetCtx.globalAlpha = alpha;
+      targetCtx.fillStyle = "#fef9c3";
+      targetCtx.beginPath();
+      targetCtx.moveTo(x, y - r);
+      targetCtx.quadraticCurveTo(x, y, x + r, y);
+      targetCtx.quadraticCurveTo(x, y, x, y + r);
+      targetCtx.quadraticCurveTo(x, y, x - r, y);
+      targetCtx.quadraticCurveTo(x, y, x, y - r);
+      targetCtx.fill();
+      targetCtx.restore();
+    }
+
+    function drawPennant(targetCtx, fx, fy, h, col, ts, seed) {
+      const wave = Math.sin(ts * 0.011 + seed) * 2.4;
+      targetCtx.strokeStyle = "#d4a038";
+      targetCtx.lineWidth = 1.6;
+      targetCtx.beginPath();
+      targetCtx.moveTo(fx, fy + h);
+      targetCtx.lineTo(fx, fy);
+      targetCtx.stroke();
+
+      targetCtx.fillStyle = col;
+      targetCtx.beginPath();
+      targetCtx.moveTo(fx, fy + 1);
+      targetCtx.lineTo(fx + 14, fy + 4 + wave * 0.5);
+      targetCtx.lineTo(fx + 11, fy + 7.5 + wave * 0.4);
+      targetCtx.lineTo(fx, fy + 10);
+      targetCtx.closePath();
+      targetCtx.fill();
+      targetCtx.strokeStyle = "#fde68a";
+      targetCtx.lineWidth = 0.7;
+      targetCtx.stroke();
+    }
+
     function frame(ts) {
+      if (viewMode !== "castle") {
+        requestAnimationFrame(frame);
+        return;
+      }
+
+      const now = Date.now();
+      gCtx.clearRect(0, 0, WORLD_W, WORLD_H);
       ctx.clearRect(0, 0, WORLD_W, WORLD_H);
 
-      // Soft drifting cloud shadows
+      // ===== LAYER A: GROUND FX CANVAS (UNDER BUILDINGS) =====
+      // 1. River & moat shimmer ripples
+      gCtx.save();
+      gCtx.lineCap = "round";
+      for (const gl of riverGlints) {
+        const w = 0.5 + 0.5 * Math.sin(ts * 0.004 + gl.phase);
+        const dx = Math.sin(ts * 0.002 + gl.phase) * 3.5;
+        gCtx.strokeStyle = `rgba(224, 247, 250, ${(0.14 + 0.26 * w).toFixed(2)})`;
+        gCtx.lineWidth = 1.5;
+        gCtx.beginPath();
+        gCtx.moveTo(gl.x - gl.len + dx, gl.y + 2);
+        gCtx.quadraticCurveTo(gl.x + dx, gl.y - 1.5, gl.x + gl.len + dx, gl.y - 2);
+        gCtx.stroke();
+      }
+      gCtx.restore();
+
+      // 2. Drifting cloud shadows across ground
       for (const c of clouds) {
         c.x += c.spd;
+        c.y += c.vy;
         if (c.x - c.rx > WORLD_W) c.x = -c.rx;
-        const grad = ctx.createRadialGradient(c.x, c.y, 10, c.x, c.y, c.rx);
-        grad.addColorStop(0, "rgba(8, 12, 24, 0.16)");
-        grad.addColorStop(1, "rgba(8, 12, 24, 0)");
-        ctx.fillStyle = grad;
-        ctx.save();
-        ctx.translate(c.x, c.y);
-        ctx.scale(1, c.ry / c.rx);
+        if (c.y - c.ry > WORLD_H) c.y = -c.ry;
+        const grad = gCtx.createRadialGradient(c.x, c.y, 12, c.x, c.y, c.rx);
+        grad.addColorStop(0, "rgba(6, 10, 18, 0.14)");
+        grad.addColorStop(0.65, "rgba(6, 10, 18, 0.06)");
+        grad.addColorStop(1, "rgba(6, 10, 18, 0)");
+        gCtx.fillStyle = grad;
+        gCtx.save();
+        gCtx.translate(c.x, c.y);
+        gCtx.scale(1, c.ry / c.rx);
+        gCtx.beginPath();
+        gCtx.arc(0, 0, c.rx, 0, Math.PI * 2);
+        gCtx.fill();
+        gCtx.restore();
+      }
+
+      // 3. Building Prestige Level Rings & Active Queue Auras (under buildings)
+      const qBuild = state.queues.build;
+      const qTrain = state.queues.train;
+      const qRes = state.queues.research;
+      const qHeal = state.queues.heal;
+      const shieldActive = (state.shieldUntil || 0) > now;
+
+      for (const b of BUILDING_ORDER) {
+        const lvl = state.buildings[b.id] || 1;
+        const tier = getBuildingTier(lvl);
+        const bx = (b.x / 100) * WORLD_W;
+        const by = (b.y / 100) * WORLD_H + (b.w / 100) * WORLD_W * 0.16;
+        const rx = (getBuildingWidthPct(b, tier) / 100) * WORLD_W * 0.48;
+        const ry = rx * 0.42;
+
+        if (tier === 2) {
+          gCtx.strokeStyle = "rgba(96, 165, 250, 0.25)";
+          gCtx.lineWidth = 1.6;
+          gCtx.beginPath();
+          gCtx.ellipse(bx, by, rx, ry, 0, 0, Math.PI * 2);
+          gCtx.stroke();
+        } else if (tier >= 3) {
+          const pulse = 0.78 + 0.22 * Math.sin(ts * 0.003 + bx);
+          const ag = gCtx.createRadialGradient(bx, by, rx * 0.2, bx, by, rx * 1.18);
+          ag.addColorStop(0, `rgba(250, 204, 21, ${(0.24 * pulse).toFixed(2)})`);
+          ag.addColorStop(0.65, `rgba(245, 158, 11, ${(0.1 * pulse).toFixed(2)})`);
+          ag.addColorStop(1, "rgba(0, 0, 0, 0)");
+          gCtx.fillStyle = ag;
+          gCtx.beginPath();
+          gCtx.ellipse(bx, by, rx * 1.18, ry * 1.18, 0, 0, Math.PI * 2);
+          gCtx.fill();
+
+          gCtx.strokeStyle = `rgba(250, 204, 21, ${(0.45 * pulse).toFixed(2)})`;
+          gCtx.lineWidth = 1.8;
+          gCtx.beginPath();
+          gCtx.ellipse(bx, by, rx, ry, 0, 0, Math.PI * 2);
+          gCtx.stroke();
+
+          if (tier === 4) {
+            gCtx.strokeStyle = `rgba(253, 224, 71, ${(0.6 * pulse).toFixed(2)})`;
+            gCtx.lineWidth = 1.5;
+            gCtx.beginPath();
+            gCtx.ellipse(bx, by, rx * 1.12, ry * 1.12, 0, 0, Math.PI * 2);
+            gCtx.stroke();
+          }
+        }
+
+        if (qBuild && qBuild.id === b.id) {
+          gCtx.save();
+          gCtx.strokeStyle = "rgba(251, 191, 36, 0.85)";
+          gCtx.lineWidth = 2.2;
+          gCtx.setLineDash([10, 6]);
+          gCtx.lineDashOffset = -(ts * 0.03);
+          gCtx.beginPath();
+          gCtx.ellipse(bx, by, rx * 1.05, ry * 1.05, 0, 0, Math.PI * 2);
+          gCtx.stroke();
+          gCtx.restore();
+        }
+        if (qTrain && qTrain.buildingId === b.id) {
+          const p = 0.45 + 0.35 * Math.sin(ts * 0.008);
+          gCtx.strokeStyle = `rgba(239, 68, 68, ${p.toFixed(2)})`;
+          gCtx.lineWidth = 2.0;
+          gCtx.beginPath();
+          gCtx.ellipse(bx, by, rx * 1.02, ry * 1.02, 0, 0, Math.PI * 2);
+          gCtx.stroke();
+        }
+        if (qRes && b.id === "academy") {
+          const p = 0.45 + 0.35 * Math.sin(ts * 0.008);
+          gCtx.strokeStyle = `rgba(167, 139, 250, ${p.toFixed(2)})`;
+          gCtx.lineWidth = 2.0;
+          gCtx.beginPath();
+          gCtx.ellipse(bx, by, rx * 1.02, ry * 1.02, 0, 0, Math.PI * 2);
+          gCtx.stroke();
+        }
+        if (qHeal && b.id === "hospital") {
+          const p = 0.45 + 0.35 * Math.sin(ts * 0.008);
+          gCtx.strokeStyle = `rgba(74, 222, 128, ${p.toFixed(2)})`;
+          gCtx.lineWidth = 2.0;
+          gCtx.beginPath();
+          gCtx.ellipse(bx, by, rx * 1.02, ry * 1.02, 0, 0, Math.PI * 2);
+          gCtx.stroke();
+        }
+        if (shieldActive && b.id === "keep") {
+          const p = 0.75 + 0.25 * Math.sin(ts * 0.004);
+          gCtx.strokeStyle = `rgba(56, 189, 248, ${(0.55 * p).toFixed(2)})`;
+          gCtx.lineWidth = 2.4;
+          gCtx.beginPath();
+          gCtx.ellipse(WORLD_W * 0.5, WORLD_H * 0.255, 148, 42, 0, 0, Math.PI * 2);
+          gCtx.stroke();
+        }
+      }
+
+      // 4. Royal Mounted Cavalry & Armored Infantry Patrols on Cobblestone Paths (under buildings/archways)
+      const totalTroops = getTotalTroops(state);
+      for (let i = 0; i < cavRoutes.length; i++) {
+        const cr = cavRoutes[i];
+        if (i === 1 && totalTroops < 50 && !(qTrain && qTrain.buildingId === "stables")) continue;
+        cr.phase = (cr.phase + cr.spd) % 2;
+        const pt = samplePolyline(cr.pts, cr.phase);
+        const facingRight = pt.dx >= 0;
+        const bob = Math.abs(Math.sin(ts * 0.015 + i * 2)) * 1.6;
+
+        if (Math.random() < 0.08) spawnParticle("dust", pt.x + (facingRight ? -7 : 7), pt.y + 4, 2);
+
+        gCtx.fillStyle = "rgba(0, 0, 0, 0.45)";
+        gCtx.beginPath();
+        gCtx.ellipse(pt.x, pt.y + 5, 11, 4.5, 0, 0, Math.PI * 2);
+        gCtx.fill();
+
+        if (cavSprite.complete && cavSprite.naturalWidth > 0) {
+          gCtx.save();
+          gCtx.translate(pt.x, pt.y - 7 - bob);
+          if (!facingRight) gCtx.scale(-1, 1);
+          gCtx.drawImage(cavSprite, -14, -13.5, 28, 27);
+          gCtx.restore();
+
+          // Tiny crimson-gold lance pennant
+          const px = pt.x + (facingRight ? -2 : 2);
+          gCtx.strokeStyle = "#f7d277";
+          gCtx.lineWidth = 1.2;
+          gCtx.beginPath();
+          gCtx.moveTo(px, pt.y - 2 - bob);
+          gCtx.lineTo(px, pt.y - 22 - bob);
+          gCtx.stroke();
+          gCtx.fillStyle = "#b91c1c";
+          gCtx.beginPath();
+          gCtx.moveTo(px, pt.y - 21 - bob);
+          gCtx.lineTo(px + (facingRight ? -10 : 10), pt.y - 18 - bob);
+          gCtx.lineTo(px, pt.y - 14 - bob);
+          gCtx.closePath();
+          gCtx.fill();
+        }
+      }
+
+      for (let i = 0; i < infPatrols.length; i++) {
+        const g = infPatrols[i];
+        g.phase = (g.phase + g.spd) % 2;
+        const pt = samplePolyline(g.pts, g.phase);
+        const bob = Math.abs(Math.sin(ts * 0.012 + i * 1.3)) * 1.3;
+        const dirSign = pt.dx >= 0 ? 1 : -1;
+
+        gCtx.fillStyle = "rgba(0, 0, 0, 0.46)";
+        gCtx.beginPath();
+        gCtx.ellipse(pt.x, pt.y + 4, 4.2, 1.8, 0, 0, Math.PI * 2);
+        gCtx.fill();
+
+        // Steel spear
+        gCtx.strokeStyle = "#cbd5e1";
+        gCtx.lineWidth = 1.1;
+        gCtx.beginPath();
+        gCtx.moveTo(pt.x + dirSign * 3.5, pt.y + 2 - bob);
+        gCtx.lineTo(pt.x + dirSign * 3.5, pt.y - 11 - bob);
+        gCtx.stroke();
+
+        // Crimson surcoat + steel pauldron body
+        gCtx.fillStyle = "#991b1b";
+        gCtx.fillRect(pt.x - 2.4, pt.y - 5.5 - bob, 4.8, 6.8);
+        gCtx.fillStyle = "#cbd5e1";
+        gCtx.beginPath();
+        gCtx.arc(pt.x, pt.y - 7.5 - bob, 2.2, 0, Math.PI * 2);
+        gCtx.fill();
+        // Shield accent
+        gCtx.fillStyle = "#d4a038";
+        gCtx.fillRect(pt.x - dirSign * 3.5, pt.y - 4.5 - bob, 1.8, 3.8);
+      }
+
+      // ===== LAYER B: AMBIENT OVERLAY CANVAS (OVER BUILDINGS) =====
+      // 1. Sunset Diagonal Sunbeams & Golden Dust Motes
+      ctx.save();
+      ctx.globalCompositeOperation = "lighter";
+      for (let b = 0; b < 3; b++) {
+        const bx0 = 90 + b * 360 + Math.sin(ts * 0.0005 + b) * 24;
+        const beam = ctx.createLinearGradient(bx0, 0, bx0 + 300, WORLD_H);
+        beam.addColorStop(0, "rgba(255, 224, 150, 0.045)");
+        beam.addColorStop(0.55, "rgba(255, 206, 120, 0.02)");
+        beam.addColorStop(1, "rgba(0, 0, 0, 0)");
+        ctx.fillStyle = beam;
         ctx.beginPath();
-        ctx.arc(0, 0, c.rx, 0, Math.PI * 2);
+        ctx.moveTo(bx0, 0);
+        ctx.lineTo(bx0 + 135, 0);
+        ctx.lineTo(bx0 + 480, WORLD_H);
+        ctx.lineTo(bx0 + 290, WORLD_H);
+        ctx.closePath();
         ctx.fill();
+      }
+      ctx.restore();
+
+      for (const m of sunMotes) {
+        m.x += m.vx;
+        m.y += m.vy;
+        if (m.x > WORLD_W) m.x = 0;
+        if (m.y > WORLD_H) m.y = 0;
+        const a = 0.14 + 0.18 * (0.5 + 0.5 * Math.sin(ts * 0.003 + m.phase));
+        ctx.fillStyle = `rgba(254, 240, 138, ${a.toFixed(2)})`;
+        ctx.beginPath();
+        ctx.arc(m.x, m.y, m.r, 0, Math.PI * 2);
+        ctx.fill();
+      }
+
+      // 2. Volumetric Flickering Torches & Embers
+      ctx.save();
+      ctx.globalCompositeOperation = "lighter";
+      for (const t of torches) {
+        const fl = 0.72 + 0.28 * Math.sin(ts * 0.015 + t.phase);
+        const rad = 14 + 4 * fl;
+        const tg = ctx.createRadialGradient(t.x, t.y, 1, t.x, t.y, rad);
+        tg.addColorStop(0, `rgba(254, 240, 138, ${(0.88 * fl).toFixed(2)})`);
+        tg.addColorStop(0.45, `rgba(249, 115, 22, ${(0.55 * fl).toFixed(2)})`);
+        tg.addColorStop(1, "rgba(0, 0, 0, 0)");
+        ctx.fillStyle = tg;
+        ctx.beginPath();
+        ctx.arc(t.x, t.y, rad, 0, Math.PI * 2);
+        ctx.fill();
+
+        // Bright flame core
+        ctx.fillStyle = `rgba(255, 251, 210, ${(0.85 * fl).toFixed(2)})`;
+        ctx.beginPath();
+        ctx.ellipse(t.x, t.y - 1.5, 2.2, 3.8 * fl, 0, 0, Math.PI * 2);
+        ctx.fill();
+
+        if (Math.random() < 0.045) spawnParticle("ember", t.x, t.y - 2, 3);
+      }
+      ctx.restore();
+
+      // 3. Smoke & Forge Emitters
+      for (const ch of chimneys) {
+        if (Math.random() < ch.rate) spawnParticle("smoke", ch.x, ch.y, ch.spread);
+        if (ch.sparks && Math.random() < 0.16) spawnParticle("spark", ch.x + 4, ch.y + 18, 4);
+      }
+
+      // 4. Active Building VFX Emitters (Construction / Train / Research / Heal)
+      for (const b of BUILDING_ORDER) {
+        const bx = (b.x / 100) * WORLD_W;
+        const by = (b.y / 100) * WORLD_H;
+        if (qBuild && qBuild.id === b.id) {
+          if (Math.random() < 0.28) spawnParticle("spark", bx, by - 12, 16);
+          if (Math.random() < 0.18) spawnParticle("dust", bx, by + 18, 18);
+        }
+        if (qTrain && qTrain.buildingId === b.id && Math.random() < 0.22) {
+          spawnParticle("spark", bx, by - 4, 14);
+        }
+        if (qRes && b.id === "academy" && Math.random() < 0.24) {
+          spawnParticle("arcane", bx, by - 14, 15);
+        }
+        if (qHeal && b.id === "hospital" && Math.random() < 0.24) {
+          spawnParticle("heal", bx, by - 10, 15);
+        }
+      }
+
+      // 5. Render Pooled Atmospheric Particles
+      for (let i = particles.length - 1; i >= 0; i--) {
+        const p = particles[i];
+        p.x += p.vx + (p.kind === "smoke" ? Math.sin(ts * 0.003 + i) * 0.08 : 0);
+        p.y += p.vy;
+        p.life -= p.decay;
+        if (p.kind === "smoke") p.r += 0.11;
+        if (p.life <= 0) {
+          particles.splice(i, 1);
+          continue;
+        }
+        if (p.kind === "smoke" || p.kind === "dust") {
+          ctx.save();
+          ctx.globalAlpha = Math.max(0, p.life * (p.kind === "smoke" ? 0.32 : 0.24));
+          ctx.fillStyle = p.kind === "smoke" ? "#cbd5e1" : "#e7d3a7";
+          ctx.beginPath();
+          ctx.arc(p.x, p.y, p.r, 0, Math.PI * 2);
+          ctx.fill();
+          ctx.restore();
+        }
+      }
+      ctx.save();
+      ctx.globalCompositeOperation = "lighter";
+      for (const p of particles) {
+        if (p.kind === "smoke" || p.kind === "dust") continue;
+        ctx.globalAlpha = Math.max(0, p.life);
+        ctx.fillStyle =
+          p.kind === "ember"
+            ? "#fb923c"
+            : p.kind === "spark"
+              ? "#fde047"
+              : p.kind === "arcane"
+                ? "#a78bfa"
+                : "#4ade80";
+        ctx.beginPath();
+        ctx.arc(p.x, p.y, p.r, 0, Math.PI * 2);
+        ctx.fill();
+      }
+      ctx.restore();
+
+      // 6. Fluttering Tower Flags & Keep Imperial Pennants
+      for (let i = 0; i < perimeterFlags.length; i++) {
+        const f = perimeterFlags[i];
+        drawPennant(ctx, f.x, f.y, f.h, f.col, ts, i * 1.1);
+      }
+      if ((state.buildings.keep || 1) >= 3) {
+        for (let i = 0; i < keepImperialFlags.length; i++) {
+          const f = keepImperialFlags[i];
+          drawPennant(ctx, f.x, f.y, f.h, f.col, ts, 4.5 + i * 1.2);
+        }
+      }
+
+      // 7. Treasure & Tier Star Glints
+      drawStarGlint(ctx, WORLD_W * 0.358, WORLD_H * 0.432, 6, 0.35 + 0.55 * Math.sin(ts * 0.005));
+      drawStarGlint(ctx, WORLD_W * 0.908, WORLD_H * 0.228, 5.2, 0.35 + 0.55 * Math.cos(ts * 0.006));
+      if ((state.buildings.keep || 1) >= 6) {
+        drawStarGlint(ctx, WORLD_W * 0.448, WORLD_H * 0.155, 7, 0.45 + 0.55 * Math.sin(ts * 0.0055));
+        drawStarGlint(ctx, WORLD_W * 0.552, WORLD_H * 0.155, 7, 0.45 + 0.55 * Math.cos(ts * 0.0055));
+      }
+
+      // 8. Crystal Fresnel Peace Shield Dome around Royal Keep (clear interior!)
+      if (shieldActive) {
+        const kx = WORLD_W * 0.5;
+        const ky = WORLD_H * 0.175;
+        const rx = 148;
+        const ry = 104;
+        const pulse = 0.85 + 0.15 * Math.sin(ts * 0.004);
+
+        ctx.save();
+        ctx.translate(kx, ky);
+        ctx.scale(1, ry / rx);
+        const dg = ctx.createRadialGradient(0, 0, rx * 0.24, 0, 0, rx);
+        dg.addColorStop(0, "rgba(56, 189, 248, 0)");
+        dg.addColorStop(0.62, "rgba(56, 189, 248, 0.05)");
+        dg.addColorStop(0.88, `rgba(56, 189, 248, ${(0.22 * pulse).toFixed(2)})`);
+        dg.addColorStop(1, `rgba(186, 230, 253, ${(0.44 * pulse).toFixed(2)})`);
+        ctx.fillStyle = dg;
+        ctx.beginPath();
+        ctx.arc(0, 0, rx, 0, Math.PI * 2);
+        ctx.fill();
+
+        ctx.strokeStyle = "rgba(186, 230, 253, 0.75)";
+        ctx.lineWidth = 2.0;
+        ctx.beginPath();
+        ctx.arc(0, 0, rx, 0, Math.PI * 2);
+        ctx.stroke();
+
+        ctx.strokeStyle = "rgba(255, 255, 255, 0.52)";
+        ctx.lineWidth = 2.4;
+        ctx.lineCap = "round";
+        ctx.beginPath();
+        ctx.arc(0, 0, rx * 0.88, -Math.PI * 0.82, -Math.PI * 0.42);
+        ctx.stroke();
         ctx.restore();
       }
 
-      // Courtyard patrol guards
-      for (const g of guards) {
-        g.t += g.dir * g.spd;
-        if (g.t >= 1) {
-          g.t = 1;
-          g.dir = -1;
-        } else if (g.t <= 0) {
-          g.t = 0;
-          g.dir = 1;
-        }
-        const gx = g.x1 + (g.x2 - g.x1) * g.t;
-        const bob = Math.abs(Math.sin(ts * 0.01)) * 1.4;
-        ctx.fillStyle = "rgba(0,0,0,0.45)";
-        ctx.beginPath();
-        ctx.ellipse(gx, g.y + 4, 3.5, 1.5, 0, 0, Math.PI * 2);
-        ctx.fill();
-        ctx.fillStyle = "#b91c1c";
-        ctx.fillRect(gx - 2, g.y - 4 - bob, 4, 6);
-        ctx.fillStyle = "#fde68a";
-        ctx.beginPath();
-        ctx.arc(gx, g.y - 6 - bob, 1.8, 0, Math.PI * 2);
-        ctx.fill();
-      }
-
-      // Torch embers & forge sparks
-      if (Math.random() < 0.32) {
-        const src = torches[Math.floor(Math.random() * torches.length)];
-        embers.push({
-          x: src.x + (Math.random() - 0.5) * 10,
-          y: src.y,
-          vx: (Math.random() - 0.5) * 0.4,
-          vy: -0.55 - Math.random() * 0.7,
-          life: 1.0,
-        });
-      }
-      for (let i = embers.length - 1; i >= 0; i--) {
-        const p = embers[i];
-        p.x += p.vx + Math.sin(ts * 0.005 + i) * 0.15;
-        p.y += p.vy;
-        p.life -= 0.022;
-        if (p.life <= 0) {
-          embers.splice(i, 1);
-          continue;
-        }
-        ctx.fillStyle = `rgba(251, 146, 60, ${p.life.toFixed(2)})`;
-        ctx.beginPath();
-        ctx.arc(p.x, p.y, 1.8, 0, Math.PI * 2);
-        ctx.fill();
-      }
-
-      // Soaring valley birds
+      // 9. Soaring valley birds
       ctx.strokeStyle = "rgba(15, 23, 42, 0.55)";
       ctx.lineWidth = 1.4;
       for (const b of birds) {
@@ -2921,7 +3582,25 @@
         ctx.stroke();
       }
 
-      // Sparkle bursts
+      // 10. Celebration Shockwave Rings & Twinkling 4-point Sparkles
+      for (let i = castleRings.length - 1; i >= 0; i--) {
+        const cr = castleRings[i];
+        cr.r += cr.speed;
+        cr.life -= 0.032;
+        if (cr.life <= 0) {
+          castleRings.splice(i, 1);
+          continue;
+        }
+        ctx.save();
+        ctx.globalAlpha = Math.max(0, cr.life);
+        ctx.strokeStyle = cr.color;
+        ctx.lineWidth = cr.width;
+        ctx.beginPath();
+        ctx.ellipse(cr.x, cr.y, cr.r, cr.r * 0.52, 0, 0, Math.PI * 2);
+        ctx.stroke();
+        ctx.restore();
+      }
+
       for (let i = sparkles.length - 1; i >= 0; i--) {
         const s = sparkles[i];
         s.x += s.vx;
@@ -2932,12 +3611,7 @@
           sparkles.splice(i, 1);
           continue;
         }
-        ctx.globalAlpha = Math.max(0, s.life);
-        ctx.fillStyle = s.color;
-        ctx.beginPath();
-        ctx.arc(s.x, s.y, s.size, 0, Math.PI * 2);
-        ctx.fill();
-        ctx.globalAlpha = 1;
+        drawStarGlint(ctx, s.x, s.y, s.size * 2.1, Math.max(0, s.life));
       }
 
       requestAnimationFrame(frame);
@@ -3110,6 +3784,10 @@
     svgIcon,
     setViewMode,
     getViewMode: () => viewMode,
+    isCastleReady: () => {
+      const imgs = [dom.castleGround, ...document.querySelectorAll(".building-sprite")].filter(Boolean);
+      return imgs.length >= 13 && imgs.every((im) => im.complete && im.naturalWidth > 0);
+    },
     TROOP_CATS,
     TROOP_BY_ID,
     ALL_TROOPS,
