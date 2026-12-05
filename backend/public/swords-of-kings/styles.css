@@ -796,7 +796,8 @@ button {
 /* ===== TOASTS ===== */
 .toast-container {
   position: fixed;
-  top: calc(96px + env(safe-area-inset-top));
+  top: auto;
+  bottom: calc(134px + env(safe-area-inset-bottom));
   left: 50%;
   transform: translateX(-50%);
   z-index: 80;

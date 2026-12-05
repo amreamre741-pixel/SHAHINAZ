@@ -18,6 +18,11 @@
     sawmill: "./assets/sawmill.webp",
     ironmine: "./assets/ironmine.webp",
     treasury: "./assets/treasury.webp",
+    wm_barbarian: "./assets/wm_barbarian.webp",
+    wm_rival_fort: "./assets/wm_rival_fort.webp",
+    wm_citadel: "./assets/wm_citadel.webp",
+    wm_goldmine: "./assets/wm_goldmine.webp",
+    wm_cavalry: "./assets/wm_cavalry.webp",
   };
 
   function toPxX(cx) {
@@ -45,7 +50,7 @@
         cx: 500,
         cy: 500,
         spriteKey: "keep",
-        size: 112,
+        size: 122,
       },
       {
         id: "imperial_citadel",
@@ -54,8 +59,8 @@
         lvl: 8,
         cx: 544,
         cy: 468,
-        spriteKey: "keep",
-        size: 132,
+        spriteKey: "wm_citadel",
+        size: 152,
         garrison: { inf_3: 85, cav_3: 55, arc_3: 75, sie_3: 25 },
         lootPool: { food: 18000, wood: 18000, iron: 9000, gold: 450 },
         cooldownUntil: 0,
@@ -68,8 +73,8 @@
         lvl: 1,
         cx: 488,
         cy: 489,
-        spriteKey: "barracks",
-        size: 76,
+        spriteKey: "wm_barbarian",
+        size: 88,
         garrison: { inf_1: 18, arc_1: 10 },
         lootPool: { food: 1400, wood: 1400, iron: 500, gold: 25 },
         cooldownUntil: 0,
@@ -81,8 +86,8 @@
         lvl: 2,
         cx: 513,
         cy: 512,
-        spriteKey: "barracks",
-        size: 78,
+        spriteKey: "wm_barbarian",
+        size: 90,
         garrison: { inf_1: 35, cav_1: 12, arc_1: 20 },
         lootPool: { food: 2200, wood: 2200, iron: 900, gold: 40 },
         cooldownUntil: 0,
@@ -94,8 +99,8 @@
         lvl: 3,
         cx: 472,
         cy: 515,
-        spriteKey: "siege",
-        size: 80,
+        spriteKey: "wm_barbarian",
+        size: 92,
         garrison: { inf_2: 40, cav_1: 25, arc_2: 24 },
         lootPool: { food: 3500, wood: 3500, iron: 1400, gold: 65 },
         cooldownUntil: 0,
@@ -107,8 +112,8 @@
         lvl: 4,
         cx: 526,
         cy: 482,
-        spriteKey: "barracks",
-        size: 82,
+        spriteKey: "wm_barbarian",
+        size: 94,
         garrison: { inf_2: 65, cav_2: 35, arc_2: 40, sie_1: 12 },
         lootPool: { food: 5000, wood: 5000, iron: 2200, gold: 90 },
         cooldownUntil: 0,
@@ -120,8 +125,8 @@
         lvl: 5,
         cx: 465,
         cy: 472,
-        spriteKey: "siege",
-        size: 84,
+        spriteKey: "wm_barbarian",
+        size: 96,
         garrison: { inf_3: 55, cav_2: 45, arc_3: 45, sie_2: 18 },
         lootPool: { food: 7200, wood: 7200, iron: 3200, gold: 130 },
         cooldownUntil: 0,
@@ -133,8 +138,8 @@
         lvl: 4,
         cx: 546,
         cy: 516,
-        spriteKey: "barracks",
-        size: 82,
+        spriteKey: "wm_barbarian",
+        size: 94,
         garrison: { inf_2: 70, cav_2: 40, arc_2: 45 },
         lootPool: { food: 5200, wood: 5200, iron: 2400, gold: 95 },
         cooldownUntil: 0,
@@ -146,8 +151,8 @@
         lvl: 6,
         cx: 446,
         cy: 534,
-        spriteKey: "siege",
-        size: 86,
+        spriteKey: "wm_barbarian",
+        size: 98,
         garrison: { inf_3: 90, cav_3: 55, arc_3: 65, sie_2: 30 },
         lootPool: { food: 9600, wood: 9600, iron: 4200, gold: 180 },
         cooldownUntil: 0,
@@ -161,8 +166,8 @@
         lvl: 2,
         cx: 482,
         cy: 507,
-        spriteKey: "wall",
-        size: 92,
+        spriteKey: "wm_rival_fort",
+        size: 102,
         garrison: { inf_1: 42, cav_1: 18, arc_1: 28, sie_1: 6 },
         lootPool: { food: 3800, wood: 3800, iron: 1600, gold: 80 },
         cooldownUntil: 0,
@@ -175,8 +180,8 @@
         lvl: 3,
         cx: 512,
         cy: 473,
-        spriteKey: "keep",
-        size: 96,
+        spriteKey: "wm_rival_fort",
+        size: 104,
         garrison: { inf_2: 55, cav_2: 28, arc_2: 35, sie_1: 10 },
         lootPool: { food: 5500, wood: 5500, iron: 2500, gold: 120 },
         cooldownUntil: 0,
@@ -189,8 +194,8 @@
         lvl: 4,
         cx: 534,
         cy: 524,
-        spriteKey: "keep",
-        size: 98,
+        spriteKey: "wm_rival_fort",
+        size: 106,
         garrison: { inf_2: 85, cav_2: 45, arc_2: 55, sie_2: 18 },
         lootPool: { food: 7800, wood: 7800, iron: 3600, gold: 170 },
         cooldownUntil: 0,
@@ -203,8 +208,8 @@
         lvl: 5,
         cx: 454,
         cy: 492,
-        spriteKey: "wall",
-        size: 100,
+        spriteKey: "wm_rival_fort",
+        size: 108,
         garrison: { inf_3: 70, cav_3: 40, arc_3: 50, sie_2: 20 },
         lootPool: { food: 10500, wood: 10500, iron: 4800, gold: 220 },
         cooldownUntil: 0,
@@ -217,8 +222,8 @@
         lvl: 5,
         cx: 558,
         cy: 488,
-        spriteKey: "keep",
-        size: 100,
+        spriteKey: "wm_rival_fort",
+        size: 108,
         garrison: { inf_3: 80, cav_3: 45, arc_3: 60, sie_2: 25 },
         lootPool: { food: 11200, wood: 11200, iron: 5100, gold: 240 },
         cooldownUntil: 0,
@@ -231,8 +236,8 @@
         lvl: 6,
         cx: 495,
         cy: 470,
-        spriteKey: "keep",
-        size: 104,
+        spriteKey: "wm_rival_fort",
+        size: 112,
         garrison: { inf_3: 110, cav_3: 70, arc_3: 85, sie_3: 24 },
         lootPool: { food: 14500, wood: 14500, iron: 6500, gold: 310 },
         cooldownUntil: 0,
@@ -247,8 +252,8 @@
       { id: "res_i1", type: "resource", resKey: "iron", name: "منجم حديد سطحي", lvl: 2, cx: 488, cy: 475, spriteKey: "ironmine", size: 78, maxRemaining: 2200, remaining: 2200, cooldownUntil: 0 },
       { id: "res_i2", type: "resource", resKey: "iron", name: "عرق الفولاذ الجبلي", lvl: 3, cx: 547, cy: 505, spriteKey: "ironmine", size: 82, maxRemaining: 3800, remaining: 3800, cooldownUntil: 0 },
       { id: "res_i3", type: "resource", resKey: "iron", name: "منجم الحديد العميق", lvl: 4, cx: 448, cy: 466, spriteKey: "ironmine", size: 84, maxRemaining: 5400, remaining: 5400, cooldownUntil: 0 },
-      { id: "res_g1", type: "resource", resKey: "gold", name: "منجم ذهب نادر", lvl: 3, cx: 534, cy: 496, spriteKey: "treasury", size: 78, maxRemaining: 260, remaining: 260, cooldownUntil: 0 },
-      { id: "res_g2", type: "resource", resKey: "gold", name: "خزينة الكنز المفقود", lvl: 4, cx: 468, cy: 540, spriteKey: "treasury", size: 82, maxRemaining: 420, remaining: 420, cooldownUntil: 0 },
+      { id: "res_g1", type: "resource", resKey: "gold", name: "منجم ذهب نادر", lvl: 3, cx: 534, cy: 496, spriteKey: "wm_goldmine", size: 86, maxRemaining: 260, remaining: 260, cooldownUntil: 0 },
+      { id: "res_g2", type: "resource", resKey: "gold", name: "خزينة الكنز المفقود", lvl: 4, cx: 468, cy: 540, spriteKey: "wm_goldmine", size: 90, maxRemaining: 420, remaining: 420, cooldownUntil: 0 },
     ];
   }
 
@@ -256,6 +261,8 @@
   const spriteCache = {};
   const mapFX = [];
   const mapFloatTexts = [];
+  const fireParticles = [];
+  const MAX_FIRE_PARTICLES = 160;
   const worldHawks = Array.from({ length: 4 }, (_, i) => ({
     cx: 650 + i * 320,
     cy: 420 + (i % 2) * 460,
@@ -263,6 +270,80 @@
     r: 120 + i * 28,
     spd: 0.0055 + i * 0.001,
   }));
+  const worldClouds = Array.from({ length: 7 }, (_, i) => ({
+    x: (i * 360) % MAP_W,
+    y: 140 + ((i * 250) % (MAP_H - 280)),
+    rx: 150 + (i % 3) * 55,
+    ry: 70 + (i % 2) * 28,
+    vx: 0.24 + (i % 3) * 0.08,
+    vy: 0.09 + (i % 2) * 0.04,
+    alpha: 0.1 + (i % 3) * 0.03,
+  }));
+  const riverWaypoints = [
+    [1200, 1510],
+    [1420, 1415],
+    [1650, 1335],
+    [1860, 1245],
+    [1960, 1135],
+    [2045, 1020],
+    [2135, 975],
+  ];
+  const riverSparkles = [];
+  for (let i = 0; i < riverWaypoints.length - 1; i++) {
+    const [x1, y1] = riverWaypoints[i];
+    const [x2, y2] = riverWaypoints[i + 1];
+    for (let k = 0; k < 4; k++) {
+      const f = (k + 0.5) / 4;
+      riverSparkles.push({
+        x: x1 + (x2 - x1) * f + ((i + k) % 2 === 0 ? 12 : -14),
+        y: y1 + (y2 - y1) * f + ((k % 3) - 1) * 9,
+        phase: (i * 1.3 + k * 0.9),
+        len: 10 + ((i + k) % 3) * 4,
+      });
+    }
+  }
+  function spawnFireParticle(x, y, kind, spread = 12) {
+    if (fireParticles.length >= MAX_FIRE_PARTICLES) return;
+    const ox = x + (Math.random() - 0.5) * spread * 2;
+    const oy = y + (Math.random() - 0.5) * spread * 0.6;
+    if (kind === "flame") {
+      fireParticles.push({
+        kind, x: ox, y: oy,
+        vx: (Math.random() - 0.5) * 0.28 + 0.06,
+        vy: -0.58 - Math.random() * 0.55,
+        r: 4.5 + Math.random() * 4.5,
+        life: 1.0,
+        decay: 0.032 + Math.random() * 0.018,
+      });
+    } else if (kind === "smoke") {
+      fireParticles.push({
+        kind, x: ox, y: oy - 6,
+        vx: 0.16 + (Math.random() - 0.5) * 0.22,
+        vy: -0.42 - Math.random() * 0.34,
+        r: 7 + Math.random() * 6,
+        life: 1.0,
+        decay: 0.014 + Math.random() * 0.01,
+      });
+    } else if (kind === "ember") {
+      fireParticles.push({
+        kind, x: ox, y: oy,
+        vx: (Math.random() - 0.5) * 0.95,
+        vy: -0.95 - Math.random() * 0.75,
+        r: 1.6 + Math.random() * 1.4,
+        life: 1.0,
+        decay: 0.025 + Math.random() * 0.02,
+      });
+    } else {
+      fireParticles.push({
+        kind: "dust", x: ox, y: oy,
+        vx: (Math.random() - 0.5) * 0.32,
+        vy: -0.14 - Math.random() * 0.12,
+        r: 3 + Math.random() * 2.5,
+        life: 0.85,
+        decay: 0.035,
+      });
+    }
+  }
   let selectedTileId = null;
 
   const wCam = {
@@ -294,6 +375,7 @@
         initialized: false,
         part2GiftGranted: true,
         tilesLayoutV3: true,
+        tilesLayoutV4: true,
         tiles: [],
         marches: [],
         incomingRaids: [],
@@ -306,15 +388,19 @@
       s.world.tiles = createSeedTiles();
       s.world.initialized = true;
       s.world.tilesLayoutV3 = true;
-    } else if (!s.world.tilesLayoutV3) {
+      s.world.tilesLayoutV4 = true;
+    } else if (!s.world.tilesLayoutV3 || !s.world.tilesLayoutV4) {
       const seedMap = Object.fromEntries(createSeedTiles().map((t) => [t.id, t]));
       for (const t of s.world.tiles) {
         if (seedMap[t.id]) {
           t.cx = seedMap[t.id].cx;
           t.cy = seedMap[t.id].cy;
+          t.spriteKey = seedMap[t.id].spriteKey;
+          t.size = seedMap[t.id].size;
         }
       }
       s.world.tilesLayoutV3 = true;
+      s.world.tilesLayoutV4 = true;
     }
     if (!Array.isArray(s.world.marches)) s.world.marches = [];
     if (!Array.isArray(s.world.incomingRaids)) s.world.incomingRaids = [];
@@ -1426,7 +1512,11 @@
 
   // ===== VISUAL FX & 60FPS WORLD RENDERER =====
   function spawnMapFx(px, py, color, label = "") {
-    mapFX.push({ x: px, y: py, r: 8, maxR: 62, life: 1.0, color });
+    mapFX.push({ x: px, y: py, r: 8, maxR: 68, speed: 1.8, width: 3.2, life: 1.0, color });
+    mapFX.push({ x: px, y: py, r: 3, maxR: 46, speed: 1.25, width: 2.0, life: 0.85, color: "#fef08a" });
+    for (let k = 0; k < 10; k++) {
+      spawnFireParticle(px, py - 8, "ember", 16);
+    }
     if (label) {
       mapFloatTexts.push({ x: px, y: py - 24, text: label, color, life: 1.0 });
     }
@@ -1512,61 +1602,88 @@
     ctx.restore();
   }
 
-  function drawMarchToken(ctx, x, y, ts, bannerFill, trimCol, etaText, facingRight = true) {
-    const bob = Math.abs(Math.sin(ts * 0.015)) * 2.5;
+  function drawStarGlint(ctx, x, y, r, alpha) {
+    if (alpha <= 0.05) return;
+    ctx.save();
+    ctx.globalAlpha = alpha;
+    ctx.fillStyle = "#fef9c3";
+    ctx.beginPath();
+    ctx.moveTo(x, y - r);
+    ctx.quadraticCurveTo(x, y, x + r, y);
+    ctx.quadraticCurveTo(x, y, x, y + r);
+    ctx.quadraticCurveTo(x, y, x - r, y);
+    ctx.quadraticCurveTo(x, y, x, y - r);
+    ctx.fill();
+    ctx.restore();
+  }
+
+  function drawMarchToken(ctx, x, y, ts, bannerFill, trimCol, etaText, facingRight = true, isRaid = false) {
+    const bob = Math.abs(Math.sin(ts * 0.015)) * 2.4;
     const wave = Math.sin(ts * 0.018) * 3;
     ctx.save();
 
-    // Ground shadow
+    // Team ground ring aura
+    const ringPulse = isRaid ? 0.55 + 0.35 * Math.sin(ts * 0.014) : 0.42;
+    ctx.strokeStyle = isRaid ? `rgba(239, 68, 68, ${ringPulse.toFixed(2)})` : trimCol;
+    ctx.globalAlpha = isRaid ? ringPulse : 0.55;
+    ctx.lineWidth = isRaid ? 2.2 : 1.6;
+    ctx.beginPath();
+    ctx.ellipse(x, y + 8, 22, 9, 0, 0, Math.PI * 2);
+    ctx.stroke();
+    ctx.globalAlpha = 1;
+
+    // Ground contact shadow
     ctx.fillStyle = "rgba(0, 0, 0, 0.52)";
     ctx.beginPath();
     ctx.ellipse(x, y + 8, 17, 7, 0, 0, Math.PI * 2);
     ctx.fill();
 
-    // Escort soldier behind
-    const ex = x + (facingRight ? -7 : 7);
-    ctx.fillStyle = "#334155";
-    ctx.strokeStyle = "#cbd5e1";
-    ctx.lineWidth = 1;
-    ctx.fillRect(ex - 3.5, y - 5 - bob * 0.7, 7, 9);
-    ctx.fillStyle = "#e2e8f0";
-    ctx.beginPath();
-    ctx.arc(ex, y - 8 - bob * 0.7, 3.2, 0, Math.PI * 2);
-    ctx.fill();
+    // Subtle hoofbeat dust puffs
+    if (Math.random() < 0.24) {
+      spawnFireParticle(x + (facingRight ? -10 : 10), y + 6, "dust", 4);
+    }
 
-    // Main knight & cloak
-    ctx.fillStyle = bannerFill;
-    ctx.beginPath();
-    ctx.roundRect(x - 4.5, y - 6 - bob, 9, 12, 3);
-    ctx.fill();
-    ctx.strokeStyle = trimCol;
-    ctx.lineWidth = 1.3;
-    ctx.stroke();
+    const cavSprite = spriteCache.wm_cavalry;
+    if (cavSprite && cavSprite.complete && cavSprite.naturalWidth > 0) {
+      const cw = 48;
+      const ch = 46;
+      ctx.save();
+      ctx.translate(x, y - 8 - bob);
+      if (!facingRight) ctx.scale(-1, 1);
+      ctx.drawImage(cavSprite, -cw / 2, -ch / 2, cw, ch);
+      ctx.restore();
 
-    ctx.fillStyle = "#f1f5f9";
-    ctx.beginPath();
-    ctx.arc(x, y - 10 - bob, 4, 0, Math.PI * 2);
-    ctx.fill();
+      // Heraldic team pennant pole rising cleanly beside saddle
+      const px = x + (facingRight ? -4 : 4);
+      ctx.strokeStyle = trimCol;
+      ctx.lineWidth = 1.8;
+      ctx.beginPath();
+      ctx.moveTo(px, y + 2 - bob);
+      ctx.lineTo(px, y - 34 - bob);
+      ctx.stroke();
 
-    // Standard pole & fluttering triangular war pennant
-    const px = x + (facingRight ? 5 : -5);
-    ctx.strokeStyle = trimCol;
-    ctx.lineWidth = 2;
-    ctx.beginPath();
-    ctx.moveTo(px, y + 4 - bob);
-    ctx.lineTo(px, y - 26 - bob);
-    ctx.stroke();
-
-    ctx.fillStyle = bannerFill;
-    ctx.beginPath();
-    ctx.moveTo(px, y - 25 - bob);
-    ctx.lineTo(px + (facingRight ? -15 : 15), y - 20 - bob + wave * 0.5);
-    ctx.lineTo(px, y - 14 - bob);
-    ctx.closePath();
-    ctx.fill();
-    ctx.strokeStyle = trimCol;
-    ctx.lineWidth = 1;
-    ctx.stroke();
+      ctx.fillStyle = bannerFill;
+      ctx.beginPath();
+      ctx.moveTo(px, y - 33 - bob);
+      ctx.lineTo(px + (facingRight ? -18 : 18), y - 27 - bob + wave * 0.5);
+      ctx.lineTo(px, y - 20 - bob);
+      ctx.closePath();
+      ctx.fill();
+      ctx.strokeStyle = trimCol;
+      ctx.lineWidth = 1;
+      ctx.stroke();
+    } else {
+      const ex = x + (facingRight ? -7 : 7);
+      ctx.fillStyle = "#334155";
+      ctx.fillRect(ex - 3.5, y - 5 - bob * 0.7, 7, 9);
+      ctx.fillStyle = bannerFill;
+      ctx.beginPath();
+      ctx.roundRect(x - 4.5, y - 6 - bob, 9, 12, 3);
+      ctx.fill();
+      ctx.strokeStyle = trimCol;
+      ctx.lineWidth = 1.3;
+      ctx.stroke();
+    }
 
     // Live ETA pill underneath token
     if (etaText) {
@@ -1576,13 +1693,13 @@
       ctx.strokeStyle = trimCol;
       ctx.lineWidth = 1;
       ctx.beginPath();
-      ctx.roundRect(x - pw / 2, y + 12, pw, 15, 5);
+      ctx.roundRect(x - pw / 2, y + 14, pw, 15, 5);
       ctx.fill();
       ctx.stroke();
       ctx.fillStyle = "#fef3c7";
       ctx.textAlign = "center";
       ctx.textBaseline = "middle";
-      ctx.fillText(etaText, x, y + 19.5);
+      ctx.fillText(etaText, x, y + 21.5);
     }
     ctx.restore();
   }
@@ -1616,6 +1733,21 @@
       ctx.fillRect(0, 0, MAP_W, MAP_H);
     }
 
+    // Animated River Shimmer Ripples (SE corner river)
+    ctx.save();
+    ctx.lineCap = "round";
+    for (const sp of riverSparkles) {
+      const wave = 0.5 + 0.5 * Math.sin(ts * 0.0038 + sp.phase);
+      const driftX = Math.sin(ts * 0.0018 + sp.phase) * 4;
+      ctx.strokeStyle = `rgba(224, 247, 250, ${(0.14 + 0.28 * wave).toFixed(2)})`;
+      ctx.lineWidth = 1.6;
+      ctx.beginPath();
+      ctx.moveTo(sp.x - sp.len + driftX, sp.y + 3);
+      ctx.quadraticCurveTo(sp.x + driftX, sp.y - 2, sp.x + sp.len + driftX, sp.y - 3);
+      ctx.stroke();
+    }
+    ctx.restore();
+
     // Subtle tactical tile lines over meadow
     ctx.strokeStyle = "rgba(255, 240, 195, 0.032)";
     ctx.lineWidth = 1;
@@ -1630,6 +1762,46 @@
       ctx.lineTo(gx - MAP_H * 0.85, MAP_H);
       ctx.stroke();
     }
+
+    // Soft Drifting Cloud Shadows over landscape
+    for (const cl of worldClouds) {
+      cl.x += cl.vx;
+      cl.y += cl.vy;
+      if (cl.x - cl.rx > MAP_W) cl.x = -cl.rx;
+      if (cl.y - cl.ry > MAP_H) cl.y = -cl.ry;
+      const cg = ctx.createRadialGradient(cl.x, cl.y, cl.rx * 0.15, cl.x, cl.y, cl.rx);
+      cg.addColorStop(0, `rgba(8, 14, 10, ${cl.alpha.toFixed(2)})`);
+      cg.addColorStop(0.6, `rgba(8, 14, 10, ${(cl.alpha * 0.45).toFixed(2)})`);
+      cg.addColorStop(1, "rgba(0, 0, 0, 0)");
+      ctx.fillStyle = cg;
+      ctx.save();
+      ctx.translate(cl.x, cl.y);
+      ctx.scale(1, cl.ry / cl.rx);
+      ctx.beginPath();
+      ctx.arc(0, 0, cl.rx, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.restore();
+    }
+
+    // Warm Golden-Hour NW Diagonal Sunbeams
+    ctx.save();
+    ctx.globalCompositeOperation = "lighter";
+    for (let b = 0; b < 3; b++) {
+      const bx0 = 180 + b * 640 + Math.sin(ts * 0.0005 + b) * 35;
+      const beam = ctx.createLinearGradient(bx0, 0, bx0 + 480, MAP_H);
+      beam.addColorStop(0, "rgba(255, 226, 155, 0.055)");
+      beam.addColorStop(0.55, "rgba(255, 214, 130, 0.025)");
+      beam.addColorStop(1, "rgba(0, 0, 0, 0)");
+      ctx.fillStyle = beam;
+      ctx.beginPath();
+      ctx.moveTo(bx0, 0);
+      ctx.lineTo(bx0 + 210, 0);
+      ctx.lineTo(bx0 + 760, MAP_H);
+      ctx.lineTo(bx0 + 460, MAP_H);
+      ctx.closePath();
+      ctx.fill();
+    }
+    ctx.restore();
 
     // 2. Active Marches & Incoming Raid Trails
     for (const m of s.world.marches) {
@@ -1660,6 +1832,30 @@
       const isSel = selectedTileId === t.id;
       const onCd = (t.cooldownUntil || 0) > now;
 
+      // Territory Influence Rings under Player Castle & Imperial Citadel
+      if (t.type === "player") {
+        ctx.save();
+        ctx.fillStyle = "rgba(34, 197, 94, 0.055)";
+        ctx.beginPath();
+        ctx.ellipse(px, py + sz * 0.22, sz * 1.16, sz * 0.54, 0, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.setLineDash([8, 6]);
+        ctx.strokeStyle = "rgba(250, 204, 21, 0.34)";
+        ctx.lineWidth = 1.6;
+        ctx.stroke();
+        ctx.restore();
+      } else if (t.type === "citadel") {
+        const aura = 0.75 + 0.25 * Math.sin(ts * 0.003);
+        const ag = ctx.createRadialGradient(px, py + sz * 0.14, sz * 0.2, px, py + sz * 0.14, sz * 1.05);
+        ag.addColorStop(0, `rgba(250, 204, 21, ${(0.22 * aura).toFixed(2)})`);
+        ag.addColorStop(0.65, `rgba(245, 158, 11, ${(0.08 * aura).toFixed(2)})`);
+        ag.addColorStop(1, "rgba(0, 0, 0, 0)");
+        ctx.fillStyle = ag;
+        ctx.beginPath();
+        ctx.ellipse(px, py + sz * 0.16, sz * 1.05, sz * 0.5, 0, 0, Math.PI * 2);
+        ctx.fill();
+      }
+
       // Grounded compacted soil pad + ambient contact shadow
       const padGrad = ctx.createRadialGradient(px, py + sz * 0.25, sz * 0.1, px, py + sz * 0.25, sz * 0.56);
       padGrad.addColorStop(0, "rgba(10, 12, 8, 0.56)");
@@ -1682,24 +1878,33 @@
       const sprite = spriteCache[t.spriteKey];
       if (sprite && sprite.complete && sprite.naturalWidth > 0) {
         ctx.save();
-        if (onCd) ctx.globalAlpha = 0.6;
+        if (onCd) ctx.globalAlpha = 0.65;
         ctx.drawImage(sprite, px - sz / 2, py - sz * 0.56, sz, sz);
         ctx.restore();
       }
 
-      // Warm campfire ember glow near active barbarian camps
+      // Warm campfire ember glow + gentle sparks near active barbarian camps
       if (t.type === "barbarian" && !onCd) {
         const flick = 0.7 + 0.3 * Math.sin(ts * 0.012 + px);
-        const fx = px + sz * 0.24;
+        const fx = px + sz * 0.22;
         const fy = py + sz * 0.18;
-        const fg = ctx.createRadialGradient(fx, fy, 1, fx, fy, 11);
+        const fg = ctx.createRadialGradient(fx, fy, 1, fx, fy, 12);
         fg.addColorStop(0, `rgba(253, 224, 71, ${(0.85 * flick).toFixed(2)})`);
         fg.addColorStop(0.5, `rgba(249, 115, 22, ${(0.5 * flick).toFixed(2)})`);
         fg.addColorStop(1, "rgba(0,0,0,0)");
         ctx.fillStyle = fg;
         ctx.beginPath();
-        ctx.arc(fx, fy, 11, 0, Math.PI * 2);
+        ctx.arc(fx, fy, 12, 0, Math.PI * 2);
         ctx.fill();
+        if (Math.random() < 0.07) spawnFireParticle(fx, fy, "ember", 3);
+      }
+
+      // Sparkling ore glints on active Gold & Iron Mines
+      if (t.type === "resource" && (t.resKey === "gold" || t.resKey === "iron") && !onCd) {
+        const g1 = 0.45 + 0.55 * Math.sin(ts * 0.0055 + px * 0.07);
+        const g2 = 0.45 + 0.55 * Math.cos(ts * 0.0062 + py * 0.09);
+        drawStarGlint(ctx, px + sz * 0.16, py + sz * 0.14, 5.5, g1);
+        drawStarGlint(ctx, px - sz * 0.12, py - sz * 0.06, 4.2, g2);
       }
 
       // Crystal Fresnel Peace Shield Dome (transparent center, luminous cyan rim!)
@@ -1708,14 +1913,12 @@
         const domeY = py - 4;
         const pulse = 0.85 + 0.15 * Math.sin(ts * 0.004);
 
-        // Ground glow ring
         ctx.strokeStyle = `rgba(56, 189, 248, ${(0.52 * pulse).toFixed(2)})`;
         ctx.lineWidth = 2.5;
         ctx.beginPath();
         ctx.ellipse(px, py + sz * 0.22, domeR * 1.02, domeR * 0.36, 0, 0, Math.PI * 2);
         ctx.stroke();
 
-        // Fresnel glass dome fill (keeps castle clear inside!)
         const dg = ctx.createRadialGradient(px, domeY, domeR * 0.22, px, domeY, domeR);
         dg.addColorStop(0, "rgba(56, 189, 248, 0)");
         dg.addColorStop(0.62, "rgba(56, 189, 248, 0.06)");
@@ -1726,7 +1929,6 @@
         ctx.arc(px, domeY, domeR, 0, Math.PI * 2);
         ctx.fill();
 
-        // Outer luminous rim + top-left crescent specular gleam
         ctx.strokeStyle = "rgba(186, 230, 253, 0.78)";
         ctx.lineWidth = 1.8;
         ctx.beginPath();
@@ -1741,14 +1943,21 @@
         ctx.stroke();
       }
 
-      // Flames/Smoke on defeated castles on cooldown
+      // Volumetric Fire / Smoke / Ember emitter on defeated burning castles!
       if (onCd && (t.type === "rival" || t.type === "barbarian" || t.type === "citadel")) {
-        const flick = Math.sin(ts * 0.015 + px) * 4;
-        ctx.fillStyle = "rgba(239, 68, 68, 0.78)";
+        const flick = 0.75 + 0.25 * Math.sin(ts * 0.015 + px);
+        const emberGlow = ctx.createRadialGradient(px, py - 4, 4, px, py - 4, sz * 0.34);
+        emberGlow.addColorStop(0, `rgba(251, 146, 60, ${(0.42 * flick).toFixed(2)})`);
+        emberGlow.addColorStop(0.6, `rgba(220, 38, 38, ${(0.22 * flick).toFixed(2)})`);
+        emberGlow.addColorStop(1, "rgba(0, 0, 0, 0)");
+        ctx.fillStyle = emberGlow;
         ctx.beginPath();
-        ctx.arc(px - 10, py - 14 + flick * 0.4, 9, 0, Math.PI * 2);
-        ctx.arc(px + 10, py - 10 - flick * 0.4, 7, 0, Math.PI * 2);
+        ctx.arc(px, py - 4, sz * 0.34, 0, Math.PI * 2);
         ctx.fill();
+
+        if (Math.random() < 0.32) spawnFireParticle(px, py - 8, "flame", sz * 0.16);
+        if (Math.random() < 0.24) spawnFireParticle(px, py - 12, "smoke", sz * 0.14);
+        if (Math.random() < 0.18) spawnFireParticle(px, py - 10, "ember", sz * 0.16);
       }
 
       // CoK Obsidian-Gold Ribbon Plaque + Forged Level Shield Crest
@@ -1813,7 +2022,7 @@
 
       const remSec = Math.max(0, (m.endAt - now) / 1000);
       const fill = m.kind === "scout" ? "#0284c7" : m.phase === "returning" ? "#1d4ed8" : "#15803d";
-      drawMarchToken(ctx, pt.x, pt.y, ts, fill, "#f7d277", SOK.fmtTime(remSec), facingRight);
+      drawMarchToken(ctx, pt.x, pt.y, ts, fill, "#f7d277", SOK.fmtTime(remSec), facingRight, false);
     }
 
     for (const r of s.world.incomingRaids) {
@@ -1824,10 +2033,53 @@
       const prog = Math.min(1, Math.max(0, (now - r.startedAt) / Math.max(1, r.totalMs)));
       const pt = getInterpolationPoint(aX, aY, bX, bY, prog);
       const remSec = Math.max(0, (r.endAt - now) / 1000);
-      drawMarchToken(ctx, pt.x, pt.y, ts, "#b91c1c", "#fca5a5", SOK.fmtTime(remSec), bX >= aX);
+      drawMarchToken(ctx, pt.x, pt.y, ts, "#b91c1c", "#fca5a5", SOK.fmtTime(remSec), bX >= aX, true);
     }
 
-    // 5. Soaring Hawks & Explosion FX
+    // 5. Volumetric Particle Pass (Smoke/Dust -> Additive Flames/Embers) & Soaring Hawks & Shockwaves
+    for (let i = fireParticles.length - 1; i >= 0; i--) {
+      const p = fireParticles[i];
+      p.x += p.vx;
+      p.y += p.vy;
+      p.life -= p.decay;
+      if (p.kind === "smoke") p.r += 0.16;
+      if (p.life <= 0) {
+        fireParticles.splice(i, 1);
+        continue;
+      }
+      if (p.kind === "smoke" || p.kind === "dust") {
+        ctx.save();
+        ctx.globalAlpha = Math.max(0, p.life * (p.kind === "smoke" ? 0.36 : 0.25));
+        ctx.fillStyle = p.kind === "smoke" ? "#1e293b" : "#d6c59c";
+        ctx.beginPath();
+        ctx.arc(p.x, p.y, p.r, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.restore();
+      }
+    }
+
+    ctx.save();
+    ctx.globalCompositeOperation = "lighter";
+    for (const p of fireParticles) {
+      if (p.kind === "flame") {
+        const fg = ctx.createRadialGradient(p.x, p.y, 0.5, p.x, p.y, p.r * p.life);
+        fg.addColorStop(0, `rgba(254, 240, 138, ${(0.82 * p.life).toFixed(2)})`);
+        fg.addColorStop(0.55, `rgba(249, 115, 22, ${(0.55 * p.life).toFixed(2)})`);
+        fg.addColorStop(1, "rgba(0, 0, 0, 0)");
+        ctx.fillStyle = fg;
+        ctx.beginPath();
+        ctx.arc(p.x, p.y, p.r * Math.max(0.25, p.life), 0, Math.PI * 2);
+        ctx.fill();
+      } else if (p.kind === "ember") {
+        ctx.globalAlpha = Math.max(0, p.life);
+        ctx.fillStyle = "#fde047";
+        ctx.beginPath();
+        ctx.arc(p.x, p.y, p.r, 0, Math.PI * 2);
+        ctx.fill();
+      }
+    }
+    ctx.restore();
+
     ctx.strokeStyle = "rgba(15, 23, 42, 0.55)";
     ctx.lineWidth = 1.6;
     for (const h of worldHawks) {
@@ -1844,8 +2096,8 @@
 
     for (let i = mapFX.length - 1; i >= 0; i--) {
       const f = mapFX[i];
-      f.r += 1.6;
-      f.life -= 0.035;
+      f.r += f.speed || 1.6;
+      f.life -= 0.032;
       if (f.life <= 0) {
         mapFX.splice(i, 1);
         continue;
@@ -1853,7 +2105,7 @@
       ctx.save();
       ctx.globalAlpha = Math.max(0, f.life);
       ctx.strokeStyle = f.color;
-      ctx.lineWidth = 3;
+      ctx.lineWidth = f.width || 3;
       ctx.beginPath();
       ctx.arc(f.x, f.y, f.r, 0, Math.PI * 2);
       ctx.stroke();
@@ -1878,6 +2130,14 @@
     }
 
     ctx.restore();
+
+    // 6. Subtle Screen-Space Edge Vignette for Cinematic CoK Contrast
+    const vig = ctx.createRadialGradient(cw * 0.5, ch * 0.5, Math.min(cw, ch) * 0.36, cw * 0.5, ch * 0.5, Math.hypot(cw, ch) * 0.56);
+    vig.addColorStop(0, "rgba(0, 0, 0, 0)");
+    vig.addColorStop(1, "rgba(4, 8, 12, 0.34)");
+    ctx.fillStyle = vig;
+    ctx.fillRect(0, 0, cw, ch);
+
     requestAnimationFrame(drawWorldFrame);
   }
 
@@ -2060,6 +2320,21 @@
     requestAnimationFrame(drawWorldFrame);
   }
 
+  const REQUIRED_WORLD_ASSETS = [
+    "world_ground",
+    "wm_barbarian",
+    "wm_rival_fort",
+    "wm_citadel",
+    "wm_goldmine",
+    "wm_cavalry",
+  ];
+
+  function checkAssetsReady() {
+    return REQUIRED_WORLD_ASSETS.every(
+      (k) => Boolean(spriteCache[k]?.complete && spriteCache[k].naturalWidth > 0)
+    );
+  }
+
   window.SOK_WORLD = {
     init,
     onEnter: () => {
@@ -2067,7 +2342,16 @@
       centerOnPlayer();
       tick(Date.now());
     },
-    isGroundReady: () => Boolean(spriteCache.world_ground?.complete && spriteCache.world_ground.naturalWidth > 0),
+    isAssetsReady: checkAssetsReady,
+    isGroundReady: checkAssetsReady,
+    focusCitadel: () => {
+      const t = getTileById("imperial_citadel");
+      if (t) {
+        selectedTileId = null;
+        hideTileCard();
+        centerCameraPx(toPxX(t.cx) - 45, toPxY(t.cy) + 25);
+      }
+    },
     centerOnPlayer,
     hideTileCard,
     selectTileById,
