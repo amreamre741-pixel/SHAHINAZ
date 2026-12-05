@@ -372,6 +372,14 @@
       hours: 8,
       desc: "يحمي قلعتك ومواردك من أي هجوم خارجي لمدة 8 ساعات.",
     },
+    sp_march_50: {
+      id: "sp_march_50",
+      name: "مسرّع مسيرة (50%)",
+      cat: "march_speedup",
+      ico: "ico-march",
+      pct: 0.5,
+      desc: "يقلص الزمن المتبقي لمسيرة جيشك في خريطة المملكة إلى النصف فوراً.",
+    },
   };
 
   const QUESTS = [
@@ -416,6 +424,30 @@
       go: () => openArmyModal("hospital"),
     },
     {
+      id: "q_scout1",
+      title: "استطلاع أراضي المملكة بالكشافة",
+      desc: "افتح خريطة المملكة وأرسل كشافة لاكتشاف حامية معسكر أو قلعة عدو.",
+      reward: { food: 1200, wood: 1200, item: "sp_march_50" },
+      check: (s) => (s.stats.scoutsDone || 0) >= 1,
+      go: () => window.SOK_WORLD?.focusQuestTarget("barbarian"),
+    },
+    {
+      id: "q_barb1",
+      title: "دحر معسكر برابرة في خريطة المملكة",
+      desc: "أرسل مسيرة عسكرية للقضاء على أحد معسكرات البرابرة وغنم الموارد.",
+      reward: { food: 1800, wood: 1800, iron: 600, gold: 45 },
+      check: (s) => (s.stats.barbariansDefeated || 0) >= 1,
+      go: () => window.SOK_WORLD?.focusQuestTarget("barbarian"),
+    },
+    {
+      id: "q_gather1",
+      title: "جمع الموارد من الأراضي البرية",
+      desc: "سيّر جنودك لاحتلال منجم أو مزرعة برية وجلب الغنائم.",
+      reward: { food: 1500, wood: 1500, gold: 40 },
+      check: (s) => (s.stats.gathersDone || 0) >= 1,
+      go: () => window.SOK_WORLD?.focusQuestTarget("resource"),
+    },
+    {
       id: "q_research1",
       title: "إنجاز أول بحث علمي في الأكاديمية",
       desc: "استثمر في علوم الاقتصاد أو الحرب لترقية تقنية واحدة على الأقل.",
@@ -448,6 +480,22 @@
       go: () => focusBuilding("barracks", true),
     },
     {
+      id: "q_rival1",
+      title: "تحطيم قلعة أمير حرب منافس",
+      desc: "شن هجوماً حاسماً على إحدى قلاع أمراء الحرب في خريطة المملكة.",
+      reward: { food: 4000, wood: 4000, iron: 2000, gold: 100 },
+      check: (s) => (s.stats.rivalsDefeated || 0) >= 1,
+      go: () => window.SOK_WORLD?.focusQuestTarget("rival"),
+    },
+    {
+      id: "q_defend1",
+      title: "صد غارة مضادة على قلعتك",
+      desc: "تصدَّ لغارة العدو بنجاح بأسوارك وجنودك أو احمِ القلعة بدرع السلام.",
+      reward: { food: 3500, wood: 3500, iron: 1600, gold: 90 },
+      check: (s) => (s.stats.raidsDefended || 0) >= 1,
+      go: () => window.SOK_WORLD?.focusQuestTarget("raid"),
+    },
+    {
       id: "q_power5k",
       title: "الوصول إلى قوة إمبراطورية 5,000",
       desc: "ابنِ حصونك ودرّب قواتك وطوّر تقنياتك لتصل قوتك إلى 5,000.",
@@ -458,7 +506,7 @@
     {
       id: "q_wall3",
       title: "تحصين السور والبوابة إلى المستوى 3",
-      desc: "اجعل أسوار قلعتك عصية على الكسر قبل فتح خريطة المملكة.",
+      desc: "اجعل أسوار قلعتك عصية على الكسر في مواجهة الغزاة.",
       reward: { wood: 3500, iron: 1800, gold: 90 },
       check: (s) => s.buildings.wall >= 3,
       go: () => focusBuilding("wall", true),
@@ -466,10 +514,18 @@
     {
       id: "q_keep5",
       title: "تاج السيادة: القلعة الملكية مستوى 5",
-      desc: "بلوغ ذروة الجزء الأول لفتح الفئة الثالثة (T3) من نخبة الجيوش.",
+      desc: "افتح الفئة الثالثة (T3) من نخبة الجيوش وسرّع المسيرة الإمبراطورية.",
       reward: { food: 8000, wood: 8000, iron: 4000, gold: 250 },
       check: (s) => s.buildings.keep >= 5,
       go: () => focusBuilding("keep", true),
+    },
+    {
+      id: "q_citadel",
+      title: "الفتح الأعظم: القلعة الإمبراطورية",
+      desc: "اسحق الحرس الملكي في القلعة الإمبراطورية وسط الخريطة لتصبح ملك الملوك!",
+      reward: { food: 12000, wood: 12000, iron: 6000, gold: 400 },
+      check: (s) => (s.stats.citadelConquered || 0) >= 1,
+      go: () => window.SOK_WORLD?.focusQuestTarget("citadel"),
     },
   ];
 
@@ -477,7 +533,7 @@
   function createDefaultState() {
     const now = Date.now();
     return {
-      version: 1,
+      version: 2,
       lordName: "الملك الفاتح",
       castleName: "قلعة المجد",
       vipLevel: 1,
@@ -530,6 +586,7 @@
         sp_15s: 6,
         sp_1m: 4,
         sp_5m: 2,
+        sp_march_50: 4,
         chest_food_5k: 2,
         chest_wood_5k: 2,
         chest_iron_2k: 2,
@@ -546,6 +603,7 @@
       mail: [
         {
           id: "m_welcome",
+          type: "system",
           title: "مرسوم التتويج الملكي",
           sender: "مستشار الديوان",
           time: "منذ قليل",
@@ -553,12 +611,13 @@
           body: "مرحباً بك أيها القائد في «سيوف الملوك». قلاعنا صامدة ومخازننا جاهزة: طوّر القلعة الملكية، درّب الفرسان والمشاة، وطوّر تقنيات الأكاديمية. عند معالجتك لجرحى مناوشة الحدود في المستشفى الميداني سيستعيد الجيش كامل جاهزيته.",
         },
         {
-          id: "m_scout_part2",
-          title: "تقرير الاستطلاع: أراضي المملكة الخارجية",
+          id: "m_part2_live",
+          type: "system",
+          title: "بوابة المملكة مفتوحة الآن!",
           sender: "قائد الكشافة",
-          time: "مهم",
+          time: "الآن",
           read: false,
-          body: "رصدت دورياتنا معسكرات البرابرة ومناجم الموارد خارج الأسوار. يتم تفعيل خريطة المملكة الكاملة والمسيرات والمعارك الكبرى في التحديث القادم (الجزء الثاني). استعد الآن برفع القلعة وتجهيز درع السلام.",
+          body: "انقر على زر «المملكة» أسفل الشاشة للخروج إلى خريطة العالم! استكشف معسكرات البرابرة ومناجم الموارد البرية وقلاع أمراء الحرب، وسيّر جيوشك للمعارك والغنائم، مع متابعة كافة تقارير الحرب في البريد.",
         },
       ],
       stats: {
@@ -566,6 +625,22 @@
         healedCount: 0,
         upgradesDone: 0,
         trainedTotal: 85,
+        scoutsDone: 0,
+        barbariansDefeated: 0,
+        gathersDone: 0,
+        rivalsDefeated: 0,
+        raidsDefended: 0,
+        citadelConquered: 0,
+      },
+      world: {
+        initialized: false,
+        part2GiftGranted: true,
+        tiles: [],
+        marches: [],
+        incomingRaids: [],
+        nextAutoRaidAt: 0,
+        scoutedIds: {},
+        conqueredIds: [],
       },
       shieldUntil: now + 8 * 3600 * 1000,
       lastTickAt: now,
@@ -576,6 +651,7 @@
   let selectedBuildingId = null;
   let activeModal = null; // { type, params }
   let openPopoverRes = null;
+  let viewMode = "castle"; // "castle" | "kingdom"
 
   // Camera state (world coordinates)
   const cam = {
@@ -590,6 +666,7 @@
   const $ = (id) => document.getElementById(id);
   const dom = {
     viewport: $("castle-viewport"),
+    kingdomViewport: $("kingdom-viewport"),
     world: $("castle-world"),
     buildingsLayer: $("buildings-layer"),
     ambientCanvas: $("ambient-canvas"),
@@ -613,6 +690,9 @@
     resGold: $("res-gold"),
     badgeQuests: $("badge-quests"),
     badgeMail: $("badge-mail"),
+    btnRecenter: $("btn-recenter"),
+    dockWorldIcon: $("dock-world-icon"),
+    dockWorldLabel: $("dock-world-label"),
   };
 
   // ===== UTILITIES =====
@@ -651,6 +731,9 @@
   }
 
   function showToast(msg) {
+    while (dom.toastContainer.firstElementChild) {
+      dom.toastContainer.firstElementChild.remove();
+    }
     const el = document.createElement("div");
     el.className = "toast-pill";
     el.textContent = msg;
@@ -659,7 +742,7 @@
       el.style.transition = "opacity 0.25s ease";
       el.style.opacity = "0";
       setTimeout(() => el.remove(), 260);
-    }, 2400);
+    }, 2200);
   }
 
   function spawnFloatGain(pctX, pctY, text, color = "#fde047") {
@@ -770,6 +853,10 @@
     return 120 + (s.buildings.keep || 1) * 85;
   }
 
+  function getMaxMarches(s = state) {
+    return s.buildings.keep >= 4 ? 3 : s.buildings.keep >= 2 ? 2 : 1;
+  }
+
   function calcPower(s = state) {
     let bPower = 0;
     for (const [id, lvl] of Object.entries(s.buildings)) {
@@ -832,9 +919,11 @@
       if (!raw) return createDefaultState();
       const parsed = JSON.parse(raw);
       const base = createDefaultState();
+      const pw = parsed.world || {};
       const merged = {
         ...base,
         ...parsed,
+        version: 2,
         resources: { ...base.resources, ...(parsed.resources || {}) },
         pendingHarvest: { ...base.pendingHarvest, ...(parsed.pendingHarvest || {}) },
         buildings: { ...base.buildings, ...(parsed.buildings || {}) },
@@ -844,9 +933,25 @@
         bag: { ...base.bag, ...(parsed.bag || {}) },
         queues: { ...base.queues, ...(parsed.queues || {}) },
         stats: { ...base.stats, ...(parsed.stats || {}) },
+        world: {
+          ...base.world,
+          ...pw,
+          tiles: Array.isArray(pw.tiles) ? pw.tiles : [],
+          marches: Array.isArray(pw.marches) ? pw.marches : [],
+          incomingRaids: Array.isArray(pw.incomingRaids) ? pw.incomingRaids : [],
+          scoutedIds: pw.scoutedIds && typeof pw.scoutedIds === "object" ? pw.scoutedIds : {},
+          conqueredIds: Array.isArray(pw.conqueredIds) ? pw.conqueredIds : [],
+        },
         claimedQuests: Array.isArray(parsed.claimedQuests) ? parsed.claimedQuests : [],
         mail: Array.isArray(parsed.mail) && parsed.mail.length ? parsed.mail : base.mail,
       };
+      if (!pw.part2GiftGranted) {
+        merged.world.part2GiftGranted = true;
+        if ((merged.bag.sp_march_50 || 0) < 4) merged.bag.sp_march_50 = 4;
+        if (!merged.mail.some((m) => m.id === "m_part2_live")) {
+          merged.mail.unshift(base.mail.find((m) => m.id === "m_part2_live"));
+        }
+      }
       catchUpOffline(merged);
       return merged;
     } catch {
@@ -861,6 +966,14 @@
     } catch {
       // ignore storage quota errors
     }
+  }
+
+  function addMail(entry) {
+    const id = entry.id || `m_${Date.now()}_${Math.random().toString(36).slice(2, 6)}`;
+    state.mail.unshift({ read: false, type: "system", time: "الآن", ...entry, id });
+    if (state.mail.length > 40) state.mail.length = 40;
+    saveState();
+    syncAllUI();
   }
 
   function catchUpOffline(s) {
@@ -1192,6 +1305,14 @@
       }
       applySpeedupItem(itemId, running[0]);
       refreshActiveModal();
+      return;
+    }
+    if (def.cat === "march_speedup") {
+      if (window.SOK_WORLD?.applyMarchSpeedupItem?.(itemId)) {
+        refreshActiveModal();
+      } else {
+        showToast("لا توجد مسيرة متحركة على خريطة المملكة لتسريعها");
+      }
     }
   }
 
@@ -1643,24 +1764,30 @@
       });
     }
 
-    const qKey = list.map((i) => `${i.type}:${i.title}`).join("|");
+    const worldQueues = window.SOK_WORLD?.getQueueItems?.(now) || [];
+    for (const wq of worldQueues) {
+      list.push(wq);
+    }
+
+    const qKey = list.map((i) => `${i.type}:${i.qId || ""}:${i.title}:${i.extraClass || ""}`).join("|");
     if (qKey !== lastQueueKey) {
       lastQueueKey = qKey;
       dom.queueStack.innerHTML = list
         .map((item) => {
           const remSec = Math.max(0, (item.q.endAt - now) / 1000);
-          const pct = Math.min(100, Math.max(4, ((item.q.totalMs - remSec * 1000) / item.q.totalMs) * 100));
-          const isFree = remSec <= FREE_FINISH_SEC;
+          const pct = Math.min(100, Math.max(4, ((item.q.totalMs - remSec * 1000) / Math.max(1, item.q.totalMs)) * 100));
+          const isFree = !item.actionLabel && remSec <= FREE_FINISH_SEC;
+          const actLabel = item.actionLabel || (isFree ? "مجاني!" : "تسريع");
           return `
-            <div class="queue-pill" data-qtype="${item.type}">
+            <div class="queue-pill ${item.extraClass || ""}" data-qtype="${item.type}" data-qid="${escapeHtml(item.qId || "")}">
               ${svgIcon(item.ico, "q-ico")}
               <div class="q-info">
                 <div class="q-title">${escapeHtml(item.title)}</div>
                 <div class="q-prog-wrap"><div class="q-prog-fill" style="width:${pct.toFixed(1)}%"></div></div>
                 <div class="q-time">${fmtTime(remSec)}</div>
               </div>
-              <button class="q-speed-btn ${isFree ? "free" : ""}" data-qact="${item.type}" type="button">
-                ${isFree ? "مجاني!" : "تسريع"}
+              <button class="q-speed-btn ${isFree ? "free" : ""}" data-qact="${item.type}" data-qid="${escapeHtml(item.qId || "")}" type="button">
+                ${escapeHtml(actLabel)}
               </button>
             </div>
           `;
@@ -1670,11 +1797,12 @@
     }
 
     for (const item of list) {
-      const pill = dom.queueStack.querySelector(`.queue-pill[data-qtype="${item.type}"]`);
+      const qIdAttr = item.qId ? `[data-qid="${item.qId}"]` : "";
+      const pill = dom.queueStack.querySelector(`.queue-pill[data-qtype="${item.type}"]${qIdAttr}`);
       if (!pill) continue;
       const remSec = Math.max(0, (item.q.endAt - now) / 1000);
-      const pct = Math.min(100, Math.max(4, ((item.q.totalMs - remSec * 1000) / item.q.totalMs) * 100));
-      const isFree = remSec <= FREE_FINISH_SEC;
+      const pct = Math.min(100, Math.max(4, ((item.q.totalMs - remSec * 1000) / Math.max(1, item.q.totalMs)) * 100));
+      const isFree = !item.actionLabel && remSec <= FREE_FINISH_SEC;
       const fillEl = pill.querySelector(".q-prog-fill");
       const timeEl = pill.querySelector(".q-time");
       const btnEl = pill.querySelector(".q-speed-btn");
@@ -1682,7 +1810,7 @@
       if (timeEl) timeEl.textContent = fmtTime(remSec);
       if (btnEl) {
         btnEl.classList.toggle("free", isFree);
-        const label = isFree ? "مجاني!" : "تسريع";
+        const label = item.actionLabel || (isFree ? "مجاني!" : "تسريع");
         if (btnEl.textContent.trim() !== label) btnEl.textContent = label;
       }
     }
@@ -1818,7 +1946,7 @@
     else if (activeModal.type === "army") openArmyModal(activeModal.params.tab);
     else if (activeModal.type === "quests") openQuestsModal();
     else if (activeModal.type === "bag") openBagModal();
-    else if (activeModal.type === "mail") openMailModal();
+    else if (activeModal.type === "mail") openMailModal(activeModal.params?.tab || "all");
     else if (activeModal.type === "shield") openShieldModal();
   }
 
@@ -2393,34 +2521,144 @@
   }
 
   // ===== MAIL MODAL =====
-  function openMailModal() {
-    const html = state.mail
-      .map(
-        (m) => `
-        <div class="list-card" style="flex-direction:column;align-items:stretch;gap:6px;${!m.read ? "border-color:var(--gold-bright);" : ""}">
-          <div style="display:flex;justify-content:space-between;align-items:center;">
-            <strong style="font-size:13.5px;color:${m.read ? "#e2e8f0" : "var(--gold-bright)"};">${escapeHtml(m.title)}</strong>
-            <span style="font-size:10.5px;color:var(--text-muted);">${escapeHtml(m.time)}</span>
-          </div>
-          <div style="font-size:11px;color:#93c5fd;font-weight:800;">من: ${escapeHtml(m.sender)}</div>
-          <div style="font-size:12px;color:#cbd5e1;line-height:1.6;">${escapeHtml(m.body)}</div>
-          ${
-            !m.read
-              ? `<button class="btn-cok btn-slate" style="padding:5px 10px;font-size:11px;align-self:flex-end;" data-read-mail="${m.id}" type="button">تحديد كمقروءة</button>`
-              : ""
-          }
-        </div>`
-      )
-      .join("");
+  function renderMailReport(r) {
+    const icoMap = {
+      victory: "ico-flag",
+      defeat: "ico-alert",
+      scout: "ico-scout",
+      gather: "ico-bag",
+      shield: "ico-shield",
+    };
+    const cls = r.kind || "scout";
+    const ico = icoMap[cls] || "ico-info";
 
-    openModal("ديوان البريد الملكي", html, "mail");
+    const colsHtml =
+      r.attStats && r.defStats
+        ? `
+        <div class="battle-cols">
+          <div class="battle-col">
+            <strong style="color:#93c5fd;">المهاجم: ${escapeHtml(r.attName || "")}</strong>
+            <span>المرسل: <b>${fmtFull(r.attStats.sent)}</b></span>
+            <span>الناجي: <b style="color:#86efac;">${fmtFull(r.attStats.alive)}</b></span>
+            <span>الجرحى: <b style="color:#fde047;">${fmtFull(r.attStats.wounded)}</b></span>
+            <span>القتلى: <b style="color:#fca5a5;">${fmtFull(r.attStats.dead)}</b></span>
+          </div>
+          <div class="battle-col">
+            <strong style="color:#fca5a5;">المدافع: ${escapeHtml(r.defName || "")}</strong>
+            <span>الحامية: <b>${fmtFull(r.defStats.sent)}</b></span>
+            <span>الناجي: <b style="color:#86efac;">${fmtFull(r.defStats.alive)}</b></span>
+            <span>الجرحى: <b style="color:#fde047;">${fmtFull(r.defStats.wounded)}</b></span>
+            <span>القتلى: <b style="color:#fca5a5;">${fmtFull(r.defStats.dead)}</b></span>
+          </div>
+        </div>`
+        : "";
+
+    const scoutHtml = r.scoutUnits
+      ? `<div class="stat-grid">
+          ${Object.entries(r.scoutUnits)
+            .filter(([, c]) => c > 0)
+            .map(([tid, c]) => {
+              const t = TROOP_BY_ID[tid];
+              return `<div class="stat-box"><span>${escapeHtml(t ? t.name : tid)}</span><strong>${fmtFull(c)}</strong></div>`;
+            })
+            .join("")}
+        </div>`
+      : "";
+
+    const lootEntries = Object.entries(r.loot || {}).filter(([k, v]) => RES_META[k] && v > 0);
+    const lootHtml = lootEntries.length
+      ? `<div style="display:flex;flex-wrap:wrap;gap:6px;">
+          ${lootEntries
+            .map(
+              ([k, v]) =>
+                `<span class="cost-chip ok" style="padding:4px 8px;font-size:11px;gap:5px;">${svgIcon(RES_META[k].ico, "svg-ico-sm")}<span dir="ltr">+${fmtFull(v)}</span></span>`
+            )
+            .join("")}
+        </div>`
+      : "";
+
+    const healAction =
+      (r.playerWounded || 0) > 0 && getTotalWounded() > 0
+        ? `<button class="btn-cok btn-green" style="padding:6px 10px;font-size:11.5px;" data-mail-heal="1" type="button">${svgIcon("ico-shield", "svg-ico-sm")}<span>علاج الجرحى بالمستشفى (${getTotalWounded()})</span></button>`
+        : "";
+
+    return `
+      <div class="battle-banner ${cls}">
+        <span style="display:flex;align-items:center;gap:6px;">${svgIcon(ico, "svg-ico-sm")}<span>${escapeHtml(r.outcomeLabel || "")}</span></span>
+        <span style="font-size:11px;opacity:0.9;">${escapeHtml(r.coords || "")}</span>
+      </div>
+      ${colsHtml}
+      ${scoutHtml}
+      ${lootHtml}
+      ${healAction}
+    `;
+  }
+
+  function openMailModal(tab = "all") {
+    const filtered = state.mail.filter((m) =>
+      tab === "war" ? m.type === "war" : tab === "system" ? m.type !== "war" : true
+    );
+    const unread = state.mail.filter((m) => !m.read).length;
+
+    const listHtml = filtered.length
+      ? filtered
+          .map(
+            (m) => `
+          <div class="list-card" style="flex-direction:column;align-items:stretch;gap:7px;${!m.read ? "border-color:var(--gold-bright);" : ""}">
+            <div style="display:flex;justify-content:space-between;align-items:center;">
+              <strong style="font-size:13.5px;color:${m.read ? "#e2e8f0" : "var(--gold-bright)"};">${escapeHtml(m.title)}</strong>
+              <span style="font-size:10.5px;color:var(--text-muted);">${escapeHtml(m.time)}</span>
+            </div>
+            <div style="font-size:11px;color:#93c5fd;font-weight:800;">من: ${escapeHtml(m.sender)}</div>
+            ${m.report ? renderMailReport(m.report) : ""}
+            <div style="font-size:12px;color:#cbd5e1;line-height:1.6;">${escapeHtml(m.body)}</div>
+            ${
+              !m.read
+                ? `<button class="btn-cok btn-slate" style="padding:5px 10px;font-size:11px;align-self:flex-end;" data-read-mail="${escapeHtml(m.id)}" type="button">تحديد كمقروءة</button>`
+                : ""
+            }
+          </div>`
+          )
+          .join("")
+      : `<div class="list-card" style="justify-content:center;color:var(--text-muted);">لا توجد رسائل في هذا القسم</div>`;
+
+    const html = `
+      <div class="tab-strip-3">
+        <button class="tier-tab ${tab === "all" ? "active" : ""}" data-mail-tab="all" type="button">الكل (${state.mail.length})</button>
+        <button class="tier-tab ${tab === "war" ? "active" : ""}" data-mail-tab="war" type="button">تقارير الحرب</button>
+        <button class="tier-tab ${tab === "system" ? "active" : ""}" data-mail-tab="system" type="button">النظام</button>
+      </div>
+      ${
+        unread > 0
+          ? `<button class="btn-cok btn-slate" style="padding:6px 10px;font-size:11.5px;" id="m-read-all" type="button">تحديد الكل كمقروء (${unread})</button>`
+          : ""
+      }
+      ${listHtml}
+    `;
+
+    openModal("ديوان البريد وتقارير الحرب", html, "mail", { tab });
+    dom.modalBody.querySelectorAll("[data-mail-tab]").forEach((btn) => {
+      btn.onclick = () => openMailModal(btn.dataset.mailTab);
+    });
+    const readAllBtn = $("m-read-all");
+    if (readAllBtn) {
+      readAllBtn.onclick = () => {
+        state.mail.forEach((m) => (m.read = true));
+        saveState();
+        syncAllUI();
+        openMailModal(tab);
+      };
+    }
+    dom.modalBody.querySelectorAll("[data-mail-heal]").forEach((btn) => {
+      btn.onclick = () => openArmyModal("hospital");
+    });
     dom.modalBody.querySelectorAll("[data-read-mail]").forEach((btn) => {
       btn.onclick = () => {
         const msg = state.mail.find((x) => x.id === btn.dataset.readMail);
         if (msg) msg.read = true;
         saveState();
         syncAllUI();
-        openMailModal();
+        openMailModal(tab);
       };
     });
   }
@@ -2439,7 +2677,7 @@
           ${remSec > 0 ? fmtTime(remSec) : "00:00:00"}
         </div>
         <div style="font-size:12px;color:var(--text-muted);">
-          يحمي قلعتك من غارات الأعداء عند انطلاق الهجمات في الجزء الثاني.
+          يحمي قلعتك من غارات الأعداء المفاجئة على خريطة المملكة.
         </div>
       </div>
       <div class="btn-row">
@@ -2517,32 +2755,29 @@
     };
   }
 
-  // ===== WORLD MAP PART 2 PREVIEW GATE =====
-  function openWorldGateModal() {
-    const power = calcPower().total;
-    const html = `
-      <div class="list-card" style="flex-direction:column;align-items:center;text-align:center;gap:10px;padding:18px;border-color:var(--gold-bright);">
-        <div class="world-orb" style="width:68px;height:68px;">
-          <svg class="world-svg" style="width:42px;height:42px;"><use href="#ico-world" /></svg>
-        </div>
-        <div style="font-size:17px;font-weight:900;color:var(--gold-bright);">خريطة المملكة (الجزء الثاني)</div>
-        <div style="font-size:12.5px;color:#cbd5e1;line-height:1.65;">
-          اكتمل الجزء الأول بنجاح (القلعة الداخلية، البناء 2.5D، تدريب الوحدات، الأبحاث، الجرد والدرع).
-          الجزء الثاني سيضيف خريطة العالم الواسعة، إرسال المسيرات، مهاجمة قلاع الأعداء ومعسكرات البرابرة، وتقارير الحروب والغارات المضادة!
-        </div>
-      </div>
-      <div class="stat-grid">
-        <div class="stat-box"><span>القلعة الملكية:</span><strong style="color:#86efac;">مستوى ${state.buildings.keep}</strong></div>
-        <div class="stat-box"><span>القوة الجاهزة:</span><strong style="color:var(--gold-bright);">${fmtFull(power)}</strong></div>
-        <div class="stat-box"><span>سعة المسيرة:</span><strong>${fmtFull(getMarchCap())}</strong></div>
-        <div class="stat-box"><span>الجيش المتاح:</span><strong>${fmtFull(getTotalTroops())} جندي</strong></div>
-      </div>
-      <div class="btn-row">
-        <button class="btn-cok btn-gold" id="w-back-castle" type="button">متابعة تجهيز القلعة</button>
-      </div>
-    `;
-    openModal("بوابة المملكة", html, "world");
-    $("w-back-castle").onclick = closeModal;
+  // ===== VIEW MODE SWITCHER (CASTLE <-> KINGDOM) =====
+  function setViewMode(mode) {
+    viewMode = mode === "kingdom" ? "kingdom" : "castle";
+    dom.viewport.classList.toggle("hidden", viewMode === "kingdom");
+    dom.kingdomViewport?.classList.toggle("hidden", viewMode !== "kingdom");
+    document.body.classList.toggle("in-kingdom", viewMode === "kingdom");
+    if (dom.dockWorldIcon) {
+      dom.dockWorldIcon.setAttribute("href", viewMode === "kingdom" ? "#ico-castle" : "#ico-world");
+    }
+    if (dom.dockWorldLabel) {
+      dom.dockWorldLabel.textContent = viewMode === "kingdom" ? "القلعة" : "المملكة";
+    }
+    const recenterSpan = dom.btnRecenter?.querySelector("span");
+    if (recenterSpan) {
+      recenterSpan.textContent = viewMode === "kingdom" ? "موقعي" : "القلعة";
+    }
+    hideRadialMenu();
+    closePopover();
+    if (viewMode === "kingdom") {
+      window.SOK_WORLD?.onEnter?.();
+    } else {
+      window.SOK_WORLD?.hideTileCard?.();
+    }
   }
 
   // ===== 60FPS AMBIENT CASTLE CANVAS FX =====
@@ -2736,6 +2971,7 @@
     }
 
     processQueues(now);
+    window.SOK_WORLD?.tick?.(now);
     syncAllUI();
 
     if (activeModal) {
@@ -2776,7 +3012,7 @@
   function setupBindings() {
     $("btn-lord-profile").onclick = openProfileModal;
     $("btn-shield-status").onclick = openShieldModal;
-    $("btn-recenter").onclick = recenterCastle;
+    $("btn-recenter").onclick = () => (viewMode === "kingdom" ? window.SOK_WORLD?.centerOnPlayer?.() : recenterCastle());
 
     document.querySelectorAll(".res-pill[data-res]").forEach((btn) => {
       btn.onclick = (e) => {
@@ -2801,6 +3037,10 @@
       const speedBtn = e.target.closest("[data-qact]");
       if (speedBtn) {
         const qType = speedBtn.dataset.qact;
+        if (qType === "march" || qType === "raid") {
+          window.SOK_WORLD?.onQueueClick?.(qType, speedBtn.dataset.qid);
+          return;
+        }
         const q = state.queues[qType];
         if (!q) return;
         const remSec = (q.endAt - Date.now()) / 1000;
@@ -2826,12 +3066,12 @@
       }
     });
 
-    $("dock-world").onclick = openWorldGateModal;
+    $("dock-world").onclick = () => setViewMode(viewMode === "castle" ? "kingdom" : "castle");
     $("dock-army").onclick = () => openArmyModal("army");
     $("dock-research").onclick = () => openAcademyModal();
     $("dock-quests").onclick = openQuestsModal;
     $("dock-bag").onclick = openBagModal;
-    $("dock-mail").onclick = openMailModal;
+    $("dock-mail").onclick = () => openMailModal("all");
 
     dom.modalClose.onclick = closeModal;
     dom.modalBackdrop.addEventListener("click", (e) => {
@@ -2840,6 +3080,44 @@
 
     window.addEventListener("beforeunload", saveState);
   }
+
+  window.SOK = {
+    getState: () => state,
+    saveState,
+    syncAllUI,
+    showToast,
+    openModal,
+    closeModal,
+    refreshActiveModal,
+    openArmyModal,
+    openShieldModal,
+    openMailModal,
+    openQuestsModal,
+    openBagModal,
+    addResources,
+    spendRes,
+    hasRes,
+    getMarchCap,
+    getMaxMarches,
+    getHospitalCap,
+    getTotalTroops,
+    getTotalWounded,
+    calcPower,
+    fmtFull,
+    fmtNum,
+    fmtTime,
+    escapeHtml,
+    svgIcon,
+    setViewMode,
+    getViewMode: () => viewMode,
+    TROOP_CATS,
+    TROOP_BY_ID,
+    ALL_TROOPS,
+    RES_META,
+    ITEM_DEFS,
+    BUILDINGS,
+    addMail,
+  };
 
   // ===== BOOTSTRAP =====
   function init() {
@@ -2850,6 +3128,7 @@
     setupCameraControls();
     setupBindings();
     recenterCastle();
+    window.SOK_WORLD?.init?.();
     syncAllUI();
     startAmbientCanvas();
     setInterval(gameTick, 250);

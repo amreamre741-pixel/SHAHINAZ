@@ -1,9 +1,10 @@
-const CACHE_NAME = "sok-pwa-v1";
+const CACHE_NAME = "sok-pwa-v2";
 const ASSETS = [
   "./",
   "./index.html",
   "./styles.css",
   "./game.js",
+  "./world.js",
   "./manifest.webmanifest",
   "./assets/castle_ground.webp",
   "./assets/keep.webp",

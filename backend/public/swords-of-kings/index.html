@@ -172,6 +172,44 @@
       <ellipse cx="18" cy="18" rx="14" ry="6" fill="none" stroke="#93c5fd" stroke-width="0.9" opacity="0.45" />
       <line x1="18" y1="4" x2="18" y2="32" stroke="#93c5fd" stroke-width="0.9" opacity="0.45" />
     </symbol>
+
+    <!-- Castle Return Silhouette -->
+    <symbol id="ico-castle" viewBox="0 0 36 36">
+      <rect x="6" y="16" width="24" height="14" rx="2" fill="url(#g-steel)" stroke="#1e293b" stroke-width="1.3" />
+      <rect x="4" y="10" width="7" height="20" rx="1" fill="#475569" stroke="url(#g-gold)" stroke-width="1.2" />
+      <rect x="25" y="10" width="7" height="20" rx="1" fill="#475569" stroke="url(#g-gold)" stroke-width="1.2" />
+      <rect x="13" y="8" width="10" height="22" rx="1.2" fill="url(#g-steel)" stroke="url(#g-gold)" stroke-width="1.3" />
+      <polygon points="18,2 12,9 24,9" fill="url(#g-crimson)" stroke="url(#g-gold)" stroke-width="1" />
+      <path d="M15 30 V22 C15 19.5, 21 19.5, 21 22 V30 Z" fill="#1e120a" stroke="url(#g-gold)" stroke-width="1.1" />
+    </symbol>
+
+    <!-- Scout Spyglass -->
+    <symbol id="ico-scout" viewBox="0 0 32 32">
+      <path d="M5 23 L21 7 L25 11 L9 27 Z" fill="url(#g-gold)" stroke="#5c3a08" stroke-width="1.3" stroke-linejoin="round" />
+      <circle cx="24" cy="8" r="4.5" fill="#bae6fd" stroke="url(#g-gold)" stroke-width="1.8" />
+      <line x1="10" y1="18" x2="14" y2="22" stroke="#5c3a08" stroke-width="1.5" />
+      <line x1="15" y1="13" x2="19" y2="17" stroke="#5c3a08" stroke-width="1.5" />
+    </symbol>
+
+    <!-- War March Banner -->
+    <symbol id="ico-march" viewBox="0 0 32 32">
+      <line x1="8" y1="4" x2="8" y2="29" stroke="url(#g-gold)" stroke-width="2.6" stroke-linecap="round" />
+      <polygon points="9,6 27,10 22,15 26,20 9,20" fill="url(#g-crimson)" stroke="url(#g-gold)" stroke-width="1.3" stroke-linejoin="round" />
+      <polygon points="8,2 10.5,6.5 5.5,6.5" fill="url(#g-steel)" />
+    </symbol>
+
+    <!-- Raid Alert Warning -->
+    <symbol id="ico-alert" viewBox="0 0 32 32">
+      <polygon points="16,3 29,26 3,26" fill="url(#g-crimson)" stroke="url(#g-gold)" stroke-width="2" stroke-linejoin="round" />
+      <rect x="14.5" y="11" width="3" height="8" rx="1.3" fill="#fef08a" />
+      <circle cx="16" cy="22.5" r="1.7" fill="#fef08a" />
+    </symbol>
+
+    <!-- Victory Crown Standard -->
+    <symbol id="ico-flag" viewBox="0 0 32 32">
+      <path d="M6 25 V9 L12 15 L16 7 L20 15 L26 9 V25 Z" fill="url(#g-gold)" stroke="#5c3a08" stroke-width="1.5" stroke-linejoin="round" />
+      <rect x="6" y="24" width="20" height="3.5" rx="1.2" fill="url(#g-crimson)" stroke="url(#g-gold)" stroke-width="1" />
+    </symbol>
   </svg>
 
   <!-- Main Fullscreen Game Shell -->
@@ -237,6 +275,9 @@
       </div>
     </header>
 
+    <!-- INCOMING RAID ALERT BANNER -->
+    <div class="raid-alert-bar hidden" id="raid-alert-bar"></div>
+
     <!-- LEFT FLOATING QUEUE STACK -->
     <aside class="queue-stack" id="queue-stack"></aside>
 
@@ -254,6 +295,29 @@
       </div>
     </main>
 
+    <!-- 2.5D KINGDOM WORLD MAP VIEWPORT (PART 2) -->
+    <section class="kingdom-viewport hidden" id="kingdom-viewport" aria-label="خريطة المملكة">
+      <canvas class="kingdom-canvas" id="kingdom-canvas"></canvas>
+      <div class="world-fx-layer" id="world-fx-layer"></div>
+      <div class="world-hud" id="world-hud">
+        <div class="world-hud-row">
+          <button class="world-pill" id="btn-world-home" type="button">
+            <svg class="svg-ico-sm"><use href="#ico-castle" /></svg>
+            <span id="world-coords">K:1 X:500 Y:500</span>
+          </button>
+          <button class="world-pill gold" id="btn-world-finder" type="button">
+            <svg class="svg-ico-sm"><use href="#ico-scout" /></svg>
+            <span>بحث عن هدف</span>
+          </button>
+          <div class="world-pill static" id="world-march-pill">
+            <svg class="svg-ico-sm"><use href="#ico-march" /></svg>
+            <span id="world-march-count">0/1</span>
+          </div>
+        </div>
+      </div>
+      <div class="world-tile-card hidden" id="world-tile-card"></div>
+    </section>
+
     <!-- BOTTOM PINNED QUEST STRIP + MAIN DOCK -->
     <footer class="bottom-hud">
       <div class="pinned-quest" id="pinned-quest"></div>
@@ -261,9 +325,9 @@
       <nav class="main-dock">
         <button class="dock-btn world-btn" id="dock-world" type="button">
           <div class="world-orb">
-            <svg class="world-svg"><use href="#ico-world" /></svg>
+            <svg class="world-svg"><use id="dock-world-icon" href="#ico-world" /></svg>
           </div>
-          <span>المملكة</span>
+          <span id="dock-world-label">المملكة</span>
         </button>
 
         <div class="dock-items">
@@ -309,5 +373,6 @@
   </div>
 
   <script src="./game.js"></script>
+  <script src="./world.js"></script>
 </body>
 </html>
