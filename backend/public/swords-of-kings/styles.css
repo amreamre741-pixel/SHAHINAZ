@@ -1133,7 +1133,7 @@ button {
 
 .world-hud {
   position: fixed;
-  top: calc(96px + env(safe-area-inset-top));
+  top: calc(108px + env(safe-area-inset-top));
   left: 8px;
   right: 8px;
   z-index: 32;
@@ -1180,11 +1180,11 @@ button {
 }
 
 body.in-kingdom .queue-stack {
-  top: calc(136px + env(safe-area-inset-top));
+  top: calc(150px + env(safe-area-inset-top));
 }
 
 body.under-attack .queue-stack {
-  top: calc(184px + env(safe-area-inset-top));
+  top: calc(198px + env(safe-area-inset-top));
 }
 
 .world-tile-card {
@@ -1213,7 +1213,7 @@ body.under-attack .queue-stack {
 
 .raid-alert-bar {
   position: fixed;
-  top: calc(134px + env(safe-area-inset-top));
+  top: calc(148px + env(safe-area-inset-top));
   left: 50%;
   transform: translateX(-50%);
   width: calc(100% - 16px);

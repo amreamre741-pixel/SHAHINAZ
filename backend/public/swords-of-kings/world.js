@@ -9,6 +9,7 @@
   const COORD_SCALE = 14;
 
   const TILE_SPRITE_PATHS = {
+    world_ground: "./assets/world_ground.webp",
     keep: "./assets/keep.webp",
     barracks: "./assets/barracks.webp",
     siege: "./assets/siege.webp",
@@ -104,8 +105,8 @@
         type: "barbarian",
         name: "حصن الهمج",
         lvl: 4,
-        cx: 525,
-        cy: 486,
+        cx: 526,
+        cy: 482,
         spriteKey: "barracks",
         size: 82,
         garrison: { inf_2: 65, cav_2: 35, arc_2: 40, sie_1: 12 },
@@ -130,7 +131,7 @@
         type: "barbarian",
         name: "طلائع الحديد",
         lvl: 4,
-        cx: 556,
+        cx: 546,
         cy: 516,
         spriteKey: "barracks",
         size: 82,
@@ -172,8 +173,8 @@
         name: "حصن الصقر الأسود",
         lord: "الدوق راغنار",
         lvl: 3,
-        cx: 518,
-        cy: 477,
+        cx: 512,
+        cy: 473,
         spriteKey: "keep",
         size: 96,
         garrison: { inf_2: 55, cav_2: 28, arc_2: 35, sie_1: 10 },
@@ -186,8 +187,8 @@
         name: "قلعة السيف الدامي",
         lord: "الأمير سيفار",
         lvl: 4,
-        cx: 536,
-        cy: 522,
+        cx: 534,
+        cy: 524,
         spriteKey: "keep",
         size: 98,
         garrison: { inf_2: 85, cav_2: 45, arc_2: 55, sie_2: 18 },
@@ -228,8 +229,8 @@
         name: "قلعة الأسد القرمزي",
         lord: "الجنرال كاسبيان",
         lvl: 6,
-        cx: 492,
-        cy: 462,
+        cx: 495,
+        cy: 470,
         spriteKey: "keep",
         size: 104,
         garrison: { inf_3: 110, cav_3: 70, arc_3: 85, sie_3: 24 },
@@ -237,25 +238,31 @@
         cooldownUntil: 0,
       },
       // 11 Wild Resource Tiles
-      { id: "res_f1", type: "resource", resKey: "food", name: "مزرعة قمح برية", lvl: 1, cx: 494, cy: 509, spriteKey: "farm", size: 78, maxRemaining: 2400, remaining: 2400, cooldownUntil: 0 },
+      { id: "res_f1", type: "resource", resKey: "food", name: "مزرعة قمح برية", lvl: 1, cx: 490, cy: 516, spriteKey: "farm", size: 78, maxRemaining: 2400, remaining: 2400, cooldownUntil: 0 },
       { id: "res_f2", type: "resource", resKey: "food", name: "وادي القمح الذهبي", lvl: 2, cx: 477, cy: 480, spriteKey: "farm", size: 80, maxRemaining: 4200, remaining: 4200, cooldownUntil: 0 },
-      { id: "res_f3", type: "resource", resKey: "food", name: "سهل الحصاد الملكي", lvl: 3, cx: 522, cy: 534, spriteKey: "farm", size: 82, maxRemaining: 6500, remaining: 6500, cooldownUntil: 0 },
-      { id: "res_w1", type: "resource", resKey: "wood", name: "غابة السنديان", lvl: 1, cx: 509, cy: 492, spriteKey: "sawmill", size: 78, maxRemaining: 2400, remaining: 2400, cooldownUntil: 0 },
+      { id: "res_f3", type: "resource", resKey: "food", name: "سهل الحصاد الملكي", lvl: 3, cx: 518, cy: 528, spriteKey: "farm", size: 82, maxRemaining: 6500, remaining: 6500, cooldownUntil: 0 },
+      { id: "res_w1", type: "resource", resKey: "wood", name: "غابة السنديان", lvl: 1, cx: 508, cy: 489, spriteKey: "sawmill", size: 78, maxRemaining: 2400, remaining: 2400, cooldownUntil: 0 },
       { id: "res_w2", type: "resource", resKey: "wood", name: "مقطع الأرز العتيق", lvl: 2, cx: 462, cy: 522, spriteKey: "sawmill", size: 80, maxRemaining: 4200, remaining: 4200, cooldownUntil: 0 },
-      { id: "res_w3", type: "resource", resKey: "wood", name: "غابة الصنوبر الشمالية", lvl: 3, cx: 531, cy: 464, spriteKey: "sawmill", size: 82, maxRemaining: 6500, remaining: 6500, cooldownUntil: 0 },
+      { id: "res_w3", type: "resource", resKey: "wood", name: "غابة الصنوبر الشمالية", lvl: 3, cx: 527, cy: 468, spriteKey: "sawmill", size: 82, maxRemaining: 6500, remaining: 6500, cooldownUntil: 0 },
       { id: "res_i1", type: "resource", resKey: "iron", name: "منجم حديد سطحي", lvl: 2, cx: 488, cy: 475, spriteKey: "ironmine", size: 78, maxRemaining: 2200, remaining: 2200, cooldownUntil: 0 },
       { id: "res_i2", type: "resource", resKey: "iron", name: "عرق الفولاذ الجبلي", lvl: 3, cx: 547, cy: 505, spriteKey: "ironmine", size: 82, maxRemaining: 3800, remaining: 3800, cooldownUntil: 0 },
       { id: "res_i3", type: "resource", resKey: "iron", name: "منجم الحديد العميق", lvl: 4, cx: 448, cy: 466, spriteKey: "ironmine", size: 84, maxRemaining: 5400, remaining: 5400, cooldownUntil: 0 },
-      { id: "res_g1", type: "resource", resKey: "gold", name: "منجم ذهب نادر", lvl: 3, cx: 527, cy: 497, spriteKey: "treasury", size: 78, maxRemaining: 260, remaining: 260, cooldownUntil: 0 },
+      { id: "res_g1", type: "resource", resKey: "gold", name: "منجم ذهب نادر", lvl: 3, cx: 534, cy: 496, spriteKey: "treasury", size: 78, maxRemaining: 260, remaining: 260, cooldownUntil: 0 },
       { id: "res_g2", type: "resource", resKey: "gold", name: "خزينة الكنز المفقود", lvl: 4, cx: 468, cy: 540, spriteKey: "treasury", size: 82, maxRemaining: 420, remaining: 420, cooldownUntil: 0 },
     ];
   }
 
   let isInit = false;
-  let terrainCanvas = null;
   const spriteCache = {};
   const mapFX = [];
   const mapFloatTexts = [];
+  const worldHawks = Array.from({ length: 4 }, (_, i) => ({
+    cx: 650 + i * 320,
+    cy: 420 + (i % 2) * 460,
+    ang: i * 1.4,
+    r: 120 + i * 28,
+    spd: 0.0055 + i * 0.001,
+  }));
   let selectedTileId = null;
 
   const wCam = {
@@ -286,6 +293,7 @@
       s.world = {
         initialized: false,
         part2GiftGranted: true,
+        tilesLayoutV3: true,
         tiles: [],
         marches: [],
         incomingRaids: [],
@@ -297,6 +305,16 @@
     if (!s.world.initialized || !Array.isArray(s.world.tiles) || s.world.tiles.length < 10) {
       s.world.tiles = createSeedTiles();
       s.world.initialized = true;
+      s.world.tilesLayoutV3 = true;
+    } else if (!s.world.tilesLayoutV3) {
+      const seedMap = Object.fromEntries(createSeedTiles().map((t) => [t.id, t]));
+      for (const t of s.world.tiles) {
+        if (seedMap[t.id]) {
+          t.cx = seedMap[t.id].cx;
+          t.cy = seedMap[t.id].cy;
+        }
+      }
+      s.world.tilesLayoutV3 = true;
     }
     if (!Array.isArray(s.world.marches)) s.world.marches = [];
     if (!Array.isArray(s.world.incomingRaids)) s.world.incomingRaids = [];
@@ -333,163 +351,6 @@
       load += cnt * perUnit * (1 + (def.tier - 1) * 0.45);
     }
     return Math.round(load);
-  }
-
-  // ===== TERRAIN GENERATOR =====
-  function buildTerrainCanvas(tiles) {
-    const c = document.createElement("canvas");
-    c.width = MAP_W;
-    c.height = MAP_H;
-    const ctx = c.getContext("2d");
-
-    // Rich dark forest meadow backdrop
-    const bg = ctx.createRadialGradient(MAP_W * 0.5, MAP_H * 0.5, 160, MAP_W * 0.5, MAP_H * 0.5, MAP_W * 0.7);
-    bg.addColorStop(0, "#2b3e24");
-    bg.addColorStop(0.55, "#1f2e1b");
-    bg.addColorStop(1, "#121a11");
-    ctx.fillStyle = bg;
-    ctx.fillRect(0, 0, MAP_W, MAP_H);
-
-    // Subtle meadow patches
-    for (let i = 0; i < 48; i++) {
-      const rx = ((i * 397 + 173) % (MAP_W - 200)) + 100;
-      const ry = ((i * 541 + 229) % (MAP_H - 200)) + 100;
-      const rad = 110 + (i % 5) * 45;
-      const g = ctx.createRadialGradient(rx, ry, 10, rx, ry, rad);
-      g.addColorStop(0, i % 2 === 0 ? "rgba(74, 112, 56, 0.22)" : "rgba(42, 36, 24, 0.24)");
-      g.addColorStop(1, "rgba(0, 0, 0, 0)");
-      ctx.fillStyle = g;
-      ctx.beginPath();
-      ctx.arc(rx, ry, rad, 0, Math.PI * 2);
-      ctx.fill();
-    }
-
-    // Diamond Kingdom Tile Grid
-    ctx.strokeStyle = "rgba(255, 240, 200, 0.045)";
-    ctx.lineWidth = 1;
-    const step = 112;
-    for (let x = -MAP_H; x < MAP_W + MAP_H; x += step) {
-      ctx.beginPath();
-      ctx.moveTo(x, 0);
-      ctx.lineTo(x + MAP_H * 0.85, MAP_H);
-      ctx.stroke();
-
-      ctx.beginPath();
-      ctx.moveTo(x, 0);
-      ctx.lineTo(x - MAP_H * 0.85, MAP_H);
-      ctx.stroke();
-    }
-
-    // Winding Kingdom River
-    const riverPts = [
-      [180, MAP_H + 40],
-      [620, 1280],
-      [980, 1040],
-      [1350, 820],
-      [1580, 560],
-      [1820, 280],
-      [MAP_W + 60, -40],
-    ];
-    const strokeSpline = (width, stroke) => {
-      ctx.beginPath();
-      ctx.moveTo(riverPts[0][0], riverPts[0][1]);
-      for (let i = 1; i < riverPts.length - 1; i++) {
-        const xc = (riverPts[i][0] + riverPts[i + 1][0]) / 2;
-        const yc = (riverPts[i][1] + riverPts[i + 1][1]) / 2;
-        ctx.quadraticCurveTo(riverPts[i][0], riverPts[i][1], xc, yc);
-      }
-      ctx.lineWidth = width;
-      ctx.lineCap = "round";
-      ctx.lineJoin = "round";
-      ctx.strokeStyle = stroke;
-      ctx.stroke();
-    };
-    strokeSpline(94, "rgba(62, 52, 34, 0.72)");
-    strokeSpline(70, "#143d52");
-    strokeSpline(52, "#1c5874");
-    strokeSpline(18, "rgba(125, 211, 252, 0.25)");
-
-    // War Roads radiating from player castle & connecting imperial citadel
-    const px0 = toPxX(500);
-    const py0 = toPxY(500);
-    const roadTargets = [
-      [toPxX(544), toPxY(468)],
-      [toPxX(482), toPxY(507)],
-      [toPxX(518), toPxY(477)],
-      [toPxX(536), toPxY(522)],
-      [toPxX(454), toPxY(492)],
-    ];
-    ctx.lineCap = "round";
-    for (const [tx, ty] of roadTargets) {
-      const mx = (px0 + tx) / 2 + 24;
-      const my = (py0 + ty) / 2 - 18;
-      ctx.beginPath();
-      ctx.moveTo(px0, py0);
-      ctx.quadraticCurveTo(mx, my, tx, ty);
-      ctx.lineWidth = 24;
-      ctx.strokeStyle = "rgba(42, 32, 20, 0.7)";
-      ctx.stroke();
-      ctx.lineWidth = 14;
-      ctx.strokeStyle = "rgba(122, 98, 68, 0.58)";
-      ctx.stroke();
-    }
-
-    // Two Stone Bridges over river
-    const drawBridge = (bx, by, ang) => {
-      ctx.save();
-      ctx.translate(bx, by);
-      ctx.rotate(ang);
-      ctx.fillStyle = "#57534e";
-      ctx.strokeStyle = "#d6d3d1";
-      ctx.lineWidth = 2;
-      ctx.fillRect(-46, -18, 92, 36);
-      ctx.strokeRect(-46, -18, 92, 36);
-      ctx.fillStyle = "#78573a";
-      ctx.fillRect(-44, -12, 88, 24);
-      ctx.restore();
-    };
-    drawBridge(890, 1088, -0.58);
-    drawBridge(1415, 760, -0.78);
-
-    // Deterministic pine trees avoiding all tile locations & river path
-    for (let i = 0; i < 165; i++) {
-      const tx = ((i * 733 + 191) % (MAP_W - 140)) + 70;
-      const ty = ((i * 911 + 317) % (MAP_H - 140)) + 70;
-      const tooClose = tiles.some((t) => Math.hypot(toPxX(t.cx) - tx, toPxY(t.cy) - ty) < 88);
-      if (tooClose) continue;
-      // Avoid river band roughly along line
-      const riverDist = Math.abs((MAP_H - ty) * 0.72 - (tx - 240));
-      if (riverDist < 95) continue;
-
-      const s = 0.75 + ((i * 19) % 5) * 0.12;
-      ctx.fillStyle = "rgba(0,0,0,0.34)";
-      ctx.beginPath();
-      ctx.ellipse(tx + 4, ty + 6, 12 * s, 6 * s, 0, 0, Math.PI * 2);
-      ctx.fill();
-
-      ctx.fillStyle = "#17331a";
-      ctx.beginPath();
-      ctx.moveTo(tx, ty - 22 * s);
-      ctx.lineTo(tx - 11 * s, ty + 3 * s);
-      ctx.lineTo(tx + 11 * s, ty + 3 * s);
-      ctx.closePath();
-      ctx.fill();
-
-      ctx.fillStyle = "#244d26";
-      ctx.beginPath();
-      ctx.moveTo(tx, ty - 27 * s);
-      ctx.lineTo(tx - 8 * s, ty - 8 * s);
-      ctx.lineTo(tx + 8 * s, ty - 8 * s);
-      ctx.closePath();
-      ctx.fill();
-    }
-
-    // Dark border vignette around kingdom boundary
-    ctx.strokeStyle = "rgba(212, 160, 56, 0.35)";
-    ctx.lineWidth = 6;
-    ctx.strokeRect(24, 24, MAP_W - 48, MAP_H - 48);
-
-    return c;
   }
 
   function preloadSprites() {
@@ -1576,8 +1437,158 @@
     return { x: fromX + (toX - fromX) * p, y: fromY + (toY - fromY) * p };
   }
 
+  function drawShieldBadge(ctx, cx, cy, r, fillTop, fillBot, strokeCol, lvlText) {
+    ctx.save();
+    ctx.beginPath();
+    ctx.moveTo(cx, cy - r * 0.95);
+    ctx.lineTo(cx + r * 0.9, cy - r * 0.55);
+    ctx.lineTo(cx + r * 0.85, cy + r * 0.25);
+    ctx.quadraticCurveTo(cx + r * 0.45, cy + r * 0.85, cx, cy + r * 1.05);
+    ctx.quadraticCurveTo(cx - r * 0.45, cy + r * 0.85, cx - r * 0.85, cy + r * 0.25);
+    ctx.lineTo(cx - r * 0.9, cy - r * 0.55);
+    ctx.closePath();
+
+    const g = ctx.createLinearGradient(cx, cy - r, cx, cy + r);
+    g.addColorStop(0, fillTop);
+    g.addColorStop(1, fillBot);
+    ctx.fillStyle = g;
+    ctx.fill();
+    ctx.lineWidth = 1.5;
+    ctx.strokeStyle = strokeCol;
+    ctx.stroke();
+
+    ctx.fillStyle = "#fff";
+    ctx.font = "900 10.5px Cairo, sans-serif";
+    ctx.textAlign = "center";
+    ctx.textBaseline = "middle";
+    ctx.fillText(String(lvlText), cx, cy + 1);
+    ctx.restore();
+  }
+
+  function drawMarchTrail(ctx, ax, ay, bx, by, color, glowCol, ts, dirSign = 1) {
+    const dx = bx - ax;
+    const dy = by - ay;
+    const dist = Math.hypot(dx, dy);
+    if (dist < 4) return;
+    const ang = Math.atan2(dy, dx);
+
+    ctx.save();
+    ctx.lineWidth = 5;
+    ctx.strokeStyle = glowCol;
+    ctx.beginPath();
+    ctx.moveTo(ax, ay);
+    ctx.lineTo(bx, by);
+    ctx.stroke();
+
+    ctx.setLineDash([12, 8]);
+    ctx.lineDashOffset = -(ts * 0.045) * dirSign;
+    ctx.lineWidth = 2.4;
+    ctx.strokeStyle = color;
+    ctx.beginPath();
+    ctx.moveTo(ax, ay);
+    ctx.lineTo(bx, by);
+    ctx.stroke();
+
+    // Animated directional chevrons along vector
+    const spacing = 42;
+    const offset = ((ts * 0.045 * dirSign) % spacing + spacing) % spacing;
+    ctx.setLineDash([]);
+    ctx.lineWidth = 2.2;
+    ctx.lineCap = "round";
+    ctx.strokeStyle = "#fef9c3";
+    for (let d = offset; d < dist - 14; d += spacing) {
+      const cx = ax + (dx / dist) * d;
+      const cy = ay + (dy / dist) * d;
+      ctx.save();
+      ctx.translate(cx, cy);
+      ctx.rotate(ang + (dirSign < 0 ? Math.PI : 0));
+      ctx.beginPath();
+      ctx.moveTo(-4, -4);
+      ctx.lineTo(2, 0);
+      ctx.lineTo(-4, 4);
+      ctx.stroke();
+      ctx.restore();
+    }
+    ctx.restore();
+  }
+
+  function drawMarchToken(ctx, x, y, ts, bannerFill, trimCol, etaText, facingRight = true) {
+    const bob = Math.abs(Math.sin(ts * 0.015)) * 2.5;
+    const wave = Math.sin(ts * 0.018) * 3;
+    ctx.save();
+
+    // Ground shadow
+    ctx.fillStyle = "rgba(0, 0, 0, 0.52)";
+    ctx.beginPath();
+    ctx.ellipse(x, y + 8, 17, 7, 0, 0, Math.PI * 2);
+    ctx.fill();
+
+    // Escort soldier behind
+    const ex = x + (facingRight ? -7 : 7);
+    ctx.fillStyle = "#334155";
+    ctx.strokeStyle = "#cbd5e1";
+    ctx.lineWidth = 1;
+    ctx.fillRect(ex - 3.5, y - 5 - bob * 0.7, 7, 9);
+    ctx.fillStyle = "#e2e8f0";
+    ctx.beginPath();
+    ctx.arc(ex, y - 8 - bob * 0.7, 3.2, 0, Math.PI * 2);
+    ctx.fill();
+
+    // Main knight & cloak
+    ctx.fillStyle = bannerFill;
+    ctx.beginPath();
+    ctx.roundRect(x - 4.5, y - 6 - bob, 9, 12, 3);
+    ctx.fill();
+    ctx.strokeStyle = trimCol;
+    ctx.lineWidth = 1.3;
+    ctx.stroke();
+
+    ctx.fillStyle = "#f1f5f9";
+    ctx.beginPath();
+    ctx.arc(x, y - 10 - bob, 4, 0, Math.PI * 2);
+    ctx.fill();
+
+    // Standard pole & fluttering triangular war pennant
+    const px = x + (facingRight ? 5 : -5);
+    ctx.strokeStyle = trimCol;
+    ctx.lineWidth = 2;
+    ctx.beginPath();
+    ctx.moveTo(px, y + 4 - bob);
+    ctx.lineTo(px, y - 26 - bob);
+    ctx.stroke();
+
+    ctx.fillStyle = bannerFill;
+    ctx.beginPath();
+    ctx.moveTo(px, y - 25 - bob);
+    ctx.lineTo(px + (facingRight ? -15 : 15), y - 20 - bob + wave * 0.5);
+    ctx.lineTo(px, y - 14 - bob);
+    ctx.closePath();
+    ctx.fill();
+    ctx.strokeStyle = trimCol;
+    ctx.lineWidth = 1;
+    ctx.stroke();
+
+    // Live ETA pill underneath token
+    if (etaText) {
+      ctx.font = "800 10px Cairo, sans-serif";
+      const pw = ctx.measureText(etaText).width + 12;
+      ctx.fillStyle = "rgba(10, 14, 22, 0.9)";
+      ctx.strokeStyle = trimCol;
+      ctx.lineWidth = 1;
+      ctx.beginPath();
+      ctx.roundRect(x - pw / 2, y + 12, pw, 15, 5);
+      ctx.fill();
+      ctx.stroke();
+      ctx.fillStyle = "#fef3c7";
+      ctx.textAlign = "center";
+      ctx.textBaseline = "middle";
+      ctx.fillText(etaText, x, y + 19.5);
+    }
+    ctx.restore();
+  }
+
   function drawWorldFrame(ts) {
-    if (!window.SOK || window.SOK.getViewMode() !== "kingdom" || !dom.canvas || !terrainCanvas) {
+    if (!window.SOK || window.SOK.getViewMode() !== "kingdom" || !dom.canvas) {
       requestAnimationFrame(drawWorldFrame);
       return;
     }
@@ -1596,8 +1607,29 @@
     ctx.translate(wCam.x, wCam.y);
     ctx.scale(wCam.scale, wCam.scale);
 
-    // 1. Pre-rendered Kingdom Terrain
-    ctx.drawImage(terrainCanvas, 0, 0);
+    // 1. Studio-Painted Kingdom Terrain (with crisp dark meadow fallback during load)
+    const ground = spriteCache.world_ground;
+    if (ground && ground.complete && ground.naturalWidth > 0) {
+      ctx.drawImage(ground, 0, 0, MAP_W, MAP_H);
+    } else {
+      ctx.fillStyle = "#1d2b19";
+      ctx.fillRect(0, 0, MAP_W, MAP_H);
+    }
+
+    // Subtle tactical tile lines over meadow
+    ctx.strokeStyle = "rgba(255, 240, 195, 0.032)";
+    ctx.lineWidth = 1;
+    const gridStep = 140;
+    for (let gx = -MAP_H; gx < MAP_W + MAP_H; gx += gridStep) {
+      ctx.beginPath();
+      ctx.moveTo(gx, 0);
+      ctx.lineTo(gx + MAP_H * 0.85, MAP_H);
+      ctx.stroke();
+      ctx.beginPath();
+      ctx.moveTo(gx, 0);
+      ctx.lineTo(gx - MAP_H * 0.85, MAP_H);
+      ctx.stroke();
+    }
 
     // 2. Active Marches & Incoming Raid Trails
     for (const m of s.world.marches) {
@@ -1607,34 +1639,14 @@
       const bY = toPxY(m.toCy);
       const isRet = m.phase === "returning";
       const trailColor = m.kind === "scout" ? "#38bdf8" : isRet ? "#60a5fa" : m.kind === "gather" ? "#facc15" : "#4ade80";
-
-      ctx.save();
-      ctx.setLineDash([10, 7]);
-      ctx.lineDashOffset = -(ts * 0.04) * (isRet ? -1 : 1);
-      ctx.lineWidth = 3;
-      ctx.strokeStyle = trailColor;
-      ctx.beginPath();
-      ctx.moveTo(aX, aY);
-      ctx.lineTo(bX, bY);
-      ctx.stroke();
-      ctx.restore();
+      const glowCol = m.kind === "scout" ? "rgba(56,189,248,0.22)" : isRet ? "rgba(96,165,250,0.22)" : m.kind === "gather" ? "rgba(250,204,21,0.22)" : "rgba(74,222,128,0.22)";
+      drawMarchTrail(ctx, aX, aY, bX, bY, trailColor, glowCol, ts, isRet ? -1 : 1);
     }
 
     for (const r of s.world.incomingRaids) {
       const aX = toPxX(r.fromCx);
       const aY = toPxY(r.fromCy);
-      const bX = toPxX(500);
-      const bY = toPxY(500);
-      ctx.save();
-      ctx.setLineDash([10, 6]);
-      ctx.lineDashOffset = -(ts * 0.055);
-      ctx.lineWidth = 3.5;
-      ctx.strokeStyle = "#ef4444";
-      ctx.beginPath();
-      ctx.moveTo(aX, aY);
-      ctx.lineTo(bX, bY);
-      ctx.stroke();
-      ctx.restore();
+      drawMarchTrail(ctx, aX, aY, toPxX(500), toPxY(500), "#ef4444", "rgba(239,68,68,0.28)", ts, 1);
     }
 
     // 3. Y-Sorted Kingdom Entities
@@ -1648,38 +1660,84 @@
       const isSel = selectedTileId === t.id;
       const onCd = (t.cooldownUntil || 0) > now;
 
-      // Ground shadow
-      ctx.fillStyle = "rgba(0, 0, 0, 0.45)";
+      // Grounded compacted soil pad + ambient contact shadow
+      const padGrad = ctx.createRadialGradient(px, py + sz * 0.25, sz * 0.1, px, py + sz * 0.25, sz * 0.56);
+      padGrad.addColorStop(0, "rgba(10, 12, 8, 0.56)");
+      padGrad.addColorStop(0.6, "rgba(28, 26, 16, 0.34)");
+      padGrad.addColorStop(1, "rgba(0, 0, 0, 0)");
+      ctx.fillStyle = padGrad;
       ctx.beginPath();
-      ctx.ellipse(px, py + sz * 0.3, sz * 0.44, sz * 0.17, 0, 0, Math.PI * 2);
+      ctx.ellipse(px, py + sz * 0.26, sz * 0.56, sz * 0.24, 0, 0, Math.PI * 2);
       ctx.fill();
 
-      // Imperial / Selected aura
+      // Imperial / Selected selection halo
       if (t.type === "citadel" || isSel) {
-        ctx.strokeStyle = isSel ? "#fde047" : "rgba(250, 204, 21, 0.5)";
-        ctx.lineWidth = isSel ? 3.5 : 2;
+        ctx.strokeStyle = isSel ? "#fde047" : "rgba(250, 204, 21, 0.55)";
+        ctx.lineWidth = isSel ? 3.2 : 2;
         ctx.beginPath();
-        ctx.ellipse(px, py + sz * 0.2, sz * 0.56, sz * 0.26, 0, 0, Math.PI * 2);
+        ctx.ellipse(px, py + sz * 0.22, sz * 0.55, sz * 0.23, 0, 0, Math.PI * 2);
         ctx.stroke();
       }
 
       const sprite = spriteCache[t.spriteKey];
       if (sprite && sprite.complete && sprite.naturalWidth > 0) {
         ctx.save();
-        if (onCd) ctx.globalAlpha = 0.58;
-        ctx.drawImage(sprite, px - sz / 2, py - sz * 0.55, sz, sz);
+        if (onCd) ctx.globalAlpha = 0.6;
+        ctx.drawImage(sprite, px - sz / 2, py - sz * 0.56, sz, sz);
         ctx.restore();
       }
 
-      // Peace Shield cyan dome around Player Castle
-      if (t.type === "player" && shieldActive) {
-        const pulse = 0.22 + 0.1 * Math.sin(ts * 0.004);
-        ctx.fillStyle = `rgba(56, 189, 248, ${pulse})`;
-        ctx.strokeStyle = "rgba(125, 211, 252, 0.8)";
-        ctx.lineWidth = 2;
+      // Warm campfire ember glow near active barbarian camps
+      if (t.type === "barbarian" && !onCd) {
+        const flick = 0.7 + 0.3 * Math.sin(ts * 0.012 + px);
+        const fx = px + sz * 0.24;
+        const fy = py + sz * 0.18;
+        const fg = ctx.createRadialGradient(fx, fy, 1, fx, fy, 11);
+        fg.addColorStop(0, `rgba(253, 224, 71, ${(0.85 * flick).toFixed(2)})`);
+        fg.addColorStop(0.5, `rgba(249, 115, 22, ${(0.5 * flick).toFixed(2)})`);
+        fg.addColorStop(1, "rgba(0,0,0,0)");
+        ctx.fillStyle = fg;
         ctx.beginPath();
-        ctx.arc(px, py - 4, sz * 0.56, 0, Math.PI * 2);
+        ctx.arc(fx, fy, 11, 0, Math.PI * 2);
         ctx.fill();
+      }
+
+      // Crystal Fresnel Peace Shield Dome (transparent center, luminous cyan rim!)
+      if (t.type === "player" && shieldActive) {
+        const domeR = sz * 0.58;
+        const domeY = py - 4;
+        const pulse = 0.85 + 0.15 * Math.sin(ts * 0.004);
+
+        // Ground glow ring
+        ctx.strokeStyle = `rgba(56, 189, 248, ${(0.52 * pulse).toFixed(2)})`;
+        ctx.lineWidth = 2.5;
+        ctx.beginPath();
+        ctx.ellipse(px, py + sz * 0.22, domeR * 1.02, domeR * 0.36, 0, 0, Math.PI * 2);
+        ctx.stroke();
+
+        // Fresnel glass dome fill (keeps castle clear inside!)
+        const dg = ctx.createRadialGradient(px, domeY, domeR * 0.22, px, domeY, domeR);
+        dg.addColorStop(0, "rgba(56, 189, 248, 0)");
+        dg.addColorStop(0.62, "rgba(56, 189, 248, 0.06)");
+        dg.addColorStop(0.88, `rgba(56, 189, 248, ${(0.24 * pulse).toFixed(2)})`);
+        dg.addColorStop(1, `rgba(186, 230, 253, ${(0.48 * pulse).toFixed(2)})`);
+        ctx.fillStyle = dg;
+        ctx.beginPath();
+        ctx.arc(px, domeY, domeR, 0, Math.PI * 2);
+        ctx.fill();
+
+        // Outer luminous rim + top-left crescent specular gleam
+        ctx.strokeStyle = "rgba(186, 230, 253, 0.78)";
+        ctx.lineWidth = 1.8;
+        ctx.beginPath();
+        ctx.arc(px, domeY, domeR, 0, Math.PI * 2);
+        ctx.stroke();
+
+        ctx.strokeStyle = "rgba(255, 255, 255, 0.55)";
+        ctx.lineWidth = 2.2;
+        ctx.lineCap = "round";
+        ctx.beginPath();
+        ctx.arc(px, domeY, domeR * 0.88, -Math.PI * 0.82, -Math.PI * 0.42);
         ctx.stroke();
       }
 
@@ -1693,72 +1751,97 @@
         ctx.fill();
       }
 
-      // CoK Steel/Gold Plaque Label
+      // CoK Obsidian-Gold Ribbon Plaque + Forged Level Shield Crest
       const lvlNum = t.type === "player" ? s.buildings.keep : t.lvl;
-      const label = `${t.name} [${lvlNum}]`;
-      ctx.font = "800 11.5px Cairo, sans-serif";
-      const tw = ctx.measureText(label).width + 18;
-      const lx = px - tw / 2;
-      const ly = py + sz * 0.36;
+      ctx.font = "800 11px Cairo, sans-serif";
+      const nameW = ctx.measureText(t.name).width;
+      const boxW = nameW + 30;
+      const lx = px - boxW / 2 - 4;
+      const ly = py + sz * 0.34;
 
-      ctx.fillStyle = t.type === "player" ? "rgba(16, 48, 30, 0.92)" : t.type === "citadel" ? "rgba(68, 42, 10, 0.94)" : "rgba(13, 18, 28, 0.9)";
-      ctx.strokeStyle = t.type === "citadel" || t.type === "player" ? "#f7d277" : "#64748b";
+      const barGrad = ctx.createLinearGradient(lx, ly, lx, ly + 20);
+      if (t.type === "player") {
+        barGrad.addColorStop(0, "rgba(22, 62, 38, 0.94)");
+        barGrad.addColorStop(1, "rgba(10, 28, 18, 0.96)");
+      } else if (t.type === "citadel") {
+        barGrad.addColorStop(0, "rgba(74, 46, 12, 0.95)");
+        barGrad.addColorStop(1, "rgba(34, 20, 6, 0.97)");
+      } else {
+        barGrad.addColorStop(0, "rgba(24, 31, 46, 0.92)");
+        barGrad.addColorStop(1, "rgba(10, 14, 22, 0.95)");
+      }
+      ctx.fillStyle = barGrad;
+      ctx.strokeStyle = t.type === "player" || t.type === "citadel" ? "#f7d277" : "#64748b";
       ctx.lineWidth = 1.2;
       ctx.beginPath();
-      ctx.roundRect(lx, ly, tw, 20, 6);
+      ctx.roundRect(lx, ly, boxW, 20, 6);
       ctx.fill();
       ctx.stroke();
 
-      ctx.fillStyle = t.type === "citadel" || t.type === "player" ? "#fef08a" : "#f1f5f9";
+      // Level Shield Crest on right end of plaque
+      const shCol =
+        t.type === "player"
+          ? ["#22c55e", "#15803d", "#f7d277"]
+          : t.type === "citadel"
+            ? ["#eab308", "#92400e", "#fef08a"]
+            : t.type === "resource"
+              ? ["#475569", "#1e293b", "#cbd5e1"]
+              : ["#dc2626", "#7f1d1d", "#f7d277"];
+      drawShieldBadge(ctx, lx + boxW - 2, ly + 10, 11, shCol[0], shCol[1], shCol[2], lvlNum);
+
+      ctx.fillStyle = t.type === "player" || t.type === "citadel" ? "#fef08a" : "#f3efe4";
       ctx.textAlign = "center";
       ctx.textBaseline = "middle";
-      ctx.fillText(label, px, ly + 10);
+      ctx.fillText(t.name, lx + (boxW - 14) / 2 + 2, ly + 10.5);
     }
 
-    // 4. Moving March Tokens
+    // 4. Moving Animated War Formation Tokens
     for (const m of s.world.marches) {
       const aX = toPxX(m.fromCx);
       const aY = toPxY(m.fromCy);
       const bX = toPxX(m.toCx);
       const bY = toPxY(m.toCy);
       let pt;
+      let facingRight = bX >= aX;
       if (m.phase === "gathering") {
         pt = { x: bX, y: bY - 12 };
       } else {
         const prog = Math.min(1, Math.max(0, (now - m.startedAt) / Math.max(1, m.totalMs)));
         pt = m.phase === "returning" ? getInterpolationPoint(bX, bY, aX, aY, prog) : getInterpolationPoint(aX, aY, bX, bY, prog);
+        if (m.phase === "returning") facingRight = aX >= bX;
       }
 
-      ctx.fillStyle = m.phase === "returning" ? "#1d4ed8" : "#15803d";
-      ctx.strokeStyle = "#fde047";
-      ctx.lineWidth = 2;
-      ctx.beginPath();
-      ctx.arc(pt.x, pt.y, 12, 0, Math.PI * 2);
-      ctx.fill();
-      ctx.stroke();
-
-      ctx.fillStyle = "#fff";
-      ctx.font = "900 10px Cairo, sans-serif";
-      ctx.textAlign = "center";
-      ctx.textBaseline = "middle";
-      ctx.fillText(m.kind === "scout" ? "ك" : m.phase === "gathering" ? "ج" : "م", pt.x, pt.y + 0.5);
+      const remSec = Math.max(0, (m.endAt - now) / 1000);
+      const fill = m.kind === "scout" ? "#0284c7" : m.phase === "returning" ? "#1d4ed8" : "#15803d";
+      drawMarchToken(ctx, pt.x, pt.y, ts, fill, "#f7d277", SOK.fmtTime(remSec), facingRight);
     }
 
     for (const r of s.world.incomingRaids) {
       const aX = toPxX(r.fromCx);
       const aY = toPxY(r.fromCy);
+      const bX = toPxX(500);
+      const bY = toPxY(500);
       const prog = Math.min(1, Math.max(0, (now - r.startedAt) / Math.max(1, r.totalMs)));
-      const pt = getInterpolationPoint(aX, aY, toPxX(500), toPxY(500), prog);
-      ctx.fillStyle = "#b91c1c";
-      ctx.strokeStyle = "#fca5a5";
-      ctx.lineWidth = 2.4;
+      const pt = getInterpolationPoint(aX, aY, bX, bY, prog);
+      const remSec = Math.max(0, (r.endAt - now) / 1000);
+      drawMarchToken(ctx, pt.x, pt.y, ts, "#b91c1c", "#fca5a5", SOK.fmtTime(remSec), bX >= aX);
+    }
+
+    // 5. Soaring Hawks & Explosion FX
+    ctx.strokeStyle = "rgba(15, 23, 42, 0.55)";
+    ctx.lineWidth = 1.6;
+    for (const h of worldHawks) {
+      h.ang += h.spd;
+      const hx = h.cx + Math.cos(h.ang) * h.r;
+      const hy = h.cy + Math.sin(h.ang) * (h.r * 0.45);
+      const flap = Math.sin(ts * 0.012 + h.ang * 4) * 3;
       ctx.beginPath();
-      ctx.arc(pt.x, pt.y, 13, 0, Math.PI * 2);
-      ctx.fill();
+      ctx.moveTo(hx - 6, hy + flap);
+      ctx.lineTo(hx, hy);
+      ctx.lineTo(hx + 6, hy + flap);
       ctx.stroke();
     }
 
-    // 5. Explosion Rings & Floating Outcomes
     for (let i = mapFX.length - 1; i >= 0; i--) {
       const f = mapFX[i];
       f.r += 1.6;
@@ -1969,7 +2052,6 @@
     const s = window.SOK.getState();
     ensureWorldTiles(s);
     preloadSprites();
-    terrainCanvas = buildTerrainCanvas(s.world.tiles);
     setupWorldCamera();
     if (dom.btnHome) dom.btnHome.onclick = centerOnPlayer;
     if (dom.btnFinder) dom.btnFinder.onclick = () => openFinderModal("barbarian");
@@ -1985,6 +2067,7 @@
       centerOnPlayer();
       tick(Date.now());
     },
+    isGroundReady: () => Boolean(spriteCache.world_ground?.complete && spriteCache.world_ground.naturalWidth > 0),
     centerOnPlayer,
     hideTileCard,
     selectTileById,
