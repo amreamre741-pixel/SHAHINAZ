@@ -70,8 +70,8 @@
       name: "بيت المال والخزينة",
       category: "اقتصاد",
       produces: "gold",
-      x: 37.8,
-      y: 45.5,
+      x: 35.8,
+      y: 47.2,
       w: 9.8,
       sprite: "./assets/treasury.webp",
       maxLvl: 15,
@@ -1171,7 +1171,7 @@
       saveState();
       syncAllUI();
       showToast(`تمت إضافة ${fmtFull(def.amount)} ${RES_META[def.res].name}`);
-      openBagModal();
+      refreshActiveModal();
       return;
     }
     if (def.cat === "boost") {
@@ -1181,7 +1181,7 @@
       saveState();
       syncAllUI();
       showToast(`تم تفعيل درع السلام لمدة ${def.hours} ساعات إضافية`);
-      openBagModal();
+      refreshActiveModal();
       return;
     }
     if (def.cat === "speedup") {
@@ -1191,7 +1191,7 @@
         return;
       }
       applySpeedupItem(itemId, running[0]);
-      openBagModal();
+      refreshActiveModal();
     }
   }
 
@@ -1213,8 +1213,8 @@
   function clampCam() {
     const vw = dom.viewport.clientWidth || window.innerWidth;
     const vh = dom.viewport.clientHeight || window.innerHeight;
-    const minScaleFit = Math.max(vw / WORLD_W, vh / WORLD_H, 0.72);
-    cam.minScale = Math.min(1.0, minScaleFit);
+    cam.minScale = Math.max(vw / WORLD_W, vh / WORLD_H, 0.72);
+    cam.maxScale = Math.max(1.85, cam.minScale * 1.8);
     cam.scale = Math.max(cam.minScale, Math.min(cam.maxScale, cam.scale));
 
     const scaledW = WORLD_W * cam.scale;
@@ -1281,9 +1281,12 @@
     let pinchScale0 = 1;
     let pinchMidX = 0;
     let pinchMidY = 0;
+    let lastTouchEndAt = 0;
 
     dom.viewport.addEventListener("mousedown", (e) => {
       if (e.button !== 0) return;
+      if (Date.now() - lastTouchEndAt < 600) return;
+      if (e.target.closest(".radial-btn, .harvest-orb")) return;
       dragging = true;
       moved = 0;
       startX = e.clientX;
@@ -1307,6 +1310,7 @@
     window.addEventListener("mouseup", (e) => {
       if (!dragging) return;
       dragging = false;
+      if (Date.now() - lastTouchEndAt < 600) return;
       if (moved < 8) {
         handleWorldTap(e.target);
       }
@@ -1335,6 +1339,7 @@
       "touchstart",
       (e) => {
         if (e.touches.length === 1) {
+          if (e.target.closest(".radial-btn, .harvest-orb")) return;
           dragging = true;
           moved = 0;
           startX = e.touches[0].clientX;
@@ -1384,10 +1389,13 @@
     );
 
     dom.viewport.addEventListener("touchend", (e) => {
-      if (e.touches.length === 0 && dragging) {
-        dragging = false;
-        if (moved < 9) {
-          handleWorldTap(e.target);
+      if (e.touches.length === 0) {
+        lastTouchEndAt = Date.now();
+        if (dragging) {
+          dragging = false;
+          if (moved < 9) {
+            handleWorldTap(e.target);
+          }
         }
       }
     });
@@ -1396,12 +1404,7 @@
   }
 
   function handleWorldTap(target) {
-    const harvestEl = target.closest(".harvest-orb");
-    if (harvestEl) {
-      harvestBuilding(harvestEl.dataset.harvestId);
-      return;
-    }
-    const radialBtn = target.closest(".radial-btn");
+    const radialBtn = target.closest(".radial-btn, .harvest-orb");
     if (radialBtn) return;
 
     const bNode = target.closest(".building-node");
@@ -1537,8 +1540,12 @@
     dom.radialMenu.style.top = `${b.y}%`;
     dom.radialMenu.innerHTML = `<div class="radial-ring"></div>`;
 
-    // Position radial buttons around bottom-arc / ring cleanly (kept visible inside viewport)
-    const angles = actions.length === 3 ? [-148, -90, -32] : [-125, -55];
+    let angles;
+    if (actions.length === 3) {
+      angles = b.y >= 60 ? [-148, -90, -32] : b.x >= 80 ? [170, 128, 86] : [148, 90, 32];
+    } else {
+      angles = b.y >= 60 ? [-125, -55] : b.x >= 80 ? [155, 105] : [125, 55];
+    }
     const radius = 82;
     const center = 98;
 
@@ -1561,6 +1568,9 @@
 
     dom.radialMenu.classList.remove("hidden");
   }
+
+  let lastQueueKey = "";
+  let lastPinnedKey = "";
 
   // ===== HUD, QUEUES & PINNED QUEST SYNC =====
   function syncAllUI() {
@@ -1589,7 +1599,7 @@
     updateBadges();
     updateBuildingNodesUI();
 
-    if (openPopoverRes) renderResPopover(openPopoverRes, rates);
+    if (openPopoverRes) renderResPopover(openPopoverRes, rates, true);
   }
 
   function renderQueuesStack() {
@@ -1633,32 +1643,57 @@
       });
     }
 
-    dom.queueStack.innerHTML = list
-      .map((item) => {
-        const remSec = Math.max(0, (item.q.endAt - now) / 1000);
-        const pct = Math.min(100, Math.max(4, ((item.q.totalMs - remSec * 1000) / item.q.totalMs) * 100));
-        const isFree = remSec <= FREE_FINISH_SEC;
-        return `
-          <div class="queue-pill" data-qtype="${item.type}">
-            ${svgIcon(item.ico, "q-ico")}
-            <div class="q-info">
-              <div class="q-title">${escapeHtml(item.title)}</div>
-              <div class="q-prog-wrap"><div class="q-prog-fill" style="width:${pct.toFixed(1)}%"></div></div>
-              <div class="q-time">${fmtTime(remSec)}</div>
+    const qKey = list.map((i) => `${i.type}:${i.title}`).join("|");
+    if (qKey !== lastQueueKey) {
+      lastQueueKey = qKey;
+      dom.queueStack.innerHTML = list
+        .map((item) => {
+          const remSec = Math.max(0, (item.q.endAt - now) / 1000);
+          const pct = Math.min(100, Math.max(4, ((item.q.totalMs - remSec * 1000) / item.q.totalMs) * 100));
+          const isFree = remSec <= FREE_FINISH_SEC;
+          return `
+            <div class="queue-pill" data-qtype="${item.type}">
+              ${svgIcon(item.ico, "q-ico")}
+              <div class="q-info">
+                <div class="q-title">${escapeHtml(item.title)}</div>
+                <div class="q-prog-wrap"><div class="q-prog-fill" style="width:${pct.toFixed(1)}%"></div></div>
+                <div class="q-time">${fmtTime(remSec)}</div>
+              </div>
+              <button class="q-speed-btn ${isFree ? "free" : ""}" data-qact="${item.type}" type="button">
+                ${isFree ? "مجاني!" : "تسريع"}
+              </button>
             </div>
-            <button class="q-speed-btn ${isFree ? "free" : ""}" data-qact="${item.type}" type="button">
-              ${isFree ? "مجاني!" : "تسريع"}
-            </button>
-          </div>
-        `;
-      })
-      .join("");
+          `;
+        })
+        .join("");
+      return;
+    }
+
+    for (const item of list) {
+      const pill = dom.queueStack.querySelector(`.queue-pill[data-qtype="${item.type}"]`);
+      if (!pill) continue;
+      const remSec = Math.max(0, (item.q.endAt - now) / 1000);
+      const pct = Math.min(100, Math.max(4, ((item.q.totalMs - remSec * 1000) / item.q.totalMs) * 100));
+      const isFree = remSec <= FREE_FINISH_SEC;
+      const fillEl = pill.querySelector(".q-prog-fill");
+      const timeEl = pill.querySelector(".q-time");
+      const btnEl = pill.querySelector(".q-speed-btn");
+      if (fillEl) fillEl.style.width = `${pct.toFixed(1)}%`;
+      if (timeEl) timeEl.textContent = fmtTime(remSec);
+      if (btnEl) {
+        btnEl.classList.toggle("free", isFree);
+        const label = isFree ? "مجاني!" : "تسريع";
+        if (btnEl.textContent.trim() !== label) btnEl.textContent = label;
+      }
+    }
   }
 
   function renderPinnedQuest() {
     const claimable = QUESTS.find((q) => !state.claimedQuests.includes(q.id) && q.check(state));
     const current = claimable || QUESTS.find((q) => !state.claimedQuests.includes(q.id));
     if (!current) {
+      if (lastPinnedKey === "ALL_DONE" && dom.pinnedQuest.firstElementChild) return;
+      lastPinnedKey = "ALL_DONE";
       dom.pinnedQuest.innerHTML = `
         <div class="pq-main">
           ${svgIcon("ico-quests", "svg-ico-sm")}
@@ -1671,6 +1706,10 @@
     }
 
     const done = current.check(state);
+    const key = `${current.id}:${done}`;
+    if (key === lastPinnedKey && dom.pinnedQuest.firstElementChild) return;
+    lastPinnedKey = key;
+
     dom.pinnedQuest.innerHTML = `
       <div class="pq-main">
         ${svgIcon("ico-quests", "svg-ico-sm")}
@@ -1696,7 +1735,7 @@
     dom.badgeMail.classList.toggle("hidden", unreadMail === 0);
   }
 
-  function renderResPopover(resKey, rates = getHourlyRates()) {
+  function renderResPopover(resKey, rates = getHourlyRates(), liveOnly = false) {
     const meta = RES_META[resKey];
     const cap = getWarehouseCap();
     const rate = rates[resKey] || 0;
@@ -1704,17 +1743,29 @@
       resKey === "food" ? "farm" : resKey === "wood" ? "sawmill" : resKey === "iron" ? "ironmine" : "treasury";
     const pend = Math.floor(state.pendingHarvest[targetB] || 0);
 
+    if (liveOnly) {
+      const rateEl = $("pop-rate");
+      const stockEl = $("pop-stock");
+      const pendEl = $("pop-pend");
+      if (rateEl && stockEl && pendEl) {
+        rateEl.textContent = `+${fmtFull(rate)} / ساعة`;
+        stockEl.textContent = fmtFull(state.resources[resKey]);
+        pendEl.textContent = fmtFull(pend);
+        return;
+      }
+    }
+
     dom.resPopover.innerHTML = `
       <div style="display:flex;align-items:center;justify-content:space-between;margin-bottom:8px;">
         <div style="display:flex;align-items:center;gap:6px;font-weight:900;color:var(--gold-bright);">
           ${svgIcon(meta.ico, "svg-ico-sm")}
           <span>${meta.name}</span>
         </div>
-        <span style="font-size:12px;color:#93c5fd;">+${fmtFull(rate)} / ساعة</span>
+        <span id="pop-rate" style="font-size:12px;color:#93c5fd;">+${fmtFull(rate)} / ساعة</span>
       </div>
       <div class="stat-grid" style="margin-bottom:8px;">
-        <div class="stat-box"><span>المخزون:</span><strong>${fmtFull(state.resources[resKey])}</strong></div>
-        <div class="stat-box"><span>جاهز للحصاد:</span><strong style="color:#4ade80;">${fmtFull(pend)}</strong></div>
+        <div class="stat-box"><span>المخزون:</span><strong id="pop-stock">${fmtFull(state.resources[resKey])}</strong></div>
+        <div class="stat-box"><span>جاهز للحصاد:</span><strong id="pop-pend" style="color:#4ade80;">${fmtFull(pend)}</strong></div>
       </div>
       <div style="font-size:11px;color:var(--text-muted);margin-bottom:8px;">
         سعة التخزين القصوى: ${resKey === "gold" ? "غير محدود" : fmtFull(cap[resKey])}
@@ -1731,7 +1782,7 @@
     dom.resPopover.classList.remove("hidden");
     $("pop-harvest").onclick = () => {
       harvestBuilding(targetB);
-      renderResPopover(resKey);
+      renderResPopover(resKey, getHourlyRates(), true);
     };
     $("pop-bag").onclick = () => {
       closePopover();
@@ -2764,6 +2815,14 @@
         } else if (qType === "heal") {
           openArmyModal("hospital");
         }
+      }
+    });
+
+    dom.buildingsLayer.addEventListener("click", (e) => {
+      const orb = e.target.closest(".harvest-orb");
+      if (orb) {
+        e.stopPropagation();
+        harvestBuilding(orb.dataset.harvestId);
       }
     });
 
