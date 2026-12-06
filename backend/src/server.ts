@@ -47,6 +47,7 @@ app.get("/mizaniya-icon.svg", (_req: Request, res: Response) => {
 });
 app.use("/swords-of-kings", express.static(path.join(__dirname, "..", "public", "swords-of-kings")));
 app.use("/block-world", express.static(path.join(__dirname, "..", "public", "block-world")));
+app.use("/anime-card-farm", express.static(path.join(__dirname, "..", "public", "anime-card-farm")));
 
 const JWT_SECRET = process.env.JWT_SECRET || "shahinaz-dev-secret-change-me";
 const ADMIN_SECRET_PIN = process.env.ADMIN_PIN || "1994";
