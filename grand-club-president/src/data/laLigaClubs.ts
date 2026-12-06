@@ -47,22 +47,20 @@ function buildSquadFromStars(
   const list: Player[] = stars.map(([name, pos, age, ovr, val, wage, nat]) =>
     mkPlayer(name, pos, age, ovr, val, wage, nat)
   );
-  const fillerNames: Record<PlayerPosition, string[]> = {
-    GK: [`حارس ${clubTag} الاحتياطي`],
-    DEF: [`خافيير لوبيز`, `سيرجيو غوميز`, `أليكس مارتين`, `ديفيد رويز`],
-    MID: [`بابلو توريس`, `ماركوس نافارو`, `إيفان سيرانو`, `كارلوس فيغا`],
-    FWD: [`هوغو سانشيز جونيور`, `راؤول مورينو`],
-  };
+  const firstNames = ["خافيير", "سيرجيو", "أليكس", "ديفيد", "بابلو", "ماركوس", "إيفان", "كارلوس", "هوغو", "راؤول", "دييغو", "أدريان", "ألفارو", "إيكر", "ميغيل", "روبن"];
+  const lastNames = ["لوبيز", "غوميز", "مارتين", "رويز", "توريس", "نافارو", "سيرانو", "فيغا", "سانشيز", "مورينو", "غارسيا", "دياز", "أورتيغا", "راموس", "هيرنانديز", "خيمينيز"];
+  const tagHash = clubTag.split("").reduce((acc, ch) => acc + ch.charCodeAt(0) * 7, 0);
   const needed: Record<PlayerPosition, number> = { GK: 2, DEF: 5, MID: 5, FWD: 3 };
-  (["GK", "DEF", "MID", "FWD"] as PlayerPosition[]).forEach((pos) => {
+  (["GK", "DEF", "MID", "FWD"] as PlayerPosition[]).forEach((pos, posIdx) => {
     let count = list.filter((p) => p.position === pos).length;
     let idx = 0;
     while (count < needed[pos]) {
       const ovr = Math.max(66, baseOvr - 4 - (idx % 3));
       const val = Math.max(2, Math.round((ovr - 62) * 1.1));
       const wage = Math.max(15, Math.round(val * 3.2));
-      const nm = fillerNames[pos][idx % fillerNames[pos].length];
-      list.push(mkPlayer(nm, pos, 21 + ((idx * 3) % 9), ovr, val, wage, "إسبانيا"));
+      const fn = firstNames[(tagHash + posIdx * 3 + idx * 5) % firstNames.length];
+      const ln = lastNames[(tagHash * 2 + posIdx * 5 + idx * 3) % lastNames.length];
+      list.push(mkPlayer(`${fn} ${ln}`, pos, 20 + ((tagHash + idx * 3) % 10), ovr, val, wage, "إسبانيا"));
       count++;
       idx++;
     }

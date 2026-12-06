@@ -45,21 +45,20 @@ function buildSquad(
   stars: [string, PlayerPosition, number, number, number, number, string][]
 ): Player[] {
   const list = stars.map(([n, p, a, o, v, w, nat]) => mkP(n, p, a, o, v, w, nat));
-  const fillers: Record<PlayerPosition, string[]> = {
-    GK: [`حارس ${tag} الاحتياطي`],
-    DEF: ["لوكاس مولر", "تيم شنايدر", "ماكس فيبر", "جوناس فاغنر"],
-    MID: ["ليون بيكر", "فيليكس هوفمان", "باول شولتز", "جان كوخ"],
-    FWD: ["نيكلاس ريختر", "موريتز كلاين"],
-  };
+  const fNames = ["لوكاس", "تيم", "ماكس", "جوناس", "ليون", "فيليكس", "باول", "جان", "نيكلاس", "موريتز", "فابيان", "توم", "سباستيان", "فيليب", "توبياس", "مارفن"];
+  const lNames = ["مولر", "شنايدر", "فيبر", "فاغنر", "بيكر", "هوفمان", "شولتز", "كوخ", "ريختر", "كلاين", "فولف", "شرويدر", "نويمان", "شفارتز", "كروغر", "ماير"];
+  const h = tag.split("").reduce((a, c) => a + c.charCodeAt(0) * 7, 0);
   const needed: Record<PlayerPosition, number> = { GK: 2, DEF: 5, MID: 5, FWD: 3 };
-  (["GK", "DEF", "MID", "FWD"] as PlayerPosition[]).forEach((pos) => {
+  (["GK", "DEF", "MID", "FWD"] as PlayerPosition[]).forEach((pos, pi) => {
     let count = list.filter((p) => p.position === pos).length;
     let idx = 0;
     while (count < needed[pos]) {
       const ovr = Math.max(66, baseOvr - 4 - (idx % 3));
       const val = Math.max(2, Math.round((ovr - 62) * 1.15));
       const wage = Math.max(16, Math.round(val * 3.0));
-      list.push(mkP(fillers[pos][idx % fillers[pos].length], pos, 21 + ((idx * 3) % 9), ovr, val, wage, "ألمانيا"));
+      const fn = fNames[(h + pi * 3 + idx * 5) % fNames.length];
+      const ln = lNames[(h * 2 + pi * 5 + idx * 3) % lNames.length];
+      list.push(mkP(`${fn} ${ln}`, pos, 20 + ((h + idx * 3) % 10), ovr, val, wage, "ألمانيا"));
       count++;
       idx++;
     }

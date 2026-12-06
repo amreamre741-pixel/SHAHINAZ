@@ -132,9 +132,14 @@ export default function SquadScreen({
                       )}
                       <Text style={styles.playerName}>{pl.name}</Text>
                     </View>
-                    <Text style={styles.playerMeta}>
-                      {pl.nationality} · {pl.age} سنة · €{pl.wageK}K · ⚽ {pl.goals} · 🎯 {pl.assists}
-                    </Text>
+                    <View style={styles.metaRow}>
+                      <Text style={styles.statChip}>🎯 {pl.assists}</Text>
+                      <Text style={styles.statChip}>⚽ {pl.goals}</Text>
+                      <Text style={styles.wageChip}>€{pl.wageK}K</Text>
+                      <Text style={styles.playerMeta}>
+                        {pl.nationality} · {pl.age} سنة
+                      </Text>
+                    </View>
                   </View>
 
                   <View style={styles.ovrCol}>
@@ -367,7 +372,10 @@ const styles = StyleSheet.create({
     paddingVertical: 1,
   },
   potMiniText: { color: "#34D399", fontWeight: "900", fontSize: 9.5 },
-  playerMeta: { color: "#94A3B8", fontWeight: "700", fontSize: 10.5, marginTop: 2 },
+  metaRow: { flexDirection: "row", alignItems: "center", flexWrap: "wrap", justifyContent: "flex-end", gap: 6, marginTop: 3 },
+  playerMeta: { color: "#94A3B8", fontWeight: "700", fontSize: 10.5 },
+  wageChip: { color: "#FDE68A", fontWeight: "800", fontSize: 10 },
+  statChip: { color: "#34D399", fontWeight: "800", fontSize: 10 },
   sellBtn: {
     backgroundColor: "rgba(239,68,68,0.16)",
     borderWidth: 1,

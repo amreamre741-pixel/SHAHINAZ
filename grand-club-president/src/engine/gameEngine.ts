@@ -10,6 +10,7 @@ import {
   generateYouthProspect,
   getMaxScoutSlots,
   getScoutRegion,
+  SCOUT_REGIONS,
 } from "../data/scoutingRegions";
 import type {
   BallonDorRecord,
@@ -801,6 +802,11 @@ export function advanceCareerDays(prev: CareerState, days: number): CareerState 
       );
     }
 
+    // Mid-season Winter AI Transfer Window (January)
+    if (d === 150) {
+      runAiTransfers(state, "الميركاتو الشتوي", 4, d);
+    }
+
     // Play scheduled matches on day d
     const todayMatches = state.fixtures.filter((f) => !f.played && f.dayOfSeason === d);
     const cupWinners: string[] = [];
@@ -1152,10 +1158,26 @@ export function advanceCareerDays(prev: CareerState, days: number): CareerState 
         state.fanHappiness = clampFans(state.fanHappiness + 12);
       }
 
+      const leagueChampId = state.table[0]?.clubId;
+      const seenClubs = new Set<string>();
+      const allBallonClubs: Club[] = [];
+      for (const c of [...state.clubs, ...(state.europeClubs || [])]) {
+        if (!seenClubs.has(c.id)) {
+          seenClubs.add(c.id);
+          allBallonClubs.push(c);
+        }
+      }
+
       let bestPlayer: { pl: Player; clubName: string; score: number } | null = null;
-      for (const c of state.clubs) {
+      for (const c of allBallonClubs) {
+        const trophyBonus =
+          (c.id === leagueChampId ? 16 : 0) +
+          (c.id === state.uclWinnerId ? 26 : 0) +
+          (c.id === state.cwcWinnerId ? 12 : 0) +
+          (c.id === state.cupWinnerId ? 7 : 0);
         for (const pl of c.players) {
-          const sc = pl.ovr * 2 + pl.goals * 1.8;
+          if (pl.position === "GK" && pl.ovr < 88) continue;
+          const sc = pl.goals * 2.9 + pl.assists * 1.5 + pl.ovr * 1.25 + trophyBonus;
           if (!bestPlayer || sc > bestPlayer.score) {
             bestPlayer = { pl, clubName: c.nameAr, score: sc };
           }
@@ -1172,7 +1194,7 @@ export function advanceCareerDays(prev: CareerState, days: number): CareerState 
         state.ballonDorHistory = [rec, ...(state.ballonDorHistory || [])].slice(0, 10);
         pushNews(
           `🏅 الكرة الذهبية: ${rec.playerName}`,
-          `تُوّج نجم ${rec.clubName} بجائزة أفضل لاعب في الموسم (${rec.goals} هدفاً)!`,
+          `تُوّج نجم ${rec.clubName} (${rec.ovr} OVR) بجائزة أفضل لاعب في العالم (${rec.goals} هدفاً)!`,
           "season",
           d
         );
@@ -1404,6 +1426,128 @@ export function negotiateGlobalPlayer(
   };
 }
 
+function shouldRetire(pl: Player): boolean {
+  if (pl.position === "GK") {
+    if (pl.age >= 41) return true;
+    if (pl.age === 40) return Math.random() < 0.85;
+    if (pl.age === 39) return Math.random() < 0.6;
+    if (pl.age === 38) return Math.random() < 0.3;
+    return false;
+  }
+  if (pl.age >= 39) return true;
+  if (pl.age === 38) return Math.random() < 0.82;
+  if (pl.age === 37) return Math.random() < 0.58;
+  if (pl.age === 36) return Math.random() < 0.35;
+  if (pl.age === 35 && pl.ovr <= 76) return Math.random() < 0.25;
+  return false;
+}
+
+function createUniqueRegen(
+  position: Player["position"],
+  clubRep: number,
+  season: number,
+  usedNames: Set<string>,
+  primeReady = false
+): Player {
+  let name = "موهبة صاعدة";
+  let nationality = "إسبانيا";
+  for (let attempt = 0; attempt < 25; attempt++) {
+    const reg = SCOUT_REGIONS[Math.floor(Math.random() * SCOUT_REGIONS.length)];
+    const fn = reg.firstNames[Math.floor(Math.random() * reg.firstNames.length)];
+    const ln = reg.lastNames[Math.floor(Math.random() * reg.lastNames.length)];
+    const cand = `${fn} ${ln}`;
+    if (!usedNames.has(cand)) {
+      name = cand;
+      nationality = reg.nationalityAr;
+      usedNames.add(cand);
+      break;
+    }
+  }
+  const age = primeReady ? 20 + Math.floor(Math.random() * 5) : 17 + Math.floor(Math.random() * 4);
+  const repScale = Math.max(0, Math.min(1, (clubRep - 70) / 28));
+  const baseOvr = primeReady
+    ? Math.round(73 + repScale * 13 + (Math.random() * 4 - 1))
+    : Math.round(68 + repScale * 11 + Math.random() * 4);
+  const ovr = Math.max(66, Math.min(89, baseOvr));
+  const potential = Math.min(94, Math.max(ovr + 3, Math.round(78 + repScale * 14 + Math.random() * 3)));
+  const valueM = Math.max(2, Math.round(((ovr - 62) * 2.1 + (potential - ovr) * 0.9) * 10) / 10);
+  const wageK = Math.max(18, Math.round(valueM * 2.6));
+  return {
+    id: `rg_${season}_${Math.random().toString(36).slice(2, 8)}`,
+    name,
+    position,
+    age,
+    ovr,
+    potential,
+    valueM,
+    wageK,
+    nationality,
+    goals: 0,
+    assists: 0,
+    fitness: 98,
+    injuredDays: 0,
+  };
+}
+
+function runAiTransfers(
+  state: CareerState,
+  windowTitle: string,
+  maxDeals: number,
+  day: number
+): void {
+  const aiClubs = state.clubs.filter((c) => c.id !== state.userClubId);
+  if (aiClubs.length < 4) return;
+  const topBuyers = aiClubs.slice().sort((a, b) => b.reputation - a.reputation).slice(0, 8);
+  const sellers = aiClubs.slice().sort(() => Math.random() - 0.5);
+  let deals = 0;
+
+  for (const buyer of topBuyers) {
+    if (deals >= maxDeals) break;
+    if (Math.random() > 0.65) continue;
+    const seller = sellers.find((s) => s.id !== buyer.id && s.players.length >= 15);
+    if (!seller) continue;
+
+    // Buyer looks for a star player from seller
+    const target = seller.players
+      .filter((p) => p.age <= 30 && p.ovr >= Math.max(76, getClubOvr(buyer) - 4))
+      .sort((a, b) => b.ovr - a.ovr)[0];
+    if (!target) continue;
+
+    const feeM = Math.max(8, Math.round(target.valueM * (0.95 + Math.random() * 0.25) * 10) / 10);
+    const sIdx = seller.players.findIndex((p) => p.id === target.id);
+    if (sIdx === -1) continue;
+
+    seller.players.splice(sIdx, 1);
+    buyer.players.push(target);
+
+    // Replace seller's departed star with a fresh regen so seller stays healthy
+    const usedNames = new Set(state.clubs.flatMap((c) => c.players.map((p) => p.name)));
+    seller.players.push(createUniqueRegen(target.position, seller.reputation, state.season, usedNames, false));
+
+    // Trim buyer if bloated (>24 players)
+    if (buyer.players.length > 24) {
+      const oldestLow = buyer.players
+        .slice()
+        .sort((a, b) => a.ovr - b.ovr || b.age - a.age)[0];
+      if (oldestLow && oldestLow.id !== target.id) {
+        buyer.players = buyer.players.filter((p) => p.id !== oldestLow.id);
+      }
+    }
+
+    deals++;
+    if (deals <= 3) {
+      state.news.unshift({
+        id: `ai_tr_${state.season}_${day}_${deals}`,
+        day,
+        dateLabel: formatSeasonDate(state.season, day),
+        title: `🔄 ${windowTitle}: ${buyer.nameAr} يضم ${target.name}`,
+        body: `انتقل (${target.position} · ${target.ovr} OVR) من ${seller.nameAr} مقابل ${formatMoneyM(feeM)}!`,
+        type: "transfer",
+      });
+    }
+  }
+}
+
 export function startNextSeason(prev: CareerState): CareerState {
   const state: CareerState = JSON.parse(JSON.stringify(prev));
   const meta = getLeagueMeta(state.leagueId || "la_liga");
@@ -1427,14 +1571,28 @@ export function startNextSeason(prev: CareerState): CareerState {
   state.pendingDecision = null;
   state.lastBigMatch = null;
 
+  const usedNames = new Set(state.clubs.flatMap((c) => c.players.map((p) => p.name)));
+  const retiredUserNames: string[] = [];
+
   for (const club of state.clubs) {
+    const isUser = club.id === state.userClubId;
     const trainingBoost = club.facilities.training >= 8 ? 1 : 0;
+    const kept: Player[] = [];
+    const retiredPositions: Player["position"][] = [];
+
     for (const pl of club.players) {
       pl.age += 1;
       pl.goals = 0;
       pl.assists = 0;
       pl.injuredDays = 0;
       pl.fitness = 98;
+
+      if (shouldRetire(pl)) {
+        retiredPositions.push(pl.position);
+        if (isUser) retiredUserNames.push(`${pl.name} (${pl.age} سنة)`);
+        continue;
+      }
+
       if (pl.potential && pl.ovr < pl.potential && pl.age <= 24) {
         const gain = Math.min(pl.potential - pl.ovr, 2 + Math.floor(Math.random() * 2) + trainingBoost);
         pl.ovr += gain;
@@ -1443,12 +1601,67 @@ export function startNextSeason(prev: CareerState): CareerState {
         const gain = 1 + (Math.random() < 0.45 ? 1 : 0);
         pl.ovr += gain;
         pl.valueM = Math.round((pl.valueM + gain * 3.2) * 10) / 10;
-      } else if (pl.age >= 33 && pl.ovr > 70) {
-        pl.ovr -= 1;
-        pl.valueM = Math.max(2, Math.round(pl.valueM * 0.82 * 10) / 10);
+      } else if (pl.age >= 32) {
+        const drop = pl.age >= 35 ? 2 : 1;
+        pl.ovr = Math.max(58, pl.ovr - drop);
+        pl.valueM = Math.max(1, Math.round(pl.valueM * (pl.age >= 35 ? 0.65 : 0.8) * 10) / 10);
+      }
+      kept.push(pl);
+    }
+
+    // Replace retired players at AI clubs with fresh regens matching club reputation
+    if (!isUser) {
+      for (const pos of retiredPositions) {
+        kept.push(createUniqueRegen(pos, club.reputation, state.season, usedNames, true));
+      }
+      // Guarantee minimum 15 players + 2 GKs for AI clubs
+      while (kept.filter((p) => p.position === "GK").length < 2) {
+        kept.push(createUniqueRegen("GK", club.reputation, state.season, usedNames, true));
+      }
+      while (kept.length < 15) {
+        const posPool: Player["position"][] = ["DEF", "MID", "FWD"];
+        kept.push(createUniqueRegen(posPool[kept.length % 3], club.reputation, state.season, usedNames, true));
+      }
+    } else {
+      // For user club, only auto-add academy backup if squad drops dangerously low (< 14) or 0 GK
+      if (kept.filter((p) => p.position === "GK").length === 0) {
+        kept.push(createUniqueRegen("GK", club.reputation - 6, state.season, usedNames, false));
+      }
+      while (kept.length < 14) {
+        const posPool: Player["position"][] = ["DEF", "MID", "FWD"];
+        kept.push(createUniqueRegen(posPool[kept.length % 3], club.reputation - 6, state.season, usedNames, false));
       }
     }
+    club.players = kept;
   }
+
+  if (retiredUserNames.length > 0) {
+    state.news.unshift({
+      id: `ret_${state.season}`,
+      day: 1,
+      dateLabel: formatSeasonDate(state.season, 1),
+      title: `👋 اعتزال نجوم الفريق`,
+      body: `أعلن اعتزال كرة القدم رسمياً: ${retiredUserNames.join(" · ")}. شكراً لأساطيرنا!`,
+      type: "season",
+    });
+  }
+
+  // Refresh Transfer Market: age/retire old market players & inject fresh world stars
+  state.transferMarket = (state.transferMarket || [])
+    .map((p) => ({ ...p, age: p.age + 1 }))
+    .filter((p) => !shouldRetire(p));
+  const marketTarget = 20;
+  const posCycle: Player["position"][] = ["FWD", "MID", "DEF", "GK", "FWD", "MID"];
+  let mIdx = 0;
+  while (state.transferMarket.length < marketTarget) {
+    state.transferMarket.push(
+      createUniqueRegen(posCycle[mIdx % posCycle.length], 84 + Math.floor(Math.random() * 14), state.season, usedNames, true)
+    );
+    mIdx++;
+  }
+
+  // Run Summer AI-to-AI Transfers across the league!
+  runAiTransfers(state, "الميركاتو الصيفي", 7, 1);
 
   const userClub = state.clubs.find((c) => c.id === state.userClubId)!;
   state.totalIncomeM = 0;
@@ -1858,6 +2071,30 @@ export async function loadCareerFromStorage(): Promise<CareerState | null> {
       if (typeof parsed.careerDraws !== "number") parsed.careerDraws = 0;
       if (typeof parsed.careerLosses !== "number") parsed.careerLosses = 0;
       if (typeof parsed.careerGoalsFor !== "number") parsed.careerGoalsFor = 0;
+
+      // Auto-heal legacy saves that had 40+ year-old unretired players
+      const hasOveraged = parsed.clubs.some((c) =>
+        c.players.some((p) => (p.position === "GK" ? p.age >= 42 : p.age >= 40))
+      );
+      if (hasOveraged) {
+        const usedNames = new Set(parsed.clubs.flatMap((c) => c.players.map((p) => p.name)));
+        for (const c of parsed.clubs) {
+          const kept: Player[] = [];
+          const retiredPos: Player["position"][] = [];
+          for (const p of c.players) {
+            if (p.position === "GK" ? p.age >= 42 : p.age >= 40) {
+              retiredPos.push(p.position);
+            } else {
+              kept.push(p);
+            }
+          }
+          for (const pos of retiredPos) {
+            kept.push(createUniqueRegen(pos, c.reputation, parsed.season || 2026, usedNames, true));
+          }
+          c.players = kept;
+        }
+      }
+
       return parsed;
     }
     return null;
