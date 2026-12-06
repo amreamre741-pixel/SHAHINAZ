@@ -1,10 +1,15 @@
-export type ProGameType = "ludo" | "domino";
+import { createBilliardsInitialState, simulateBilliardsShot } from "./billiardsPhysics";
+
+export type ProGameType = "ludo" | "domino" | "billiards";
 
 export function isProGame(t: string): t is ProGameType {
-  return t === "ludo" || t === "domino";
+  return t === "ludo" || t === "domino" || t === "billiards";
 }
 
 export function buildProInitialState(gameType: ProGameType) {
+  if (gameType === "billiards") {
+    return createBilliardsInitialState();
+  }
   if (gameType === "ludo") {
     return {
       hostTokens: [0, 0, 0, 0], // 0 = base, 1..51 = main track, 52..56 = home stretch, 57 = finished
@@ -246,6 +251,24 @@ export function applyProMove(
     }
     state.turn = isHost ? "guest" : "host";
     return { winner: null };
+  }
+
+  if (gameType === "billiards") {
+    const action = String(body?.action || "shoot");
+    if (action === "chat") {
+      const text = String(body?.text || "").trim().slice(0, 140);
+      if (!text) return { error: "اكتب رسالة أولاً" };
+      const list = Array.isArray(state.chat) ? state.chat : [];
+      list.push({
+        id: `bc_${Date.now()}_${Math.random().toString(36).slice(2, 6)}`,
+        isHost,
+        text,
+        ts: Date.now(),
+      });
+      state.chat = list.slice(-30);
+      return { winner: null };
+    }
+    return simulateBilliardsShot(state, body, isHost, hostId, guestId);
   }
 
   return { error: "نوع اللعبة غير مدعوم" };

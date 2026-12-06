@@ -107,7 +107,7 @@ export function mountArenaSocialRoutes(
   app.get("/api/tournaments", async (_req: Request, res: Response) => {
     try {
       const rows = await prisma.$queryRaw<any[]>`
-        SELECT * FROM "ArenaTournament" WHERE "gameType" IN ('ludo', 'domino', 'xo') ORDER BY "createdAt" DESC LIMIT 20
+        SELECT * FROM "ArenaTournament" WHERE "gameType" IN ('ludo', 'domino', 'xo', 'billiards') ORDER BY "createdAt" DESC LIMIT 20
       `;
       res.json({
         ok: true,
@@ -127,7 +127,7 @@ export function mountArenaSocialRoutes(
       const userId = req.userId!;
       const title = String(req.body?.title || "كأس شاهيناز الذهبي 👑").trim().slice(0, 60);
       const rawGameType = String(req.body?.gameType || "ludo");
-      const gameType = ["ludo", "domino", "xo"].includes(rawGameType) ? rawGameType : "ludo";
+      const gameType = ["ludo", "domino", "xo", "billiards"].includes(rawGameType) ? rawGameType : "ludo";
       const maxPlayers = Number(req.body?.maxPlayers) === 4 ? 4 : 8;
       const entryFee = [50, 100, 250, 500].includes(Number(req.body?.entryFee)) ? Number(req.body?.entryFee) : 100;
 

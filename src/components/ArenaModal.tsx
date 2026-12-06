@@ -19,7 +19,7 @@ import ArenaProBoards from "./ArenaProBoards";
 import ArenaBotPractice from "./ArenaBotPractice";
 import { gameSounds } from "../services/ludoSounds";
 
-type GameType = "ludo" | "domino" | "xo";
+type GameType = "ludo" | "domino" | "xo" | "billiards";
 
 interface ArenaWallet {
   userId: string;
@@ -49,6 +49,7 @@ interface ArenaMatch {
 }
 
 const GAMES: { id: GameType; emoji: string; title: string; desc: string }[] = [
+  { id: "billiards", emoji: "🎱", title: "بلياردو VIP 👑", desc: "8-Ball · فيزياء وصوت 3D" },
   { id: "ludo", emoji: "🎲", title: "لودو كلاسيك 👑", desc: "4 أحجار + لوحة حقيقية" },
   { id: "domino", emoji: "🀄", title: "دومينو DZ", desc: "7 قطع مقهى جزائري" },
   { id: "xo", emoji: "❌⭕", title: "إكس-أو 1v1", desc: "تحدي سريع 3×3" },
@@ -107,7 +108,7 @@ export default function ArenaModal({ visible, onClose }: { visible: boolean; onC
         apiFetch<any>("/api/arena/lobby", token),
         apiFetch<any>("/api/arena/leaderboard").catch(() => null),
       ]);
-      const allowed = new Set<string>(["ludo", "domino", "xo"]);
+      const allowed = new Set<string>(["ludo", "domino", "xo", "billiards"]);
       if (data?.wallet) applyServerWallet(data.wallet);
       if (Array.isArray(data?.openMatches)) {
         setOpenMatches(data.openMatches.filter((m: any) => allowed.has(m.gameType)));
@@ -220,7 +221,7 @@ export default function ArenaModal({ visible, onClose }: { visible: boolean; onC
   async function handleMove(body: Record<string, any>) {
     if (!token || !activeMatch) return;
     try {
-      if (activeMatch.gameType !== "ludo") gameSounds.tap();
+      if (activeMatch.gameType !== "ludo" && activeMatch.gameType !== "billiards") gameSounds.tap();
 
       const data = await apiFetch<any>(`/api/arena/match/${activeMatch.id}/move`, token, {
         method: "POST",
@@ -281,6 +282,28 @@ export default function ArenaModal({ visible, onClose }: { visible: boolean; onC
     const st = activeMatch.state || {};
     const iWon = activeMatch.status === "FINISHED" && activeMatch.winnerId === currentUser?.id;
     const isDraw = activeMatch.status === "FINISHED" && activeMatch.winnerId === "DRAW";
+
+    if (activeMatch.status === "PLAYING" && activeMatch.gameType === "billiards") {
+      return (
+        <View style={{ flex: 1 }}>
+          <ArenaProBoards
+            gameType="billiards"
+            state={st}
+            isHost={isHost}
+            hostName={activeMatch.hostName}
+            guestName={activeMatch.guestName || "الضيف"}
+            winnerPayout={activeMatch.winnerPayout}
+            theme={theme}
+            onMove={handleMove}
+            onForfeit={handleCancelOrForfeit}
+            onClose={() => {
+              setActiveMatch(null);
+              refreshLobby();
+            }}
+          />
+        </View>
+      );
+    }
 
     return (
       <ScrollView contentContainerStyle={{ padding: 16, gap: 14, paddingBottom: 40 }}>
@@ -503,7 +526,7 @@ export default function ArenaModal({ visible, onClose }: { visible: boolean; onC
               </Text>
             </LinearGradient>
 
-            {/* Choose Game (9 Games 3x3 Grid) */}
+            {/* Choose Game (4 Games 2x2 Grid) */}
             <View style={{ gap: 8 }}>
               <Text style={{ color: theme.text, fontWeight: "900", fontSize: 13.5, textAlign: "right" }}>
                 1) اختر اللعبة ({GAMES.length} ألعاب 1v1):
@@ -519,7 +542,7 @@ export default function ArenaModal({ visible, onClose }: { visible: boolean; onC
                         gameSounds.tap();
                         setSelectedGame(g.id);
                       }}
-                      style={{ width: "31.5%" }}
+                      style={{ width: "48.5%" }}
                     >
                       <LinearGradient
                         colors={active ? ["#2B2108", "#17140A"] : [theme.surface, theme.surface2]}

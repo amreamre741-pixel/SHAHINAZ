@@ -1,27 +1,51 @@
 import React from "react";
 import RealLudoBoard from "./RealLudoBoard";
 import RealDominoBoard from "./RealDominoBoard";
+import RealBilliardsBoard from "./RealBilliardsBoard";
 
 interface ProBoardProps {
-  gameType: "ludo" | "domino";
+  gameType: "ludo" | "domino" | "billiards";
   state: any;
   isHost: boolean;
+  hostName?: string;
+  guestName?: string;
   winnerPayout: number;
   theme: any;
   onMove: (payload: Record<string, any>) => void;
   onForfeit: () => void;
+  onClose?: () => void;
 }
 
 export default function ArenaProBoards({
   gameType,
   state,
   isHost,
+  hostName,
+  guestName,
+  winnerPayout,
   theme,
   onMove,
   onForfeit,
+  onClose,
 }: ProBoardProps) {
   const st = state || {};
   const myTurn = (isHost && st.turn === "host") || (!isHost && st.turn === "guest");
+
+  // 0) 8-BALL BILLIARDS VIP (deterministic server physics + WebView 60fps canvas + SFX)
+  if (gameType === "billiards") {
+    return (
+      <RealBilliardsBoard
+        state={st}
+        isHost={isHost}
+        hostName={hostName}
+        guestName={guestName}
+        winnerPayout={winnerPayout}
+        onMove={onMove}
+        onForfeit={onForfeit}
+        onClose={onClose}
+      />
+    );
+  }
 
   // 1) REAL 15x15 CLASSIC LUDO (4 tokens each, 52-cell ring + home stretch)
   if (gameType === "ludo") {

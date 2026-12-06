@@ -10,7 +10,7 @@ interface AuthReq extends Request {
 }
 
 const ALLOWED_FEES = [50, 100, 250, 500, 1000];
-const ALLOWED_GAMES = ["ludo", "domino", "xo"] as const;
+const ALLOWED_GAMES = ["ludo", "domino", "xo", "billiards"] as const;
 type GameType = (typeof ALLOWED_GAMES)[number];
 
 export async function ensureArenaTables(prisma: PrismaClient) {
@@ -230,7 +230,7 @@ export function mountArenaRoutes(
       const openMatches = await prisma.$queryRaw<any[]>`
         SELECT * FROM "ArenaMatch"
         WHERE "status" = 'WAITING' AND "isPrivate" = false AND "hostId" != ${userId}
-          AND "gameType" IN ('ludo', 'domino', 'xo')
+          AND "gameType" IN ('ludo', 'domino', 'xo', 'billiards')
         ORDER BY "createdAt" DESC
         LIMIT 20
       `;
@@ -238,7 +238,7 @@ export function mountArenaRoutes(
       const myMatches = await prisma.$queryRaw<any[]>`
         SELECT * FROM "ArenaMatch"
         WHERE ("hostId" = ${userId} OR "guestId" = ${userId})
-          AND "gameType" IN ('ludo', 'domino', 'xo')
+          AND "gameType" IN ('ludo', 'domino', 'xo', 'billiards')
         ORDER BY "updatedAt" DESC
         LIMIT 10
       `;

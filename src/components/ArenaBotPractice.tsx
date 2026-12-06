@@ -6,8 +6,9 @@ import CanvasGameStage, { type CanvasGameId } from "./CanvasGameStage";
 import { gameSounds } from "../services/ludoSounds";
 
 const ARCADE_GAMES: { id: CanvasGameId; emoji: string; title: string; sub: string; grad: [string, string] }[] = [
+  { id: "billiards", emoji: "🎱", title: "بلياردو 8-Ball VIP", sub: "طاولة ملكية · صوت ستوديو 3D", grad: ["#064E3B", "#0F766E"] },
   { id: "ludo", emoji: "🎲", title: "لودو كلاسيك Pro", sub: "لوحة 15×15 · صوت · دردشة", grad: ["#7C2D12", "#B45309"] },
-  { id: "domino", emoji: "🀄", title: "دومينو الكافيه VIP", sub: "طاولة خضراء 3D · دردشة", grad: ["#064E3B", "#047857"] },
+  { id: "domino", emoji: "🀄", title: "دومينو الكافيه VIP", sub: "طاولة خضراء 3D · دردشة", grad: ["#14532D", "#15803D"] },
   { id: "xo", emoji: "❌⭕", title: "إكس-أو نيون", sub: "شرارات ليزر · سريع", grad: ["#1E293B", "#0F172A"] },
 ];
 
@@ -35,11 +36,11 @@ export default function ArenaBotPractice({
       </View>
 
       <View style={styles.grid}>
-        {ARCADE_GAMES.map((g, idx) => (
+        {ARCADE_GAMES.map((g) => (
           <TouchableOpacity
             key={g.id}
             activeOpacity={0.86}
-            style={{ width: idx === 2 ? "100%" : "48.5%" }}
+            style={{ width: "48.5%" }}
             onPress={() => {
               gameSounds.tap();
               setActiveCanvasGame(g.id);

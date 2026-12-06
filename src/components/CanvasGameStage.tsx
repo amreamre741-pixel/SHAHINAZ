@@ -1,8 +1,9 @@
-import React from "react";
+import React, { useMemo } from "react";
 import { Modal, StyleSheet, View } from "react-native";
 import { WebView } from "react-native-webview";
+import { buildBilliardsHtml } from "./billiardsHtml";
 
-export type CanvasGameId = "ludo" | "domino" | "xo";
+export type CanvasGameId = "ludo" | "domino" | "xo" | "billiards";
 
 interface CanvasGameStageProps {
   visible: boolean;
@@ -11,6 +12,9 @@ interface CanvasGameStageProps {
 }
 
 function buildGameHtml(initialGame: CanvasGameId): string {
+  if (initialGame === "billiards") {
+    return buildBilliardsHtml({ mode: "bot" });
+  }
   return `<!doctype html>
 <html lang="ar" dir="rtl">
 <head>
@@ -558,6 +562,7 @@ resetGame();
 }
 
 export default function CanvasGameStage({ visible, gameId, onClose }: CanvasGameStageProps) {
+  const gameHtml = useMemo(() => buildGameHtml(gameId), [gameId]);
   if (!visible) return null;
   return (
     <Modal visible={visible} animationType="fade" presentationStyle="fullScreen" statusBarTranslucent onRequestClose={onClose}>
@@ -565,14 +570,30 @@ export default function CanvasGameStage({ visible, gameId, onClose }: CanvasGame
         <WebView
           key={gameId}
           originWhitelist={["*"]}
-          source={{ html: buildGameHtml(gameId), baseUrl: "https://shahinaz.local" }}
+          source={{ html: gameHtml, baseUrl: "https://shahinaz.local" }}
           style={styles.web}
           javaScriptEnabled
           domStorageEnabled
           androidLayerType="hardware"
+          allowsInlineMediaPlayback
+          scrollEnabled={false}
+          bounces={false}
+          overScrollMode="never"
           mediaPlaybackRequiresUserAction={false}
           onMessage={(e) => {
-            if (e.nativeEvent.data === "CLOSE") onClose();
+            const raw = e.nativeEvent.data;
+            if (raw === "CLOSE") {
+              onClose();
+              return;
+            }
+            try {
+              const parsed = JSON.parse(raw);
+              if (parsed?.type === "CLOSE" || parsed?.type === "FORFEIT") {
+                onClose();
+              }
+            } catch {
+              // ignore non-JSON messages
+            }
           }}
         />
       </View>
