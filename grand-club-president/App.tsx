@@ -1,0 +1,278 @@
+import React, { useEffect, useState } from "react";
+import {
+  Alert,
+  Modal,
+  Platform,
+  SafeAreaView,
+  StatusBar,
+  StyleSheet,
+  Text,
+  TouchableOpacity,
+  View,
+} from "react-native";
+import { StatusBar as ExpoStatusBar } from "expo-status-bar";
+import * as Updates from "expo-updates";
+import MainMenuScreen from "./src/screens/MainMenuScreen";
+import ClubSelectScreen from "./src/screens/ClubSelectScreen";
+import DashboardScreen from "./src/screens/DashboardScreen";
+import SquadScreen from "./src/screens/SquadScreen";
+import TransfersScreen from "./src/screens/TransfersScreen";
+import FacilitiesScreen from "./src/screens/FacilitiesScreen";
+import LeagueScreen from "./src/screens/LeagueScreen";
+import {
+  advanceCareerDays,
+  buyPlayerFromMarket,
+  createNewCareer,
+  hireCoachFromMarket,
+  loadCareerFromStorage,
+  saveCareerToStorage,
+  sellPlayerFromSquad,
+  startNextSeason,
+  upgradeFacility,
+} from "./src/engine/gameEngine";
+import { t } from "./src/i18n";
+import type { CareerState, FacilityLevels, MainTab } from "./src/types/game";
+
+type AppRoute = "menu" | "selectClub" | "game";
+
+export default function App() {
+  const [route, setRoute] = useState<AppRoute>("menu");
+  const [career, setCareer] = useState<CareerState | null>(null);
+  const [activeTab, setActiveTab] = useState<MainTab>("dashboard");
+  const [transferSubTab, setTransferSubTab] = useState<"players" | "coaches">("players");
+  const [settingsOpen, setSettingsOpen] = useState(false);
+
+  useEffect(() => {
+    loadCareerFromStorage().then((saved) => {
+      if (saved) setCareer(saved);
+    });
+
+    if (!__DEV__ && Platform.OS !== "web") {
+      (async () => {
+        try {
+          const check = await Updates.checkForUpdateAsync();
+          if (check.isAvailable) {
+            await Updates.fetchUpdateAsync();
+            await Updates.reloadAsync();
+          }
+        } catch {
+          // ignore offline or dev OTA errors
+        }
+      })();
+    }
+  }, []);
+
+  const commitCareer = (next: CareerState) => {
+    setCareer(next);
+    saveCareerToStorage(next);
+  };
+
+  const handleSelectClub = (clubId: string) => {
+    const fresh = createNewCareer(clubId);
+    commitCareer(fresh);
+    setActiveTab("dashboard");
+    setRoute("game");
+  };
+
+  const handleAdvance = (days: number) => {
+    if (!career) return;
+    commitCareer(advanceCareerDays(career, days));
+  };
+
+  const handleNextSeason = () => {
+    if (!career) return;
+    commitCareer(startNextSeason(career));
+  };
+
+  const handleBuyPlayer = (playerId: string) => {
+    if (!career) return;
+    const res = buyPlayerFromMarket(career, playerId);
+    if (res.error) Alert.alert("تنبيه", res.error);
+    else commitCareer(res.state);
+  };
+
+  const handleSellPlayer = (playerId: string) => {
+    if (!career) return;
+    const res = sellPlayerFromSquad(career, playerId);
+    if (res.error) Alert.alert("تنبيه", res.error);
+    else commitCareer(res.state);
+  };
+
+  const handleHireCoach = (coachId: string) => {
+    if (!career) return;
+    const res = hireCoachFromMarket(career, coachId);
+    if (res.error) Alert.alert("تنبيه", res.error);
+    else commitCareer(res.state);
+  };
+
+  const handleUpgradeFacility = (key: keyof FacilityLevels) => {
+    if (!career) return;
+    const res = upgradeFacility(career, key);
+    if (res.error) Alert.alert("تنبيه", res.error);
+    else commitCareer(res.state);
+  };
+
+  const TABS: { id: MainTab; emoji: string; label: string }[] = [
+    { id: "dashboard", emoji: "🏛️", label: t.tabs.dashboard },
+    { id: "squad", emoji: "👥", label: t.tabs.squad },
+    { id: "transfers", emoji: "💼", label: t.tabs.transfers },
+    { id: "facilities", emoji: "🏟️", label: t.tabs.facilities },
+    { id: "league", emoji: "🏆", label: t.tabs.league },
+  ];
+
+  return (
+    <SafeAreaView style={styles.safe}>
+      <ExpoStatusBar style="light" />
+      {route === "menu" && (
+        <MainMenuScreen
+          savedCareer={career}
+          onContinue={() => setRoute("game")}
+          onNewCareer={() => setRoute("selectClub")}
+          onOpenSettings={() => setSettingsOpen(true)}
+        />
+      )}
+
+      {route === "selectClub" && (
+        <ClubSelectScreen
+          onBack={() => setRoute("menu")}
+          onSelectClub={handleSelectClub}
+        />
+      )}
+
+      {route === "game" && career && (
+        <View style={styles.gameShell}>
+          <View style={styles.screenArea}>
+            {activeTab === "dashboard" && (
+              <DashboardScreen
+                career={career}
+                onAdvance={handleAdvance}
+                onStartNextSeason={handleNextSeason}
+                onBackToMenu={() => setRoute("menu")}
+              />
+            )}
+            {activeTab === "squad" && (
+              <SquadScreen
+                career={career}
+                onSellPlayer={handleSellPlayer}
+                onGoToCoachMarket={() => {
+                  setTransferSubTab("coaches");
+                  setActiveTab("transfers");
+                }}
+              />
+            )}
+            {activeTab === "transfers" && (
+              <TransfersScreen
+                career={career}
+                initialSubTab={transferSubTab}
+                onBuyPlayer={handleBuyPlayer}
+                onHireCoach={handleHireCoach}
+              />
+            )}
+            {activeTab === "facilities" && (
+              <FacilitiesScreen career={career} onUpgrade={handleUpgradeFacility} />
+            )}
+            {activeTab === "league" && <LeagueScreen career={career} />}
+          </View>
+
+          {/* Bottom Executive Tab Bar */}
+          <View style={styles.tabBar}>
+            {TABS.map((tab) => {
+              const active = activeTab === tab.id;
+              return (
+                <TouchableOpacity
+                  key={tab.id}
+                  activeOpacity={0.8}
+                  onPress={() => {
+                    if (tab.id === "transfers") setTransferSubTab("players");
+                    setActiveTab(tab.id);
+                  }}
+                  style={[styles.tabItem, active && styles.tabItemActive]}
+                >
+                  <Text style={styles.tabEmoji}>{tab.emoji}</Text>
+                  <Text style={[styles.tabLabel, active && styles.tabLabelActive]}>
+                    {tab.label}
+                  </Text>
+                </TouchableOpacity>
+              );
+            })}
+          </View>
+        </View>
+      )}
+
+      {/* Settings & Language Modal */}
+      <Modal visible={settingsOpen} transparent animationType="fade" onRequestClose={() => setSettingsOpen(false)}>
+        <View style={styles.modalOverlay}>
+          <View style={styles.modalCard}>
+            <Text style={styles.modalTitle}>⚙️ الإعدادات واللغة</Text>
+            <View style={styles.langRow}>
+              <Text style={styles.langActive}>✅ العربية (مفعّلة)</Text>
+              <Text style={styles.langSoon}>🇬🇧 English (قريباً)</Text>
+              <Text style={styles.langSoon}>🇫🇷 Français (قريباً)</Text>
+              <Text style={styles.langSoon}>🇪🇸 Español (قريباً)</Text>
+            </View>
+            <TouchableOpacity onPress={() => setSettingsOpen(false)} style={styles.modalCloseBtn}>
+              <Text style={styles.modalCloseText}>إغلاق</Text>
+            </TouchableOpacity>
+          </View>
+        </View>
+      </Modal>
+    </SafeAreaView>
+  );
+}
+
+const styles = StyleSheet.create({
+  safe: {
+    flex: 1,
+    backgroundColor: "#070B14",
+    paddingTop: Platform.OS === "android" ? (StatusBar.currentHeight ?? 28) : 0,
+  },
+  gameShell: { flex: 1, backgroundColor: "#070B14" },
+  screenArea: { flex: 1 },
+  tabBar: {
+    flexDirection: "row-reverse",
+    backgroundColor: "#0B1222",
+    borderTopWidth: 1,
+    borderTopColor: "rgba(245,196,81,0.25)",
+    paddingVertical: 7,
+    paddingHorizontal: 6,
+  },
+  tabItem: {
+    flex: 1,
+    alignItems: "center",
+    justifyContent: "center",
+    paddingVertical: 4,
+    borderRadius: 10,
+  },
+  tabItemActive: { backgroundColor: "rgba(245,196,81,0.16)" },
+  tabEmoji: { fontSize: 18 },
+  tabLabel: { color: "#94A3B8", fontWeight: "800", fontSize: 10.5, marginTop: 2 },
+  tabLabelActive: { color: "#FDE68A", fontWeight: "900" },
+  modalOverlay: {
+    flex: 1,
+    backgroundColor: "rgba(0,0,0,0.72)",
+    alignItems: "center",
+    justifyContent: "center",
+    padding: 20,
+  },
+  modalCard: {
+    width: "100%",
+    maxWidth: 340,
+    backgroundColor: "#0F172A",
+    borderRadius: 20,
+    padding: 18,
+    borderWidth: 1.5,
+    borderColor: "#F5C451",
+    gap: 12,
+  },
+  modalTitle: { color: "#FDE68A", fontWeight: "900", fontSize: 17, textAlign: "center" },
+  langRow: { gap: 8, alignItems: "flex-end" },
+  langActive: { color: "#34D399", fontWeight: "900", fontSize: 13.5 },
+  langSoon: { color: "#64748B", fontWeight: "700", fontSize: 12.5 },
+  modalCloseBtn: {
+    backgroundColor: "#F5C451",
+    borderRadius: 12,
+    paddingVertical: 11,
+    alignItems: "center",
+  },
+  modalCloseText: { color: "#090B10", fontWeight: "900", fontSize: 14 },
+});

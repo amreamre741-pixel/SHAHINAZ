@@ -1,0 +1,41 @@
+name: Grand Club President — Auto OTA Update
+
+on:
+  push:
+    branches:
+      - main
+    paths:
+      - "grand-club-president/src/**"
+      - "grand-club-president/assets/**"
+      - "grand-club-president/App.tsx"
+      - "grand-club-president/app.json"
+      - "grand-club-president/package.json"
+  workflow_dispatch:
+
+jobs:
+  gcp-ota-update:
+    name: Publish Grand Club President EAS OTA Update (preview)
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: grand-club-president
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+
+      - name: Setup Expo and EAS CLI
+        uses: expo/expo-github-action@v8
+        with:
+          eas-version: latest
+          token: ${{ secrets.EXPO_TOKEN }}
+
+      - name: Install dependencies
+        run: npm ci || npm install
+
+      - name: Publish EAS OTA Update (preview)
+        run: eas update --channel preview --message "${{ github.event.head_commit.message || 'Grand Club President OTA Update' }}" --non-interactive

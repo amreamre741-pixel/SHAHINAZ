@@ -1,0 +1,44 @@
+{
+  "expo": {
+    "name": "Grand Club President",
+    "slug": "grand-club-president",
+    "owner": "shahinaz-1994",
+    "version": "1.0.0",
+    "orientation": "portrait",
+    "userInterfaceStyle": "dark",
+    "scheme": "grandclubpresident",
+    "icon": "./assets/icon.png",
+    "splash": {
+      "image": "./assets/icon.png",
+      "resizeMode": "contain",
+      "backgroundColor": "#070B14"
+    },
+    "runtimeVersion": {
+      "policy": "appVersion"
+    },
+    "updates": {
+      "enabled": true,
+      "checkAutomatically": "ON_LOAD",
+      "fallbackToCacheTimeout": 0
+    },
+    "platforms": ["android", "ios", "web"],
+    "android": {
+      "package": "com.grandclubpresident.app",
+      "versionCode": 1,
+      "adaptiveIcon": {
+        "foregroundImage": "./assets/icon.png",
+        "backgroundColor": "#070B14"
+      }
+    },
+    "ios": {
+      "bundleIdentifier": "com.grandclubpresident.app",
+      "supportsTablet": false
+    },
+    "web": {
+      "bundler": "metro"
+    },
+    "extra": {
+      "supportsRTL": true
+    }
+  }
+}
