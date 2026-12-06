@@ -16,48 +16,61 @@ const BILLIARDS_HTML_TEMPLATE = `<!doctype html>
 <style>
   *{box-sizing:border-box;margin:0;padding:0;-webkit-tap-highlight-color:transparent;user-select:none;-webkit-user-select:none}
   html,body{height:100%;width:100%;overflow:hidden;background:#050811;color:#fff;font-family:system-ui,-apple-system,"Noto Sans Arabic","Cairo",Tahoma,sans-serif;touch-action:none}
-  .app{display:flex;flex-direction:column;height:100%;width:100%;padding:calc(6px + env(safe-area-inset-top)) 6px calc(6px + env(safe-area-inset-bottom));background:radial-gradient(circle at 50% 28%,#141e33 0%,#050811 78%)}
+  .app{display:flex;flex-direction:column;height:100%;width:100%;padding:calc(4px + env(safe-area-inset-top)) 4px calc(5px + env(safe-area-inset-bottom));background:radial-gradient(circle at 50% 26%,#141e33 0%,#050811 78%)}
 
   /* Top VIP Scoreboard */
-  .topBar{display:flex;align-items:center;justify-content:space-between;gap:5px;padding-bottom:6px;flex-shrink:0}
-  .pCard{flex:1;min-width:0;background:rgba(15,23,42,.88);border:1.5px solid rgba(148,163,184,.25);border-radius:12px;padding:4px 7px;display:flex;flex-direction:column;gap:3px;transition:border-color .2s,box-shadow .2s}
-  .pCard.active{border-color:#F5C451;box-shadow:0 0 12px rgba(245,196,81,.38);background:rgba(30,24,10,.92)}
+  .topBar{display:flex;align-items:center;justify-content:space-between;gap:5px;padding-bottom:5px;flex-shrink:0}
+  .pCard{flex:1;min-width:0;background:rgba(15,23,42,.9);border:1.5px solid rgba(148,163,184,.25);border-radius:12px;padding:4px 7px;display:flex;flex-direction:column;gap:3px;transition:border-color .2s,box-shadow .2s}
+  .pCard.active{border-color:#F5C451;box-shadow:0 0 12px rgba(245,196,81,.4);background:rgba(30,24,10,.94)}
   .pRow{display:flex;align-items:center;justify-content:space-between;gap:4px}
   .pName{font-size:11px;font-weight:900;color:#f8fafc;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
   .pGrp{font-size:9.5px;font-weight:800;padding:1px 6px;border-radius:999px;background:rgba(255,255,255,.08);color:#fde68a;flex-shrink:0}
   .tray{display:flex;align-items:center;gap:2.5px;min-height:13px;overflow:hidden}
-  .miniBall{width:11px;height:11px;border-radius:50%;border:1px solid rgba(255,255,255,.55);display:inline-flex;align-items:center;justify-content:center;font-size:6.5px;font-weight:900;color:#0f172a;flex-shrink:0;box-shadow:inset -1px -1px 2px rgba(0,0,0,.45)}
+  .miniBall{width:11px;height:11px;border-radius:50%;border:1px solid rgba(255,255,255,.6);display:inline-flex;align-items:center;justify-content:center;font-size:6.5px;font-weight:900;color:#0f172a;flex-shrink:0;box-shadow:inset -1px -1px 2px rgba(0,0,0,.45)}
   .miniBall.ghost{opacity:.18;border-style:dashed}
 
-  .ctrlCluster{display:flex;flex-direction:column;align-items:center;gap:4px;flex-shrink:0}
+  .ctrlCluster{display:flex;flex-direction:column;align-items:center;gap:3px;flex-shrink:0}
   .ctrlBtns{display:flex;gap:4px;align-items:center}
-  .icoBtn{height:28px;min-width:28px;padding:0 7px;border-radius:999px;border:1px solid rgba(255,255,255,.18);background:rgba(15,23,42,.9);color:#f8fafc;font-size:12px;font-weight:900;display:inline-flex;align-items:center;justify-content:center;cursor:pointer}
+  .icoBtn{height:27px;min-width:27px;padding:0 6px;border-radius:999px;border:1px solid rgba(255,255,255,.18);background:rgba(15,23,42,.92);color:#f8fafc;font-size:12px;font-weight:900;display:inline-flex;align-items:center;justify-content:center;cursor:pointer}
   .icoBtn.exit{border-color:rgba(239,68,68,.55);background:rgba(127,29,29,.65);color:#fecaca}
-  .potTag{font-size:9.5px;font-weight:900;color:#34d399;background:rgba(6,78,59,.55);border:1px solid rgba(52,211,153,.4);border-radius:999px;padding:1px 7px;white-space:nowrap}
+  .potTag{font-size:9.5px;font-weight:900;color:#34d399;background:rgba(6,78,59,.58);border:1px solid rgba(52,211,153,.42);border-radius:999px;padding:1px 7px;white-space:nowrap}
 
-  /* Main Arena Row (Table Canvas + Side Cue Power Gauge) */
-  .arenaRow{flex:1;min-height:0;display:flex;align-items:stretch;gap:6px;position:relative;direction:ltr}
+  /* Main Arena Row (Table Canvas + Ergonomic Side Rail) */
+  .arenaRow{flex:1;min-height:0;display:flex;align-items:stretch;gap:4px;position:relative;direction:ltr}
   .tableWrap{flex:1;min-width:0;min-height:0;display:flex;align-items:center;justify-content:center;position:relative}
   canvas#poolCanvas{display:block;max-width:100%;max-height:100%;border-radius:16px;box-shadow:0 18px 46px rgba(0,0,0,.85);touch-action:none}
 
-  /* Side Power Pull Gauge & Spin/Fine Controls */
-  .sideRail{width:48px;flex-shrink:0;display:flex;flex-direction:column;align-items:center;justify-content:space-between;padding:4px 0;gap:6px;direction:rtl}
-  .spinBtn{width:42px;height:42px;border-radius:50%;border:2px solid #F5C451;background:radial-gradient(circle at 35% 30%,#ffffff,#e2e8f0 68%,#94a3b8);position:relative;box-shadow:0 4px 12px rgba(0,0,0,.6);cursor:pointer;flex-shrink:0}
+  /* Ergonomic Side Rail: Spin Ball + Fine-Aim Roller + Micro Nudge + Compact Power Bar */
+  .sideRail{width:48px;flex-shrink:0;display:flex;flex-direction:column;align-items:center;justify-content:flex-end;padding:3px 0 4px;gap:7px;direction:rtl}
+  .spinBtn{width:42px;height:42px;border-radius:50%;border:2px solid #F5C451;background:radial-gradient(circle at 35% 30%,#ffffff,#e2e8f0 68%,#94a3b8);position:relative;box-shadow:0 4px 12px rgba(0,0,0,.6);cursor:pointer;flex-shrink:0;margin-bottom:auto}
   .spinBtnDot{width:10px;height:10px;border-radius:50%;background:#dc2626;border:1.5px solid #fff;position:absolute;left:50%;top:50%;transform:translate(-50%,-50%)}
-  .nudgeCol{display:flex;gap:3px}
-  .nudgeBtn{width:20px;height:24px;border-radius:6px;border:1px solid rgba(255,255,255,.22);background:rgba(15,23,42,.92);color:#fde68a;font-size:11px;font-weight:900;display:flex;align-items:center;justify-content:center;cursor:pointer}
-  .nudgeBtn:active{transform:scale(.9)}
 
-  .powerWrap{flex:1;min-height:150px;width:42px;background:rgba(9,14,26,.92);border:1.5px solid rgba(245,196,81,.4);border-radius:21px;padding:6px 4px;display:flex;flex-direction:column;align-items:center;position:relative;touch-action:none;box-shadow:inset 0 0 14px rgba(0,0,0,.75)}
-  .powerPct{font-size:9.5px;font-weight:900;color:#fde68a;margin-bottom:3px;min-height:13px}
+  /* Knurled Fine-Aim Precision Roller */
+  .fineWheel{width:42px;height:108px;border-radius:14px;border:1.5px solid rgba(245,196,81,.48);background:linear-gradient(90deg,#0f172a 0%,#1e293b 35%,#334155 50%,#1e293b 65%,#0f172a 100%);position:relative;overflow:hidden;touch-action:none;box-shadow:inset 0 0 12px rgba(0,0,0,.85),0 4px 12px rgba(0,0,0,.5);display:flex;flex-direction:column;align-items:center;justify-content:center;flex-shrink:0;cursor:ns-resize}
+  .fineWheelLines{position:absolute;inset:14px 3px 6px;border-radius:8px;background-image:repeating-linear-gradient(180deg,rgba(255,255,255,.26) 0px,rgba(255,255,255,.26) 2px,rgba(0,0,0,.45) 2px,rgba(0,0,0,.45) 9px);background-position-y:0px;opacity:.9;pointer-events:none}
+  .fineWheelTag{position:relative;z-index:2;font-size:8px;font-weight:900;color:#fde68a;background:rgba(5,8,17,.88);padding:1px 5px;border-radius:6px;border:1px solid rgba(245,196,81,.35);margin-bottom:auto;margin-top:3px;pointer-events:none}
+  .fineWheelNeedle{position:absolute;left:2px;right:2px;top:54%;height:2px;background:#f5c451;box-shadow:0 0 6px #f5c451;pointer-events:none;z-index:2}
+  .fineWheel.disabled{opacity:.38}
+
+  .nudgeCol{display:flex;gap:3px;flex-shrink:0}
+  .nudgeBtn{width:22px;height:24px;border-radius:7px;border:1px solid rgba(255,255,255,.22);background:rgba(15,23,42,.95);color:#fde68a;font-size:11px;font-weight:900;display:flex;align-items:center;justify-content:center;cursor:pointer;touch-action:none}
+  .nudgeBtn:active{transform:scale(.9);border-color:#F5C451}
+
+  .powerWrap{height:270px;max-height:44vh;flex:0 0 auto;width:44px;background:rgba(9,14,26,.94);border:1.5px solid rgba(245,196,81,.48);border-radius:22px;padding:6px 4px;display:flex;flex-direction:column;align-items:center;position:relative;touch-action:none;box-shadow:inset 0 0 14px rgba(0,0,0,.78);transition:border-color .15s,background .15s}
+  .powerWrap.cancel{border-color:#ef4444;background:rgba(69,10,10,.88)}
+  .powerPct{font-size:9.5px;font-weight:900;color:#fde68a;margin-bottom:4px;min-height:13px;white-space:nowrap}
+  .powerWrap.cancel .powerPct{color:#fca5a5}
   .powerTrack{flex:1;width:14px;border-radius:9px;background:#0f172a;border:1px solid rgba(255,255,255,.14);position:relative;overflow:hidden}
   .powerFill{position:absolute;left:0;right:0;top:0;height:0%;background:linear-gradient(180deg,#22c55e,#eab308,#ef4444);border-radius:9px}
-  .cueThumb{position:absolute;left:50%;top:22px;transform:translateX(-50%);width:32px;height:44px;border-radius:10px;background:linear-gradient(90deg,#78350f,#d97706,#92400e);border:2px solid #fde68a;box-shadow:0 4px 12px rgba(0,0,0,.7);display:flex;flex-direction:column;align-items:center;justify-content:center;gap:3px;pointer-events:none}
-  .cueThumb span{display:block;width:16px;height:2.5px;border-radius:2px;background:#fef3c7}
+  .cueThumb{position:absolute;left:50%;top:22px;transform:translateX(-50%);width:30px;height:52px;border-radius:10px;background:rgba(15,23,42,.96);border:1.5px solid #fde68a;box-shadow:0 4px 12px rgba(0,0,0,.75);display:flex;flex-direction:column;align-items:center;justify-content:center;pointer-events:none;overflow:hidden}
+  .miniCueTip{width:7px;height:5px;background:#2563eb;border-radius:2px 2px 0 0}
+  .miniCueFerrule{width:7px;height:5px;background:#f8fafc}
+  .miniCueShaft{width:8px;height:14px;background:linear-gradient(90deg,#fde68a,#d97706)}
+  .miniCueWrap{width:10px;height:16px;background:linear-gradient(90deg,#1e293b,#090d16);border-top:2px solid #f5c451;border-radius:0 0 3px 3px}
   .powerWrap.disabled{opacity:.38}
 
   /* Spin Popover */
-  .spinPop{position:absolute;right:56px;top:6px;width:168px;background:rgba(15,23,42,.97);border:2px solid #F5C451;border-radius:16px;padding:10px;z-index:30;display:none;flex-direction:column;align-items:center;gap:8px;box-shadow:0 14px 36px rgba(0,0,0,.8);direction:rtl}
+  .spinPop{position:absolute;right:54px;top:8px;width:168px;background:rgba(15,23,42,.97);border:2px solid #F5C451;border-radius:16px;padding:10px;z-index:30;display:none;flex-direction:column;align-items:center;gap:8px;box-shadow:0 14px 36px rgba(0,0,0,.8);direction:rtl}
   .spinPop.open{display:flex}
   .spinPad{width:108px;height:108px;border-radius:50%;background:radial-gradient(circle at 35% 30%,#ffffff,#e2e8f0 70%,#94a3b8);border:2px solid #475569;position:relative;touch-action:none;box-shadow:inset -6px -6px 14px rgba(0,0,0,.25)}
   .spinPadCrossH{position:absolute;left:8px;right:8px;top:50%;height:1px;background:rgba(15,23,42,.2)}
@@ -67,8 +80,8 @@ const BILLIARDS_HTML_TEMPLATE = `<!doctype html>
 
   /* Floating Callout & Bottom Bar */
   .callout{position:absolute;top:14px;left:50%;transform:translateX(-50%);background:linear-gradient(135deg,rgba(245,196,81,.96),rgba(217,119,6,.96));color:#090b10;padding:5px 14px;border-radius:999px;font-size:12px;font-weight:900;box-shadow:0 6px 18px rgba(0,0,0,.55);z-index:20;display:none;white-space:nowrap}
-  .botBar{flex-shrink:0;padding-top:5px;display:flex;flex-direction:column;gap:4px}
-  .statusLine{display:flex;align-items:center;justify-content:space-between;gap:6px;background:rgba(15,23,42,.9);border:1px solid rgba(245,196,81,.26);border-radius:11px;padding:5px 10px}
+  .botBar{flex-shrink:0;padding-top:4px;display:flex;flex-direction:column;gap:4px}
+  .statusLine{display:flex;align-items:center;justify-content:space-between;gap:6px;background:rgba(15,23,42,.92);border:1px solid rgba(245,196,81,.26);border-radius:11px;padding:5px 10px}
   .statusText{font-size:11.5px;font-weight:900;color:#fde68a;flex:1;text-align:right;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
   .chatToggle{padding:3px 9px;border-radius:999px;border:1px solid rgba(56,189,248,.45);background:rgba(56,189,248,.16);color:#bae6fd;font-size:10.5px;font-weight:900;cursor:pointer;flex-shrink:0}
   .placeConfirmBtn{padding:4px 10px;border-radius:999px;border:none;background:linear-gradient(135deg,#34d399,#059669);color:#042f2e;font-size:10.5px;font-weight:900;cursor:pointer;display:none;flex-shrink:0}
@@ -142,14 +155,27 @@ const BILLIARDS_HTML_TEMPLATE = `<!doctype html>
       <button class="spinBtn" id="btnSpin" aria-label="نقطة الضرب والسبين">
         <span class="spinBtnDot" id="spinBtnDot"></span>
       </button>
+
+      <div class="fineWheel" id="fineWheel" aria-label="عجلة التصويب الدقيق">
+        <div class="fineWheelTag">دقيق</div>
+        <div class="fineWheelLines" id="fineWheelLines"></div>
+        <div class="fineWheelNeedle"></div>
+      </div>
+
       <div class="nudgeCol">
         <button class="nudgeBtn" id="btnNudgeL" title="توجيه دقيق يسار">◀</button>
         <button class="nudgeBtn" id="btnNudgeR" title="توجيه دقيق يمين">▶</button>
       </div>
+
       <div class="powerWrap" id="powerWrap" aria-label="مؤشر قوة الضربة">
         <div class="powerPct" id="powerPct">اسحب</div>
         <div class="powerTrack"><div class="powerFill" id="powerFill"></div></div>
-        <div class="cueThumb" id="cueThumb"><span></span><span></span><span></span></div>
+        <div class="cueThumb" id="cueThumb">
+          <div class="miniCueTip"></div>
+          <div class="miniCueFerrule"></div>
+          <div class="miniCueShaft"></div>
+          <div class="miniCueWrap"></div>
+        </div>
       </div>
     </div>
 
@@ -167,7 +193,7 @@ const BILLIARDS_HTML_TEMPLATE = `<!doctype html>
 
   <div class="botBar">
     <div class="statusLine">
-      <span class="statusText" id="statusText">🎱 الكرة جاهزة للكسر! وجّه العصا واسحب القوة</span>
+      <span class="statusText" id="statusText">🎱 الكرة جاهزة للكسر! اسحب العجلة للتصويب واسحب العصا للقوة</span>
       <button class="placeConfirmBtn" id="btnConfirmCue">تموضع ✓</button>
       <button class="chatToggle" id="btnChatToggle">💬 دردشة</button>
     </div>
@@ -194,29 +220,30 @@ const BILLIARDS_HTML_TEMPLATE = `<!doctype html>
   var CFG = __BILLIARDS_CONFIG__;
   var TABLE_W = 480;
   var TABLE_H = 900;
-  var RAIL = 52;
+  var RAIL = 40;
   var LOG_W = TABLE_W + RAIL * 2;
   var LOG_H = TABLE_H + RAIL * 2;
   var BALL_R = 15.5;
-  var MAX_SHOT_SPEED = 1480;
+  var MAX_SHOT_SPEED = 1640;
   var DT = 1 / 240;
+  var MAX_STEPS = 2800;
 
   var POCKETS = [
-    { x: 8, y: 8, r: 28 },
-    { x: TABLE_W - 8, y: 8, r: 28 },
-    { x: -3, y: TABLE_H / 2, r: 27 },
-    { x: TABLE_W + 3, y: TABLE_H / 2, r: 27 },
-    { x: 8, y: TABLE_H - 8, r: 28 },
-    { x: TABLE_W - 8, y: TABLE_H - 8, r: 28 }
+    { x: 8, y: 8, r: 30 },
+    { x: TABLE_W - 8, y: 8, r: 30 },
+    { x: -2, y: TABLE_H / 2, r: 29 },
+    { x: TABLE_W + 2, y: TABLE_H / 2, r: 29 },
+    { x: 8, y: TABLE_H - 8, r: 30 },
+    { x: TABLE_W - 8, y: TABLE_H - 8, r: 30 }
   ];
 
   var JAW_KNUCKLES = [
-    { x: 42, y: 0, r: 4.5 }, { x: 0, y: 42, r: 4.5 },
-    { x: TABLE_W - 42, y: 0, r: 4.5 }, { x: TABLE_W, y: 42, r: 4.5 },
-    { x: 0, y: TABLE_H / 2 - 26, r: 4.5 }, { x: 0, y: TABLE_H / 2 + 26, r: 4.5 },
-    { x: TABLE_W, y: TABLE_H / 2 - 26, r: 4.5 }, { x: TABLE_W, y: TABLE_H / 2 + 26, r: 4.5 },
-    { x: 42, y: TABLE_H, r: 4.5 }, { x: 0, y: TABLE_H - 42, r: 4.5 },
-    { x: TABLE_W - 42, y: TABLE_H, r: 4.5 }, { x: TABLE_W, y: TABLE_H - 42, r: 4.5 }
+    { x: 46, y: 0, r: 4.5 }, { x: 0, y: 46, r: 4.5 },
+    { x: TABLE_W - 46, y: 0, r: 4.5 }, { x: TABLE_W, y: 46, r: 4.5 },
+    { x: 0, y: TABLE_H / 2 - 28, r: 4.5 }, { x: 0, y: TABLE_H / 2 + 28, r: 4.5 },
+    { x: TABLE_W, y: TABLE_H / 2 - 28, r: 4.5 }, { x: TABLE_W, y: TABLE_H / 2 + 28, r: 4.5 },
+    { x: 46, y: TABLE_H, r: 4.5 }, { x: 0, y: TABLE_H - 46, r: 4.5 },
+    { x: TABLE_W - 46, y: TABLE_H, r: 4.5 }, { x: TABLE_W, y: TABLE_H - 46, r: 4.5 }
   ];
 
   var BALL_COLORS = {
@@ -237,6 +264,14 @@ const BILLIARDS_HTML_TEMPLATE = `<!doctype html>
   var audioCtx = null;
   var lastBallSoundMs = 0;
   var lastRailSoundMs = 0;
+  var rollGain = null;
+  var rollStarted = false;
+
+  function normalizeAngle(a) {
+    while (a > Math.PI) a -= Math.PI * 2;
+    while (a < -Math.PI) a += Math.PI * 2;
+    return a;
+  }
 
   function postRN(obj) {
     if (window.ReactNativeWebView && window.ReactNativeWebView.postMessage) {
@@ -257,6 +292,31 @@ const BILLIARDS_HTML_TEMPLATE = `<!doctype html>
         audioCtx = new Ctx();
       }
       if (audioCtx.state === "suspended") audioCtx.resume();
+      if (!rollStarted && audioCtx) {
+        rollStarted = true;
+        var len = Math.floor(audioCtx.sampleRate * 1.5);
+        var buf = audioCtx.createBuffer(1, len, audioCtx.sampleRate);
+        var ch = buf.getChannelData(0);
+        var last = 0;
+        for (var i = 0; i < len; i++) {
+          var w = Math.random() * 2 - 1;
+          last = (last + 0.045 * w) / 1.045;
+          ch[i] = last * 2.2;
+        }
+        var src = audioCtx.createBufferSource();
+        src.buffer = buf;
+        src.loop = true;
+        var flt = audioCtx.createBiquadFilter();
+        flt.type = "bandpass";
+        flt.frequency.setValueAtTime(240, audioCtx.currentTime);
+        flt.Q.setValueAtTime(0.7, audioCtx.currentTime);
+        rollGain = audioCtx.createGain();
+        rollGain.gain.setValueAtTime(0, audioCtx.currentTime);
+        src.connect(flt);
+        flt.connect(rollGain);
+        rollGain.connect(audioCtx.destination);
+        src.start(0);
+      }
       return audioCtx;
     } catch (e) {
       return null;
@@ -287,31 +347,53 @@ const BILLIARDS_HTML_TEMPLATE = `<!doctype html>
   }
 
   var SFX = {
+    updateRoll: function(totalSpeed) {
+      if (!rollGain || !audioCtx) return;
+      var target = (muted || !isSimulating || totalSpeed < 20)
+        ? 0
+        : Math.min(0.065, (totalSpeed / 2200) * 0.065);
+      try {
+        rollGain.gain.setTargetAtTime(target, audioCtx.currentTime, 0.04);
+      } catch (e) {}
+    },
+    tick: function(vol) {
+      if (muted) return;
+      var ctx = unlockAudio(); if (!ctx) return;
+      var now = ctx.currentTime;
+      var amp = Math.max(0.02, Math.min(0.18, (vol || 0.4) * 0.14));
+      var o = ctx.createOscillator(), g = ctx.createGain();
+      o.type = "sine";
+      o.frequency.setValueAtTime(1650 + (vol || 0.4) * 450, now);
+      o.frequency.exponentialRampToValueAtTime(620, now + 0.016);
+      g.gain.setValueAtTime(amp, now);
+      g.gain.exponentialRampToValueAtTime(0.0008, now + 0.018);
+      o.connect(g); g.connect(ctx.destination);
+      o.start(now); o.stop(now + 0.02);
+    },
     strike: function(power) {
       if (muted) return;
       var ctx = unlockAudio(); if (!ctx) return;
       var now = ctx.currentTime;
-      var amp = Math.min(0.6, 0.2 + power * 0.42);
-      // Warm maple cue shaft thump + leather tip snap
+      var amp = Math.min(0.62, 0.22 + power * 0.42);
       var o = ctx.createOscillator(), g = ctx.createGain();
       o.type = "triangle";
-      o.frequency.setValueAtTime(210 + power * 90, now);
-      o.frequency.exponentialRampToValueAtTime(68, now + 0.065);
+      o.frequency.setValueAtTime(220 + power * 95, now);
+      o.frequency.exponentialRampToValueAtTime(65, now + 0.068);
       g.gain.setValueAtTime(amp, now);
-      g.gain.exponentialRampToValueAtTime(0.001, now + 0.07);
+      g.gain.exponentialRampToValueAtTime(0.001, now + 0.072);
       o.connect(g); g.connect(ctx.destination);
-      o.start(now); o.stop(now + 0.075);
+      o.start(now); o.stop(now + 0.078);
 
       var o2 = ctx.createOscillator(), g2 = ctx.createGain();
       o2.type = "sine";
-      o2.frequency.setValueAtTime(2350 + power * 700, now);
-      o2.frequency.exponentialRampToValueAtTime(1100, now + 0.025);
-      g2.gain.setValueAtTime(amp * 0.45, now);
+      o2.frequency.setValueAtTime(2400 + power * 750, now);
+      o2.frequency.exponentialRampToValueAtTime(1120, now + 0.025);
+      g2.gain.setValueAtTime(amp * 0.46, now);
       g2.gain.exponentialRampToValueAtTime(0.001, now + 0.028);
       o2.connect(g2); g2.connect(ctx.destination);
       o2.start(now); o2.stop(now + 0.03);
 
-      playNoise(0.025, "bandpass", 2800, 1.4, amp * 0.28, 0);
+      playNoise(0.024, "bandpass", 2900, 1.4, amp * 0.28, 0);
       vibe(Math.round(12 + power * 24));
     },
     ballHit: function(relSpeed) {
@@ -322,12 +404,11 @@ const BILLIARDS_HTML_TEMPLATE = `<!doctype html>
       var ctx = unlockAudio(); if (!ctx) return;
       var now = ctx.currentTime;
       var norm = Math.max(0.06, Math.min(1, relSpeed / 820));
-      var vol = Math.pow(norm, 0.72) * 0.55;
+      var vol = Math.pow(norm, 0.72) * 0.56;
 
-      // Phenolic resin dual partials (Aramith ceramic clack)
       var o1 = ctx.createOscillator(), g1 = ctx.createGain();
       o1.type = "sine";
-      o1.frequency.setValueAtTime(2580 + norm * 380, now);
+      o1.frequency.setValueAtTime(2600 + norm * 380, now);
       g1.gain.setValueAtTime(vol, now);
       g1.gain.exponentialRampToValueAtTime(0.0008, now + 0.032);
       o1.connect(g1); g1.connect(ctx.destination);
@@ -367,9 +448,7 @@ const BILLIARDS_HTML_TEMPLATE = `<!doctype html>
       if (muted) return;
       var ctx = unlockAudio(); if (!ctx) return;
       var now = ctx.currentTime;
-      // 1. Leather jaw thud
       playNoise(0.06, "bandpass", 320, 1.4, 0.35, 0);
-      // 2. Deep drop thump
       var o = ctx.createOscillator(), g = ctx.createGain();
       o.type = "triangle";
       o.frequency.setValueAtTime(135, now + 0.03);
@@ -378,7 +457,6 @@ const BILLIARDS_HTML_TEMPLATE = `<!doctype html>
       g.gain.exponentialRampToValueAtTime(0.001, now + 0.16);
       o.connect(g); g.connect(ctx.destination);
       o.start(now + 0.03); o.stop(now + 0.17);
-      // 3. Distant return rail tap
       var o2 = ctx.createOscillator(), g2 = ctx.createGain();
       o2.type = "sine";
       o2.frequency.setValueAtTime(1520, now + 0.17);
@@ -387,6 +465,21 @@ const BILLIARDS_HTML_TEMPLATE = `<!doctype html>
       o2.connect(g2); g2.connect(ctx.destination);
       o2.start(now + 0.17); o2.stop(now + 0.21);
       vibe(26);
+    },
+    potChime: function(combo) {
+      if (muted) return;
+      var ctx = unlockAudio(); if (!ctx) return;
+      var now = ctx.currentTime + 0.09;
+      var base = 620 + Math.min(4, combo || 1) * 90;
+      [base, base * 1.25].forEach(function(freq, idx) {
+        var o = ctx.createOscillator(), g = ctx.createGain();
+        o.type = "sine";
+        o.frequency.setValueAtTime(freq, now + idx * 0.055);
+        g.gain.setValueAtTime(0.11, now + idx * 0.055);
+        g.gain.exponentialRampToValueAtTime(0.0008, now + idx * 0.055 + 0.22);
+        o.connect(g); g.connect(ctx.destination);
+        o.start(now + idx * 0.055); o.stop(now + idx * 0.055 + 0.24);
+      });
     },
     chalk: function() {
       if (muted) return;
@@ -452,9 +545,9 @@ const BILLIARDS_HTML_TEMPLATE = `<!doctype html>
   };
 
   function makeInitialBalls() {
-    var list = [{ id: 0, x: TABLE_W / 2, y: 690, vx: 0, vy: 0, pocketed: false, rx: 0, ry: 0 }];
+    var list = [{ id: 0, x: TABLE_W / 2, y: 690, vx: 0, vy: 0, pocketed: false, rx: 0, ry: 0, trail: [] }];
     var rack = [[1], [10, 3], [4, 8, 11], [12, 5, 13, 6], [9, 14, 7, 15, 2]];
-    var apexX = TABLE_W / 2, apexY = 265, dy = BALL_R * 1.77, dx = BALL_R * 2.04;
+    var apexX = TABLE_W / 2, apexY = 265, dy = BALL_R * 1.74, dx = BALL_R * 2.008;
     for (var r = 0; r < rack.length; r++) {
       var row = rack[r];
       var sx = apexX - ((row.length - 1) * dx) / 2;
@@ -465,7 +558,8 @@ const BILLIARDS_HTML_TEMPLATE = `<!doctype html>
           y: apexY - r * dy,
           vx: 0, vy: 0, pocketed: false,
           rx: (row[c] * 1.7) % 6.28,
-          ry: (row[c] * 0.9) % 6.28
+          ry: (row[c] * 0.9) % 6.28,
+          trail: []
         });
       }
     }
@@ -481,18 +575,22 @@ const BILLIARDS_HTML_TEMPLATE = `<!doctype html>
     isBreak: true,
     ballInHand: false,
     shotSeq: 0,
-    lastLog: "🎱 الكرة جاهزة للكسر! وجّه العصا واسحب القوة",
+    lastLog: "🎱 الكرة جاهزة للكسر! اسحب العجلة للتصويب واسحب العصا للقوة",
     chat: [],
     winner: null
   };
 
   var mySide = (CFG.mode === "online" && !CFG.isHost) ? "guest" : "host";
   var aimAngle = -Math.PI / 2;
+  var displayAimAngle = -Math.PI / 2;
   var pullPower = 0;
+  var pullCancel = false;
   var spinX = 0;
   var spinY = 0;
-  var strikeLunge = 0;
+  var wheelBgPos = 0;
+  var nudgeDir = 0;
   var isSimulating = false;
+  var cueAnim = null;
   var activeShotSpinX = 0;
   var activeShotSpinY = 0;
   var activeShotDirX = 0;
@@ -510,8 +608,11 @@ const BILLIARDS_HTML_TEMPLATE = `<!doctype html>
   var lastAppliedSeq = 0;
   var botThinking = false;
   var lastShotWasLocalOnline = false;
+  var draggingBall = false;
+  var shakeAmp = 0;
 
   var particles = [];
+  var floatTexts = [];
   var pocketAnims = [];
   var calloutTimer = null;
 
@@ -537,9 +638,10 @@ const BILLIARDS_HTML_TEMPLATE = `<!doctype html>
     return mySide === "host" ? st.hostGroup : st.guestGroup;
   }
 
-  function findSafeCueSpot(balls, prefX, prefY) {
+  function findSafeCueSpot(balls, prefX, prefY, minY) {
+    var floorY = minY !== undefined ? minY : (BALL_R + 6);
     function cxClamp(v) { return Math.max(BALL_R + 6, Math.min(TABLE_W - BALL_R - 6, v)); }
-    function cyClamp(v) { return Math.max(BALL_R + 6, Math.min(TABLE_H - BALL_R - 6, v)); }
+    function cyClamp(v) { return Math.max(floorY, Math.min(TABLE_H - BALL_R - 6, v)); }
     function okSpot(x, y) {
       for (var i = 0; i < balls.length; i++) {
         var b = balls[i];
@@ -557,11 +659,12 @@ const BILLIARDS_HTML_TEMPLATE = `<!doctype html>
         if (okSpot(nx, ny)) return { x: nx, y: ny };
       }
     }
-    return { x: TABLE_W / 2, y: 690 };
+    return { x: TABLE_W / 2, y: Math.max(floorY, 690) };
   }
 
-  function isCuePlacementValid(x, y) {
-    if (x < BALL_R + 4 || x > TABLE_W - BALL_R - 4 || y < BALL_R + 4 || y > TABLE_H - BALL_R - 4) return false;
+  function isCuePlacementValid(x, y, minY) {
+    var floorY = minY !== undefined ? minY : (BALL_R + 4);
+    if (x < BALL_R + 4 || x > TABLE_W - BALL_R - 4 || y < floorY || y > TABLE_H - BALL_R - 4) return false;
     for (var i = 0; i < st.balls.length; i++) {
       var b = st.balls[i];
       if (!b.pocketed && b.id !== 0 && Math.hypot(b.x - x, b.y - y) < BALL_R * 2.04) return false;
@@ -594,7 +697,7 @@ const BILLIARDS_HTML_TEMPLATE = `<!doctype html>
     woodGrad.addColorStop(1, t.wood1);
     bctx.fillStyle = woodGrad;
     bctx.beginPath();
-    bctx.roundRect(0, 0, LOG_W, LOG_H, 28);
+    bctx.roundRect(0, 0, LOG_W, LOG_H, 26);
     bctx.fill();
 
     // Subtle organic wood grain streaks
@@ -613,7 +716,7 @@ const BILLIARDS_HTML_TEMPLATE = `<!doctype html>
     bctx.strokeStyle = "rgba(255,255,255,0.22)";
     bctx.lineWidth = 2.5;
     bctx.beginPath();
-    bctx.roundRect(2, 2, LOG_W - 4, LOG_H - 4, 26);
+    bctx.roundRect(2, 2, LOG_W - 4, LOG_H - 4, 24);
     bctx.stroke();
 
     // 2. Brushed Brass Corner & Side Pocket Plates
@@ -630,12 +733,12 @@ const BILLIARDS_HTML_TEMPLATE = `<!doctype html>
       bctx.lineWidth = 1.5;
       bctx.stroke();
     }
-    drawBrassPlate(4, 4, 68, 68, 22);
-    drawBrassPlate(LOG_W - 72, 4, 68, 68, 22);
-    drawBrassPlate(4, LOG_H - 72, 68, 68, 22);
-    drawBrassPlate(LOG_W - 72, LOG_H - 72, 68, 68, 22);
-    drawBrassPlate(2, RAIL + TABLE_H / 2 - 34, 42, 68, 12);
-    drawBrassPlate(LOG_W - 44, RAIL + TABLE_H / 2 - 34, 42, 68, 12);
+    drawBrassPlate(2, 2, 58, 58, 20);
+    drawBrassPlate(LOG_W - 60, 2, 58, 58, 20);
+    drawBrassPlate(2, LOG_H - 60, 58, 58, 20);
+    drawBrassPlate(LOG_W - 60, LOG_H - 60, 58, 58, 20);
+    drawBrassPlate(1, RAIL + TABLE_H / 2 - 30, 34, 60, 10);
+    drawBrassPlate(LOG_W - 35, RAIL + TABLE_H / 2 - 30, 34, 60, 10);
 
     // 3. Inlaid White/Gold Pearl Diamond Rail Sights (18 diamonds)
     function drawDiamond(dx, dy) {
@@ -645,20 +748,20 @@ const BILLIARDS_HTML_TEMPLATE = `<!doctype html>
       bctx.fillStyle = "#fef3c7";
       bctx.strokeStyle = "#92400e";
       bctx.lineWidth = 1.2;
-      bctx.fillRect(-4, -4, 8, 8);
-      bctx.strokeRect(-4, -4, 8, 8);
+      bctx.fillRect(-3.6, -3.6, 7.2, 7.2);
+      bctx.strokeRect(-3.6, -3.6, 7.2, 7.2);
       bctx.restore();
     }
     for (var s = 1; s <= 3; s++) {
       var hx = RAIL + (TABLE_W / 4) * s;
-      drawDiamond(hx, RAIL * 0.46);
-      drawDiamond(hx, LOG_H - RAIL * 0.46);
+      drawDiamond(hx, RAIL * 0.45);
+      drawDiamond(hx, LOG_H - RAIL * 0.45);
       var vy1 = RAIL + (TABLE_H / 8) * s;
       var vy2 = RAIL + TABLE_H / 2 + (TABLE_H / 8) * s;
-      drawDiamond(RAIL * 0.46, vy1);
-      drawDiamond(LOG_W - RAIL * 0.46, vy1);
-      drawDiamond(RAIL * 0.46, vy2);
-      drawDiamond(LOG_W - RAIL * 0.46, vy2);
+      drawDiamond(RAIL * 0.45, vy1);
+      drawDiamond(LOG_W - RAIL * 0.45, vy1);
+      drawDiamond(RAIL * 0.45, vy2);
+      drawDiamond(LOG_W - RAIL * 0.45, vy2);
     }
 
     // 4. Championship Felt Playfield
@@ -677,6 +780,17 @@ const BILLIARDS_HTML_TEMPLATE = `<!doctype html>
     bctx.fillStyle = feltGrad;
     bctx.fillRect(RAIL - 14, RAIL - 14, TABLE_W + 28, TABLE_H + 28);
 
+    // Dual Studio Overhead Lamp Pools
+    [0.28, 0.72].forEach(function(yf) {
+      var lx = RAIL + TABLE_W / 2;
+      var ly = RAIL + TABLE_H * yf;
+      var lampG = bctx.createRadialGradient(lx, ly, 16, lx, ly, TABLE_W * 0.52);
+      lampG.addColorStop(0, "rgba(255,255,255,0.09)");
+      lampG.addColorStop(1, "rgba(255,255,255,0)");
+      bctx.fillStyle = lampG;
+      bctx.fillRect(RAIL, RAIL, TABLE_W, TABLE_H);
+    });
+
     // Subtle woven cloth texture
     bctx.fillStyle = "rgba(255,255,255,0.025)";
     for (var n = 0; n < 1600; n++) {
@@ -687,16 +801,12 @@ const BILLIARDS_HTML_TEMPLATE = `<!doctype html>
 
     // Cushion Rubber Lip Borders
     bctx.fillStyle = t.cushion;
-    // Top rail segments
-    bctx.fillRect(RAIL + 42, RAIL - 14, TABLE_W - 84, 14);
-    // Bottom rail segments
-    bctx.fillRect(RAIL + 42, RAIL + TABLE_H, TABLE_W - 84, 14);
-    // Left upper & lower rails
-    bctx.fillRect(RAIL - 14, RAIL + 42, 14, TABLE_H / 2 - 68);
-    bctx.fillRect(RAIL - 14, RAIL + TABLE_H / 2 + 26, 14, TABLE_H / 2 - 68);
-    // Right upper & lower rails
-    bctx.fillRect(RAIL + TABLE_W, RAIL + 42, 14, TABLE_H / 2 - 68);
-    bctx.fillRect(RAIL + TABLE_W, RAIL + TABLE_H / 2 + 26, 14, TABLE_H / 2 - 68);
+    bctx.fillRect(RAIL + 46, RAIL - 14, TABLE_W - 92, 14);
+    bctx.fillRect(RAIL + 46, RAIL + TABLE_H, TABLE_W - 92, 14);
+    bctx.fillRect(RAIL - 14, RAIL + 46, 14, TABLE_H / 2 - 74);
+    bctx.fillRect(RAIL - 14, RAIL + TABLE_H / 2 + 28, 14, TABLE_H / 2 - 74);
+    bctx.fillRect(RAIL + TABLE_W, RAIL + 46, 14, TABLE_H / 2 - 74);
+    bctx.fillRect(RAIL + TABLE_W, RAIL + TABLE_H / 2 + 28, 14, TABLE_H / 2 - 74);
 
     // Cushion inner shadow onto felt
     var shTop = bctx.createLinearGradient(0, RAIL, 0, RAIL + 22);
@@ -724,7 +834,7 @@ const BILLIARDS_HTML_TEMPLATE = `<!doctype html>
     bctx.fillRect(RAIL + TABLE_W - 20, RAIL, 20, TABLE_H);
 
     // Head string baulk line + D arc + spot marks
-    bctx.strokeStyle = "rgba(255,255,255,0.2)";
+    bctx.strokeStyle = "rgba(255,255,255,0.22)";
     bctx.lineWidth = 2;
     bctx.beginPath();
     bctx.moveTo(RAIL, RAIL + 690);
@@ -735,7 +845,7 @@ const BILLIARDS_HTML_TEMPLATE = `<!doctype html>
     bctx.stroke();
 
     // Foot spot & head spot
-    bctx.fillStyle = "rgba(255,255,255,0.35)";
+    bctx.fillStyle = "rgba(255,255,255,0.36)";
     bctx.beginPath(); bctx.arc(RAIL + TABLE_W / 2, RAIL + 265, 4, 0, Math.PI * 2); bctx.fill();
     bctx.beginPath(); bctx.arc(RAIL + TABLE_W / 2, RAIL + 690, 4, 0, Math.PI * 2); bctx.fill();
 
@@ -805,7 +915,6 @@ const BILLIARDS_HTML_TEMPLATE = `<!doctype html>
     var isStripe = id >= 9;
 
     if (isStripe) {
-      // Cream white base + colored rotating stripe band
       ctx.fillStyle = "#faf7ec";
       ctx.fillRect(bx - r, by - r, r * 2, r * 2);
       var bandOffset = Math.sin(ry) * r * 0.42;
@@ -816,18 +925,15 @@ const BILLIARDS_HTML_TEMPLATE = `<!doctype html>
       ctx.fillRect(bx - r, by - r, r * 2, r * 2);
     }
 
-    // Projection for medallion / cue red dot
     var pxOff = Math.sin(rx) * r * 0.44;
     var pyOff = Math.sin(ry) * r * 0.38;
 
     if (id === 0) {
-      // Cue ball pro red trainer dot
       ctx.fillStyle = "#dc2626";
       ctx.beginPath();
       ctx.arc(bx + pxOff, by + pyOff, r * 0.19, 0, Math.PI * 2);
       ctx.fill();
     } else {
-      // White medallion circle + ball number
       ctx.fillStyle = "#fcfaf2";
       ctx.beginPath();
       ctx.arc(bx + pxOff, by + pyOff, r * 0.46, 0, Math.PI * 2);
@@ -860,13 +966,23 @@ const BILLIARDS_HTML_TEMPLATE = `<!doctype html>
   function raycastAim(cx, cy, ang) {
     var dx = Math.cos(ang), dy = Math.sin(ang);
     var bestT = 1400;
+    var hitWall = null;
     var hitBall = null;
 
-    // Wall bounds
-    if (dx > 1e-6) bestT = Math.min(bestT, (TABLE_W - BALL_R - cx) / dx);
-    else if (dx < -1e-6) bestT = Math.min(bestT, (BALL_R - cx) / dx);
-    if (dy > 1e-6) bestT = Math.min(bestT, (TABLE_H - BALL_R - cy) / dy);
-    else if (dy < -1e-6) bestT = Math.min(bestT, (BALL_R - cy) / dy);
+    if (dx > 1e-6) {
+      var txR = (TABLE_W - BALL_R - cx) / dx;
+      if (txR < bestT) { bestT = txR; hitWall = "x"; }
+    } else if (dx < -1e-6) {
+      var txL = (BALL_R - cx) / dx;
+      if (txL < bestT) { bestT = txL; hitWall = "x"; }
+    }
+    if (dy > 1e-6) {
+      var tyB = (TABLE_H - BALL_R - cy) / dy;
+      if (tyB < bestT) { bestT = tyB; hitWall = "y"; }
+    } else if (dy < -1e-6) {
+      var tyT = (BALL_R - cy) / dy;
+      if (tyT < bestT) { bestT = tyT; hitWall = "y"; }
+    }
 
     var radSum = BALL_R * 2;
     var radSq = radSum * radSum;
@@ -882,13 +998,64 @@ const BILLIARDS_HTML_TEMPLATE = `<!doctype html>
       if (tHit > 0 && tHit < bestT) {
         bestT = tHit;
         hitBall = b;
+        hitWall = null;
       }
     }
     return {
       tx: cx + dx * bestT,
       ty: cy + dy * bestT,
       dx: dx, dy: dy,
-      hitBall: hitBall
+      hitBall: hitBall,
+      hitWall: hitWall
+    };
+  }
+
+  // Raycast Object Ball Travel toward Cushions, Other Balls & Pockets
+  function raycastObjectBall(ox, oy, dx, dy, ignoreId) {
+    var wallT = 220;
+    var ballBlockT = 1e9;
+    var lockedPocket = null;
+
+    if (dx > 1e-6) wallT = Math.min(wallT, (TABLE_W - BALL_R - ox) / dx);
+    else if (dx < -1e-6) wallT = Math.min(wallT, (BALL_R - ox) / dx);
+    if (dy > 1e-6) wallT = Math.min(wallT, (TABLE_H - BALL_R - oy) / dy);
+    else if (dy < -1e-6) wallT = Math.min(wallT, (BALL_R - oy) / dy);
+
+    var bestT = wallT;
+    var radSum = BALL_R * 2;
+    var radSq = radSum * radSum;
+    for (var i = 0; i < st.balls.length; i++) {
+      var b = st.balls[i];
+      if (b.pocketed || b.id === 0 || b.id === ignoreId) continue;
+      var vx = ox - b.x, vy = oy - b.y;
+      var proj = vx * dx + vy * dy;
+      var cVal = vx * vx + vy * vy - radSq;
+      var disc = proj * proj - cVal;
+      if (disc < 0) continue;
+      var tHit = -proj - Math.sqrt(disc);
+      if (tHit > 0 && tHit < bestT) {
+        bestT = tHit;
+        ballBlockT = tHit;
+      }
+    }
+
+    for (var p = 0; p < POCKETS.length; p++) {
+      var pk = POCKETS[p];
+      var px = pk.x - ox, py = pk.y - oy;
+      var tProj = px * dx + py * dy;
+      if (tProj > 4 && tProj < ballBlockT && tProj < wallT + 38) {
+        var perp = Math.hypot(px - dx * tProj, py - dy * tProj);
+        if (perp < pk.r * 0.88) {
+          bestT = tProj;
+          lockedPocket = pk;
+        }
+      }
+    }
+
+    return {
+      tx: ox + dx * bestT,
+      ty: oy + dy * bestT,
+      pocket: lockedPocket
     };
   }
 
@@ -910,29 +1077,135 @@ const BILLIARDS_HTML_TEMPLATE = `<!doctype html>
     return myLeft > 0 ? isGroupBall(ballId, grp) : ballId === 8;
   }
 
-  function drawAimAndCue(cue) {
-    if (st.winner || isSimulating || !isMyTurn() || botThinking) return;
+  function drawCueStick(cx, cy, ang, pullPwr, lungeOffset, alpha, isOpp) {
+    var backOffset = BALL_R + 10 + (pullPwr || 0) * 86 + (lungeOffset || 0);
+    var stickLen = 305;
+    ctx.save();
+    if (alpha !== undefined && alpha < 1) ctx.globalAlpha = Math.max(0, alpha);
+    ctx.translate(cx, cy);
+    ctx.rotate(ang + Math.PI);
 
-    if (st.ballInHand) {
-      var validSpot = isCuePlacementValid(cue.x, cue.y);
+    // Cue shadow on cloth
+    ctx.fillStyle = "rgba(0,0,0,0.45)";
+    ctx.beginPath();
+    ctx.moveTo(backOffset, 6);
+    ctx.lineTo(backOffset + stickLen, 9);
+    ctx.lineTo(backOffset + stickLen, 14);
+    ctx.lineTo(backOffset, 9);
+    ctx.closePath();
+    ctx.fill();
+
+    // Cobalt chalk tip (cyan/emerald for rival cue)
+    ctx.fillStyle = isOpp ? "#06b6d4" : "#2563eb";
+    ctx.fillRect(backOffset, -3, 5, 6);
+    // Ivory ferrule
+    ctx.fillStyle = "#f8fafc";
+    ctx.fillRect(backOffset + 5, -3.2, 8, 6.4);
+
+    // Tapered shaft
+    var shaftGrad = ctx.createLinearGradient(backOffset + 13, 0, backOffset + stickLen, 0);
+    if (isOpp) {
+      shaftGrad.addColorStop(0, "#e2e8f0");
+      shaftGrad.addColorStop(0.54, "#64748b");
+      shaftGrad.addColorStop(0.56, "#0f172a");
+      shaftGrad.addColorStop(1, "#083344");
+    } else {
+      shaftGrad.addColorStop(0, "#fde68a");
+      shaftGrad.addColorStop(0.54, "#d97706");
+      shaftGrad.addColorStop(0.56, "#1e293b");
+      shaftGrad.addColorStop(1, "#090d16");
+    }
+    ctx.fillStyle = shaftGrad;
+    ctx.beginPath();
+    ctx.moveTo(backOffset + 13, -3.3);
+    ctx.lineTo(backOffset + stickLen, -6.2);
+    ctx.lineTo(backOffset + stickLen, 6.2);
+    ctx.lineTo(backOffset + 13, 3.3);
+    ctx.closePath();
+    ctx.fill();
+
+    // Decorative rings
+    ctx.fillStyle = isOpp ? "#38bdf8" : "#f5c451";
+    ctx.fillRect(backOffset + 168, -4.9, 5, 9.8);
+    ctx.fillRect(backOffset + stickLen - 16, -6.1, 4, 12.2);
+    ctx.restore();
+  }
+
+  function drawAimAndCue(cue, now) {
+    if (st.winner) return;
+
+    // Animated Cue Shot (lunge, fade, or opponent aim/pull)
+    if (cueAnim) {
+      var aAng = cueAnim.targetAng;
+      var aPull = cueAnim.power;
+      var aLunge = 0;
+      var aAlpha = 1;
+      var prog = Math.min(1, cueAnim.t / Math.max(0.001, cueAnim.dur));
+
+      if (cueAnim.phase === "aim") {
+        var easeA = prog < 0.5 ? 2 * prog * prog : 1 - Math.pow(-2 * prog + 2, 2) / 2;
+        aAng = normalizeAngle(cueAnim.startAng + normalizeAngle(cueAnim.targetAng - cueAnim.startAng) * easeA);
+        aPull = 0;
+      } else if (cueAnim.phase === "pull") {
+        var easeP = 1 - Math.pow(1 - prog, 2);
+        aPull = cueAnim.power * easeP;
+      } else if (cueAnim.phase === "lunge") {
+        var startOff = cueAnim.power * 86;
+        aPull = 0;
+        aLunge = startOff * (1 - prog) - 18 * prog;
+      } else if (cueAnim.phase === "fade") {
+        aPull = 0;
+        aLunge = -18 + prog * 8;
+        aAlpha = 1 - prog;
+      }
+
+      var animCx = RAIL + (cueAnim.phase === "fade" ? cueAnim.launchCueX : cue.x);
+      var animCy = RAIL + (cueAnim.phase === "fade" ? cueAnim.launchCueY : cue.y);
+      drawCueStick(animCx, animCy, aAng, aPull, aLunge, aAlpha, cueAnim.isOpponent);
+      return;
+    }
+
+    if (isSimulating || !isMyTurn() || botThinking) return;
+
+    // Subtle pulsing halos around legal target balls
+    if (!st.isBreak) {
+      var pulseHalo = 0.22 + 0.12 * Math.sin(now / 260);
       ctx.save();
-      ctx.strokeStyle = validSpot ? "#fde047" : "#ef4444";
-      ctx.lineWidth = 3;
+      ctx.strokeStyle = "rgba(253,230,138," + pulseHalo.toFixed(2) + ")";
+      ctx.lineWidth = 2.2;
+      for (var h = 0; h < st.balls.length; h++) {
+        var hb = st.balls[h];
+        if (!hb.pocketed && hb.id !== 0 && isTargetLegal(hb.id)) {
+          ctx.beginPath();
+          ctx.arc(RAIL + hb.x, RAIL + hb.y, BALL_R + 3.8, 0, Math.PI * 2);
+          ctx.stroke();
+        }
+      }
+      ctx.restore();
+    }
+
+    // Ball-in-Hand or Break-Zone indicator ring around cue ball
+    if (st.ballInHand || st.isBreak) {
+      var minCueY = st.isBreak && !st.ballInHand ? 690 : BALL_R + 4;
+      var validSpot = isCuePlacementValid(cue.x, cue.y, minCueY);
+      ctx.save();
+      ctx.strokeStyle = validSpot ? (st.ballInHand ? "#fde047" : "rgba(56,189,248,0.65)") : "#ef4444";
+      ctx.lineWidth = st.ballInHand ? 2.8 : 2;
       ctx.setLineDash([5, 4]);
       ctx.beginPath();
-      ctx.arc(RAIL + cue.x, RAIL + cue.y, BALL_R + 7 + Math.sin(Date.now() / 140) * 2, 0, Math.PI * 2);
+      ctx.arc(RAIL + cue.x, RAIL + cue.y, BALL_R + 6 + Math.sin(now / 150) * 1.8, 0, Math.PI * 2);
       ctx.stroke();
       ctx.restore();
     }
 
-    var ray = raycastAim(cue.x, cue.y, aimAngle);
+    var ray = raycastAim(cue.x, cue.y, displayAimAngle);
     var legal = !ray.hitBall || isTargetLegal(ray.hitBall.id);
     var gx = RAIL + ray.tx, gy = RAIL + ray.ty;
     var cx = RAIL + cue.x, cy = RAIL + cue.y;
 
     ctx.save();
     // Dotted aim laser
-    ctx.strokeStyle = legal ? "rgba(255,255,255,0.78)" : "rgba(239,68,68,0.85)";
+    ctx.strokeStyle = legal ? "rgba(255,255,255,0.8)" : "rgba(239,68,68,0.85)";
     ctx.lineWidth = 2.2;
     ctx.setLineDash([6, 6]);
     ctx.beginPath();
@@ -956,24 +1229,42 @@ const BILLIARDS_HTML_TEMPLATE = `<!doctype html>
       var len = Math.hypot(nx, ny) || 1;
       nx /= len; ny /= len;
 
-      // Object ball predicted travel path
+      var objRay = raycastObjectBall(ray.hitBall.x, ray.hitBall.y, nx, ny, ray.hitBall.id);
       var obx = RAIL + ray.hitBall.x, oby = RAIL + ray.hitBall.y;
-      var objGrad = ctx.createLinearGradient(obx, oby, obx + nx * 135, oby + ny * 135);
-      objGrad.addColorStop(0, "rgba(250,204,21,0.95)");
-      objGrad.addColorStop(1, "rgba(250,204,21,0)");
+      var otx = RAIL + objRay.tx, oty = RAIL + objRay.ty;
+
+      // Object ball predicted travel path (Emerald green when locked on a pocket!)
+      var objGrad = ctx.createLinearGradient(obx, oby, otx, oty);
+      if (objRay.pocket) {
+        objGrad.addColorStop(0, "rgba(52,211,153,0.98)");
+        objGrad.addColorStop(1, "rgba(52,211,153,0.45)");
+      } else {
+        objGrad.addColorStop(0, "rgba(250,204,21,0.95)");
+        objGrad.addColorStop(1, "rgba(250,204,21,0)");
+      }
       ctx.strokeStyle = objGrad;
-      ctx.lineWidth = 3.2;
+      ctx.lineWidth = objRay.pocket ? 3.8 : 3.0;
       ctx.beginPath();
       ctx.moveTo(obx, oby);
-      ctx.lineTo(obx + nx * 135, oby + ny * 135);
+      ctx.lineTo(otx, oty);
       ctx.stroke();
 
-      // Cue ball tangent deflection preview adjusted slightly by topspin/draw
+      // Pulsing Pocket Lock Ring
+      if (objRay.pocket) {
+        var pkGlowR = objRay.pocket.r * 0.72 + Math.sin(now / 110) * 3;
+        ctx.strokeStyle = "#34d399";
+        ctx.lineWidth = 2.8;
+        ctx.beginPath();
+        ctx.arc(RAIL + objRay.pocket.x, RAIL + objRay.pocket.y, pkGlowR, 0, Math.PI * 2);
+        ctx.stroke();
+      }
+
+      // Cue ball tangent deflection preview adjusted by topspin/draw
       var tanX = ray.dx - (ray.dx * nx + ray.dy * ny) * nx + ray.dx * spinY * 0.25;
       var tanY = ray.dy - (ray.dx * nx + ray.dy * ny) * ny + ray.dy * spinY * 0.25;
       var tanLen = Math.hypot(tanX, tanY) || 1;
       tanX /= tanLen; tanY /= tanLen;
-      ctx.strokeStyle = "rgba(56,189,248,0.72)";
+      ctx.strokeStyle = "rgba(56,189,248,0.75)";
       ctx.lineWidth = 2;
       ctx.setLineDash([4, 4]);
       ctx.beginPath();
@@ -986,51 +1277,27 @@ const BILLIARDS_HTML_TEMPLATE = `<!doctype html>
       ctx.textAlign = "center";
       ctx.textBaseline = "middle";
       ctx.fillText("×", gx, gy);
+    } else if (ray.hitWall) {
+      // Bank-Shot Cushion Reflection Preview
+      var rvx = ray.hitWall === "x" ? -ray.dx : ray.dx;
+      var rvy = ray.hitWall === "y" ? -ray.dy : ray.dy;
+      if (Math.abs(spinX) > 0.05) {
+        if (ray.hitWall === "x") rvy += (ray.dx > 0 ? -1 : 1) * spinX * 0.14;
+        else rvx += (ray.dy > 0 ? 1 : -1) * spinX * 0.14;
+      }
+      var rLen = Math.hypot(rvx, rvy) || 1;
+      rvx /= rLen; rvy /= rLen;
+      ctx.strokeStyle = "rgba(56,189,248,0.58)";
+      ctx.lineWidth = 2;
+      ctx.setLineDash([5, 5]);
+      ctx.beginPath();
+      ctx.moveTo(gx, gy);
+      ctx.lineTo(gx + rvx * 95, gy + rvy * 95);
+      ctx.stroke();
     }
-
-    // Luxury Tapered Cue Stick drawn behind cue ball
-    var backOffset = BALL_R + 10 + pullPower * 84 - strikeLunge;
-    var stickLen = 305;
-    ctx.translate(cx, cy);
-    ctx.rotate(aimAngle + Math.PI);
-
-    // Cue shadow on cloth
-    ctx.fillStyle = "rgba(0,0,0,0.45)";
-    ctx.beginPath();
-    ctx.moveTo(backOffset, 6);
-    ctx.lineTo(backOffset + stickLen, 9);
-    ctx.lineTo(backOffset + stickLen, 14);
-    ctx.lineTo(backOffset, 9);
-    ctx.closePath();
-    ctx.fill();
-
-    // Cobalt chalk tip
-    ctx.fillStyle = "#2563eb";
-    ctx.fillRect(backOffset, -3, 5, 6);
-    // Ivory ferrule
-    ctx.fillStyle = "#f8fafc";
-    ctx.fillRect(backOffset + 5, -3.2, 8, 6.4);
-    // Curly maple shaft tapering to ebony handle
-    var shaftGrad = ctx.createLinearGradient(backOffset + 13, 0, backOffset + stickLen, 0);
-    shaftGrad.addColorStop(0, "#fde68a");
-    shaftGrad.addColorStop(0.54, "#d97706");
-    shaftGrad.addColorStop(0.56, "#1e293b");
-    shaftGrad.addColorStop(1, "#090d16");
-    ctx.fillStyle = shaftGrad;
-    ctx.beginPath();
-    ctx.moveTo(backOffset + 13, -3.3);
-    ctx.lineTo(backOffset + stickLen, -6.2);
-    ctx.lineTo(backOffset + stickLen, 6.2);
-    ctx.lineTo(backOffset + 13, 3.3);
-    ctx.closePath();
-    ctx.fill();
-
-    // Gold decorative cue rings
-    ctx.fillStyle = "#f5c451";
-    ctx.fillRect(backOffset + 168, -4.9, 5, 9.8);
-    ctx.fillRect(backOffset + stickLen - 16, -6.1, 4, 12.2);
-
     ctx.restore();
+
+    drawCueStick(cx, cy, displayAimAngle, pullCancel ? 0 : pullPower, 0, 1, false);
   }
 
   function spawnPocketBurst(px, py, color) {
@@ -1064,7 +1331,7 @@ const BILLIARDS_HTML_TEMPLATE = `<!doctype html>
     }
   }
 
-  function fireShot(ang, pwr, sx, sy, bySide, skipLocalServerPost) {
+  function executeBallLaunch(ang, pwr, sx, sy, bySide, skipLocalServerPost) {
     var cue = null;
     for (var i = 0; i < st.balls.length; i++) if (st.balls[i].id === 0) cue = st.balls[i];
     if (!cue || isSimulating) return;
@@ -1074,13 +1341,16 @@ const BILLIARDS_HTML_TEMPLATE = `<!doctype html>
     activeShotSpinY = sy;
     activeShotDirX = Math.cos(ang);
     activeShotDirY = Math.sin(ang);
-    activeShotSpeed = pwr * MAX_SHOT_SPEED;
+    activeShotSpeed = (0.12 + Math.pow(pwr, 1.25) * 0.88) * MAX_SHOT_SPEED;
     cueFirstHitSpinDone = false;
     firstHitId = null;
     pocketedThisShot = [];
     simStepCount = 0;
     physicsAccum = 0;
-    strikeLunge = 18;
+
+    if (pwr > 0.65) {
+      shakeAmp = Math.min(4.2, (pwr - 0.55) * 8);
+    }
 
     prevMyGroup = (bySide === "host") ? st.hostGroup : st.guestGroup;
     prevMyRemaining = 7;
@@ -1095,6 +1365,7 @@ const BILLIARDS_HTML_TEMPLATE = `<!doctype html>
     cue.vy = activeShotDirY * activeShotSpeed;
     isSimulating = true;
     pullPower = 0;
+    pullCancel = false;
     updatePowerThumb(0);
 
     SFX.strike(pwr);
@@ -1116,6 +1387,54 @@ const BILLIARDS_HTML_TEMPLATE = `<!doctype html>
     syncHud();
   }
 
+  function startLocalShotAnim(ang, pwr, sx, sy) {
+    var cue = st.balls.find(function(b) { return b.id === 0; });
+    cueAnim = {
+      phase: "lunge",
+      t: 0,
+      dur: 0.075,
+      startAng: displayAimAngle,
+      targetAng: ang,
+      power: pwr,
+      spinX: sx,
+      spinY: sy,
+      bySide: mySide,
+      skipPost: false,
+      isOpponent: false,
+      launchCueX: cue ? cue.x : TABLE_W / 2,
+      launchCueY: cue ? cue.y : 690
+    };
+    pullPower = 0;
+    pullCancel = false;
+    updatePowerThumb(0);
+    syncHud();
+  }
+
+  function startOpponentShotAnim(ang, pwr, sx, sy, bySide, skipPost, optCueX, optCueY) {
+    var cue = st.balls.find(function(b) { return b.id === 0; });
+    if (cue && typeof optCueX === "number" && typeof optCueY === "number") {
+      cue.x = optCueX;
+      cue.y = optCueY;
+      cue.pocketed = false;
+    }
+    cueAnim = {
+      phase: "aim",
+      t: 0,
+      dur: 0.34,
+      startAng: displayAimAngle,
+      targetAng: ang,
+      power: pwr,
+      spinX: sx,
+      spinY: sy,
+      bySide: bySide,
+      skipPost: skipPost,
+      isOpponent: true,
+      launchCueX: cue ? cue.x : TABLE_W / 2,
+      launchCueY: cue ? cue.y : 690
+    };
+    syncHud();
+  }
+
   function stepPhysicsSubtick() {
     simStepCount++;
     var moving = false;
@@ -1123,16 +1442,16 @@ const BILLIARDS_HTML_TEMPLATE = `<!doctype html>
       var b = st.balls[i];
       if (b.pocketed) continue;
       var spd = Math.hypot(b.vx, b.vy);
-      if (spd < 5.0) { b.vx = 0; b.vy = 0; continue; }
+      if (spd < 5.5) { b.vx = 0; b.vy = 0; continue; }
       moving = true;
       b.x += b.vx * DT;
       b.y += b.vy * DT;
       b.rx += (b.vx * DT) / BALL_R;
       b.ry += (b.vy * DT) / BALL_R;
 
-      var drag = spd > 180 ? Math.pow(0.46, DT) : Math.pow(0.22, DT);
-      var nextSpd = Math.max(0, spd * drag - 92 * DT);
-      if (nextSpd < 5.0) { b.vx = 0; b.vy = 0; }
+      var drag = Math.pow(0.76, DT);
+      var nextSpd = Math.max(0, spd * drag - 135 * DT);
+      if (nextSpd < 5.5) { b.vx = 0; b.vy = 0; }
       else { var s = nextSpd / spd; b.vx *= s; b.vy *= s; }
     }
 
@@ -1141,20 +1460,37 @@ const BILLIARDS_HTML_TEMPLATE = `<!doctype html>
       return;
     }
 
-    // Pocket check
+    // Pocket funnel & capture check
     for (var i2 = 0; i2 < st.balls.length; i2++) {
       var b2 = st.balls[i2];
       if (b2.pocketed) continue;
       for (var p = 0; p < POCKETS.length; p++) {
         var pk = POCKETS[p];
-        if (Math.hypot(b2.x - pk.x, b2.y - pk.y) < pk.r) {
+        var pdx = pk.x - b2.x, pdy = pk.y - b2.y;
+        var pDist = Math.hypot(pdx, pdy);
+        if (pDist < pk.r) {
           b2.pocketed = true;
           b2.vx = 0; b2.vy = 0;
           pocketedThisShot.push(b2.id);
           pocketAnims.push({ id: b2.id, x: b2.x, y: b2.y, tx: pk.x, ty: pk.y, t: 1, rx: b2.rx, ry: b2.ry });
           SFX.pocket();
+          if (b2.id !== 0) {
+            SFX.potChime(pocketedThisShot.length);
+            var popTxt = b2.id === 8 ? "👑 #8!" : (pocketedThisShot.length > 1 ? "🔥 " + pocketedThisShot.length + "×" : "+1 🎯");
+            floatTexts.push({
+              x: RAIL + pk.x,
+              y: RAIL + pk.y - 8,
+              text: popTxt,
+              col: b2.id === 8 ? "#facc15" : "#34d399",
+              life: 1.35,
+              vy: -32
+            });
+          }
           spawnPocketBurst(pk.x, pk.y, BALL_COLORS[b2.id] || "#F5C451");
           break;
+        } else if (pDist < pk.r + 5 && pDist > 1e-6) {
+          b2.vx += (pdx / pDist) * 320 * DT;
+          b2.vy += (pdy / pDist) * 320 * DT;
         }
       }
     }
@@ -1163,33 +1499,33 @@ const BILLIARDS_HTML_TEMPLATE = `<!doctype html>
     for (var i3 = 0; i3 < st.balls.length; i3++) {
       var b3 = st.balls[i3];
       if (b3.pocketed) continue;
-      var nearCornerTB = b3.y < 42 || b3.y > TABLE_H - 42;
-      var nearCornerSide = b3.x < 42 || b3.x > TABLE_W - 42;
+      var nearCornerTB = b3.y < 46 || b3.y > TABLE_H - 46;
+      var nearCornerSide = b3.x < 46 || b3.x > TABLE_W - 46;
       var inCorner = nearCornerTB && nearCornerSide;
-      var inSide = Math.abs(b3.y - TABLE_H / 2) < 26 && (b3.x < BALL_R + 6 || b3.x > TABLE_W - BALL_R - 6);
+      var inSide = Math.abs(b3.y - TABLE_H / 2) < 28 && (b3.x < BALL_R + 7 || b3.x > TABLE_W - BALL_R - 7);
 
       if (!inCorner && !inSide) {
         if (b3.x < BALL_R) {
           b3.x = BALL_R;
           SFX.railHit(Math.abs(b3.vx));
-          b3.vx = Math.abs(b3.vx) * 0.84;
-          if (b3.id === 0) b3.vy += activeShotSpinX * Math.abs(b3.vx) * 0.14;
+          b3.vx = Math.abs(b3.vx) * 0.85;
+          if (b3.id === 0) b3.vy += activeShotSpinX * Math.abs(b3.vx) * 0.18;
         } else if (b3.x > TABLE_W - BALL_R) {
           b3.x = TABLE_W - BALL_R;
           SFX.railHit(Math.abs(b3.vx));
-          b3.vx = -Math.abs(b3.vx) * 0.84;
-          if (b3.id === 0) b3.vy -= activeShotSpinX * Math.abs(b3.vx) * 0.14;
+          b3.vx = -Math.abs(b3.vx) * 0.85;
+          if (b3.id === 0) b3.vy -= activeShotSpinX * Math.abs(b3.vx) * 0.18;
         }
         if (b3.y < BALL_R) {
           b3.y = BALL_R;
           SFX.railHit(Math.abs(b3.vy));
-          b3.vy = Math.abs(b3.vy) * 0.84;
-          if (b3.id === 0) b3.vx -= activeShotSpinX * Math.abs(b3.vy) * 0.14;
+          b3.vy = Math.abs(b3.vy) * 0.85;
+          if (b3.id === 0) b3.vx -= activeShotSpinX * Math.abs(b3.vy) * 0.18;
         } else if (b3.y > TABLE_H - BALL_R) {
           b3.y = TABLE_H - BALL_R;
           SFX.railHit(Math.abs(b3.vy));
-          b3.vy = -Math.abs(b3.vy) * 0.84;
-          if (b3.id === 0) b3.vx += activeShotSpinX * Math.abs(b3.vy) * 0.14;
+          b3.vy = -Math.abs(b3.vy) * 0.85;
+          if (b3.id === 0) b3.vx += activeShotSpinX * Math.abs(b3.vy) * 0.18;
         }
       } else {
         b3.x = Math.max(-10, Math.min(TABLE_W + 10, b3.x));
@@ -1214,52 +1550,60 @@ const BILLIARDS_HTML_TEMPLATE = `<!doctype html>
       }
     }
 
-    // Ball-to-ball elastic collisions
+    // 2-pass ball-to-ball elastic collisions
     var minDist = BALL_R * 2;
-    for (var aIdx = 0; aIdx < st.balls.length; aIdx++) {
-      var ba = st.balls[aIdx];
-      if (ba.pocketed) continue;
-      for (var bIdx = aIdx + 1; bIdx < st.balls.length; bIdx++) {
-        var bb = st.balls[bIdx];
-        if (bb.pocketed) continue;
-        var cdx = bb.x - ba.x, cdy = bb.y - ba.y;
-        var cdist = Math.hypot(cdx, cdy);
-        if (cdist < minDist && cdist > 1e-6) {
-          var cnx = cdx / cdist, cny = cdy / cdist;
-          var over = (minDist - cdist) * 0.502;
-          ba.x -= cnx * over; ba.y -= cny * over;
-          bb.x += cnx * over; bb.y += cny * over;
-          if (firstHitId === null) {
-            if (ba.id === 0) firstHitId = bb.id;
-            else if (bb.id === 0) firstHitId = ba.id;
-          }
-          var rvx = bb.vx - ba.vx, rvy = bb.vy - ba.vy;
-          var velN = rvx * cnx + rvy * cny;
-          if (velN < 0) {
-            SFX.ballHit(-velN);
-            var imp = -(1 + 0.96) * velN * 0.5;
-            ba.vx -= imp * cnx; ba.vy -= imp * cny;
-            bb.vx += imp * cnx; bb.vy += imp * cny;
-            if (!cueFirstHitSpinDone && (ba.id === 0 || bb.id === 0) && Math.abs(activeShotSpinY) > 0.05) {
-              cueFirstHitSpinDone = true;
-              var cRef = ba.id === 0 ? ba : bb;
-              var boost = activeShotSpinY * Math.min(activeShotSpeed * 0.42, 420);
-              cRef.vx += activeShotDirX * boost;
-              cRef.vy += activeShotDirY * boost;
+    for (var pass = 0; pass < 2; pass++) {
+      for (var aIdx = 0; aIdx < st.balls.length; aIdx++) {
+        var ba = st.balls[aIdx];
+        if (ba.pocketed) continue;
+        for (var bIdx = aIdx + 1; bIdx < st.balls.length; bIdx++) {
+          var bb = st.balls[bIdx];
+          if (bb.pocketed) continue;
+          var cdx = bb.x - ba.x, cdy = bb.y - ba.y;
+          var cdist = Math.hypot(cdx, cdy);
+          if (cdist < minDist && cdist > 1e-6) {
+            var cnx = cdx / cdist, cny = cdy / cdist;
+            var over = (minDist - cdist) * 0.502;
+            ba.x -= cnx * over; ba.y -= cny * over;
+            bb.x += cnx * over; bb.y += cny * over;
+            if (firstHitId === null) {
+              if (ba.id === 0) firstHitId = bb.id;
+              else if (bb.id === 0) firstHitId = ba.id;
+            }
+            var rvx = bb.vx - ba.vx, rvy = bb.vy - ba.vy;
+            var velN = rvx * cnx + rvy * cny;
+            if (velN < 0) {
+              SFX.ballHit(-velN);
+              var imp = -(1 + 0.965) * velN * 0.5;
+              ba.vx -= imp * cnx; ba.vy -= imp * cny;
+              bb.vx += imp * cnx; bb.vy += imp * cny;
+              if (!cueFirstHitSpinDone && (ba.id === 0 || bb.id === 0) && Math.abs(activeShotSpinY) > 0.05) {
+                cueFirstHitSpinDone = true;
+                var cRef = ba.id === 0 ? ba : bb;
+                var cutFullness = Math.abs(activeShotDirX * cnx + activeShotDirY * cny);
+                var boost = activeShotSpinY * Math.min(activeShotSpeed * 0.52, 520) * (0.35 + 0.65 * cutFullness);
+                cRef.vx += activeShotDirX * boost;
+                cRef.vy += activeShotDirY * boost;
+              }
             }
           }
         }
       }
     }
 
-    if (simStepCount >= 2400) {
+    if (simStepCount >= MAX_STEPS) {
       finishShotSimulation();
     }
   }
 
   function finishShotSimulation() {
     isSimulating = false;
-    for (var i = 0; i < st.balls.length; i++) { st.balls[i].vx = 0; st.balls[i].vy = 0; }
+    SFX.updateRoll(0);
+    for (var i = 0; i < st.balls.length; i++) {
+      st.balls[i].vx = 0;
+      st.balls[i].vy = 0;
+      st.balls[i].trail = [];
+    }
 
     if (CFG.mode === "online") {
       if (pendingServerState) {
@@ -1339,8 +1683,8 @@ const BILLIARDS_HTML_TEMPLATE = `<!doctype html>
       st.turn = opp;
       st.ballInHand = true;
       SFX.foul();
-      st.lastLog = scratched ? "⚠️ سقطت البيضاء! الكرة باليد للخصم" : "⚠️ مخالفة أول لمسة! الكرة باليد";
-      showCallout(st.turn === "host" ? "🎯 الكرة في يدك!" : "⚠️ مخالفة — الكرة مع الروبوت");
+      st.lastLog = scratched ? "⚠️ سقطت البيضاء! الكرة باليد للخصم 🎯" : "⚠️ مخالفة أول لمسة! الكرة باليد 🎯";
+      showCallout(st.turn === "host" ? "🎯 الكرة في يدك — حرّكها بأي مكان!" : "⚠️ مخالفة — الكرة مع الروبوت");
     } else if (scoredOwn) {
       st.ballInHand = false;
       st.lastLog = wasBreak ? "💥 كسر رائع! واصل اللعب" : "🎯 ضربة متقنة! استمر في اللعب";
@@ -1348,13 +1692,29 @@ const BILLIARDS_HTML_TEMPLATE = `<!doctype html>
     } else {
       st.turn = opp;
       st.ballInHand = false;
-      st.lastLog = st.turn === "host" ? "⚡ دورك الآن! وجّه واسحب القوة" : "🤖 الروبوت يفكر في الضربة...";
+      st.lastLog = st.turn === "host" ? "⚡ دورك الآن! وجّه واسحب القوة" : "🤖 الروبوت يجهز الضربة...";
     }
 
     syncHud();
     if (st.turn === "guest" && !st.winner) {
       scheduleBotShot();
     }
+  }
+
+  function isPathClear(x1, y1, x2, y2, ignoreIdA, ignoreIdB) {
+    var dx = x2 - x1, dy = y2 - y1;
+    var segLenSq = dx * dx + dy * dy;
+    if (segLenSq < 1) return true;
+    var clearance = BALL_R * 1.98;
+    for (var i = 0; i < st.balls.length; i++) {
+      var b = st.balls[i];
+      if (b.pocketed || b.id === ignoreIdA || b.id === ignoreIdB) continue;
+      var t = ((b.x - x1) * dx + (b.y - y1) * dy) / segLenSq;
+      if (t <= 0.02 || t >= 0.98) continue;
+      var px = x1 + t * dx, py = y1 + t * dy;
+      if (Math.hypot(b.x - px, b.y - py) < clearance) return false;
+    }
+    return true;
   }
 
   function scheduleBotShot() {
@@ -1370,7 +1730,6 @@ const BILLIARDS_HTML_TEMPLATE = `<!doctype html>
         st.ballInHand = false;
       }
 
-      // Smart AI shot evaluation: score every legal ball -> pocket pair
       var grp = st.guestGroup;
       var rem = grp ? st.balls.filter(function(b) { return !b.pocketed && isGroupBall(b.id, grp); }).length : 7;
       var targets = st.balls.filter(function(b) {
@@ -1381,7 +1740,8 @@ const BILLIARDS_HTML_TEMPLATE = `<!doctype html>
       });
       if (!targets.length) targets = st.balls.filter(function(b) { return !b.pocketed && b.id !== 0; });
 
-      var bestScore = -1e9, bestAngle = -Math.PI / 2, bestPower = 0.72;
+      var bestScore = -1e9, bestAngle = -Math.PI / 2, bestPower = 0.7;
+      var foundClearShot = false;
       for (var ti = 0; ti < targets.length; ti++) {
         var tb = targets[ti];
         for (var pi = 0; pi < POCKETS.length; pi++) {
@@ -1389,7 +1749,6 @@ const BILLIARDS_HTML_TEMPLATE = `<!doctype html>
           var pdx = pk.x - tb.x, pdy = pk.y - tb.y;
           var pDist = Math.hypot(pdx, pdy) || 1;
           var ux = pdx / pDist, uy = pdy / pDist;
-          // Ghost ball point behind target ball
           var gx = tb.x - ux * (BALL_R * 2);
           var gy = tb.y - uy * (BALL_R * 2);
           if (gx < BALL_R || gx > TABLE_W - BALL_R || gy < BALL_R || gy > TABLE_H - BALL_R) continue;
@@ -1397,24 +1756,44 @@ const BILLIARDS_HTML_TEMPLATE = `<!doctype html>
           var cDist = Math.hypot(cdx, cdy) || 1;
           var cuX = cdx / cDist, cuY = cdy / cDist;
           var dot = cuX * ux + cuY * uy;
-          if (dot <= 0.15) continue; // extreme back cut
-          var score = dot * 120 - (pDist + cDist) * 0.08;
+          if (dot <= 0.14) continue;
+
+          var clear1 = isPathClear(cue.x, cue.y, gx, gy, 0, tb.id);
+          var clear2 = isPathClear(tb.x, tb.y, pk.x, pk.y, 0, tb.id);
+          var score = dot * 130 - (pDist + cDist) * 0.08 + (clear1 && clear2 ? 120 : -260);
+          if (clear1 && clear2) foundClearShot = true;
           if (score > bestScore) {
             bestScore = score;
             bestAngle = Math.atan2(cdy, cdx);
-            bestPower = Math.max(0.45, Math.min(0.88, 0.38 + (cDist + pDist) / 1450));
+            bestPower = Math.max(0.36, Math.min(0.86, 0.32 + (cDist + pDist) / 1450));
           }
         }
       }
+
+      if (!foundClearShot && !st.isBreak && targets.length) {
+        // Fallback: safe gentle hit on nearest unobstructed legal ball
+        var nearDist = 1e9;
+        for (var fb = 0; fb < targets.length; fb++) {
+          var tBall = targets[fb];
+          if (!isPathClear(cue.x, cue.y, tBall.x, tBall.y, 0, tBall.id)) continue;
+          var d = Math.hypot(tBall.x - cue.x, tBall.y - cue.y);
+          if (d < nearDist) {
+            nearDist = d;
+            bestAngle = Math.atan2(tBall.y - cue.y, tBall.x - cue.x);
+            bestPower = Math.max(0.32, Math.min(0.58, 0.25 + d / 1200));
+          }
+        }
+      }
+
       if (st.isBreak) {
         bestAngle = Math.atan2(265 - cue.y, 240 - cue.x);
-        bestPower = 0.94;
+        bestPower = 0.95;
       } else {
-        bestAngle += (Math.random() - 0.5) * 0.045;
+        bestAngle += (Math.random() - 0.5) * 0.035;
       }
       botThinking = false;
-      fireShot(bestAngle, bestPower, 0, st.isBreak ? 0.25 : 0, "guest", true);
-    }, 900);
+      startOpponentShotAnim(bestAngle, bestPower, 0, st.isBreak ? 0.3 : 0, "guest", true);
+    }, 550);
   }
 
   function commitAuthoritativeState(srv) {
@@ -1439,7 +1818,8 @@ const BILLIARDS_HTML_TEMPLATE = `<!doctype html>
           vx: 0, vy: 0,
           pocketed: Boolean(sb.pocketed),
           rx: old.rx,
-          ry: old.ry
+          ry: old.ry,
+          trail: []
         };
       });
     }
@@ -1465,29 +1845,51 @@ const BILLIARDS_HTML_TEMPLATE = `<!doctype html>
       lastAppliedSeq = seq;
       if (lastShotWasLocalOnline && srv.lastShot.by === mySide) {
         lastShotWasLocalOnline = false;
-        if (isSimulating) {
+        if (isSimulating || cueAnim) {
           pendingServerState = srv;
         } else {
           commitAuthoritativeState(srv);
         }
         return;
       }
-      // Opponent shot: replay from startBalls visually with physics & studio sounds!
+      // Opponent shot: start visual cue aim + pull + lunge from startBalls!
       if (Array.isArray(srv.lastShot.startBalls)) {
         st.balls = srv.lastShot.startBalls.map(function(b) {
-          return { id: b.id, x: b.x, y: b.y, vx: 0, vy: 0, pocketed: Boolean(b.pocketed), rx: 0, ry: 0 };
+          return { id: b.id, x: b.x, y: b.y, vx: 0, vy: 0, pocketed: Boolean(b.pocketed), rx: 0, ry: 0, trail: [] };
         });
       }
       pendingServerState = srv;
       aimAngle = srv.lastShot.angle;
-      fireShot(srv.lastShot.angle, srv.lastShot.power, srv.lastShot.spinX || 0, srv.lastShot.spinY || 0, srv.lastShot.by, true);
+      startOpponentShotAnim(
+        srv.lastShot.angle,
+        srv.lastShot.power,
+        srv.lastShot.spinX || 0,
+        srv.lastShot.spinY || 0,
+        srv.lastShot.by,
+        true,
+        srv.lastShot.cueX,
+        srv.lastShot.cueY
+      );
       return;
     }
 
-    if (!isSimulating) {
-      commitAuthoritativeState(srv);
-    } else {
+    // No-op poll guard
+    if (
+      seq === lastAppliedSeq &&
+      (srv.turn === "guest" ? "guest" : "host") === st.turn &&
+      Boolean(srv.ballInHand) === st.ballInHand &&
+      Boolean(srv.isBreak) === st.isBreak &&
+      (srv.hostGroup || "") === st.hostGroup &&
+      (srv.guestGroup || "") === st.guestGroup &&
+      (srv.lastLog || "") === st.lastLog
+    ) {
+      return;
+    }
+
+    if (draggingBall || isSimulating || cueAnim) {
       pendingServerState = srv;
+    } else {
+      commitAuthoritativeState(srv);
     }
   };
 
@@ -1515,24 +1917,38 @@ const BILLIARDS_HTML_TEMPLATE = `<!doctype html>
         tray.appendChild(span);
         return;
       }
+      var rem = 0;
       for (var id = start; id <= end; id++) {
         var bObj = st.balls.find(function(b) { return b.id === id; });
+        var isPotted = bObj && bObj.pocketed;
+        if (!isPotted) rem++;
         var dot = document.createElement("span");
-        dot.className = "miniBall" + (bObj && bObj.pocketed ? " ghost" : "");
+        dot.className = "miniBall" + (isPotted ? " ghost" : "");
         dot.style.background = BALL_COLORS[id];
         dot.textContent = String(id);
         if (id === 2 || id === 4 || id === 7 || id === 10 || id === 12 || id === 15) dot.style.color = "#fff";
         tray.appendChild(dot);
       }
+      if (rem === 0) {
+        var b8 = st.balls.find(function(b) { return b.id === 8; });
+        var dot8 = document.createElement("span");
+        dot8.className = "miniBall" + (b8 && b8.pocketed ? " ghost" : "");
+        dot8.style.background = "#14161e";
+        dot8.style.color = "#fde68a";
+        dot8.style.borderColor = "#f5c451";
+        dot8.textContent = "8";
+        tray.appendChild(dot8);
+      }
     }
     renderTray("hostTray", st.hostGroup);
     renderTray("guestTray", st.guestGroup);
 
-    var pWrap = document.getElementById("powerWrap");
-    pWrap.classList.toggle("disabled", !isMyTurn() || isSimulating || botThinking || waitingServerAck);
+    var controlsLocked = !isMyTurn() || isSimulating || Boolean(cueAnim) || botThinking || waitingServerAck;
+    document.getElementById("powerWrap").classList.toggle("disabled", controlsLocked);
+    document.getElementById("fineWheel").classList.toggle("disabled", controlsLocked);
 
     var confirmBtn = document.getElementById("btnConfirmCue");
-    confirmBtn.style.display = (isMyTurn() && st.ballInHand && !isSimulating) ? "inline-flex" : "none";
+    confirmBtn.style.display = (isMyTurn() && st.ballInHand && !isSimulating && !cueAnim) ? "inline-flex" : "none";
 
     var statusEl = document.getElementById("statusText");
     if (waitingServerAck) statusEl.textContent = "⏳ جاري تأكيد الضربة مع الخادم...";
@@ -1552,9 +1968,12 @@ const BILLIARDS_HTML_TEMPLATE = `<!doctype html>
     log.scrollTop = log.scrollHeight;
   }
 
-  // Canvas Aiming & Ball-in-Hand Pointer Controls
-  var draggingBall = false;
+  // Smooth Relative Angular Canvas Drag + Smart Tap-to-Aim + Ball-in-Hand / Break Placement
   var draggingAim = false;
+  var dragStartX = 0;
+  var dragStartY = 0;
+  var dragMoved = false;
+  var prevPtrAngle = 0;
 
   function clientToTable(clientX, clientY) {
     var rect = canvas.getBoundingClientRect();
@@ -1566,20 +1985,23 @@ const BILLIARDS_HTML_TEMPLATE = `<!doctype html>
   canvas.addEventListener("pointerdown", function(e) {
     e.preventDefault();
     unlockAudio();
-    if (!isMyTurn() || isSimulating || botThinking || waitingServerAck) return;
+    if (!isMyTurn() || isSimulating || cueAnim || botThinking || waitingServerAck) return;
     var pt = clientToTable(e.clientX, e.clientY);
     var cue = st.balls.find(function(b) { return b.id === 0; });
     if (!cue) return;
-    if (st.ballInHand && Math.hypot(pt.x - cue.x, pt.y - cue.y) < BALL_R * 3.0) {
+
+    if ((st.ballInHand || st.isBreak) && Math.hypot(pt.x - cue.x, pt.y - cue.y) < BALL_R * 4.2) {
       draggingBall = true;
       canvas.setPointerCapture && canvas.setPointerCapture(e.pointerId);
       return;
     }
+
     draggingAim = true;
+    dragStartX = e.clientX;
+    dragStartY = e.clientY;
+    dragMoved = false;
+    prevPtrAngle = Math.atan2(pt.y - cue.y, pt.x - cue.x);
     canvas.setPointerCapture && canvas.setPointerCapture(e.pointerId);
-    if (Math.hypot(pt.x - cue.x, pt.y - cue.y) > 12) {
-      aimAngle = Math.atan2(pt.y - cue.y, pt.x - cue.x);
-    }
   });
 
   canvas.addEventListener("pointermove", function(e) {
@@ -1587,62 +2009,152 @@ const BILLIARDS_HTML_TEMPLATE = `<!doctype html>
     var pt = clientToTable(e.clientX, e.clientY);
     var cue = st.balls.find(function(b) { return b.id === 0; });
     if (!cue) return;
+
     if (draggingBall) {
-      var nx = Math.max(BALL_R + 4, Math.min(TABLE_W - BALL_R - 4, pt.x));
-      var ny = Math.max(BALL_R + 4, Math.min(TABLE_H - BALL_R - 4, pt.y));
-      cue.x = nx; cue.y = ny;
-    } else if (draggingAim && Math.hypot(pt.x - cue.x, pt.y - cue.y) > 10) {
-      aimAngle = Math.atan2(pt.y - cue.y, pt.x - cue.x);
+      var minCueY = (st.isBreak && !st.ballInHand) ? 690 : (BALL_R + 6);
+      var nx = Math.max(BALL_R + 6, Math.min(TABLE_W - BALL_R - 6, pt.x));
+      var ny = Math.max(minCueY, Math.min(TABLE_H - BALL_R - 6, pt.y));
+      if (isCuePlacementValid(nx, ny, minCueY)) {
+        cue.x = nx; cue.y = ny;
+      } else {
+        var slideSpot = findSafeCueSpot(st.balls, nx, ny, minCueY);
+        cue.x = slideSpot.x; cue.y = slideSpot.y;
+      }
+    } else if (draggingAim) {
+      if (Math.hypot(e.clientX - dragStartX, e.clientY - dragStartY) > 7) {
+        dragMoved = true;
+      }
+      if (Math.hypot(pt.x - cue.x, pt.y - cue.y) > 10) {
+        var curPtrAngle = Math.atan2(pt.y - cue.y, pt.x - cue.x);
+        var dAng = normalizeAngle(curPtrAngle - prevPtrAngle);
+        dAng = Math.max(-0.32, Math.min(0.32, dAng));
+        var scale = 0.38 + 0.62 * Math.min(1, Math.abs(dAng) / 0.032);
+        aimAngle = normalizeAngle(aimAngle + dAng * scale);
+        prevPtrAngle = curPtrAngle;
+      }
     }
   });
 
-  function stopCanvasDrag() {
+  function stopCanvasDrag(e) {
     if (draggingBall) {
       var cue = st.balls.find(function(b) { return b.id === 0; });
-      if (cue && !isCuePlacementValid(cue.x, cue.y)) {
-        var safe = findSafeCueSpot(st.balls, cue.x, cue.y);
+      var minCueY = (st.isBreak && !st.ballInHand) ? 690 : (BALL_R + 6);
+      if (cue && !isCuePlacementValid(cue.x, cue.y, minCueY)) {
+        var safe = findSafeCueSpot(st.balls, cue.x, cue.y, minCueY);
         cue.x = safe.x; cue.y = safe.y;
       }
+      draggingBall = false;
+      if (pendingServerState && !isSimulating && !cueAnim) {
+        commitAuthoritativeState(pendingServerState);
+        pendingServerState = null;
+      }
+    } else if (draggingAim) {
+      if (!dragMoved && e && typeof e.clientX === "number") {
+        var pt = clientToTable(e.clientX, e.clientY);
+        var cueB = st.balls.find(function(b) { return b.id === 0; });
+        if (cueB && Math.hypot(pt.x - cueB.x, pt.y - cueB.y) > BALL_R * 1.4) {
+          var snappedBall = null;
+          var bestD = BALL_R * 2.6;
+          for (var i = 0; i < st.balls.length; i++) {
+            var b = st.balls[i];
+            if (b.pocketed || b.id === 0) continue;
+            var distTap = Math.hypot(pt.x - b.x, pt.y - b.y);
+            if (distTap < bestD) { bestD = distTap; snappedBall = b; }
+          }
+          if (snappedBall) aimAngle = Math.atan2(snappedBall.y - cueB.y, snappedBall.x - cueB.x);
+          else aimAngle = Math.atan2(pt.y - cueB.y, pt.x - cueB.x);
+          SFX.tick(0.5);
+        }
+      }
+      draggingAim = false;
     }
-    draggingBall = false;
-    draggingAim = false;
   }
   canvas.addEventListener("pointerup", stopCanvasDrag);
   canvas.addEventListener("pointercancel", stopCanvasDrag);
 
-  // Tactile Vertical Power Gauge Drag-to-Shoot
+  // Knurled Fine-Aim Precision Roller
+  var fineWheel = document.getElementById("fineWheel");
+  var fineWheelLines = document.getElementById("fineWheelLines");
+  var fwDragging = false;
+  var fwLastY = 0;
+  var fwTickAccum = 0;
+
+  fineWheel.addEventListener("pointerdown", function(e) {
+    e.preventDefault();
+    unlockAudio();
+    if (!isMyTurn() || isSimulating || cueAnim || botThinking || waitingServerAck) return;
+    fwDragging = true;
+    fwLastY = e.clientY;
+    fwTickAccum = 0;
+    fineWheel.setPointerCapture && fineWheel.setPointerCapture(e.pointerId);
+    SFX.tick(0.3);
+  });
+
+  fineWheel.addEventListener("pointermove", function(e) {
+    if (!fwDragging) return;
+    var dy = e.clientY - fwLastY;
+    fwLastY = e.clientY;
+    var deltaAng = dy * 0.0022;
+    aimAngle = normalizeAngle(aimAngle + deltaAng);
+    wheelBgPos += dy * 1.2;
+    fineWheelLines.style.backgroundPositionY = wheelBgPos.toFixed(1) + "px";
+    fwTickAccum += Math.abs(deltaAng);
+    if (fwTickAccum >= 0.014) {
+      fwTickAccum = 0;
+      SFX.tick(0.28);
+    }
+  });
+
+  function stopFineWheel() { fwDragging = false; }
+  fineWheel.addEventListener("pointerup", stopFineWheel);
+  fineWheel.addEventListener("pointercancel", stopFineWheel);
+
+  // Tactile Vertical Power Gauge Drag-to-Shoot with Cancel Detection
   var powerWrap = document.getElementById("powerWrap");
   var powerFill = document.getElementById("powerFill");
   var powerPct = document.getElementById("powerPct");
   var cueThumb = document.getElementById("cueThumb");
   var pulling = false;
+  var pullStartX = 0;
   var pullStartY = 0;
+  var lastPowerBucket = 0;
 
   function updatePowerThumb(p) {
     var clamped = Math.max(0, Math.min(1, p));
-    var trackH = Math.max(80, powerWrap.clientHeight - 70);
-    powerFill.style.height = (clamped * 100).toFixed(0) + "%";
+    var trackH = Math.max(80, powerWrap.clientHeight - 78);
+    powerFill.style.height = (pullCancel ? 0 : (clamped * 100)).toFixed(0) + "%";
     cueThumb.style.top = Math.round(22 + clamped * trackH) + "px";
-    powerPct.textContent = clamped < 0.08 ? "إلغاء" : Math.round(clamped * 100) + "%";
+    powerWrap.classList.toggle("cancel", pulling && pullCancel);
     if (clamped === 0) powerPct.textContent = "اسحب";
+    else if (pullCancel || clamped < 0.06) powerPct.textContent = "إلغاء";
+    else powerPct.textContent = Math.round(clamped * 100) + "%";
   }
 
   powerWrap.addEventListener("pointerdown", function(e) {
     e.preventDefault();
     unlockAudio();
-    if (!isMyTurn() || isSimulating || botThinking || waitingServerAck) return;
+    if (!isMyTurn() || isSimulating || cueAnim || botThinking || waitingServerAck) return;
     pulling = true;
+    pullStartX = e.clientX;
     pullStartY = e.clientY;
-    pullPower = 0.04;
+    pullPower = 0.03;
+    pullCancel = true;
+    lastPowerBucket = 0;
     powerWrap.setPointerCapture && powerWrap.setPointerCapture(e.pointerId);
     updatePowerThumb(pullPower);
   });
 
   powerWrap.addEventListener("pointermove", function(e) {
     if (!pulling) return;
-    var maxDrag = Math.max(100, powerWrap.clientHeight - 54);
+    var maxDrag = Math.max(96, powerWrap.clientHeight - 62);
     var delta = Math.max(0, e.clientY - pullStartY);
     pullPower = Math.max(0, Math.min(1, delta / maxDrag));
+    pullCancel = Math.abs(e.clientX - pullStartX) > 48 || pullPower < 0.06;
+    var bucket = Math.floor(pullPower * 10);
+    if (bucket !== lastPowerBucket && !pullCancel) {
+      lastPowerBucket = bucket;
+      SFX.tick(0.24 + pullPower * 0.28);
+    }
     updatePowerThumb(pullPower);
   });
 
@@ -1650,7 +2162,11 @@ const BILLIARDS_HTML_TEMPLATE = `<!doctype html>
     if (!pulling) return;
     pulling = false;
     var pwr = pullPower;
-    if (pwr >= 0.08 && isMyTurn() && !isSimulating) {
+    var wasCancelled = pullCancel;
+    pullCancel = false;
+    powerWrap.classList.remove("cancel");
+
+    if (!wasCancelled && pwr >= 0.06 && isMyTurn() && !isSimulating && !cueAnim) {
       if (st.ballInHand) {
         var cue = st.balls.find(function(b) { return b.id === 0; });
         if (cue && !isCuePlacementValid(cue.x, cue.y)) {
@@ -1659,7 +2175,7 @@ const BILLIARDS_HTML_TEMPLATE = `<!doctype html>
         }
         st.ballInHand = false;
       }
-      fireShot(aimAngle, pwr, spinX, spinY, mySide, false);
+      startLocalShotAnim(aimAngle, pwr, spinX, spinY);
     } else {
       pullPower = 0;
       updatePowerThumb(0);
@@ -1717,9 +2233,26 @@ const BILLIARDS_HTML_TEMPLATE = `<!doctype html>
     spinX = 0; spinY = 0; syncSpinUI(); SFX.chalk();
   };
 
-  // Micro-Aim Nudge Buttons & Action Bar Buttons
-  document.getElementById("btnNudgeL").onclick = function() { if (isMyTurn() && !isSimulating) aimAngle -= 0.014; };
-  document.getElementById("btnNudgeR").onclick = function() { if (isMyTurn() && !isSimulating) aimAngle += 0.014; };
+  // Press-and-Hold Micro-Aim Nudge Buttons & Action Bar Buttons
+  function bindHoldNudge(btn, dir) {
+    function startHold(e) {
+      e.preventDefault();
+      unlockAudio();
+      if (!isMyTurn() || isSimulating || cueAnim || botThinking) return;
+      nudgeDir = dir;
+      aimAngle = normalizeAngle(aimAngle + dir * 0.004);
+      SFX.tick(0.25);
+    }
+    function endHold() { if (nudgeDir === dir) nudgeDir = 0; }
+    btn.addEventListener("pointerdown", startHold);
+    btn.addEventListener("pointerup", endHold);
+    btn.addEventListener("pointercancel", endHold);
+    btn.addEventListener("pointerleave", endHold);
+  }
+  bindHoldNudge(document.getElementById("btnNudgeL"), -1);
+  bindHoldNudge(document.getElementById("btnNudgeR"), 1);
+  window.addEventListener("blur", function() { nudgeDir = 0; });
+
   document.getElementById("btnConfirmCue").onclick = function() {
     st.ballInHand = false;
     syncHud();
@@ -1727,6 +2260,7 @@ const BILLIARDS_HTML_TEMPLATE = `<!doctype html>
   document.getElementById("btnMute").onclick = function() {
     muted = !muted;
     document.getElementById("btnMute").textContent = muted ? "🔇" : "🔊";
+    if (muted) SFX.updateRoll(0);
   };
   document.getElementById("btnTheme").onclick = function() {
     themeIdx = (themeIdx + 1) % THEMES.length;
@@ -1745,11 +2279,19 @@ const BILLIARDS_HTML_TEMPLATE = `<!doctype html>
     st.isBreak = true;
     st.ballInHand = false;
     st.winner = null;
-    st.lastLog = "🎱 الكرة جاهزة للكسر! وجّه العصا واسحب القوة";
+    st.lastLog = "🎱 الكرة جاهزة للكسر! اسحب العجلة للتصويب واسحب العصا للقوة";
     isSimulating = false;
+    cueAnim = null;
     botThinking = false;
+    shakeAmp = 0;
+    floatTexts = [];
+    particles = [];
+    pocketAnims = [];
+    SFX.updateRoll(0);
     aimAngle = -Math.PI / 2;
+    displayAimAngle = -Math.PI / 2;
     pullPower = 0;
+    pullCancel = false;
     spinX = 0; spinY = 0;
     syncSpinUI();
     updatePowerThumb(0);
@@ -1802,19 +2344,94 @@ const BILLIARDS_HTML_TEMPLATE = `<!doctype html>
     var dt = Math.min(0.04, Math.max(0.001, (now - lastTs) / 1000));
     lastTs = now;
 
+    if (nudgeDir !== 0 && isMyTurn() && !isSimulating && !cueAnim) {
+      aimAngle = normalizeAngle(aimAngle + nudgeDir * 0.18 * dt);
+    }
+    displayAimAngle = normalizeAngle(displayAimAngle + normalizeAngle(aimAngle - displayAimAngle) * Math.min(1, dt * 22));
+
+    if (cueAnim) {
+      cueAnim.t += dt;
+      if (cueAnim.phase === "aim" && cueAnim.t >= cueAnim.dur) {
+        displayAimAngle = cueAnim.targetAng;
+        aimAngle = cueAnim.targetAng;
+        cueAnim.phase = "pull";
+        cueAnim.t = 0;
+        cueAnim.dur = 0.30;
+      } else if (cueAnim.phase === "pull" && cueAnim.t >= cueAnim.dur) {
+        cueAnim.phase = "lunge";
+        cueAnim.t = 0;
+        cueAnim.dur = 0.075;
+      } else if (cueAnim.phase === "lunge" && cueAnim.t >= cueAnim.dur) {
+        var cShot = cueAnim;
+        var cueB = st.balls.find(function(b) { return b.id === 0; });
+        cShot.launchCueX = cueB ? cueB.x : TABLE_W / 2;
+        cShot.launchCueY = cueB ? cueB.y : 690;
+        executeBallLaunch(cShot.targetAng, cShot.power, cShot.spinX, cShot.spinY, cShot.bySide, cShot.skipPost);
+        cueAnim.phase = "fade";
+        cueAnim.t = 0;
+        cueAnim.dur = 0.22;
+      } else if (cueAnim.phase === "fade" && cueAnim.t >= cueAnim.dur) {
+        cueAnim = null;
+        if (!isSimulating && pendingServerState) {
+          commitAuthoritativeState(pendingServerState);
+          pendingServerState = null;
+        }
+        syncHud();
+      }
+    }
+
     if (isSimulating) {
       physicsAccum += dt;
       while (physicsAccum >= DT && isSimulating) {
         physicsAccum -= DT;
         stepPhysicsSubtick();
       }
+      var totSpd = 0;
+      for (var ts = 0; ts < st.balls.length; ts++) {
+        var tb = st.balls[ts];
+        if (!tb.pocketed) {
+          var bSpd = Math.hypot(tb.vx, tb.vy);
+          totSpd += bSpd;
+          if (!tb.trail) tb.trail = [];
+          if (bSpd > 480) {
+            tb.trail.push({ x: tb.x, y: tb.y });
+            if (tb.trail.length > 5) tb.trail.shift();
+          } else if (tb.trail.length > 0) {
+            tb.trail.shift();
+          }
+        }
+      }
+      SFX.updateRoll(totSpd);
     }
-    if (strikeLunge > 0) strikeLunge = Math.max(0, strikeLunge - dt * 110);
 
-    // Draw Table BG
+    // Draw Table BG with damped camera micro-shake on heavy impacts
     ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
     ctx.clearRect(0, 0, LOG_W, LOG_H);
+    ctx.save();
+    if (shakeAmp > 0.15) {
+      ctx.translate((Math.random() - 0.5) * shakeAmp, (Math.random() - 0.5) * shakeAmp);
+      shakeAmp *= Math.pow(0.015, dt);
+    } else {
+      shakeAmp = 0;
+    }
     ctx.drawImage(tableBg, 0, 0, LOG_W, LOG_H);
+
+    // Subtle Speed Motion Trails
+    for (var tr = 0; tr < st.balls.length; tr++) {
+      var bt = st.balls[tr];
+      if (!bt.pocketed && bt.trail && bt.trail.length > 1) {
+        var tCol = BALL_COLORS[bt.id] || "#ffffff";
+        for (var ti = 0; ti < bt.trail.length; ti++) {
+          ctx.save();
+          ctx.globalAlpha = ((ti + 1) / (bt.trail.length + 1)) * 0.18;
+          ctx.fillStyle = tCol;
+          ctx.beginPath();
+          ctx.arc(RAIL + bt.trail[ti].x, RAIL + bt.trail[ti].y, BALL_R * (0.45 + 0.45 * (ti / bt.trail.length)), 0, Math.PI * 2);
+          ctx.fill();
+          ctx.restore();
+        }
+      }
+    }
 
     // Swirl pocket drops
     for (var pi = pocketAnims.length - 1; pi >= 0; pi--) {
@@ -1837,7 +2454,7 @@ const BILLIARDS_HTML_TEMPLATE = `<!doctype html>
     if (cueBall) drawBall(cueBall.x, cueBall.y, 0, cueBall.rx, cueBall.ry, 1, 1);
 
     // Aiming & Luxury Cue Stick
-    if (cueBall) drawAimAndCue(cueBall);
+    if (cueBall) drawAimAndCue(cueBall, now);
 
     // Particles (chalk & pocket stars)
     for (var k = particles.length - 1; k >= 0; k--) {
@@ -1851,6 +2468,25 @@ const BILLIARDS_HTML_TEMPLATE = `<!doctype html>
       ctx.restore();
     }
 
+    // Floating Pocket Popups
+    for (var fi = floatTexts.length - 1; fi >= 0; fi--) {
+      var ft = floatTexts[fi];
+      ft.y += ft.vy * dt;
+      ft.life -= dt;
+      if (ft.life <= 0) { floatTexts.splice(fi, 1); continue; }
+      ctx.save();
+      ctx.globalAlpha = Math.min(1, ft.life);
+      ctx.font = "900 17px sans-serif";
+      ctx.textAlign = "center";
+      ctx.strokeStyle = "rgba(0,0,0,0.8)";
+      ctx.lineWidth = 4;
+      ctx.strokeText(ft.text, ft.x, ft.y);
+      ctx.fillStyle = ft.col;
+      ctx.fillText(ft.text, ft.x, ft.y);
+      ctx.restore();
+    }
+
+    ctx.restore();
     requestAnimationFrame(frame);
   }
 
@@ -1876,6 +2512,10 @@ const BILLIARDS_HTML_TEMPLATE = `<!doctype html>
         guestGroup: st.guestGroup,
         theme: THEMES[themeIdx].name,
         isSimulating: isSimulating,
+        cueAnim: cueAnim ? cueAnim.phase : null,
+        aimAngle: aimAngle,
+        displayAimAngle: displayAimAngle,
+        wheelOffset: wheelBgPos,
         ballsCount: st.balls.filter(function(b) { return !b.pocketed; }).length,
         cue: st.balls.find(function(b) { return b.id === 0; })
       };
@@ -1890,22 +2530,27 @@ const BILLIARDS_HTML_TEMPLATE = `<!doctype html>
       spinPop.classList.toggle("open");
     },
     shootSim: function(ang, pwr, sx, sy) {
+      cueAnim = null;
       aimAngle = ang;
-      fireShot(ang, pwr, sx || 0, sy || 0, mySide, true);
+      displayAimAngle = ang;
+      executeBallLaunch(ang, pwr, sx || 0, sy || 0, mySide, true);
       var guard = 0;
-      while (isSimulating && guard < 2450) {
+      while (isSimulating && guard < 2850) {
         stepPhysicsSubtick();
         guard++;
       }
+      SFX.updateRoll(0);
       return { steps: guard, pocketedThisShot: pocketedThisShot.slice(), turn: st.turn, isBreak: st.isBreak };
     },
     testSounds: function() {
       try {
         SFX.chalk();
+        SFX.tick(0.5);
         SFX.strike(0.8);
         SFX.ballHit(650);
         SFX.railHit(380);
         SFX.pocket();
+        SFX.potChime(1);
         return { ok: true };
       } catch (e) {
         return { ok: false, error: String(e) };

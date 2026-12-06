@@ -28,6 +28,7 @@ export default function RealBilliardsBoard({
   const loadedRef = useRef(false);
   const initialStateRef = useRef(state);
   const latestStateRef = useRef(state);
+  const lastSigRef = useRef<string>("");
   latestStateRef.current = state;
 
   const html = useMemo(
@@ -46,6 +47,22 @@ export default function RealBilliardsBoard({
   const pushStateToWebView = useCallback((nextState: any) => {
     if (!loadedRef.current || !webRef.current || !nextState) return;
     try {
+      const sig = JSON.stringify({
+        seq: nextState.shotSeq ?? 0,
+        t: nextState.turn ?? "",
+        bih: Boolean(nextState.ballInHand),
+        brk: Boolean(nextState.isBreak),
+        hg: nextState.hostGroup ?? "",
+        gg: nextState.guestGroup ?? "",
+        log: nextState.lastLog ?? "",
+        chatLen: Array.isArray(nextState.chat) ? nextState.chat.length : 0,
+        balls: Array.isArray(nextState.balls)
+          ? nextState.balls.map((b: any) => [b.id, b.x, b.y, b.pocketed ? 1 : 0])
+          : [],
+      });
+      if (sig === lastSigRef.current) return;
+      lastSigRef.current = sig;
+
       const encoded = JSON.stringify(nextState)
         .replace(/\u2028/g, "\\u2028")
         .replace(/\u2029/g, "\\u2029");
@@ -63,6 +80,7 @@ export default function RealBilliardsBoard({
 
   const handleLoadEnd = useCallback(() => {
     loadedRef.current = true;
+    lastSigRef.current = "";
     pushStateToWebView(latestStateRef.current);
   }, [pushStateToWebView]);
 

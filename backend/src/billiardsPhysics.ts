@@ -1,7 +1,7 @@
 export const TABLE_W = 480;
 export const TABLE_H = 900;
 export const BALL_R = 15.5;
-export const MAX_SHOT_SPEED = 1480;
+export const MAX_SHOT_SPEED = 1640;
 
 export interface BilliardsPocket {
   x: number;
@@ -10,27 +10,27 @@ export interface BilliardsPocket {
 }
 
 export const POCKETS: BilliardsPocket[] = [
-  { x: 8, y: 8, r: 28 },
-  { x: TABLE_W - 8, y: 8, r: 28 },
-  { x: -3, y: TABLE_H / 2, r: 27 },
-  { x: TABLE_W + 3, y: TABLE_H / 2, r: 27 },
-  { x: 8, y: TABLE_H - 8, r: 28 },
-  { x: TABLE_W - 8, y: TABLE_H - 8, r: 28 },
+  { x: 8, y: 8, r: 30 },
+  { x: TABLE_W - 8, y: 8, r: 30 },
+  { x: -2, y: TABLE_H / 2, r: 29 },
+  { x: TABLE_W + 2, y: TABLE_H / 2, r: 29 },
+  { x: 8, y: TABLE_H - 8, r: 30 },
+  { x: TABLE_W - 8, y: TABLE_H - 8, r: 30 },
 ];
 
 const JAW_KNUCKLES: { x: number; y: number; r: number }[] = [
-  { x: 42, y: 0, r: 4.5 },
-  { x: 0, y: 42, r: 4.5 },
-  { x: TABLE_W - 42, y: 0, r: 4.5 },
-  { x: TABLE_W, y: 42, r: 4.5 },
-  { x: 0, y: TABLE_H / 2 - 26, r: 4.5 },
-  { x: 0, y: TABLE_H / 2 + 26, r: 4.5 },
-  { x: TABLE_W, y: TABLE_H / 2 - 26, r: 4.5 },
-  { x: TABLE_W, y: TABLE_H / 2 + 26, r: 4.5 },
-  { x: 42, y: TABLE_H, r: 4.5 },
-  { x: 0, y: TABLE_H - 42, r: 4.5 },
-  { x: TABLE_W - 42, y: TABLE_H, r: 4.5 },
-  { x: TABLE_W, y: TABLE_H - 42, r: 4.5 },
+  { x: 46, y: 0, r: 4.5 },
+  { x: 0, y: 46, r: 4.5 },
+  { x: TABLE_W - 46, y: 0, r: 4.5 },
+  { x: TABLE_W, y: 46, r: 4.5 },
+  { x: 0, y: TABLE_H / 2 - 28, r: 4.5 },
+  { x: 0, y: TABLE_H / 2 + 28, r: 4.5 },
+  { x: TABLE_W, y: TABLE_H / 2 - 28, r: 4.5 },
+  { x: TABLE_W, y: TABLE_H / 2 + 28, r: 4.5 },
+  { x: 46, y: TABLE_H, r: 4.5 },
+  { x: 0, y: TABLE_H - 46, r: 4.5 },
+  { x: TABLE_W - 46, y: TABLE_H, r: 4.5 },
+  { x: TABLE_W, y: TABLE_H - 46, r: 4.5 },
 ];
 
 export interface BilliardsBall {
@@ -90,8 +90,8 @@ export function createBilliardsInitialState(): BilliardsState {
 
   const apexX = TABLE_W / 2;
   const apexY = 265;
-  const rowStepY = BALL_R * 1.77;
-  const colStepX = BALL_R * 2.04;
+  const rowStepY = BALL_R * 1.74;
+  const colStepX = BALL_R * 2.008;
 
   for (let r = 0; r < rackRows.length; r++) {
     const row = rackRows[r];
@@ -126,9 +126,14 @@ function isGroupBall(id: number, group: "" | "solids" | "stripes") {
   return false;
 }
 
-function findSafeCueSpot(balls: BilliardsBall[], prefX = TABLE_W / 2, prefY = 690): { x: number; y: number } {
+function findSafeCueSpot(
+  balls: BilliardsBall[],
+  prefX = TABLE_W / 2,
+  prefY = 690,
+  minY = BALL_R + 6
+): { x: number; y: number } {
   const clampX = (v: number) => Math.max(BALL_R + 6, Math.min(TABLE_W - BALL_R - 6, v));
-  const clampY = (v: number) => Math.max(BALL_R + 6, Math.min(TABLE_H - BALL_R - 6, v));
+  const clampY = (v: number) => Math.max(minY, Math.min(TABLE_H - BALL_R - 6, v));
   const isClear = (cx: number, cy: number) =>
     !balls.some((b) => !b.pocketed && b.id !== 0 && Math.hypot(b.x - cx, b.y - cy) < BALL_R * 2.05);
 
@@ -144,7 +149,7 @@ function findSafeCueSpot(balls: BilliardsBall[], prefX = TABLE_W / 2, prefY = 69
       if (isClear(cx, cy)) return { x: round2(cx), y: round2(cy) };
     }
   }
-  return { x: TABLE_W / 2, y: 690 };
+  return { x: TABLE_W / 2, y: Math.max(minY, 690) };
 }
 
 export function simulateBilliardsShot(
@@ -169,7 +174,7 @@ export function simulateBilliardsShot(
   }
 
   const angle = rawAngle;
-  const power = Math.max(0.08, Math.min(1.0, rawPower));
+  const power = Math.max(0.06, Math.min(1.0, rawPower));
   const spinX = Math.max(-1, Math.min(1, Number.isFinite(rawSpinX) ? rawSpinX : 0));
   const spinY = Math.max(-1, Math.min(1, Number.isFinite(rawSpinY) ? rawSpinY : 0));
 
@@ -185,6 +190,15 @@ export function simulateBilliardsShot(
       cueSrc.y = spot.y;
     } else {
       const spot = findSafeCueSpot(state.balls, cueSrc.x, cueSrc.y);
+      cueSrc.x = spot.x;
+      cueSrc.y = spot.y;
+    }
+    cueSrc.pocketed = false;
+  } else if (state.isBreak) {
+    const reqCueX = Number(body?.cueX);
+    const reqCueY = Number(body?.cueY);
+    if (Number.isFinite(reqCueX) && Number.isFinite(reqCueY)) {
+      const spot = findSafeCueSpot(state.balls, reqCueX, reqCueY, 690);
       cueSrc.x = spot.x;
       cueSrc.y = spot.y;
     }
@@ -211,7 +225,7 @@ export function simulateBilliardsShot(
   cue.pocketed = false;
   const shotDirX = Math.cos(angle);
   const shotDirY = Math.sin(angle);
-  const initSpeed = power * MAX_SHOT_SPEED;
+  const initSpeed = (0.12 + Math.pow(power, 1.25) * 0.88) * MAX_SHOT_SPEED;
   cue.vx = shotDirX * initSpeed;
   cue.vy = shotDirY * initSpeed;
 
@@ -226,17 +240,17 @@ export function simulateBilliardsShot(
   const pocketedThisShot: number[] = [];
 
   const DT = 1 / 240;
-  const MAX_STEPS = 2400; // up to 10 seconds of ball roll
+  const MAX_STEPS = 2800; // up to ~11.6 seconds of tournament cloth roll
 
   for (let step = 0; step < MAX_STEPS; step++) {
     let anyMoving = false;
 
-    // 1. Advance positions & rolling resistance
+    // 1. Advance positions & tournament cloth glide friction
     for (let i = 0; i < sim.length; i++) {
       const b = sim[i];
       if (b.pocketed) continue;
       const spd = Math.hypot(b.vx, b.vy);
-      if (spd < 5.0) {
+      if (spd < 5.5) {
         b.vx = 0;
         b.vy = 0;
         continue;
@@ -245,11 +259,10 @@ export function simulateBilliardsShot(
       b.x += b.vx * DT;
       b.y += b.vy * DT;
 
-      // Realistic cloth friction (gentle glide at fast speeds, brisk settle when slow)
-      const drag = spd > 180 ? Math.pow(0.46, DT) : Math.pow(0.22, DT);
-      const decel = 92 * DT;
+      const drag = Math.pow(0.76, DT);
+      const decel = 135 * DT;
       const nextSpd = Math.max(0, spd * drag - decel);
-      if (nextSpd < 5.0) {
+      if (nextSpd < 5.5) {
         b.vx = 0;
         b.vy = 0;
       } else {
@@ -261,18 +274,24 @@ export function simulateBilliardsShot(
 
     if (!anyMoving && step > 4) break;
 
-    // 2. Pocket capture check
+    // 2. Pocket funnel pull & capture check
     for (let i = 0; i < sim.length; i++) {
       const b = sim[i];
       if (b.pocketed) continue;
       for (let pIdx = 0; pIdx < POCKETS.length; pIdx++) {
         const p = POCKETS[pIdx];
-        if (Math.hypot(b.x - p.x, b.y - p.y) < p.r) {
+        const pdx = p.x - b.x;
+        const pdy = p.y - b.y;
+        const dist = Math.hypot(pdx, pdy);
+        if (dist < p.r) {
           b.pocketed = true;
           b.vx = 0;
           b.vy = 0;
           pocketedThisShot.push(b.id);
           break;
+        } else if (dist < p.r + 5 && dist > 1e-6) {
+          b.vx += (pdx / dist) * 320 * DT;
+          b.vy += (pdy / dist) * 320 * DT;
         }
       }
     }
@@ -282,30 +301,30 @@ export function simulateBilliardsShot(
       const b = sim[i];
       if (b.pocketed) continue;
 
-      const nearCornerTopBot = b.y < 42 || b.y > TABLE_H - 42;
-      const nearCornerSide = b.x < 42 || b.x > TABLE_W - 42;
+      const nearCornerTopBot = b.y < 46 || b.y > TABLE_H - 46;
+      const nearCornerSide = b.x < 46 || b.x > TABLE_W - 46;
       const inCornerMouth = nearCornerTopBot && nearCornerSide;
-      const inSideMouth = Math.abs(b.y - TABLE_H / 2) < 26 && (b.x < BALL_R + 6 || b.x > TABLE_W - BALL_R - 6);
+      const inSideMouth = Math.abs(b.y - TABLE_H / 2) < 28 && (b.x < BALL_R + 7 || b.x > TABLE_W - BALL_R - 7);
 
       if (!inCornerMouth && !inSideMouth) {
         if (b.x < BALL_R) {
           b.x = BALL_R;
-          b.vx = Math.abs(b.vx) * 0.84;
-          if (b.id === 0) b.vy += spinX * Math.abs(b.vx) * 0.14;
+          b.vx = Math.abs(b.vx) * 0.85;
+          if (b.id === 0) b.vy += spinX * Math.abs(b.vx) * 0.18;
         } else if (b.x > TABLE_W - BALL_R) {
           b.x = TABLE_W - BALL_R;
-          b.vx = -Math.abs(b.vx) * 0.84;
-          if (b.id === 0) b.vy -= spinX * Math.abs(b.vx) * 0.14;
+          b.vx = -Math.abs(b.vx) * 0.85;
+          if (b.id === 0) b.vy -= spinX * Math.abs(b.vx) * 0.18;
         }
 
         if (b.y < BALL_R) {
           b.y = BALL_R;
-          b.vy = Math.abs(b.vy) * 0.84;
-          if (b.id === 0) b.vx -= spinX * Math.abs(b.vy) * 0.14;
+          b.vy = Math.abs(b.vy) * 0.85;
+          if (b.id === 0) b.vx -= spinX * Math.abs(b.vy) * 0.18;
         } else if (b.y > TABLE_H - BALL_R) {
           b.y = TABLE_H - BALL_R;
-          b.vy = -Math.abs(b.vy) * 0.84;
-          if (b.id === 0) b.vx += spinX * Math.abs(b.vy) * 0.14;
+          b.vy = -Math.abs(b.vy) * 0.85;
+          if (b.id === 0) b.vx += spinX * Math.abs(b.vy) * 0.18;
         }
       } else {
         // Hard outer rim guard inside pocket chute
@@ -334,49 +353,52 @@ export function simulateBilliardsShot(
       }
     }
 
-    // 4. Ball-to-ball elastic collisions
+    // 4. 2-pass ball-to-ball elastic collisions
     const minDist = BALL_R * 2;
-    for (let i = 0; i < sim.length; i++) {
-      const a = sim[i];
-      if (a.pocketed) continue;
-      for (let j = i + 1; j < sim.length; j++) {
-        const b = sim[j];
-        if (b.pocketed) continue;
+    for (let pass = 0; pass < 2; pass++) {
+      for (let i = 0; i < sim.length; i++) {
+        const a = sim[i];
+        if (a.pocketed) continue;
+        for (let j = i + 1; j < sim.length; j++) {
+          const b = sim[j];
+          if (b.pocketed) continue;
 
-        const dx = b.x - a.x;
-        const dy = b.y - a.y;
-        const dist = Math.hypot(dx, dy);
-        if (dist < minDist && dist > 1e-6) {
-          const nx = dx / dist;
-          const ny = dy / dist;
-          const overlap = (minDist - dist) * 0.502;
-          a.x -= nx * overlap;
-          a.y -= ny * overlap;
-          b.x += nx * overlap;
-          b.y += ny * overlap;
+          const dx = b.x - a.x;
+          const dy = b.y - a.y;
+          const dist = Math.hypot(dx, dy);
+          if (dist < minDist && dist > 1e-6) {
+            const nx = dx / dist;
+            const ny = dy / dist;
+            const overlap = (minDist - dist) * 0.502;
+            a.x -= nx * overlap;
+            a.y -= ny * overlap;
+            b.x += nx * overlap;
+            b.y += ny * overlap;
 
-          if (firstHitId === null) {
-            if (a.id === 0) firstHitId = b.id;
-            else if (b.id === 0) firstHitId = a.id;
-          }
+            if (firstHitId === null) {
+              if (a.id === 0) firstHitId = b.id;
+              else if (b.id === 0) firstHitId = a.id;
+            }
 
-          const rvx = b.vx - a.vx;
-          const rvy = b.vy - a.vy;
-          const velAlongNormal = rvx * nx + rvy * ny;
-          if (velAlongNormal < 0) {
-            const restitution = 0.96;
-            const impulse = -(1 + restitution) * velAlongNormal * 0.5;
-            a.vx -= impulse * nx;
-            a.vy -= impulse * ny;
-            b.vx += impulse * nx;
-            b.vy += impulse * ny;
+            const rvx = b.vx - a.vx;
+            const rvy = b.vy - a.vy;
+            const velAlongNormal = rvx * nx + rvy * ny;
+            if (velAlongNormal < 0) {
+              const restitution = 0.965;
+              const impulse = -(1 + restitution) * velAlongNormal * 0.5;
+              a.vx -= impulse * nx;
+              a.vy -= impulse * ny;
+              b.vx += impulse * nx;
+              b.vy += impulse * ny;
 
-            if (!cueFirstHitSpinApplied && (a.id === 0 || b.id === 0) && Math.abs(spinY) > 0.05) {
-              cueFirstHitSpinApplied = true;
-              const cueRef = a.id === 0 ? a : b;
-              const spinBoost = spinY * Math.min(initSpeed * 0.42, 420);
-              cueRef.vx += shotDirX * spinBoost;
-              cueRef.vy += shotDirY * spinBoost;
+              if (!cueFirstHitSpinApplied && (a.id === 0 || b.id === 0) && Math.abs(spinY) > 0.05) {
+                cueFirstHitSpinApplied = true;
+                const cueRef = a.id === 0 ? a : b;
+                const cutFullness = Math.abs(shotDirX * nx + shotDirY * ny);
+                const spinBoost = spinY * Math.min(initSpeed * 0.52, 520) * (0.35 + 0.65 * cutFullness);
+                cueRef.vx += shotDirX * spinBoost;
+                cueRef.vy += shotDirY * spinBoost;
+              }
             }
           }
         }
