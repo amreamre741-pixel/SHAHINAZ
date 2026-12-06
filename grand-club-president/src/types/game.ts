@@ -38,6 +38,8 @@ export interface Player {
   injuredDays: number;
   potential?: number; // max OVR potential for young/academy players
   isYouthProduct?: boolean;
+  contractYears?: number; // remaining seasons on contract (1..5)
+  onLoanTo?: string; // club name if currently loaned out
 }
 
 export type ScoutRegionId =
@@ -286,6 +288,8 @@ export interface CareerState {
   presidentName: string;
   fanHappiness: number; // 0..100
   tactics: ClubTactics;
+  startingXIIds: string[];
+  freeAgents: Player[];
   clubs: Club[];
   europeClubs: Club[];
   table: LeagueRow[];

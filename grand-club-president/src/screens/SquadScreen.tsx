@@ -1,7 +1,8 @@
 import React, { useState } from "react";
 import { ScrollView, StyleSheet, Text, TouchableOpacity, View } from "react-native";
+import PitchView from "../components/PitchView";
 import { getMaxScoutSlots, SCOUT_REGIONS } from "../data/scoutingRegions";
-import { formatMoneyM, getWeeklyWagesM } from "../engine/gameEngine";
+import { autoPickStartingXI, formatMoneyM, getWeeklyWagesM } from "../engine/gameEngine";
 import { t } from "../i18n";
 import type {
   CareerState,
@@ -21,6 +22,10 @@ interface SquadScreenProps {
   onPromoteYouth: (prospectId: string) => void;
   onSellYouth: (prospectId: string) => void;
   onUpdateTactics: (tactics: ClubTactics) => void;
+  onSwapStarter: (outId: string, inId: string) => void;
+  onAutoPickXI: () => void;
+  onRenewContract: (playerId: string) => void;
+  onLoanPlayer: (playerId: string) => void;
 }
 
 const FORMATIONS: TacticalFormation[] = ["4-3-3", "4-2-3-1", "3-5-2", "4-4-2", "5-3-2"];
@@ -54,11 +59,23 @@ export default function SquadScreen({
   onPromoteYouth,
   onSellYouth,
   onUpdateTactics,
+  onSwapStarter,
+  onAutoPickXI,
+  onRenewContract,
+  onLoanPlayer,
 }: SquadScreenProps) {
   const [subTab, setSubTab] = useState<"first" | "academy">("first");
   const [filter, setFilter] = useState<"ALL" | PlayerPosition>("ALL");
+  const [showPitch, setShowPitch] = useState(true);
   const club = career.clubs.find((c) => c.id === career.userClubId)!;
   const tactics: ClubTactics = career.tactics || { formation: "4-3-3", mentality: "balanced" };
+  const startingXIIds =
+    Array.isArray(career.startingXIIds) && career.startingXIIds.length > 0
+      ? career.startingXIIds
+      : autoPickStartingXI(club, tactics.formation);
+  const expiringCount = club.players.filter(
+    (p) => !p.onLoanTo && (p.contractYears ?? 2) <= 1
+  ).length;
 
   const academy = career.youthAcademy || [];
   const missions = career.activeScoutMissions || [];
@@ -111,7 +128,17 @@ export default function SquadScreen({
 
           {/* Tactics & Formation Card */}
           <View style={styles.card}>
-            <Text style={styles.sectionTitle}>🎯 التكتيك والخطة ({tactics.formation})</Text>
+            <View style={styles.tacticsHeader}>
+              <TouchableOpacity
+                onPress={() => setShowPitch((s) => !s)}
+                style={styles.pitchToggleBtn}
+              >
+                <Text style={styles.pitchToggleText}>
+                  {showPitch ? "▲ إخفاء الملعب" : "🟩 عرض الملعب"}
+                </Text>
+              </TouchableOpacity>
+              <Text style={styles.sectionTitle}>🎯 التكتيك والخطة ({tactics.formation})</Text>
+            </View>
             <View style={styles.filterRow}>
               {FORMATIONS.map((f) => {
                 const active = tactics.formation === f;
@@ -147,6 +174,26 @@ export default function SquadScreen({
             </View>
           </View>
 
+          {/* Interactive Starting XI Pitch View */}
+          {showPitch && (
+            <PitchView
+              allPlayers={club.players}
+              startingXIIds={startingXIIds}
+              formation={tactics.formation}
+              onSwapStarter={onSwapStarter}
+              onAutoPick={onAutoPickXI}
+            />
+          )}
+
+          {/* Expiring Contracts Warning Banner */}
+          {expiringCount > 0 && (
+            <View style={styles.contractWarnBanner}>
+              <Text style={styles.contractWarnText}>
+                ⚠️ لديك {expiringCount} لاعبين تنتهي عقودهم بنهاية الموسم! جدّد عقودهم قبل رحيلهم مجاناً.
+              </Text>
+            </View>
+          )}
+
           {/* Squad Summary & Position Filters */}
           <View style={styles.summaryRow}>
             <Text style={styles.summaryMeta}>
@@ -173,15 +220,50 @@ export default function SquadScreen({
           <View style={{ gap: 8 }}>
             {list.map((pl) => {
               const sellVal = Math.round(pl.valueM * 0.92 * 10) / 10;
+              const yearsLeft = typeof pl.contractYears === "number" ? pl.contractYears : 2;
+              const isExpiring = !pl.onLoanTo && yearsLeft <= 1;
+              const canLoan = !pl.onLoanTo && pl.age <= 23;
               return (
-                <View key={pl.id} style={styles.playerRow}>
-                  <TouchableOpacity onPress={() => onSellPlayer(pl.id)} style={styles.sellBtn}>
-                    <Text style={styles.sellBtnText}>بيع {formatMoneyM(sellVal)}</Text>
-                  </TouchableOpacity>
+                <View
+                  key={pl.id}
+                  style={[
+                    styles.playerRow,
+                    isExpiring && styles.playerRowExpiring,
+                    pl.onLoanTo ? styles.playerRowLoaned : null,
+                  ]}
+                >
+                  <View style={styles.actionCol}>
+                    {!pl.onLoanTo && (
+                      <TouchableOpacity onPress={() => onSellPlayer(pl.id)} style={styles.sellBtn}>
+                        <Text style={styles.sellBtnText}>بيع {formatMoneyM(sellVal)}</Text>
+                      </TouchableOpacity>
+                    )}
+                    {isExpiring && (
+                      <TouchableOpacity onPress={() => onRenewContract(pl.id)} style={styles.renewBtn}>
+                        <Text style={styles.renewBtnText}>📝 تجديد</Text>
+                      </TouchableOpacity>
+                    )}
+                    {canLoan && (
+                      <TouchableOpacity onPress={() => onLoanPlayer(pl.id)} style={styles.loanBtn}>
+                        <Text style={styles.loanBtnText}>✈️ إعارة</Text>
+                      </TouchableOpacity>
+                    )}
+                  </View>
 
                   <View style={{ flex: 1, alignItems: "flex-end", marginHorizontal: 10 }}>
                     <View style={styles.nameLine}>
                       {pl.injuredDays > 0 && <Text style={styles.injTag}>🏥 {pl.injuredDays}ي</Text>}
+                      {pl.onLoanTo ? (
+                        <View style={styles.loanBadge}>
+                          <Text style={styles.loanBadgeText}>✈️ معار: {pl.onLoanTo}</Text>
+                        </View>
+                      ) : (
+                        <View style={[styles.contractPill, isExpiring && styles.contractPillWarn]}>
+                          <Text style={[styles.contractPillText, isExpiring && styles.contractPillWarnText]}>
+                            📝 {yearsLeft} {yearsLeft === 1 ? "سنة" : "سنوات"}
+                          </Text>
+                        </View>
+                      )}
                       {pl.potential && pl.potential > pl.ovr && (
                         <View style={styles.potMiniBadge}>
                           <Text style={styles.potMiniText}>🌱⭐{pl.potential}</Text>
@@ -566,4 +648,87 @@ const styles = StyleSheet.create({
     paddingVertical: 3,
   },
   regionCostText: { color: "#FDE68A", fontWeight: "900", fontSize: 9.5 },
+  tacticsHeader: {
+    flexDirection: "row",
+    alignItems: "center",
+    justifyContent: "space-between",
+  },
+  pitchToggleBtn: {
+    backgroundColor: "rgba(52,211,153,0.16)",
+    borderWidth: 1,
+    borderColor: "rgba(52,211,153,0.45)",
+    borderRadius: 9,
+    paddingHorizontal: 9,
+    paddingVertical: 4,
+  },
+  pitchToggleText: { color: "#6EE7B7", fontWeight: "900", fontSize: 10.5 },
+  contractWarnBanner: {
+    backgroundColor: "rgba(245,158,11,0.14)",
+    borderWidth: 1,
+    borderColor: "rgba(245,158,11,0.5)",
+    borderRadius: 12,
+    paddingHorizontal: 11,
+    paddingVertical: 8,
+  },
+  contractWarnText: {
+    color: "#FDE68A",
+    fontWeight: "800",
+    fontSize: 11,
+    textAlign: "right",
+    lineHeight: 16,
+  },
+  actionCol: {
+    gap: 5,
+    alignItems: "stretch",
+    minWidth: 74,
+  },
+  playerRowExpiring: {
+    borderColor: "rgba(245,158,11,0.55)",
+  },
+  playerRowLoaned: {
+    borderColor: "rgba(56,189,248,0.45)",
+    opacity: 0.88,
+  },
+  renewBtn: {
+    backgroundColor: "rgba(52,211,153,0.2)",
+    borderWidth: 1,
+    borderColor: "rgba(52,211,153,0.6)",
+    borderRadius: 8,
+    paddingHorizontal: 7,
+    paddingVertical: 5,
+    alignItems: "center",
+  },
+  renewBtnText: { color: "#6EE7B7", fontWeight: "900", fontSize: 10 },
+  loanBtn: {
+    backgroundColor: "rgba(56,189,248,0.18)",
+    borderWidth: 1,
+    borderColor: "rgba(56,189,248,0.55)",
+    borderRadius: 8,
+    paddingHorizontal: 7,
+    paddingVertical: 5,
+    alignItems: "center",
+  },
+  loanBtnText: { color: "#7DD3FC", fontWeight: "900", fontSize: 10 },
+  contractPill: {
+    backgroundColor: "rgba(148,163,184,0.14)",
+    borderRadius: 6,
+    paddingHorizontal: 5,
+    paddingVertical: 1.5,
+  },
+  contractPillText: { color: "#CBD5E1", fontWeight: "800", fontSize: 9 },
+  contractPillWarn: {
+    backgroundColor: "rgba(245,158,11,0.22)",
+    borderWidth: 1,
+    borderColor: "rgba(245,158,11,0.6)",
+  },
+  contractPillWarnText: { color: "#FDE68A" },
+  loanBadge: {
+    backgroundColor: "rgba(56,189,248,0.2)",
+    borderWidth: 1,
+    borderColor: "rgba(56,189,248,0.5)",
+    borderRadius: 6,
+    paddingHorizontal: 5,
+    paddingVertical: 1.5,
+  },
+  loanBadgeText: { color: "#7DD3FC", fontWeight: "900", fontSize: 9 },
 });

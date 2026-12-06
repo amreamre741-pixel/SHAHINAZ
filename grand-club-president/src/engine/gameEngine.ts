@@ -33,6 +33,7 @@ import type {
   ScoutMission,
   ScoutRegionId,
   SeasonHistoryRecord,
+  TacticalFormation,
   YouthProspect,
 } from "../types/game";
 
@@ -67,11 +68,83 @@ export function formatMoneyM(amountM: number): string {
   return `${sign}€${abs.toFixed(1)}M`;
 }
 
-export function getClubOvr(club: Club): number {
-  const fit = club.players
-    .filter((p) => p.injuredDays <= 0)
-    .sort((a, b) => b.ovr - a.ovr)
-    .slice(0, 11);
+export function getFormationCounts(formation: TacticalFormation): {
+  DEF: number;
+  MID: number;
+  FWD: number;
+} {
+  switch (formation) {
+    case "4-2-3-1":
+      return { DEF: 4, MID: 5, FWD: 1 };
+    case "3-5-2":
+      return { DEF: 3, MID: 5, FWD: 2 };
+    case "4-4-2":
+      return { DEF: 4, MID: 4, FWD: 2 };
+    case "5-3-2":
+      return { DEF: 5, MID: 3, FWD: 2 };
+    case "4-3-3":
+    default:
+      return { DEF: 4, MID: 3, FWD: 3 };
+  }
+}
+
+export function autoPickStartingXI(club: Club, formation: TacticalFormation): string[] {
+  const available = club.players.filter((p) => !p.onLoanTo);
+  const counts = getFormationCounts(formation);
+  const picked = new Set<string>();
+  const result: string[] = [];
+
+  const pickByPos = (pos: Player["position"], count: number) => {
+    const candidates = available
+      .filter((p) => p.position === pos && !picked.has(p.id))
+      .sort((a, b) => {
+        const fitA = a.injuredDays <= 0 ? 1 : 0;
+        const fitB = b.injuredDays <= 0 ? 1 : 0;
+        if (fitB !== fitA) return fitB - fitA;
+        return b.ovr - a.ovr;
+      });
+    for (let i = 0; i < Math.min(count, candidates.length); i++) {
+      picked.add(candidates[i].id);
+      result.push(candidates[i].id);
+    }
+  };
+
+  pickByPos("GK", 1);
+  pickByPos("DEF", counts.DEF);
+  pickByPos("MID", counts.MID);
+  pickByPos("FWD", counts.FWD);
+
+  if (result.length < 11) {
+    const rest = available
+      .filter((p) => !picked.has(p.id))
+      .sort((a, b) => {
+        const fitA = a.injuredDays <= 0 ? 1 : 0;
+        const fitB = b.injuredDays <= 0 ? 1 : 0;
+        if (fitB !== fitA) return fitB - fitA;
+        return b.ovr - a.ovr;
+      });
+    for (const p of rest) {
+      if (result.length >= 11) break;
+      picked.add(p.id);
+      result.push(p.id);
+    }
+  }
+  return result;
+}
+
+export function getClubOvr(club: Club, startingXIIds?: string[]): number {
+  const active = club.players.filter((p) => !p.onLoanTo);
+  let fit: Player[] = [];
+  if (startingXIIds && startingXIIds.length > 0) {
+    const xiSet = new Set(startingXIIds);
+    fit = active.filter((p) => xiSet.has(p.id) && p.injuredDays <= 0);
+  }
+  if (fit.length < 7) {
+    fit = active
+      .filter((p) => p.injuredDays <= 0)
+      .sort((a, b) => b.ovr - a.ovr)
+      .slice(0, 11);
+  }
   if (!fit.length) return 70;
   const avg = fit.reduce((s, p) => s + p.ovr, 0) / fit.length;
   const coachBonus = (club.coach.ovr - 78) * 0.14;
@@ -79,7 +152,9 @@ export function getClubOvr(club: Club): number {
 }
 
 export function getWeeklyWagesM(club: Club): number {
-  const playersK = club.players.reduce((s, p) => s + p.wageK, 0);
+  const playersK = club.players
+    .filter((p) => !p.onLoanTo)
+    .reduce((s, p) => s + p.wageK, 0);
   const totalK = playersK + club.coach.wageK;
   return Math.round((totalK / 1000) * 100) / 100;
 }
@@ -450,6 +525,44 @@ function buildRandomDecision(club: Club, day: number): PresidentDecision {
   return templates[Math.floor(Math.random() * templates.length)];
 }
 
+function assignInitialContracts(players: Player[]) {
+  players.forEach((p, idx) => {
+    if (typeof p.contractYears !== "number") {
+      // Give a realistic spread (1..4 yrs) so a few contracts need renewal soon
+      p.contractYears = (idx % 4) + 1;
+    }
+  });
+}
+
+function generateFreeAgents(
+  season: number,
+  usedNames: Set<string>,
+  count = 8
+): Player[] {
+  const result: Player[] = [];
+  const positions: Player["position"][] = ["FWD", "MID", "DEF", "GK", "MID", "FWD", "DEF", "MID"];
+  for (let i = 0; i < count; i++) {
+    const pos = positions[i % positions.length];
+    const isVeteran = i % 2 === 0;
+    const p = createUniqueRegen(pos, isVeteran ? 88 : 80, season, usedNames, true);
+    if (isVeteran) {
+      p.age = 29 + Math.floor(Math.random() * 5);
+      p.ovr = Math.max(78, Math.min(85, p.ovr + 2));
+      p.potential = p.ovr;
+      p.wageK = Math.max(55, Math.round((p.ovr - 65) * 7.5));
+      p.valueM = Math.max(4, Math.round((p.ovr - 70) * 1.4 * 10) / 10);
+    } else {
+      p.age = 21 + Math.floor(Math.random() * 5);
+      p.ovr = Math.max(73, Math.min(80, p.ovr));
+      p.wageK = Math.max(25, Math.round((p.ovr - 62) * 3.2));
+    }
+    p.id = `fa_${season}_${i}_${Math.random().toString(36).slice(2, 6)}`;
+    p.contractYears = 0;
+    result.push(p);
+  }
+  return result.sort((a, b) => b.ovr - a.ovr);
+}
+
 export function createNewCareer(
   leagueId: LeagueId,
   userClubId: string,
@@ -458,6 +571,7 @@ export function createNewCareer(
   const meta = getLeagueMeta(leagueId);
   const clubs = createClubsForLeague(leagueId);
   const userClub = clubs.find((c) => c.id === userClubId) || clubs[0];
+  assignInitialContracts(userClub.players);
   const clubIds = clubs.map((c) => c.id);
   const leagueFixtures = generateLeagueFixtures(clubIds);
 
@@ -474,7 +588,11 @@ export function createNewCareer(
   const existingPlayerNames = new Set(clubs.flatMap((c) => c.players.map((p) => p.name)));
   const existingCoachNames = new Set(clubs.map((c) => c.coach.name));
   const transferMarket = createInitialTransferMarket().filter((p) => !existingPlayerNames.has(p.name));
+  transferMarket.forEach((p) => existingPlayerNames.add(p.name));
   const coachMarket = createInitialCoachMarket().filter((c) => !existingCoachNames.has(c.name));
+  const freeAgents = generateFreeAgents(2026, existingPlayerNames, 8);
+  const initialTactics: ClubTactics = { formation: "4-3-3", mentality: "balanced" };
+  const startingXIIds = autoPickStartingXI(userClub, initialTactics.formation);
 
   const weeklySponsor =
     Math.round((0.5 + userClub.facilities.marketing * 0.22 + userClub.reputation * 0.015) * 10) / 10;
@@ -487,7 +605,8 @@ export function createNewCareer(
     userClubId: userClub.id,
     presidentName,
     fanHappiness: 78,
-    tactics: { formation: "4-3-3", mentality: "balanced" },
+    tactics: initialTactics,
+    startingXIIds,
     clubs,
     europeClubs,
     table,
@@ -504,6 +623,7 @@ export function createNewCareer(
     cwcRound: 1,
     cwcWinnerId: null,
     transferMarket,
+    freeAgents,
     coachMarket,
     incomingOffers: [],
     pendingDecision: null,
@@ -1447,6 +1567,8 @@ export function negotiateGlobalPlayer(
       goals: 0,
       assists: 0,
       injuredDays: 0,
+      contractYears: 4,
+      onLoanTo: undefined,
     };
     club.players.unshift(signed);
     state.fanHappiness = clampFans((state.fanHappiness ?? 78) + (player.ovr >= 86 ? 6 : 2));
@@ -1672,6 +1794,9 @@ export function startNextSeason(prev: CareerState): CareerState {
 
   const usedNames = new Set(state.clubs.flatMap((c) => c.players.map((p) => p.name)));
   const retiredUserNames: string[] = [];
+  const returnedLoanNames: string[] = [];
+  const expiredContractNames: string[] = [];
+  if (!Array.isArray(state.freeAgents)) state.freeAgents = [];
 
   for (const club of state.clubs) {
     const isUser = club.id === state.userClubId;
@@ -1679,7 +1804,9 @@ export function startNextSeason(prev: CareerState): CareerState {
     const kept: Player[] = [];
     const retiredPositions: Player["position"][] = [];
 
-    for (const pl of club.players) {
+    for (let pi = 0; pi < club.players.length; pi++) {
+      const pl = club.players[pi];
+      const remainingAfter = club.players.length - pi - 1;
       pl.age += 1;
       pl.goals = 0;
       pl.assists = 0;
@@ -1692,7 +1819,17 @@ export function startNextSeason(prev: CareerState): CareerState {
         continue;
       }
 
-      if (pl.potential && pl.ovr < pl.potential && pl.age <= 24) {
+      const wasLoaned = Boolean(isUser && pl.onLoanTo);
+      if (wasLoaned) {
+        const fromClub = pl.onLoanTo!;
+        pl.onLoanTo = undefined;
+        const boost = 3 + Math.floor(Math.random() * 3);
+        const cap = Math.max(pl.ovr, pl.potential ?? 91);
+        const actualGain = Math.max(1, Math.min(cap - pl.ovr, boost));
+        pl.ovr = Math.min(93, pl.ovr + actualGain);
+        pl.valueM = Math.round((pl.valueM + actualGain * 4.5) * 10) / 10;
+        returnedLoanNames.push(`${pl.name} (+${actualGain} OVR من ${fromClub})`);
+      } else if (pl.potential && pl.ovr < pl.potential && pl.age <= 24) {
         const gain = Math.min(pl.potential - pl.ovr, 2 + Math.floor(Math.random() * 2) + trainingBoost);
         pl.ovr += gain;
         pl.valueM = Math.round((pl.valueM + gain * 4.5) * 10) / 10;
@@ -1705,6 +1842,24 @@ export function startNextSeason(prev: CareerState): CareerState {
         pl.ovr = Math.max(58, pl.ovr - drop);
         pl.valueM = Math.max(1, Math.round(pl.valueM * (pl.age >= 35 ? 0.65 : 0.8) * 10) / 10);
       }
+
+      // Contract expiration for user club
+      if (isUser) {
+        if (typeof pl.contractYears !== "number") pl.contractYears = 2;
+        pl.contractYears -= 1;
+        if (wasLoaned && pl.contractYears <= 0) {
+          pl.contractYears = 1;
+        } else if (pl.contractYears <= 0 && kept.length + remainingAfter >= 14) {
+          pl.contractYears = 0;
+          state.freeAgents.unshift(pl);
+          expiredContractNames.push(`${pl.name} (${pl.ovr})`);
+          continue;
+        } else if (pl.contractYears <= 0) {
+          // Emergency 1-year extension to keep minimum squad size
+          pl.contractYears = 1;
+        }
+      }
+
       kept.push(pl);
     }
 
@@ -1724,11 +1879,15 @@ export function startNextSeason(prev: CareerState): CareerState {
     } else {
       // For user club, only auto-add academy backup if squad drops dangerously low (< 14) or 0 GK
       if (kept.filter((p) => p.position === "GK").length === 0) {
-        kept.push(createUniqueRegen("GK", club.reputation - 6, state.season, usedNames, false));
+        const gk = createUniqueRegen("GK", club.reputation - 6, state.season, usedNames, false);
+        gk.contractYears = 3;
+        kept.push(gk);
       }
       while (kept.length < 14) {
         const posPool: Player["position"][] = ["DEF", "MID", "FWD"];
-        kept.push(createUniqueRegen(posPool[kept.length % 3], club.reputation - 6, state.season, usedNames, false));
+        const regen = createUniqueRegen(posPool[kept.length % 3], club.reputation - 6, state.season, usedNames, false);
+        regen.contractYears = 3;
+        kept.push(regen);
       }
     }
     club.players = kept;
@@ -1742,6 +1901,28 @@ export function startNextSeason(prev: CareerState): CareerState {
       title: `👋 اعتزال نجوم الفريق`,
       body: `أعلن اعتزال كرة القدم رسمياً: ${retiredUserNames.join(" · ")}. شكراً لأساطيرنا!`,
       type: "season",
+    });
+  }
+
+  if (returnedLoanNames.length > 0) {
+    state.news.unshift({
+      id: `loan_ret_${state.season}`,
+      day: 1,
+      dateLabel: formatSeasonDate(state.season, 1),
+      title: `✈️ عودة اللاعبين المعارين بتطور رائع!`,
+      body: `عاد للفريق بعد انتهاء الإعارة: ${returnedLoanNames.join(" · ")}.`,
+      type: "season",
+    });
+  }
+
+  if (expiredContractNames.length > 0) {
+    state.news.unshift({
+      id: `exp_${state.season}`,
+      day: 1,
+      dateLabel: formatSeasonDate(state.season, 1),
+      title: `⚠️ انتهاء عقود ورحيل مجاني!`,
+      body: `رحل عن النادي مجاناً لانتهاء العقد: ${expiredContractNames.join(" · ")}. جدد عقود نجومك مبكراً!`,
+      type: "transfer",
     });
   }
 
@@ -1759,10 +1940,22 @@ export function startNextSeason(prev: CareerState): CareerState {
     mIdx++;
   }
 
+  // Refresh Free Agents pool (keep up to 10, top up to 8)
+  state.freeAgents = (state.freeAgents || [])
+    .map((p) => ({ ...p, age: p.age + 1 }))
+    .filter((p) => !shouldRetire(p))
+    .slice(0, 10);
+  if (state.freeAgents.length < 8) {
+    const extra = generateFreeAgents(state.season, usedNames, 8 - state.freeAgents.length);
+    state.freeAgents.push(...extra);
+  }
+  state.freeAgents.sort((a, b) => b.ovr - a.ovr);
+
   // Run Summer AI-to-AI Transfers across the league!
   runAiTransfers(state, "الميركاتو الصيفي", 7, 1);
 
   const userClub = state.clubs.find((c) => c.id === state.userClubId)!;
+  state.startingXIIds = autoPickStartingXI(userClub, state.tactics?.formation || "4-3-3");
   state.totalIncomeM = 0;
   state.totalExpenseM = 0;
   if (!Array.isArray(state.youthAcademy)) state.youthAcademy = [];
@@ -1820,6 +2013,8 @@ export function buyPlayerFromMarket(prev: CareerState, playerId: string): { stat
   }
   club.budgetM = Math.round((club.budgetM - player.valueM) * 100) / 100;
   state.totalExpenseM = Math.round((state.totalExpenseM + player.valueM) * 100) / 100;
+  player.contractYears = 4;
+  player.onLoanTo = undefined;
   club.players.unshift(player);
   state.transferMarket.splice(idx, 1);
   state.fanHappiness = clampFans((state.fanHappiness ?? 78) + (player.ovr >= 86 ? 5 : 2));
@@ -1847,6 +2042,9 @@ export function sellPlayerFromSquad(prev: CareerState, playerId: string): { stat
   club.budgetM = Math.round((club.budgetM + sellPrice) * 100) / 100;
   state.totalIncomeM = Math.round((state.totalIncomeM + sellPrice) * 100) / 100;
   club.players.splice(idx, 1);
+  if (Array.isArray(state.startingXIIds) && state.startingXIIds.includes(playerId)) {
+    state.startingXIIds = autoPickStartingXI(club, state.tactics?.formation || "4-3-3");
+  }
   state.transferMarket.unshift(player);
   state.news.unshift({
     id: `tr_sell_${Date.now()}`,
@@ -1991,6 +2189,7 @@ export function promoteYouthProspect(
     assists: 0,
     fitness: 100,
     injuredDays: 0,
+    contractYears: 5,
   };
   club.players.push(promoted);
   state.fanHappiness = clampFans((state.fanHappiness ?? 78) + 2);
@@ -2137,9 +2336,171 @@ export function getMergedClubLegends(state: CareerState): ClubLegendRecord[] {
 }
 
 export function updateClubTactics(prev: CareerState, tactics: ClubTactics): CareerState {
+  const userClub = prev.clubs.find((c) => c.id === prev.userClubId);
+  const formationChanged = prev.tactics?.formation !== tactics.formation;
+  const startingXIIds =
+    formationChanged && userClub
+      ? autoPickStartingXI(userClub, tactics.formation)
+      : prev.startingXIIds || (userClub ? autoPickStartingXI(userClub, tactics.formation) : []);
   return {
     ...prev,
     tactics: { ...tactics },
+    startingXIIds,
+  };
+}
+
+export function swapStartingXIPlayer(
+  prev: CareerState,
+  outId: string,
+  inId: string
+): CareerState {
+  const userClub = prev.clubs.find((c) => c.id === prev.userClubId);
+  if (!userClub) return prev;
+  const inPlayer = userClub.players.find((p) => p.id === inId && !p.onLoanTo);
+  if (!inPlayer) return prev;
+  const current =
+    Array.isArray(prev.startingXIIds) && prev.startingXIIds.length > 0
+      ? [...prev.startingXIIds]
+      : autoPickStartingXI(userClub, prev.tactics?.formation || "4-3-3");
+  const outIdx = current.indexOf(outId);
+  if (outIdx === -1) return prev;
+  const inIdx = current.indexOf(inId);
+  if (inIdx !== -1) {
+    // Swap positions between two starters
+    current[outIdx] = inId;
+    current[inIdx] = outId;
+  } else {
+    current[outIdx] = inId;
+  }
+  return {
+    ...prev,
+    startingXIIds: current,
+  };
+}
+
+export function autoPickUserStartingXI(prev: CareerState): CareerState {
+  const userClub = prev.clubs.find((c) => c.id === prev.userClubId);
+  if (!userClub) return prev;
+  return {
+    ...prev,
+    startingXIIds: autoPickStartingXI(userClub, prev.tactics?.formation || "4-3-3"),
+  };
+}
+
+export function renewPlayerContract(
+  prev: CareerState,
+  playerId: string
+): { state: CareerState; error?: string; message?: string } {
+  const state: CareerState = JSON.parse(JSON.stringify(prev));
+  const club = state.clubs.find((c) => c.id === state.userClubId);
+  if (!club) return { state: prev, error: "النادي غير موجود" };
+  const pl = club.players.find((p) => p.id === playerId);
+  if (!pl) return { state: prev, error: "اللاعب غير موجود" };
+  if (pl.onLoanTo) return { state: prev, error: "لا يمكن تجديد عقد لاعب معار حالياً" };
+
+  const signingBonusM = Math.max(0.8, Math.round(pl.valueM * 0.08 * 10) / 10);
+  if (club.budgetM < signingBonusM) {
+    return {
+      state: prev,
+      error: `الميزانية لا تكفي لمكافأة التجديد (${formatMoneyM(signingBonusM)})`,
+    };
+  }
+  club.budgetM = Math.round((club.budgetM - signingBonusM) * 100) / 100;
+  state.totalExpenseM = Math.round((state.totalExpenseM + signingBonusM) * 100) / 100;
+  pl.contractYears = (typeof pl.contractYears === "number" ? pl.contractYears : 1) + 3;
+  pl.wageK = Math.round(pl.wageK * 1.1);
+  state.fanHappiness = clampFans((state.fanHappiness ?? 78) + 1);
+  state.news.unshift({
+    id: `renew_${Date.now()}`,
+    day: state.dayOfSeason,
+    dateLabel: formatSeasonDate(state.season, state.dayOfSeason),
+    title: `📝 تجديد عقد: ${pl.name}`,
+    body: `وقّع ${pl.name} على عقد جديد (+3 سنوات) مقابل مكافأة ${formatMoneyM(signingBonusM)}.`,
+    type: "transfer",
+  });
+  return {
+    state,
+    message: `تم تجديد عقد ${pl.name} لمدة ${pl.contractYears} سنوات مقابل ${formatMoneyM(signingBonusM)}!`,
+  };
+}
+
+const LOAN_PARTNER_CLUBS = [
+  "أياكس أمستردام",
+  "بورتو",
+  "بنفيكا",
+  "سبورتينغ لشبونة",
+  "آيندهوفن",
+  "سالزبورغ",
+  "ليل",
+  "جيرونا",
+  "فيورنتينا",
+  "برايتون",
+];
+
+export function loanOutPlayer(
+  prev: CareerState,
+  playerId: string
+): { state: CareerState; error?: string; message?: string } {
+  const state: CareerState = JSON.parse(JSON.stringify(prev));
+  const club = state.clubs.find((c) => c.id === state.userClubId);
+  if (!club) return { state: prev, error: "النادي غير موجود" };
+  const pl = club.players.find((p) => p.id === playerId);
+  if (!pl) return { state: prev, error: "اللاعب غير موجود" };
+  if (pl.onLoanTo) return { state: prev, error: "اللاعب معار بالفعل!" };
+  if (pl.age > 23) return { state: prev, error: "الإعارة للتطوير متاحة فقط للاعبين تحت 24 سنة." };
+  const availableCount = club.players.filter((p) => !p.onLoanTo).length;
+  if (availableCount <= 14) {
+    return { state: prev, error: "يجب الإبقاء على 14 لاعباً متاحاً في الفريق الأول على الأقل." };
+  }
+  const dest = LOAN_PARTNER_CLUBS[Math.floor(Math.random() * LOAN_PARTNER_CLUBS.length)];
+  pl.onLoanTo = dest;
+  if (typeof pl.contractYears !== "number" || pl.contractYears < 2) {
+    pl.contractYears = 2;
+  }
+  if (Array.isArray(state.startingXIIds) && state.startingXIIds.includes(playerId)) {
+    state.startingXIIds = autoPickStartingXI(club, state.tactics?.formation || "4-3-3");
+  }
+  state.news.unshift({
+    id: `loan_${Date.now()}`,
+    day: state.dayOfSeason,
+    dateLabel: formatSeasonDate(state.season, state.dayOfSeason),
+    title: `✈️ إعارة موهبة: ${pl.name} → ${dest}`,
+    body: `انتقل ${pl.name} (${pl.age} سنة) معاراً لموسم واحد لاكتساب الخبرة وسيعود الموسم القادم بتطور +3 إلى +5 OVR!`,
+    type: "transfer",
+  });
+  return {
+    state,
+    message: `تمت إعارة ${pl.name} إلى ${dest} لموسم واحد (النادي المستعير يدفع راتبه وسيعود بتطور +3 إلى +5 OVR)!`,
+  };
+}
+
+export function signFreeAgent(
+  prev: CareerState,
+  playerId: string
+): { state: CareerState; error?: string; message?: string } {
+  const state: CareerState = JSON.parse(JSON.stringify(prev));
+  const club = state.clubs.find((c) => c.id === state.userClubId);
+  if (!club) return { state: prev, error: "النادي غير موجود" };
+  if (!Array.isArray(state.freeAgents)) state.freeAgents = [];
+  const idx = state.freeAgents.findIndex((p) => p.id === playerId);
+  if (idx === -1) return { state: prev, error: "اللاعب الحر غير متاح" };
+  const pl = state.freeAgents[idx];
+  pl.contractYears = 3;
+  pl.onLoanTo = undefined;
+  club.players.unshift(pl);
+  state.freeAgents.splice(idx, 1);
+  state.fanHappiness = clampFans((state.fanHappiness ?? 78) + (pl.ovr >= 82 ? 3 : 1));
+  state.news.unshift({
+    id: `fa_sign_${Date.now()}`,
+    day: state.dayOfSeason,
+    dateLabel: formatSeasonDate(state.season, state.dayOfSeason),
+    title: `🆓 صفقة مجانية: ${pl.name}`,
+    body: `تعاقد ${club.nameAr} مع ${pl.name} (${pl.ovr} OVR) في صفقة انتقال حر (€0) لمدة 3 سنوات!`,
+    type: "transfer",
+  });
+  return {
+    state,
+    message: `تم التعاقد مع ${pl.name} مجاناً (€0) لمدة 3 سنوات!`,
   };
 }
 
@@ -2177,6 +2538,18 @@ export async function loadCareerFromStorage(): Promise<CareerState | null> {
       if (typeof parsed.trophiesCwc !== "number") parsed.trophiesCwc = 0;
       if (!Array.isArray(parsed.ballonDorHistory)) parsed.ballonDorHistory = [];
       const uClub = parsed.clubs.find((c) => c.id === parsed.userClubId);
+      if (uClub) {
+        assignInitialContracts(uClub.players);
+      }
+      if (!Array.isArray(parsed.startingXIIds) || parsed.startingXIIds.length === 0) {
+        parsed.startingXIIds = uClub
+          ? autoPickStartingXI(uClub, parsed.tactics.formation)
+          : [];
+      }
+      if (!Array.isArray(parsed.freeAgents)) {
+        const usedNames = new Set(parsed.clubs.flatMap((c) => c.players.map((p) => p.name)));
+        parsed.freeAgents = generateFreeAgents(parsed.season || 2026, usedNames, 8);
+      }
       if (!Array.isArray(parsed.youthAcademy)) {
         parsed.youthAcademy = generateInitialYouthAcademy(uClub?.facilities.youth ?? 5);
       }
@@ -2211,6 +2584,10 @@ export async function loadCareerFromStorage(): Promise<CareerState | null> {
             kept.push(createUniqueRegen(pos, c.reputation, parsed.season || 2026, usedNames, true));
           }
           c.players = kept;
+        }
+        if (uClub) {
+          assignInitialContracts(uClub.players);
+          parsed.startingXIIds = autoPickStartingXI(uClub, parsed.tactics.formation);
         }
       }
 

@@ -7,8 +7,9 @@ import type { CareerState, Player, PlayerPosition } from "../types/game";
 
 interface TransfersScreenProps {
   career: CareerState;
-  initialSubTab?: "players" | "coaches" | "global";
+  initialSubTab?: "players" | "coaches" | "global" | "free";
   onBuyPlayer: (playerId: string) => void;
+  onSignFreeAgent: (playerId: string) => void;
   onHireCoach: (coachId: string) => void;
   onNegotiateGlobal: (
     player: Player,
@@ -28,10 +29,11 @@ export default function TransfersScreen({
   career,
   initialSubTab = "global",
   onBuyPlayer,
+  onSignFreeAgent,
   onHireCoach,
   onNegotiateGlobal,
 }: TransfersScreenProps) {
-  const [subTab, setSubTab] = useState<"global" | "players" | "coaches">(initialSubTab);
+  const [subTab, setSubTab] = useState<"global" | "players" | "free" | "coaches">(initialSubTab);
   const [posFilter, setPosFilter] = useState<"ALL" | PlayerPosition>("ALL");
   const [query, setQuery] = useState("");
   const [negTarget, setNegTarget] = useState<{ player: Player; clubName: string; flag: string } | null>(null);
@@ -69,6 +71,10 @@ export default function TransfersScreen({
     .filter((p) => (posFilter === "ALL" ? true : p.position === posFilter))
     .sort((a, b) => b.ovr - a.ovr);
 
+  const freeAgents = (career.freeAgents || [])
+    .filter((p) => (posFilter === "ALL" ? true : p.position === posFilter))
+    .sort((a, b) => b.ovr - a.ovr);
+
   const openNegotiation = (item: { player: Player; clubName: string; flag: string }) => {
     setNegTarget(item);
     setOfferMult(1.0);
@@ -99,16 +105,19 @@ export default function TransfersScreen({
         <Text style={styles.budgetLabel}>💰 ميزانية الانتقالات المتاحة</Text>
       </View>
 
-      {/* 3 Sub-tabs */}
+      {/* 4 Sub-tabs */}
       <View style={styles.segRow}>
         <TouchableOpacity onPress={() => setSubTab("coaches")} style={[styles.segBtn, subTab === "coaches" && styles.segBtnActive]}>
           <Text style={[styles.segText, subTab === "coaches" && styles.segTextActive]}>👔 المدربون</Text>
         </TouchableOpacity>
+        <TouchableOpacity onPress={() => setSubTab("free")} style={[styles.segBtn, subTab === "free" && styles.segBtnActive]}>
+          <Text style={[styles.segText, subTab === "free" && styles.segTextActive]}>🆓 حر ({(career.freeAgents || []).length})</Text>
+        </TouchableOpacity>
         <TouchableOpacity onPress={() => setSubTab("players")} style={[styles.segBtn, subTab === "players" && styles.segBtnActive]}>
-          <Text style={[styles.segText, subTab === "players" && styles.segTextActive]}>⚡ شراء فوري</Text>
+          <Text style={[styles.segText, subTab === "players" && styles.segTextActive]}>⚡ فوري</Text>
         </TouchableOpacity>
         <TouchableOpacity onPress={() => setSubTab("global")} style={[styles.segBtn, subTab === "global" && styles.segBtnActive]}>
-          <Text style={[styles.segText, subTab === "global" && styles.segTextActive]}>🔍 تفاوض (96 نادياً)</Text>
+          <Text style={[styles.segText, subTab === "global" && styles.segTextActive]}>🔍 تفاوض</Text>
         </TouchableOpacity>
       </View>
 
@@ -162,7 +171,7 @@ export default function TransfersScreen({
         </View>
       )}
 
-      {/* TAB 2: FREE / INSTANT MARKET */}
+      {/* TAB 2: INSTANT MARKET */}
       {subTab === "players" && (
         <View style={{ gap: 8 }}>
           {players.map((pl) => {
@@ -191,6 +200,39 @@ export default function TransfersScreen({
               </View>
             );
           })}
+        </View>
+      )}
+
+      {/* TAB 3: FREE AGENTS (€0 TRANSFER FEE) */}
+      {subTab === "free" && (
+        <View style={{ gap: 8 }}>
+          {freeAgents.length === 0 ? (
+            <Text style={[styles.metaText, { textAlign: "center", paddingVertical: 18 }]}>
+              لا يوجد لاعبون أحرار بهذا المركز حالياً. سيتجدد السوق بداية الموسم القادم!
+            </Text>
+          ) : (
+            freeAgents.map((pl) => (
+              <View key={pl.id} style={[styles.rowCard, { borderColor: "rgba(52,211,153,0.35)" }]}>
+                <TouchableOpacity onPress={() => onSignFreeAgent(pl.id)} style={styles.buyBtn}>
+                  <Text style={styles.buyBtnText}>✅ توقيع مجاني (€0)</Text>
+                </TouchableOpacity>
+
+                <View style={{ flex: 1, alignItems: "flex-end", marginHorizontal: 10 }}>
+                  <Text style={styles.nameText}>{pl.name}</Text>
+                  <Text style={styles.metaText}>
+                    🆓 انتقال حر · {pl.nationality} · {pl.age} سنة · راتب €{pl.wageK}K/أسبوع
+                  </Text>
+                </View>
+
+                <View style={styles.ovrCol}>
+                  <View style={[styles.posBadge, { backgroundColor: POS_COLORS[pl.position] }]}>
+                    <Text style={styles.posText}>{pl.position}</Text>
+                  </View>
+                  <Text style={styles.ovrNum}>{pl.ovr}</Text>
+                </View>
+              </View>
+            ))
+          )}
         </View>
       )}
 

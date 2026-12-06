@@ -21,20 +21,25 @@ import FacilitiesScreen from "./src/screens/FacilitiesScreen";
 import LeagueScreen from "./src/screens/LeagueScreen";
 import {
   advanceCareerDays,
+  autoPickUserStartingXI,
   buyPlayerFromMarket,
   commitLiveMatchResult,
   createNewCareer,
   hireCoachFromMarket,
   loadCareerFromStorage,
+  loanOutPlayer,
   negotiateGlobalPlayer,
   promoteYouthProspect,
+  renewPlayerContract,
   resolvePresidentDecision,
   respondToIncomingOffer,
   saveCareerToStorage,
   sellPlayerFromSquad,
   sellYouthProspect,
+  signFreeAgent,
   startNextSeason,
   startScoutMission,
+  swapStartingXIPlayer,
   updateClubTactics,
   upgradeFacility,
 } from "./src/engine/gameEngine";
@@ -48,7 +53,7 @@ export default function App() {
   const [route, setRoute] = useState<AppRoute>("menu");
   const [career, setCareer] = useState<CareerState | null>(null);
   const [activeTab, setActiveTab] = useState<MainTab>("dashboard");
-  const [transferSubTab, setTransferSubTab] = useState<"global" | "players" | "coaches">("global");
+  const [transferSubTab, setTransferSubTab] = useState<"global" | "players" | "free" | "coaches">("global");
   const [settingsOpen, setSettingsOpen] = useState(false);
   const [locale, setLocaleState] = useState<SupportedLocale>(getLocale());
 
@@ -179,6 +184,46 @@ export default function App() {
     commitCareer(updateClubTactics(career, tactics));
   };
 
+  const handleSwapStarter = (outId: string, inId: string) => {
+    if (!career) return;
+    commitCareer(swapStartingXIPlayer(career, outId, inId));
+  };
+
+  const handleAutoPickXI = () => {
+    if (!career) return;
+    commitCareer(autoPickUserStartingXI(career));
+  };
+
+  const handleRenewContract = (playerId: string) => {
+    if (!career) return;
+    const res = renewPlayerContract(career, playerId);
+    if (res.error) Alert.alert("تنبيه", res.error);
+    else {
+      commitCareer(res.state);
+      if (res.message) Alert.alert("📝 تجديد العقد", res.message);
+    }
+  };
+
+  const handleLoanPlayer = (playerId: string) => {
+    if (!career) return;
+    const res = loanOutPlayer(career, playerId);
+    if (res.error) Alert.alert("تنبيه", res.error);
+    else {
+      commitCareer(res.state);
+      if (res.message) Alert.alert("✈️ إعارة ناجحة", res.message);
+    }
+  };
+
+  const handleSignFreeAgent = (playerId: string) => {
+    if (!career) return;
+    const res = signFreeAgent(career, playerId);
+    if (res.error) Alert.alert("تنبيه", res.error);
+    else {
+      commitCareer(res.state);
+      if (res.message) Alert.alert("🆓 صفقة مجانية", res.message);
+    }
+  };
+
   const handlePickLocale = (loc: SupportedLocale) => {
     setLocale(loc);
     setLocaleState(loc);
@@ -237,6 +282,10 @@ export default function App() {
                 onPromoteYouth={handlePromoteYouth}
                 onSellYouth={handleSellYouth}
                 onUpdateTactics={handleUpdateTactics}
+                onSwapStarter={handleSwapStarter}
+                onAutoPickXI={handleAutoPickXI}
+                onRenewContract={handleRenewContract}
+                onLoanPlayer={handleLoanPlayer}
               />
             )}
             {activeTab === "transfers" && (
@@ -244,6 +293,7 @@ export default function App() {
                 career={career}
                 initialSubTab={transferSubTab}
                 onBuyPlayer={handleBuyPlayer}
+                onSignFreeAgent={handleSignFreeAgent}
                 onHireCoach={handleHireCoach}
                 onNegotiateGlobal={handleNegotiateGlobal}
               />
