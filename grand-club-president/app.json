@@ -19,7 +19,8 @@
     "updates": {
       "enabled": true,
       "checkAutomatically": "ON_LOAD",
-      "fallbackToCacheTimeout": 0
+      "fallbackToCacheTimeout": 0,
+      "url": "https://u.expo.dev/77d03ee3-fee7-4c6d-808e-4cdd0b4bd390"
     },
     "platforms": ["android", "ios", "web"],
     "android": {
@@ -38,7 +39,10 @@
       "bundler": "metro"
     },
     "extra": {
-      "supportsRTL": true
+      "supportsRTL": true,
+      "eas": {
+        "projectId": "77d03ee3-fee7-4c6d-808e-4cdd0b4bd390"
+      }
     }
   }
 }
