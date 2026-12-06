@@ -1,5 +1,5 @@
 import React, { useMemo } from "react";
-import { Modal, StyleSheet, View } from "react-native";
+import { Modal, Platform, SafeAreaView, StatusBar, StyleSheet } from "react-native";
 import { WebView } from "react-native-webview";
 import { buildBilliardsHtml } from "./billiardsHtml";
 
@@ -566,7 +566,7 @@ export default function CanvasGameStage({ visible, gameId, onClose }: CanvasGame
   if (!visible) return null;
   return (
     <Modal visible={visible} animationType="fade" presentationStyle="fullScreen" statusBarTranslucent onRequestClose={onClose}>
-      <View style={styles.root}>
+      <SafeAreaView style={styles.root}>
         <WebView
           key={gameId}
           originWhitelist={["*"]}
@@ -596,12 +596,17 @@ export default function CanvasGameStage({ visible, gameId, onClose }: CanvasGame
             }
           }}
         />
-      </View>
+      </SafeAreaView>
     </Modal>
   );
 }
 
 const styles = StyleSheet.create({
-  root: { flex: 1, backgroundColor: "#050814" },
-  web: { flex: 1, backgroundColor: "#050814" },
+  root: {
+    flex: 1,
+    backgroundColor: "#050811",
+    paddingTop: Platform.OS === "android" ? (StatusBar.currentHeight ?? 32) + 4 : 0,
+    paddingBottom: Platform.OS === "android" ? 10 : 0,
+  },
+  web: { flex: 1, backgroundColor: "#050811" },
 });
