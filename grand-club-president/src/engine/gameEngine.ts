@@ -1428,17 +1428,51 @@ export function negotiateGlobalPlayer(
 
 function shouldRetire(pl: Player): boolean {
   if (pl.position === "GK") {
-    if (pl.age >= 41) return true;
-    if (pl.age === 40) return Math.random() < 0.85;
-    if (pl.age === 39) return Math.random() < 0.6;
-    if (pl.age === 38) return Math.random() < 0.3;
+    if (pl.age >= 46) return true;
+    if (pl.ovr >= 82) {
+      // Elite keepers (Buffon / Neuer type) can play until 43-45
+      if (pl.age === 45) return Math.random() < 0.85;
+      if (pl.age === 44) return Math.random() < 0.65;
+      if (pl.age === 43) return Math.random() < 0.4;
+      if (pl.age === 42) return Math.random() < 0.2;
+      return false;
+    }
+    if (pl.ovr >= 76) {
+      if (pl.age >= 42) return true;
+      if (pl.age === 41) return Math.random() < 0.75;
+      if (pl.age === 40) return Math.random() < 0.5;
+      if (pl.age === 39) return Math.random() < 0.25;
+      return false;
+    }
+    if (pl.age >= 39) return true;
+    if (pl.age === 38) return Math.random() < 0.75;
+    if (pl.age === 37) return Math.random() < 0.5;
+    if (pl.age === 36) return Math.random() < 0.3;
     return false;
   }
-  if (pl.age >= 39) return true;
-  if (pl.age === 38) return Math.random() < 0.82;
-  if (pl.age === 37) return Math.random() < 0.58;
-  if (pl.age === 36) return Math.random() < 0.35;
-  if (pl.age === 35 && pl.ovr <= 76) return Math.random() < 0.25;
+
+  // Outfield players: retirement depends on remaining ability (OVR)
+  if (pl.age >= 44) return true;
+  if (pl.ovr >= 84) {
+    // Superhuman legends (Ronaldo, Messi, Modric) can play up to 41-43 while still elite
+    if (pl.age === 43) return Math.random() < 0.85;
+    if (pl.age === 42) return Math.random() < 0.6;
+    if (pl.age === 41) return Math.random() < 0.35;
+    if (pl.age === 40) return Math.random() < 0.18;
+    return false;
+  }
+  if (pl.ovr >= 78) {
+    if (pl.age >= 40) return true;
+    if (pl.age === 39) return Math.random() < 0.72;
+    if (pl.age === 38) return Math.random() < 0.45;
+    if (pl.age === 37) return Math.random() < 0.22;
+    return false;
+  }
+  // Declined / average players (< 78 OVR) retire naturally at 34-37
+  if (pl.age >= 37) return true;
+  if (pl.age === 36) return Math.random() < 0.75;
+  if (pl.age === 35) return Math.random() < 0.45;
+  if (pl.age === 34) return Math.random() < 0.2;
   return false;
 }
 
@@ -2072,17 +2106,19 @@ export async function loadCareerFromStorage(): Promise<CareerState | null> {
       if (typeof parsed.careerLosses !== "number") parsed.careerLosses = 0;
       if (typeof parsed.careerGoalsFor !== "number") parsed.careerGoalsFor = 0;
 
-      // Auto-heal legacy saves that had 40+ year-old unretired players
-      const hasOveraged = parsed.clubs.some((c) =>
-        c.players.some((p) => (p.position === "GK" ? p.age >= 42 : p.age >= 40))
-      );
+      // Auto-heal legacy saves that had unretired 44+/50+ year-old players
+      const isOveraged = (p: Player) =>
+        p.position === "GK"
+          ? p.age >= 46 || (p.age >= 42 && p.ovr < 78)
+          : p.age >= 44 || (p.age >= 39 && p.ovr < 78);
+      const hasOveraged = parsed.clubs.some((c) => c.players.some(isOveraged));
       if (hasOveraged) {
         const usedNames = new Set(parsed.clubs.flatMap((c) => c.players.map((p) => p.name)));
         for (const c of parsed.clubs) {
           const kept: Player[] = [];
           const retiredPos: Player["position"][] = [];
           for (const p of c.players) {
-            if (p.position === "GK" ? p.age >= 42 : p.age >= 40) {
+            if (isOveraged(p)) {
               retiredPos.push(p.position);
             } else {
               kept.push(p);
