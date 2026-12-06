@@ -1,4 +1,11 @@
-export type LeagueId = "la_liga" | "premier_league" | "serie_a" | "ligue_1";
+export type LeagueId =
+  | "la_liga"
+  | "premier_league"
+  | "serie_a"
+  | "ligue_1"
+  | "bundesliga";
+
+export type SupportedLocale = "ar" | "en" | "fr";
 
 export interface LeagueMeta {
   id: LeagueId;
@@ -38,8 +45,8 @@ export interface Coach {
   ovr: number;
   style: CoachStyle;
   formation: string;
-  feeM: number; // signing fee in millions EUR
-  wageK: number; // weekly wage in thousands EUR
+  feeM: number;
+  wageK: number;
 }
 
 export interface FacilityLevels {
@@ -61,8 +68,8 @@ export interface Club {
   primaryColor: string;
   secondaryColor: string;
   accentColor: string;
-  budgetM: number; // in millions EUR
-  reputation: number; // 1..100
+  budgetM: number;
+  reputation: number;
   coach: Coach;
   players: Player[];
   facilities: FacilityLevels;
@@ -85,7 +92,8 @@ export type MatchCompetition =
   | "ucl"
   | "uel"
   | "super_cup"
-  | "euro_super";
+  | "euro_super"
+  | "cwc";
 
 export interface MatchFixture {
   id: string;
@@ -115,6 +123,57 @@ export interface BallonDorRecord {
   goals: number;
 }
 
+export interface IncomingOffer {
+  id: string;
+  playerId: string;
+  playerName: string;
+  playerOvr: number;
+  buyerClubName: string;
+  offerM: number;
+  negotiated: boolean;
+  expiresDay: number;
+}
+
+export interface DecisionOption {
+  id: string;
+  label: string;
+  budgetDeltaM: number;
+  fanDelta: number;
+  sponsorWeeklyM?: number;
+  sponsorName?: string;
+  wageBoostPlayerId?: string;
+  wageBoostK?: number;
+  resultText: string;
+}
+
+export interface PresidentDecision {
+  id: string;
+  title: string;
+  description: string;
+  options: DecisionOption[];
+}
+
+export interface BigMatchGoalEvent {
+  minute: number;
+  playerName: string;
+  isHome: boolean;
+}
+
+export interface BigMatchReport {
+  id: string;
+  competitionLabel: string;
+  homeId: string;
+  awayId: string;
+  homeGoals: number;
+  awayGoals: number;
+  penaltiesWinnerId?: string;
+  homePossession: number;
+  homeShots: number;
+  awayShots: number;
+  manOfTheMatch: string;
+  goals: BigMatchGoalEvent[];
+}
+
 export interface NewsItem {
   id: string;
   day: number;
@@ -135,25 +194,31 @@ export interface SponsorContract {
 export interface CareerState {
   version: number;
   leagueId: LeagueId;
-  season: number; // e.g. 2025
-  dayOfSeason: number; // 1..290
+  season: number;
+  dayOfSeason: number;
   userClubId: string;
   presidentName: string;
+  fanHappiness: number; // 0..100
   clubs: Club[];
   europeClubs: Club[];
   table: LeagueRow[];
   fixtures: MatchFixture[];
-  cupRound: number; // 1=R16, 2=QF, 3=SF, 4=Final, 5=Done
+  cupRound: number;
   cupWinnerId: string | null;
   uclGroups: EuropeGroup[];
-  uclRound: number; // 0=Groups, 1=QF, 2=SF, 3=Final, 4=Done
+  uclRound: number;
   uclWinnerId: string | null;
-  uelRound: number; // 1=QF, 2=SF, 3=Final, 4=Done
+  uelRound: number;
   uelWinnerId: string | null;
   superCupWinnerId: string | null;
   euroSuperWinnerId: string | null;
+  cwcRound: number; // 1=SF, 2=Final, 3=Done
+  cwcWinnerId: string | null;
   transferMarket: Player[];
   coachMarket: Coach[];
+  incomingOffers: IncomingOffer[];
+  pendingDecision: PresidentDecision | null;
+  lastBigMatch: BigMatchReport | null;
   sponsor: SponsorContract;
   news: NewsItem[];
   totalIncomeM: number;
@@ -164,6 +229,7 @@ export interface CareerState {
   trophiesUel: number;
   trophiesSuperCup: number;
   trophiesEuroSuper: number;
+  trophiesCwc: number;
   ballonDorHistory: BallonDorRecord[];
   seasonFinished: boolean;
 }

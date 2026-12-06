@@ -339,6 +339,103 @@ export default function ClubCrest({
     );
   }
 
+  // 16) BAYERN MUNICH
+  if (clubId === "bayern") {
+    return (
+      <Svg width={size} height={size} viewBox="0 0 100 100">
+        <Defs>
+          <ClipPath id="bayClip">
+            <Circle cx="50" cy="50" r="28" />
+          </ClipPath>
+        </Defs>
+        <Circle cx="50" cy="50" r="44" fill="#DC052D" stroke="#FFFFFF" strokeWidth="3.5" />
+        <Circle cx="50" cy="50" r="29" fill="#FFFFFF" stroke="#0066B2" strokeWidth="2.5" />
+        <G clipPath="url(#bayClip)">
+          <Polygon points="22,38 50,20 78,38 50,56" fill="#0066B2" />
+          <Polygon points="22,62 50,44 78,62 50,80" fill="#0066B2" />
+          <Polygon points="36,28 50,20 64,28 50,36" fill="#FFFFFF" />
+          <Polygon points="36,52 50,44 64,52 50,60" fill="#FFFFFF" />
+        </G>
+        <SvgText x="50" y="19" textAnchor="middle" fontSize="9.5" fontWeight="900" fill="#FFFFFF">
+          FC BAYERN
+        </SvgText>
+        <SvgText x="50" y="88" textAnchor="middle" fontSize="8.5" fontWeight="900" fill="#FFFFFF">
+          MÜNCHEN
+        </SvgText>
+      </Svg>
+    );
+  }
+
+  // 17) BORUSSIA DORTMUND
+  if (clubId === "dortmund") {
+    return (
+      <Svg width={size} height={size} viewBox="0 0 100 100">
+        <Circle cx="50" cy="50" r="44" fill="#FDE100" stroke="#111827" strokeWidth="5" />
+        <Circle cx="50" cy="50" r="36" fill="#FDE100" stroke="#111827" strokeWidth="2.5" />
+        <SvgText x="50" y="54" textAnchor="middle" fontSize="24" fontWeight="900" fill="#111827">
+          BVB
+        </SvgText>
+        <SvgText x="50" y="74" textAnchor="middle" fontSize="14" fontWeight="900" fill="#111827">
+          09
+        </SvgText>
+      </Svg>
+    );
+  }
+
+  // 18) BAYER LEVERKUSEN
+  if (clubId === "leverkusen") {
+    return (
+      <Svg width={size} height={size} viewBox="0 0 100 100">
+        <Circle cx="50" cy="50" r="43" fill="#111827" stroke="#E32221" strokeWidth="4" />
+        <Circle cx="50" cy="50" r="32" fill="#E32221" stroke="#F5C451" strokeWidth="2.5" />
+        <SvgText x="50" y="47" textAnchor="middle" fontSize="14" fontWeight="900" fill="#FFFFFF">
+          BAYER
+        </SvgText>
+        <SvgText x="50" y="67" textAnchor="middle" fontSize="16" fontWeight="900" fill="#FDE68A">
+          04
+        </SvgText>
+      </Svg>
+    );
+  }
+
+  // 19) AL-HILAL SFC (Club World Cup)
+  if (clubId === "al_hilal") {
+    const sh = "M20 14 L80 14 L80 54 C80 73 67 84 50 92 C33 84 20 73 20 54 Z";
+    return (
+      <Svg width={size} height={size} viewBox="0 0 100 100">
+        <Path d={sh} fill="#0052A5" stroke="#FFFFFF" strokeWidth="3.5" />
+        <Path d="M40 34 A18 18 0 1 0 64 62 A13 13 0 1 1 40 34 Z" fill="#FFFFFF" />
+        <SvgText x="50" y="80" textAnchor="middle" fontSize="10" fontWeight="900" fill="#93C5FD">
+          AL-HILAL
+        </SvgText>
+      </Svg>
+    );
+  }
+
+  // 20) CR FLAMENGO (Club World Cup)
+  if (clubId === "flamengo") {
+    const sh = "M20 14 L80 14 L80 54 C80 73 67 84 50 92 C33 84 20 73 20 54 Z";
+    return (
+      <Svg width={size} height={size} viewBox="0 0 100 100">
+        <Defs>
+          <ClipPath id="flaClip">
+            <Path d={sh} />
+          </ClipPath>
+        </Defs>
+        <Path d={sh} fill="#111827" stroke="#FFFFFF" strokeWidth="3.5" />
+        <G clipPath="url(#flaClip)">
+          <Rect x="20" y="26" width="60" height="12" fill="#C52613" />
+          <Rect x="20" y="50" width="60" height="12" fill="#C52613" />
+          <Rect x="20" y="74" width="60" height="12" fill="#C52613" />
+          <Rect x="20" y="14" width="30" height="30" fill="#C52613" />
+        </G>
+        <SvgText x="35" y="34" textAnchor="middle" fontSize="12" fontWeight="900" fill="#FFFFFF">
+          CRF
+        </SvgText>
+      </Svg>
+    );
+  }
+
   // GENERIC DISTINCTIVE SHIELD FOR ALL OTHER CLUBS
   const genericShield = "M18 12 L82 12 L82 48 C82 70 68 83 50 92 C32 83 18 70 18 48 Z";
   const clipId = `clip_${clubId}`;

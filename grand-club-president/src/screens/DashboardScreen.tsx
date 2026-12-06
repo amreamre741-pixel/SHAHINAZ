@@ -1,5 +1,5 @@
-import React from "react";
-import { ScrollView, StyleSheet, Text, TouchableOpacity, View } from "react-native";
+import React, { useState } from "react";
+import { Modal, ScrollView, StyleSheet, Text, TouchableOpacity, View } from "react-native";
 import { LinearGradient } from "expo-linear-gradient";
 import ClubCrest from "../components/ClubCrest";
 import { getLeagueMeta } from "../data/leagues";
@@ -18,6 +18,8 @@ interface DashboardScreenProps {
   onAdvance: (days: number) => void;
   onStartNextSeason: () => void;
   onBackToMenu: () => void;
+  onRespondOffer: (offerId: string, action: "accept" | "counter" | "reject") => void;
+  onResolveDecision: (optionId: string) => void;
 }
 
 export default function DashboardScreen({
@@ -25,7 +27,10 @@ export default function DashboardScreen({
   onAdvance,
   onStartNextSeason,
   onBackToMenu,
+  onRespondOffer,
+  onResolveDecision,
 }: DashboardScreenProps) {
+  const [bigMatchOpen, setBigMatchOpen] = useState(false);
   const meta = getLeagueMeta(career.leagueId || "la_liga");
   const club = career.clubs.find((c) => c.id === career.userClubId)!;
   const clubMap = getAllClubMap(career);
@@ -33,6 +38,7 @@ export default function DashboardScreen({
   const myRow = career.table.find((r) => r.clubId === club.id);
   const ovr = getClubOvr(club);
   const wages = getWeeklyWagesM(club);
+  const fans = career.fanHappiness ?? 78;
 
   const nextMatch = career.fixtures
     .filter((f) => !f.played && (f.homeId === club.id || f.awayId === club.id))
@@ -40,6 +46,10 @@ export default function DashboardScreen({
 
   const homeClub = nextMatch ? clubMap.get(nextMatch.homeId) : null;
   const awayClub = nextMatch ? clubMap.get(nextMatch.awayId) : null;
+
+  const bm = career.lastBigMatch;
+  const bmHome = bm ? clubMap.get(bm.homeId) : null;
+  const bmAway = bm ? clubMap.get(bm.awayId) : null;
 
   return (
     <ScrollView contentContainerStyle={styles.scroll} showsVerticalScrollIndicator={false}>
@@ -51,7 +61,7 @@ export default function DashboardScreen({
           </TouchableOpacity>
           <View style={styles.datePill}>
             <Text style={styles.dateText}>
-              📅 {formatSeasonDate(career.season, career.dayOfSeason)} · موسم {career.season}/{career.season + 1}
+              📅 {formatSeasonDate(career.season, career.dayOfSeason)} · {career.season}/{career.season + 1}
             </Text>
           </View>
         </View>
@@ -63,7 +73,7 @@ export default function DashboardScreen({
             primaryColor={club.primaryColor}
             secondaryColor={club.secondaryColor}
             accentColor={club.accentColor}
-            size={64}
+            size={62}
           />
           <View style={{ flex: 1, alignItems: "flex-end", marginRight: 12 }}>
             <Text style={styles.clubName}>{club.nameAr}</Text>
@@ -71,7 +81,7 @@ export default function DashboardScreen({
               🏟️ {club.stadiumNameAr} · 👔 {club.coach.name}
             </Text>
             <Text style={styles.trophyLine}>
-              🏆 الدوري: {career.trophiesLeague} · 🌟 الأبطال: {career.trophiesUcl || 0} · 🏅 الكأس: {career.trophiesCup}
+              🏆 الدوري: {career.trophiesLeague} · 🌟 الأبطال: {career.trophiesUcl || 0} · 🌍 المونديال: {career.trophiesCwc || 0}
             </Text>
           </View>
         </View>
@@ -86,16 +96,18 @@ export default function DashboardScreen({
           <View style={styles.statBox}>
             <Text style={styles.statLabel}>الترتيب</Text>
             <Text style={[styles.statVal, { color: "#F5C451" }]}>
-              #{rank} ({myRow?.points ?? 0} ن)
+              #{rank} ({myRow?.points ?? 0})
             </Text>
           </View>
           <View style={styles.statBox}>
-            <Text style={styles.statLabel}>قوة الفريق</Text>
-            <Text style={styles.statVal}>{ovr} OVR</Text>
+            <Text style={styles.statLabel}>الجماهير</Text>
+            <Text style={[styles.statVal, { color: fans >= 70 ? "#34D399" : fans >= 45 ? "#FACC15" : "#F87171" }]}>
+              ❤️ {fans}%
+            </Text>
           </View>
           <View style={styles.statBox}>
-            <Text style={styles.statLabel}>الرواتب/أسبوع</Text>
-            <Text style={[styles.statVal, { color: "#FCA5A5" }]}>{formatMoneyM(wages)}</Text>
+            <Text style={styles.statLabel}>قوة / رواتب</Text>
+            <Text style={styles.statVal}>{ovr} · {formatMoneyM(wages)}</Text>
           </View>
         </View>
       </LinearGradient>
@@ -133,6 +145,69 @@ export default function DashboardScreen({
         )}
       </View>
 
+      {/* Interactive President Decision Card */}
+      {career.pendingDecision && (
+        <View style={styles.decisionCard}>
+          <Text style={styles.decTitle}>👑 قرار رئاسي عاجل: {career.pendingDecision.title}</Text>
+          <Text style={styles.decDesc}>{career.pendingDecision.description}</Text>
+          <View style={{ gap: 7, marginTop: 6 }}>
+            {career.pendingDecision.options.map((opt) => (
+              <TouchableOpacity
+                key={opt.id}
+                activeOpacity={0.85}
+                onPress={() => onResolveDecision(opt.id)}
+                style={styles.decBtn}
+              >
+                <Text style={styles.decBtnText}>{opt.label}</Text>
+              </TouchableOpacity>
+            ))}
+          </View>
+        </View>
+      )}
+
+      {/* Incoming Transfer Offers on Your Stars */}
+      {(career.incomingOffers || []).length > 0 && (
+        <View style={styles.offerCard}>
+          <Text style={styles.sectionTitle}>💰 عروض شراء رسمية على لاعبيك</Text>
+          {career.incomingOffers.map((off) => (
+            <View key={off.id} style={styles.offerItem}>
+              <Text style={styles.offerHeadline}>
+                {off.buyerClubName} يعرض {formatMoneyM(off.offerM)} لضم {off.playerName} ({off.playerOvr} OVR)
+              </Text>
+              <View style={styles.offerBtns}>
+                <TouchableOpacity onPress={() => onRespondOffer(off.id, "reject")} style={[styles.offActBtn, { backgroundColor: "rgba(239,68,68,0.22)" }]}>
+                  <Text style={[styles.offActTxt, { color: "#FCA5A5" }]}>❌ رفض</Text>
+                </TouchableOpacity>
+                {!off.negotiated && (
+                  <TouchableOpacity onPress={() => onRespondOffer(off.id, "counter")} style={[styles.offActBtn, { backgroundColor: "rgba(245,196,81,0.22)" }]}>
+                    <Text style={[styles.offActTxt, { color: "#FDE68A" }]}>📈 طلب +15%</Text>
+                  </TouchableOpacity>
+                )}
+                <TouchableOpacity onPress={() => onRespondOffer(off.id, "accept")} style={[styles.offActBtn, { backgroundColor: "#34D399" }]}>
+                  <Text style={[styles.offActTxt, { color: "#052E16" }]}>✅ بيع الآن</Text>
+                </TouchableOpacity>
+              </View>
+            </View>
+          ))}
+        </View>
+      )}
+
+      {/* Last Big Match Report Banner */}
+      {bm && bmHome && bmAway && (
+        <TouchableOpacity activeOpacity={0.9} onPress={() => setBigMatchOpen(true)} style={styles.bigMatchBanner}>
+          <View style={styles.cardHeader}>
+            <Text style={{ color: "#34D399", fontWeight: "900", fontSize: 11 }}>عرض التفاصيل 📊</Text>
+            <Text style={styles.sectionTitle}>⭐ ملخص آخر مباراة كبرى · {bm.competitionLabel}</Text>
+          </View>
+          <View style={styles.bmScoreRow}>
+            <Text style={styles.bmTeam} numberOfLines={1}>{bmAway.nameAr}</Text>
+            <Text style={styles.bmScore}>{bm.awayGoals} - {bm.homeGoals}</Text>
+            <Text style={styles.bmTeam} numberOfLines={1}>{bmHome.nameAr}</Text>
+          </View>
+          <Text style={styles.bmMotm}>🏅 نجم المباراة: {bm.manOfTheMatch}</Text>
+        </TouchableOpacity>
+      )}
+
       {/* Next Fixture Card */}
       {nextMatch && homeClub && awayClub && (
         <View style={styles.card}>
@@ -141,32 +216,18 @@ export default function DashboardScreen({
               بعد {Math.max(1, nextMatch.dayOfSeason - career.dayOfSeason)} أيام
             </Text>
             <Text style={styles.sectionTitle}>
-              ⚽ المباراة القادمة · {nextMatch.competition === "cup" ? (nextMatch.roundLabel || meta.cupNameAr) : `${meta.shortAr} · الجولة ${nextMatch.round}`}
+              ⚽ المباراة القادمة · {nextMatch.competition === "league" ? `${meta.shortAr} · الجولة ${nextMatch.round}` : (nextMatch.roundLabel || meta.cupNameAr)}
             </Text>
           </View>
           <View style={styles.matchBox}>
             <View style={styles.teamCol}>
-              <ClubCrest
-                clubId={homeClub.id}
-                shortName={homeClub.shortName}
-                primaryColor={homeClub.primaryColor}
-                secondaryColor={homeClub.secondaryColor}
-                accentColor={homeClub.accentColor}
-                size={46}
-              />
+              <ClubCrest clubId={homeClub.id} shortName={homeClub.shortName} primaryColor={homeClub.primaryColor} secondaryColor={homeClub.secondaryColor} accentColor={homeClub.accentColor} size={46} />
               <Text style={styles.teamName} numberOfLines={1}>{homeClub.nameAr}</Text>
               <Text style={styles.teamOvr}>{getClubOvr(homeClub)} OVR</Text>
             </View>
             <Text style={styles.vsText}>VS</Text>
             <View style={styles.teamCol}>
-              <ClubCrest
-                clubId={awayClub.id}
-                shortName={awayClub.shortName}
-                primaryColor={awayClub.primaryColor}
-                secondaryColor={awayClub.secondaryColor}
-                accentColor={awayClub.accentColor}
-                size={46}
-              />
+              <ClubCrest clubId={awayClub.id} shortName={awayClub.shortName} primaryColor={awayClub.primaryColor} secondaryColor={awayClub.secondaryColor} accentColor={awayClub.accentColor} size={46} />
               <Text style={styles.teamName} numberOfLines={1}>{awayClub.nameAr}</Text>
               <Text style={styles.teamOvr}>{getClubOvr(awayClub)} OVR</Text>
             </View>
@@ -186,7 +247,7 @@ export default function DashboardScreen({
         </Text>
       </View>
 
-      {/* President's Inbox / Latest Reports */}
+      {/* President's Inbox */}
       <View style={styles.card}>
         <Text style={styles.sectionTitle}>📩 تقارير مكتب الرئيس</Text>
         <View style={{ gap: 8, marginTop: 6 }}>
@@ -201,51 +262,86 @@ export default function DashboardScreen({
           ))}
         </View>
       </View>
+
+      {/* Big Match Detailed Summary Modal */}
+      <Modal visible={bigMatchOpen && Boolean(bm && bmHome && bmAway)} transparent animationType="fade" onRequestClose={() => setBigMatchOpen(false)}>
+        <View style={styles.modalOverlay}>
+          {bm && bmHome && bmAway && (
+            <View style={styles.modalCard}>
+              <Text style={styles.modalTitle}>⭐ {bm.competitionLabel}</Text>
+              <View style={styles.matchBox}>
+                <View style={styles.teamCol}>
+                  <ClubCrest clubId={bmHome.id} shortName={bmHome.shortName} primaryColor={bmHome.primaryColor} secondaryColor={bmHome.secondaryColor} accentColor={bmHome.accentColor} size={48} />
+                  <Text style={styles.teamName}>{bmHome.nameAr}</Text>
+                </View>
+                <Text style={{ color: "#F5C451", fontSize: 28, fontWeight: "900" }}>
+                  {bm.homeGoals} - {bm.awayGoals}
+                </Text>
+                <View style={styles.teamCol}>
+                  <ClubCrest clubId={bmAway.id} shortName={bmAway.shortName} primaryColor={bmAway.primaryColor} secondaryColor={bmAway.secondaryColor} accentColor={bmAway.accentColor} size={48} />
+                  <Text style={styles.teamName}>{bmAway.nameAr}</Text>
+                </View>
+              </View>
+
+              <View style={styles.statBarBox}>
+                <Text style={styles.statLine}>الاستحواذ: {bm.homePossession}% — {100 - bm.homePossession}%</Text>
+                <Text style={styles.statLine}>التسديدات: {bm.homeShots} — {bm.awayShots}</Text>
+                <Text style={[styles.statLine, { color: "#FDE68A" }]}>🏅 نجم المباراة: {bm.manOfTheMatch}</Text>
+              </View>
+
+              {bm.goals.length > 0 && (
+                <View style={{ gap: 4 }}>
+                  <Text style={styles.sectionTitle}>⚽ مسجلو الأهداف</Text>
+                  {bm.goals.map((g, idx) => (
+                    <Text key={idx} style={styles.goalLine}>
+                      {g.minute}&apos; · {g.playerName} ({g.isHome ? bmHome.shortName : bmAway.shortName})
+                    </Text>
+                  ))}
+                </View>
+              )}
+
+              <TouchableOpacity onPress={() => setBigMatchOpen(false)} style={styles.modalCloseBtn}>
+                <Text style={styles.modalCloseText}>إغلاق</Text>
+              </TouchableOpacity>
+            </View>
+          )}
+        </View>
+      </Modal>
     </ScrollView>
   );
 }
 
 const styles = StyleSheet.create({
-  scroll: { padding: 12, gap: 12, paddingBottom: 28 },
+  scroll: { padding: 12, gap: 11, paddingBottom: 28 },
   heroCard: {
     borderRadius: 18,
     padding: 14,
     borderWidth: 1.5,
     borderColor: "rgba(245,196,81,0.38)",
-    gap: 12,
+    gap: 11,
   },
   topRow: { flexDirection: "row", alignItems: "center", justifyContent: "space-between" },
-  menuBtn: {
-    backgroundColor: "rgba(255,255,255,0.08)",
-    paddingHorizontal: 10,
-    paddingVertical: 5,
-    borderRadius: 999,
-  },
+  menuBtn: { backgroundColor: "rgba(255,255,255,0.08)", paddingHorizontal: 10, paddingVertical: 5, borderRadius: 999 },
   menuBtnText: { color: "#CBD5E1", fontSize: 11, fontWeight: "800" },
-  datePill: {
-    backgroundColor: "rgba(245,196,81,0.14)",
-    paddingHorizontal: 10,
-    paddingVertical: 4,
-    borderRadius: 999,
-  },
+  datePill: { backgroundColor: "rgba(245,196,81,0.14)", paddingHorizontal: 10, paddingVertical: 4, borderRadius: 999 },
   dateText: { color: "#FDE68A", fontSize: 11, fontWeight: "800" },
   clubRow: { flexDirection: "row-reverse", alignItems: "center" },
   clubName: { color: "#FFFFFF", fontSize: 20, fontWeight: "900" },
   clubMeta: { color: "#CBD5E1", fontSize: 11.5, fontWeight: "700", marginTop: 2 },
-  trophyLine: { color: "#F5C451", fontSize: 11.5, fontWeight: "800", marginTop: 3 },
-  statsRow: { flexDirection: "row-reverse", justifyContent: "space-between", gap: 6 },
+  trophyLine: { color: "#F5C451", fontSize: 11, fontWeight: "800", marginTop: 3 },
+  statsRow: { flexDirection: "row-reverse", justifyContent: "space-between", gap: 5 },
   statBox: {
     flex: 1,
     backgroundColor: "rgba(7,11,20,0.72)",
-    borderRadius: 12,
-    paddingVertical: 8,
-    paddingHorizontal: 4,
+    borderRadius: 11,
+    paddingVertical: 7,
+    paddingHorizontal: 3,
     alignItems: "center",
     borderWidth: 1,
     borderColor: "rgba(255,255,255,0.07)",
   },
-  statLabel: { color: "#94A3B8", fontSize: 9.5, fontWeight: "700" },
-  statVal: { color: "#FFFFFF", fontSize: 12, fontWeight: "900", marginTop: 2 },
+  statLabel: { color: "#94A3B8", fontSize: 9, fontWeight: "700" },
+  statVal: { color: "#FFFFFF", fontSize: 11.5, fontWeight: "900", marginTop: 2 },
   simCard: {
     backgroundColor: "rgba(15,23,42,0.92)",
     borderRadius: 16,
@@ -256,16 +352,54 @@ const styles = StyleSheet.create({
   },
   simBtnRow: { flexDirection: "row-reverse", gap: 8 },
   simBtnWrap: { flex: 1 },
-  simBtn: {
-    borderRadius: 13,
-    paddingVertical: 11,
-    alignItems: "center",
-    justifyContent: "center",
-  },
+  simBtn: { borderRadius: 13, paddingVertical: 11, alignItems: "center", justifyContent: "center" },
   simBtnTitle: { color: "#FFFFFF", fontWeight: "900", fontSize: 14.5 },
   simBtnSub: { color: "rgba(255,255,255,0.85)", fontWeight: "700", fontSize: 10.5, marginTop: 1 },
   nextSeasonBtn: { borderRadius: 14, paddingVertical: 14, alignItems: "center" },
   nextSeasonText: { color: "#052E16", fontWeight: "900", fontSize: 15 },
+  decisionCard: {
+    backgroundColor: "rgba(42,28,10,0.94)",
+    borderRadius: 16,
+    padding: 13,
+    borderWidth: 1.5,
+    borderColor: "#F5C451",
+  },
+  decTitle: { color: "#FDE68A", fontWeight: "900", fontSize: 13.5, textAlign: "right" },
+  decDesc: { color: "#E2E8F0", fontWeight: "700", fontSize: 11.5, textAlign: "right", marginTop: 4, lineHeight: 17 },
+  decBtn: {
+    backgroundColor: "rgba(15,23,42,0.92)",
+    borderWidth: 1,
+    borderColor: "rgba(245,196,81,0.45)",
+    borderRadius: 11,
+    paddingVertical: 10,
+    paddingHorizontal: 12,
+    alignItems: "flex-end",
+  },
+  decBtnText: { color: "#FFFFFF", fontWeight: "800", fontSize: 12 },
+  offerCard: {
+    backgroundColor: "rgba(6,44,36,0.92)",
+    borderRadius: 16,
+    padding: 12,
+    borderWidth: 1.4,
+    borderColor: "#34D399",
+    gap: 8,
+  },
+  offerItem: { backgroundColor: "rgba(7,11,20,0.65)", borderRadius: 12, padding: 10, gap: 8 },
+  offerHeadline: { color: "#FFFFFF", fontWeight: "900", fontSize: 12.5, textAlign: "right" },
+  offerBtns: { flexDirection: "row", gap: 6 },
+  offActBtn: { flex: 1, borderRadius: 9, paddingVertical: 8, alignItems: "center" },
+  offActTxt: { fontWeight: "900", fontSize: 11 },
+  bigMatchBanner: {
+    backgroundColor: "rgba(23,37,84,0.88)",
+    borderRadius: 16,
+    padding: 12,
+    borderWidth: 1.3,
+    borderColor: "#38BDF8",
+  },
+  bmScoreRow: { flexDirection: "row", alignItems: "center", justifyContent: "space-between", marginTop: 4 },
+  bmTeam: { color: "#FFFFFF", fontWeight: "900", fontSize: 13, width: "38%", textAlign: "center" },
+  bmScore: { color: "#F5C451", fontWeight: "900", fontSize: 19 },
+  bmMotm: { color: "#BAE6FD", fontWeight: "800", fontSize: 11, textAlign: "center", marginTop: 4 },
   card: {
     backgroundColor: "rgba(15,23,42,0.9)",
     borderRadius: 16,
@@ -273,11 +407,11 @@ const styles = StyleSheet.create({
     borderWidth: 1,
     borderColor: "rgba(255,255,255,0.09)",
   },
-  cardHeader: { flexDirection: "row", alignItems: "center", justifyContent: "space-between", marginBottom: 10 },
+  cardHeader: { flexDirection: "row", alignItems: "center", justifyContent: "space-between", marginBottom: 8 },
   sectionTitle: { color: "#FDE68A", fontWeight: "900", fontSize: 13, textAlign: "right" },
   fixtureMeta: { color: "#38BDF8", fontWeight: "800", fontSize: 11 },
   matchBox: { flexDirection: "row-reverse", alignItems: "center", justifyContent: "space-around" },
-  teamCol: { alignItems: "center", width: "38%", gap: 4 },
+  teamCol: { alignItems: "center", width: "36%", gap: 4 },
   teamName: { color: "#FFFFFF", fontWeight: "900", fontSize: 13, textAlign: "center" },
   teamOvr: { color: "#94A3B8", fontWeight: "800", fontSize: 11 },
   vsText: { color: "#F5C451", fontWeight: "900", fontSize: 18 },
@@ -296,4 +430,33 @@ const styles = StyleSheet.create({
   newsTitle: { color: "#F8FAFC", fontWeight: "900", fontSize: 12, flex: 1, textAlign: "right" },
   newsDate: { color: "#64748B", fontWeight: "700", fontSize: 10 },
   newsBody: { color: "#CBD5E1", fontSize: 11, fontWeight: "600", textAlign: "right", marginTop: 3 },
+  modalOverlay: {
+    flex: 1,
+    backgroundColor: "rgba(0,0,0,0.78)",
+    alignItems: "center",
+    justifyContent: "center",
+    padding: 18,
+  },
+  modalCard: {
+    width: "100%",
+    maxWidth: 360,
+    backgroundColor: "#0F172A",
+    borderRadius: 20,
+    padding: 16,
+    borderWidth: 1.5,
+    borderColor: "#F5C451",
+    gap: 12,
+  },
+  modalTitle: { color: "#FDE68A", fontWeight: "900", fontSize: 15, textAlign: "center" },
+  statBarBox: {
+    backgroundColor: "rgba(7,11,20,0.72)",
+    borderRadius: 12,
+    padding: 10,
+    gap: 4,
+    alignItems: "center",
+  },
+  statLine: { color: "#CBD5E1", fontWeight: "800", fontSize: 12 },
+  goalLine: { color: "#E2E8F0", fontWeight: "700", fontSize: 12, textAlign: "right" },
+  modalCloseBtn: { backgroundColor: "#F5C451", borderRadius: 12, paddingVertical: 11, alignItems: "center" },
+  modalCloseText: { color: "#090B10", fontWeight: "900", fontSize: 14 },
 });

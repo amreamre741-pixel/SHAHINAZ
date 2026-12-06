@@ -25,13 +25,16 @@ import {
   createNewCareer,
   hireCoachFromMarket,
   loadCareerFromStorage,
+  negotiateGlobalPlayer,
+  resolvePresidentDecision,
+  respondToIncomingOffer,
   saveCareerToStorage,
   sellPlayerFromSquad,
   startNextSeason,
   upgradeFacility,
 } from "./src/engine/gameEngine";
-import { t } from "./src/i18n";
-import type { CareerState, FacilityLevels, LeagueId, MainTab } from "./src/types/game";
+import { getLocale, loadSavedLocale, setLocale, t } from "./src/i18n";
+import type { CareerState, FacilityLevels, LeagueId, MainTab, Player, SupportedLocale } from "./src/types/game";
 
 type AppRoute = "menu" | "selectClub" | "game";
 
@@ -39,10 +42,12 @@ export default function App() {
   const [route, setRoute] = useState<AppRoute>("menu");
   const [career, setCareer] = useState<CareerState | null>(null);
   const [activeTab, setActiveTab] = useState<MainTab>("dashboard");
-  const [transferSubTab, setTransferSubTab] = useState<"players" | "coaches">("players");
+  const [transferSubTab, setTransferSubTab] = useState<"global" | "players" | "coaches">("global");
   const [settingsOpen, setSettingsOpen] = useState(false);
+  const [locale, setLocaleState] = useState<SupportedLocale>(getLocale());
 
   useEffect(() => {
+    loadSavedLocale().then((loc) => setLocaleState(loc));
     loadCareerFromStorage().then((saved) => {
       if (saved) setCareer(saved);
     });
@@ -55,9 +60,7 @@ export default function App() {
             await Updates.fetchUpdateAsync();
             await Updates.reloadAsync();
           }
-        } catch {
-          // ignore offline or dev OTA errors
-        }
+        } catch {}
       })();
     }
   }, []);
@@ -112,6 +115,32 @@ export default function App() {
     else commitCareer(res.state);
   };
 
+  const handleRespondOffer = (offerId: string, action: "accept" | "counter" | "reject") => {
+    if (!career) return;
+    const res = respondToIncomingOffer(career, offerId, action);
+    commitCareer(res.state);
+    if (res.message) Alert.alert("سوق الانتقالات", res.message);
+  };
+
+  const handleResolveDecision = (optionId: string) => {
+    if (!career) return;
+    const res = resolvePresidentDecision(career, optionId);
+    commitCareer(res.state);
+    if (res.message) Alert.alert("قرار رئاسي 👑", res.message);
+  };
+
+  const handleNegotiateGlobal = (player: Player, fromClubName: string, offerM: number) => {
+    if (!career) return { status: "rejected" as const, message: "" };
+    const res = negotiateGlobalPlayer(career, player, fromClubName, offerM);
+    if (res.status === "accepted") commitCareer(res.state);
+    return { status: res.status, counterM: res.counterM, message: res.message };
+  };
+
+  const handlePickLocale = (loc: SupportedLocale) => {
+    setLocale(loc);
+    setLocaleState(loc);
+  };
+
   const TABS: { id: MainTab; emoji: string; label: string }[] = [
     { id: "dashboard", emoji: "🏛️", label: t.tabs.dashboard },
     { id: "squad", emoji: "👥", label: t.tabs.squad },
@@ -121,7 +150,7 @@ export default function App() {
   ];
 
   return (
-    <SafeAreaView style={styles.safe}>
+    <SafeAreaView style={styles.safe} key={locale}>
       <ExpoStatusBar style="light" />
       {route === "menu" && (
         <MainMenuScreen
@@ -148,6 +177,8 @@ export default function App() {
                 onAdvance={handleAdvance}
                 onStartNextSeason={handleNextSeason}
                 onBackToMenu={() => setRoute("menu")}
+                onRespondOffer={handleRespondOffer}
+                onResolveDecision={handleResolveDecision}
               />
             )}
             {activeTab === "squad" && (
@@ -166,6 +197,7 @@ export default function App() {
                 initialSubTab={transferSubTab}
                 onBuyPlayer={handleBuyPlayer}
                 onHireCoach={handleHireCoach}
+                onNegotiateGlobal={handleNegotiateGlobal}
               />
             )}
             {activeTab === "facilities" && (
@@ -174,7 +206,6 @@ export default function App() {
             {activeTab === "league" && <LeagueScreen career={career} />}
           </View>
 
-          {/* Bottom Executive Tab Bar */}
           <View style={styles.tabBar}>
             {TABS.map((tab) => {
               const active = activeTab === tab.id;
@@ -183,7 +214,7 @@ export default function App() {
                   key={tab.id}
                   activeOpacity={0.8}
                   onPress={() => {
-                    if (tab.id === "transfers") setTransferSubTab("players");
+                    if (tab.id === "transfers") setTransferSubTab("global");
                     setActiveTab(tab.id);
                   }}
                   style={[styles.tabItem, active && styles.tabItemActive]}
@@ -199,19 +230,42 @@ export default function App() {
         </View>
       )}
 
-      {/* Settings & Language Modal */}
+      {/* Live Multi-Language Settings Modal */}
       <Modal visible={settingsOpen} transparent animationType="fade" onRequestClose={() => setSettingsOpen(false)}>
         <View style={styles.modalOverlay}>
           <View style={styles.modalCard}>
-            <Text style={styles.modalTitle}>⚙️ الإعدادات واللغة</Text>
-            <View style={styles.langRow}>
-              <Text style={styles.langActive}>✅ العربية (مفعّلة)</Text>
-              <Text style={styles.langSoon}>🇬🇧 English (قريباً)</Text>
-              <Text style={styles.langSoon}>🇫🇷 Français (قريباً)</Text>
-              <Text style={styles.langSoon}>🇪🇸 Español (قريباً)</Text>
+            <Text style={styles.modalTitle}>⚙️ {t.mainMenu.settings}</Text>
+            <View style={{ gap: 8 }}>
+              {[
+                { id: "ar" as const, label: "🇸🇦 العربية (Arabic)" },
+                { id: "en" as const, label: "🇬🇧 English" },
+                { id: "fr" as const, label: "🇫🇷 Français" },
+              ].map((item) => {
+                const active = locale === item.id;
+                return (
+                  <TouchableOpacity
+                    key={item.id}
+                    onPress={() => handlePickLocale(item.id)}
+                    style={[
+                      {
+                        paddingVertical: 11,
+                        paddingHorizontal: 14,
+                        borderRadius: 12,
+                        borderWidth: 1,
+                        borderColor: active ? "#F5C451" : "rgba(255,255,255,0.12)",
+                        backgroundColor: active ? "rgba(245,196,81,0.18)" : "rgba(7,11,20,0.7)",
+                      },
+                    ]}
+                  >
+                    <Text style={{ color: active ? "#FDE68A" : "#CBD5E1", fontWeight: "900", textAlign: "center" }}>
+                      {active ? "✅ " : ""}{item.label}
+                    </Text>
+                  </TouchableOpacity>
+                );
+              })}
             </View>
             <TouchableOpacity onPress={() => setSettingsOpen(false)} style={styles.modalCloseBtn}>
-              <Text style={styles.modalCloseText}>إغلاق</Text>
+              <Text style={styles.modalCloseText}>OK / إغلاق</Text>
             </TouchableOpacity>
           </View>
         </View>

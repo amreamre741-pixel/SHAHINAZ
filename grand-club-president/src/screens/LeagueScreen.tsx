@@ -28,6 +28,9 @@ export default function LeagueScreen({ career }: LeagueScreenProps) {
   const uelFixtures = career.fixtures
     .filter((f) => f.competition === "uel")
     .sort((a, b) => b.round - a.round);
+  const cwcFixtures = career.fixtures
+    .filter((f) => f.competition === "cwc")
+    .sort((a, b) => b.round - a.round);
 
   const topScorers = career.clubs
     .flatMap((c) => c.players.map((p) => ({ player: p, club: c })))
@@ -213,6 +216,22 @@ export default function LeagueScreen({ career }: LeagueScreenProps) {
             </View>
           )}
           {uelFixtures.map(renderFixtureRow)}
+
+          <Text style={[styles.secTitle, { marginTop: 6 }]}>🌍 كأس العالم للأندية (الجائزة €50M)</Text>
+          {career.cwcWinnerId && (
+            <View style={styles.champBanner}>
+              <Text style={styles.champText}>
+                🌍👑 بطل العالم للأندية: {clubMap.get(career.cwcWinnerId)?.nameAr}
+              </Text>
+            </View>
+          )}
+          {cwcFixtures.length === 0 ? (
+            <View style={styles.tableCard}>
+              <Text style={styles.emptyTxt}>تنطلق في نهاية الموسم بمشاركة أبطال أوروبا والهلال وفلامنغو 🌍</Text>
+            </View>
+          ) : (
+            cwcFixtures.map(renderFixtureRow)
+          )}
         </View>
       )}
 
@@ -224,10 +243,10 @@ export default function LeagueScreen({ career }: LeagueScreenProps) {
             {[
               { em: "🏆", title: "الدوري", val: career.trophiesLeague || 0 },
               { em: "🌟", title: "دوري الأبطال", val: career.trophiesUcl || 0 },
+              { em: "🌍", title: "كأس العالم", val: career.trophiesCwc || 0 },
               { em: "🔥", title: "اليوروبا ليغ", val: career.trophiesUel || 0 },
               { em: "🏅", title: "الكأس المحلية", val: career.trophiesCup || 0 },
-              { em: "⚡", title: "السوبر المحلي", val: career.trophiesSuperCup || 0 },
-              { em: "👑", title: "السوبر الأوروبي", val: career.trophiesEuroSuper || 0 },
+              { em: "⚡", title: "السوبر", val: (career.trophiesSuperCup || 0) + (career.trophiesEuroSuper || 0) },
             ].map((tr) => (
               <View key={tr.title} style={styles.trophyBox}>
                 <Text style={{ fontSize: 22 }}>{tr.em}</Text>

@@ -98,8 +98,8 @@ export default function MainMenuScreen({
         <View style={styles.featuresGrid}>
           <View style={styles.featCard}>
             <Text style={styles.featEmoji}>🌍</Text>
-            <Text style={styles.featTitle}>4 دوريات أوروبية + كؤوس</Text>
-            <Text style={styles.featSub}>78 نادياً ونجوم حقيقيون</Text>
+            <Text style={styles.featTitle}>5 دوريات كبرى + المونديال</Text>
+            <Text style={styles.featSub}>96 نادياً ونجوم حقيقيون</Text>
           </View>
           <View style={styles.featCard}>
             <Text style={styles.featEmoji}>⚡</Text>

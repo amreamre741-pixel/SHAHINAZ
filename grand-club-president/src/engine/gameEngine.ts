@@ -3,22 +3,27 @@ import {
   createInitialCoachMarket,
   createInitialTransferMarket,
 } from "../data/laLigaClubs";
+import { createWorldCupGuestClubs } from "../data/bundesligaClubs";
 import { createClubsForLeague, getLeagueMeta, LEAGUES } from "../data/leagues";
 import type {
   BallonDorRecord,
+  BigMatchGoalEvent,
+  BigMatchReport,
   CareerState,
   Club,
   EuropeGroup,
   FacilityLevels,
+  IncomingOffer,
   LeagueId,
   LeagueRow,
   MatchFixture,
   NewsItem,
   Player,
+  PresidentDecision,
 } from "../types/game";
 
 const SAVE_KEY = "GRAND_CLUB_PRESIDENT_SAVE_V1";
-const SEASON_TOTAL_DAYS = 290;
+const SEASON_TOTAL_DAYS = 292;
 
 const ARABIC_MONTHS = [
   "أغسطس",
@@ -35,8 +40,8 @@ const ARABIC_MONTHS = [
 
 export function formatSeasonDate(season: number, dayOfSeason: number): string {
   const clamped = Math.max(1, Math.min(SEASON_TOTAL_DAYS, dayOfSeason));
-  const monthIdx = Math.min(9, Math.floor((clamped - 1) / 29));
-  const dayInMonth = ((clamped - 1) % 29) + 1;
+  const monthIdx = Math.min(9, Math.floor((clamped - 1) / 30));
+  const dayInMonth = ((clamped - 1) % 30) + 1;
   const year = monthIdx >= 5 ? season + 1 : season;
   return `${dayInMonth} ${ARABIC_MONTHS[monthIdx]} ${year}`;
 }
@@ -81,6 +86,10 @@ export function getAllClubMap(career: CareerState): Map<string, Club> {
   for (const c of career.europeClubs || []) map.set(c.id, c);
   for (const c of career.clubs || []) map.set(c.id, c);
   return map;
+}
+
+function clampFans(v: number) {
+  return Math.max(10, Math.min(100, Math.round(v)));
 }
 
 function makeEmptyRow(clubId: string): LeagueRow {
@@ -170,17 +179,21 @@ function generateCupRoundFixtures(
 }
 
 function generateKnockoutFixtures(
-  competition: "ucl" | "uel",
+  competition: "ucl" | "uel" | "cwc",
   pairs: [string, string][],
   round: number,
   dayOfSeason: number
 ): MatchFixture[] {
-  const compTitle = competition === "ucl" ? "دوري أبطال أوروبا 🌟" : "الدوري الأوروبي 🔥";
-  const labels: Record<number, string> = {
-    1: `ربع نهائي ${compTitle}`,
-    2: `نصف نهائي ${compTitle}`,
-    3: `نهائي ${compTitle}`,
-  };
+  const compTitle =
+    competition === "ucl"
+      ? "دوري أبطال أوروبا 🌟"
+      : competition === "uel"
+      ? "الدوري الأوروبي 🔥"
+      : "كأس العالم للأندية 🌍";
+  const labels: Record<number, string> =
+    competition === "cwc"
+      ? { 1: `نصف نهائي ${compTitle}`, 2: `نهائي ${compTitle}` }
+      : { 1: `ربع نهائي ${compTitle}`, 2: `نصف نهائي ${compTitle}`, 3: `نهائي ${compTitle}` };
   return pairs.map(([homeId, awayId], idx) => ({
     id: `${competition}_ko_r${round}_${idx + 1}_${dayOfSeason}`,
     competition,
@@ -200,42 +213,47 @@ function buildSeasonCompetitions(
   prevCupWinnerId?: string | null
 ) {
   const meta = getLeagueMeta(leagueId);
-  const orderedDomestic = prevTableIds && prevTableIds.length >= 6
-    ? prevTableIds
-        .map((id) => domesticClubs.find((c) => c.id === id))
-        .filter((c): c is Club => Boolean(c))
-    : [...domesticClubs].sort((a, b) => b.reputation - a.reputation);
+  const orderedDomestic =
+    prevTableIds && prevTableIds.length >= 6
+      ? prevTableIds
+          .map((id) => domesticClubs.find((c) => c.id === id))
+          .filter((c): c is Club => Boolean(c))
+      : [...domesticClubs].sort((a, b) => b.reputation - a.reputation);
 
   const domesticUclIds = orderedDomestic.slice(0, 4).map((c) => c.id);
   const domesticUelIds = orderedDomestic.slice(4, 6).map((c) => c.id);
 
-  // Pull foreign clubs from the other 3 European leagues
-  const europeClubs: Club[] = [];
-  const foreignUclBuckets: string[][] = [];
+  // Pull top clubs from the other 4 European leagues (3 each for UCL = 12 + 4 domestic = 16!)
+  const europeClubs: Club[] = [...createWorldCupGuestClubs()];
+  const foreignUclIds: string[] = [];
   const foreignUelIds: string[] = [];
 
   for (const lg of LEAGUES) {
     if (lg.id === leagueId) continue;
     const fClubs = createClubsForLeague(lg.id).sort((a, b) => b.reputation - a.reputation);
-    const top4 = fClubs.slice(0, 4);
-    const next2 = fClubs.slice(4, 6);
-    europeClubs.push(...top4, ...next2);
-    foreignUclBuckets.push(top4.map((c) => c.id));
+    const top3 = fClubs.slice(0, 3);
+    const next2 = fClubs.slice(3, 5);
+    europeClubs.push(...top3, ...next2);
+    foreignUclIds.push(...top3.map((c) => c.id));
     foreignUelIds.push(...next2.map((c) => c.id));
   }
 
-  // Build 4 balanced UCL groups (1 club from each of the 4 leagues per group!)
-  const pots = [
-    [...domesticUclIds].sort(() => Math.random() - 0.5),
-    ...foreignUclBuckets.map((b) => [...b].sort(() => Math.random() - 0.5)),
+  // 16 UCL teams -> 4 groups of 4
+  const uclPool = [
+    ...domesticUclIds,
+    ...foreignUclIds.sort(() => Math.random() - 0.5).slice(0, 12),
   ];
   const groupNames: ("A" | "B" | "C" | "D")[] = ["A", "B", "C", "D"];
   const uclGroups: EuropeGroup[] = groupNames.map((gName, gIdx) => ({
     name: gName,
-    rows: pots.map((pot) => makeEmptyRow(pot[gIdx])),
+    rows: [
+      makeEmptyRow(uclPool[gIdx]),
+      makeEmptyRow(uclPool[4 + gIdx]),
+      makeEmptyRow(uclPool[8 + gIdx]),
+      makeEmptyRow(uclPool[12 + gIdx]),
+    ],
   }));
 
-  // 6 UCL group matchdays (double round-robin for 4 teams)
   const uclDays = [30, 51, 79, 100, 121, 142];
   const uclGroupFixtures: MatchFixture[] = [];
   let uSeq = 1;
@@ -267,14 +285,16 @@ function buildSeasonCompetitions(
   }
 
   // 8-club UEL Quarter-Finals (day 107)
-  const uelPool = [...domesticUelIds, ...foreignUelIds].sort(() => Math.random() - 0.5);
+  const uelPool = [
+    ...domesticUelIds,
+    ...foreignUelIds.sort(() => Math.random() - 0.5).slice(0, 6),
+  ].sort(() => Math.random() - 0.5);
   const uelPairs: [string, string][] = [];
   for (let i = 0; i + 1 < uelPool.length; i += 2) {
     uelPairs.push([uelPool[i], uelPool[i + 1]]);
   }
   const uelQfFixtures = generateKnockoutFixtures("uel", uelPairs, 1, 107);
 
-  // Domestic Super Cup (Day 3)
   const superHome = orderedDomestic[0].id;
   const superAway =
     prevCupWinnerId && prevCupWinnerId !== superHome
@@ -305,18 +325,115 @@ function getSponsorName(clubId: string, leagueId: LeagueId): string {
     man_city: "طيران الاتحاد VIP",
     liverpool: "ستاندرد تشارترد",
     arsenal: "طيران الإمارات لندن",
-    chelsea: "شركة الطاقة البريطانية",
-    man_utd: "سناب دراغون العالمي",
     psg: "الخطوط القطرية VIP",
+    bayern: "دويتشه تيليكوم ألمانيا",
+    dortmund: "فودافون دورتموند",
     inter: "بيتسون إيطاليا",
-    ac_milan: "طيران الإمارات ميلانو",
     juventus: "جيب تورينو",
   };
   if (map[clubId]) return map[clubId];
   if (leagueId === "premier_league") return "بنك لندن الرياضي";
   if (leagueId === "serie_a") return "مجموعة إيطاليا للاتصالات";
   if (leagueId === "ligue_1") return "مجموعة باريس للاستثمار";
+  if (leagueId === "bundesliga") return "أليانز ألمانيا الرياضي";
   return "بنك إسبانيا الرياضي";
+}
+
+function buildRandomDecision(club: Club, day: number): PresidentDecision {
+  const star = club.players.slice().sort((a, b) => b.ovr - a.ovr)[0];
+  const templates: PresidentDecision[] = [
+    {
+      id: `dec_spon_${day}`,
+      title: "🤝 عرض رعاية عالمي جديد!",
+      description: "تقدمت 3 شركات كبرى لرعاية قميص النادي. اختر العرض الأنسب لميزانيتك وجماهيرك:",
+      options: [
+        {
+          id: "opt_a",
+          label: "💎 شركة طيران عالمية (+€12M فوري)",
+          budgetDeltaM: 12,
+          fanDelta: 4,
+          sponsorName: "طيران العالم VIP",
+          sponsorWeeklyM: Math.round((2.6 + club.facilities.marketing * 0.25) * 10) / 10,
+          resultText: "تم توقيع عقد الرعاية الذهبي ودخلت €12M فوراً لخزينة النادي!",
+        },
+        {
+          id: "opt_b",
+          label: "📱 شركة تقنية كبرى (+€4.5M/أسبوع)",
+          budgetDeltaM: 4,
+          fanDelta: 6,
+          sponsorName: "تيك سبورت العالمي",
+          sponsorWeeklyM: Math.round((3.4 + club.facilities.marketing * 0.3) * 10) / 10,
+          resultText: "صفقة رعاية طويلة الأمد رفعت الدخل الأسبوعي وأسعدت الجماهير!",
+        },
+      ],
+    },
+    {
+      id: `dec_fan_${day}`,
+      title: "🎟️ حملة تذاكر الجماهير",
+      description: "رابطة المشجعين تطلب تخفيض أسعار تذاكر الجولة القادمة لملء المدرجات بالكامل:",
+      options: [
+        {
+          id: "opt_a",
+          label: "❤️ تخفيض التذاكر (-€2M · +12% جماهير)",
+          budgetDeltaM: -2,
+          fanDelta: 12,
+          resultText: "الجماهير هتفت باسمك في المدرجات وارتفعت شعبيتك بقوة!",
+        },
+        {
+          id: "opt_b",
+          label: "💰 رفع أسعار مقاعد VIP (+€5M · -6% جماهير)",
+          budgetDeltaM: 5,
+          fanDelta: -6,
+          resultText: "حققت أرباحاً فورية بقيمة €5M لكن الجماهير عبّرت عن غضبها.",
+        },
+      ],
+    },
+    {
+      id: `dec_wage_${day}`,
+      title: `💼 وكيل ${star?.name || "نجم الفريق"} يطلب تحسين العقد`,
+      description: "نجم النادي يطالب بزيادة في راتبه الأسبوعي بعد تألقه مؤخراً:",
+      options: [
+        {
+          id: "opt_a",
+          label: "✅ الموافقة (+€25K راتب · +7% جماهير)",
+          budgetDeltaM: -1.5,
+          fanDelta: 7,
+          wageBoostPlayerId: star?.id,
+          wageBoostK: 25,
+          resultText: `سعد ${star?.name || "اللاعب"} بالتجديد وارتفعت الروح المعنوية في النادي!`,
+        },
+        {
+          id: "opt_b",
+          label: "🛡️ رفض الطلب (الحفاظ على الميزانية · -5% جماهير)",
+          budgetDeltaM: 0,
+          fanDelta: -5,
+          resultText: "فرضت سياسة صارمة للرواتب وحافظت على استقرار الميزانية.",
+        },
+      ],
+    },
+    {
+      id: `dec_tv_${day}`,
+      title: "📺 فيلم وثائقي عن كواليس النادي",
+      description: "منصة عالمية تعرض تصوير موسم النادي من الداخل مقابل مبلغ فوري:",
+      options: [
+        {
+          id: "opt_a",
+          label: "🎬 قبول التصوير (+€9M · +5% جماهير)",
+          budgetDeltaM: 9,
+          fanDelta: 5,
+          resultText: "انتشر الوثائقي عالمياً وجلب €9M وشهرة ضخمة للنادي!",
+        },
+        {
+          id: "opt_b",
+          label: "🔒 الحفاظ على سرية الفريق (+€0 · +2% جماهير)",
+          budgetDeltaM: 0,
+          fanDelta: 2,
+          resultText: "أثنى المدرب على قرارك لحماية تركيز اللاعبين.",
+        },
+      ],
+    },
+  ];
+  return templates[Math.floor(Math.random() * templates.length)];
 }
 
 export function createNewCareer(
@@ -349,12 +466,13 @@ export function createNewCareer(
     Math.round((0.8 + userClub.facilities.marketing * 0.35 + userClub.reputation * 0.025) * 10) / 10;
 
   return {
-    version: 3,
+    version: 4,
     leagueId,
     season: 2025,
     dayOfSeason: 1,
     userClubId: userClub.id,
     presidentName,
+    fanHappiness: 78,
     clubs,
     europeClubs,
     table,
@@ -368,8 +486,13 @@ export function createNewCareer(
     uelWinnerId: null,
     superCupWinnerId: null,
     euroSuperWinnerId: null,
+    cwcRound: 1,
+    cwcWinnerId: null,
     transferMarket,
     coachMarket,
+    incomingOffers: [],
+    pendingDecision: null,
+    lastBigMatch: null,
     sponsor: {
       id: "sp_main",
       name: getSponsorName(userClub.id, leagueId),
@@ -383,7 +506,7 @@ export function createNewCareer(
         day: 1,
         dateLabel: formatSeasonDate(2025, 1),
         title: `👑 تنصيبك رئيساً لنادي ${userClub.nameAr}!`,
-        body: `ميزانيتك ${formatMoneyM(userClub.budgetM)}. نافس على ${meta.nameAr} و${meta.cupNameAr} والبطولات الأوروبية!`,
+        body: `ميزانيتك ${formatMoneyM(userClub.budgetM)}. نافس على ${meta.nameAr} و${meta.cupNameAr} ودوري الأبطال وكأس العالم للأندية!`,
         type: "season",
       },
     ],
@@ -395,6 +518,7 @@ export function createNewCareer(
     trophiesUel: 0,
     trophiesSuperCup: 0,
     trophiesEuroSuper: 0,
+    trophiesCwc: 0,
     ballonDorHistory: [],
     seasonFinished: false,
   };
@@ -419,22 +543,40 @@ function simulateSingleMatch(home: Club, away: Club, needsWinner: boolean) {
   const homeGoals = sampleGoals(expectedHome);
   const awayGoals = sampleGoals(expectedAway);
 
-  const assignGoals = (club: Club, count: number) => {
+  const goals: BigMatchGoalEvent[] = [];
+  const assignGoals = (club: Club, count: number, isHome: boolean) => {
     const attackers = club.players.filter((p) => p.position === "FWD" || p.position === "MID");
     for (let i = 0; i < count; i++) {
       const scorer = attackers[Math.floor(Math.random() * attackers.length)] || club.players[0];
-      if (scorer) scorer.goals += 1;
+      if (scorer) {
+        scorer.goals += 1;
+        goals.push({
+          minute: 5 + Math.floor(Math.random() * 84),
+          playerName: scorer.name,
+          isHome,
+        });
+      }
     }
   };
-  assignGoals(home, homeGoals);
-  assignGoals(away, awayGoals);
+  assignGoals(home, homeGoals, true);
+  assignGoals(away, awayGoals, false);
+  goals.sort((a, b) => a.minute - b.minute);
 
   let penaltiesWinnerId: string | undefined;
   if (needsWinner && homeGoals === awayGoals) {
     penaltiesWinnerId = Math.random() < 0.5 + diff * 0.08 ? home.id : away.id;
   }
 
-  return { homeGoals, awayGoals, penaltiesWinnerId };
+  const homePossession = Math.max(34, Math.min(68, Math.round(50 + diff * 6 + (Math.random() - 0.5) * 8)));
+  const homeShots = Math.max(homeGoals + 2, Math.round(9 + diff * 2.5 + Math.random() * 6));
+  const awayShots = Math.max(awayGoals + 2, Math.round(8 - diff * 2.0 + Math.random() * 6));
+  const motmPool = homeGoals >= awayGoals ? home.players : away.players;
+  const motm =
+    goals.length > 0
+      ? goals[0].playerName
+      : motmPool.slice().sort((a, b) => b.ovr - a.ovr)[0]?.name || "نجم المباراة";
+
+  return { homeGoals, awayGoals, penaltiesWinnerId, goals, homePossession, homeShots, awayShots, motm };
 }
 
 function updateRowWithResult(row: LeagueRow, gf: number, ga: number) {
@@ -482,7 +624,6 @@ export function advanceCareerDays(prev: CareerState, days: number): CareerState 
     state.dayOfSeason += 1;
     const d = state.dayOfSeason;
 
-    // 1. Recovery
     for (const pl of userClub.players) {
       if (pl.injuredDays > 0) {
         const healStep = userClub.facilities.medical >= 7 ? 2 : 1;
@@ -492,7 +633,10 @@ export function advanceCareerDays(prev: CareerState, days: number): CareerState 
       }
     }
 
-    // 2. Weekly finances & training
+    // Expire old incoming offers
+    state.incomingOffers = (state.incomingOffers || []).filter((o) => o.expiresDay >= d);
+
+    // Weekly economy, training, incoming offers & president decisions
     if (d % 7 === 0) {
       const wages = getWeeklyWagesM(userClub);
       const facilityUpkeep =
@@ -505,7 +649,9 @@ export function advanceCareerDays(prev: CareerState, days: number): CareerState 
             0.04 *
             100
         ) / 100;
-      const merchIncome = Math.round((userClub.facilities.marketing * 0.28 + userClub.reputation * 0.015) * 100) / 100;
+      const fanBoost = 0.85 + ((state.fanHappiness ?? 78) / 100) * 0.35;
+      const merchIncome =
+        Math.round((userClub.facilities.marketing * 0.28 + userClub.reputation * 0.015) * fanBoost * 100) / 100;
       const sponsorIncome = state.sponsor.weeklyIncomeM;
 
       const net = sponsorIncome + merchIncome - wages - facilityUpkeep;
@@ -520,13 +666,46 @@ export function advanceCareerDays(prev: CareerState, days: number): CareerState 
           pl.valueM = Math.round(pl.valueM * 1.07 * 10) / 10;
         }
       }
+
+      // Generate incoming transfer offer for one of user's players (~28% weekly chance if < 2 active)
+      if (state.incomingOffers.length < 2 && userClub.players.length > 13 && Math.random() < 0.28) {
+        const candidates = userClub.players.filter(
+          (p) => !state.incomingOffers.some((o) => o.playerId === p.id)
+        );
+        const target = candidates[Math.floor(Math.random() * Math.min(candidates.length, 10))];
+        if (target) {
+          const buyers = ["باريس سان جيرمان", "مانشستر سيتي", "بايرن ميونخ", "ريال مدريد", "تشيلسي", "الهلال السعودي", "ليفربول", "إنتر ميلان"].filter(
+            (b) => b !== userClub.nameAr
+          );
+          const buyer = buyers[Math.floor(Math.random() * buyers.length)];
+          const mult = 0.96 + Math.random() * 0.28;
+          const offerM = Math.max(3, Math.round(target.valueM * mult * 10) / 10);
+          state.incomingOffers.push({
+            id: `off_${d}_${target.id}`,
+            playerId: target.id,
+            playerName: target.name,
+            playerOvr: target.ovr,
+            buyerClubName: buyer,
+            offerM,
+            negotiated: false,
+            expiresDay: d + 14,
+          });
+          pushNews(`💰 عرض رسمي لضم ${target.name}`, `${buyer} يعرض ${formatMoneyM(offerM)} — راجع مكتب الرئيس!`, "transfer", d);
+        }
+      }
+
+      // Generate President Decision periodically (~24% weekly chance if none pending)
+      if (!state.pendingDecision && d >= 14 && Math.random() < 0.24) {
+        state.pendingDecision = buildRandomDecision(userClub, d);
+      }
     }
 
-    // 3. Play scheduled matches on day d
+    // Play scheduled matches on day d
     const todayMatches = state.fixtures.filter((f) => !f.played && f.dayOfSeason === d);
     const cupWinners: string[] = [];
     const uclKoWinners: string[] = [];
     const uelKoWinners: string[] = [];
+    const cwcWinners: string[] = [];
     let uclGroupPlayedToday = false;
 
     for (const fx of todayMatches) {
@@ -539,6 +718,7 @@ export function advanceCareerDays(prev: CareerState, days: number): CareerState 
         fx.competition === "super_cup" ||
         fx.competition === "euro_super" ||
         fx.competition === "uel" ||
+        fx.competition === "cwc" ||
         (fx.competition === "ucl" && !fx.groupName);
 
       const res = simulateSingleMatch(home, away, isKnockout);
@@ -564,8 +744,9 @@ export function advanceCareerDays(prev: CareerState, days: number): CareerState 
         const champ = clubMap.get(winnerId)!;
         if (winnerId === userClub.id) {
           state.trophiesSuperCup += 1;
+          state.fanHappiness = clampFans(state.fanHappiness + 5);
           awardUserMoney(8);
-          pushNews(`⚡ بطل ${meta.superCupNameAr}!`, `تُوّج ${userClub.nameAr} باللقب وحصل على جائزة €8M!`, "cup", d);
+          pushNews(`⚡ بطل ${meta.superCupNameAr}!`, `تُوّج ${userClub.nameAr} باللقب وحصل على €8M!`, "cup", d);
         } else {
           pushNews(`⚡ ${champ.nameAr} يتوّج بـ ${meta.superCupNameAr}`, "انتهت مباراة السوبر المحلي.", "cup", d);
         }
@@ -574,6 +755,7 @@ export function advanceCareerDays(prev: CareerState, days: number): CareerState 
         const champ = clubMap.get(winnerId)!;
         if (winnerId === userClub.id) {
           state.trophiesEuroSuper += 1;
+          state.fanHappiness = clampFans(state.fanHappiness + 7);
           awardUserMoney(12);
           pushNews("⚡🏆 بطل كأس السوبر الأوروبي!", `حصد ${userClub.nameAr} السوبر الأوروبي وجائزة €12M!`, "europe", d);
         } else {
@@ -596,28 +778,55 @@ export function advanceCareerDays(prev: CareerState, days: number): CareerState 
         uclKoWinners.push(winnerId);
       } else if (fx.competition === "uel") {
         uelKoWinners.push(winnerId);
+      } else if (fx.competition === "cwc") {
+        cwcWinners.push(winnerId);
       }
 
-      // User matchday ticket income & news
+      // User matchday ticket income, fan happiness, Big Match Report & news
       if (home.id === userClub.id || away.id === userClub.id) {
         const isHome = home.id === userClub.id;
         const opp = isHome ? away : home;
         const myG = isHome ? res.homeGoals : res.awayGoals;
         const oppG = isHome ? res.awayGoals : res.homeGoals;
 
+        if (myG > oppG) state.fanHappiness = clampFans(state.fanHappiness + 2);
+        else if (myG < oppG) state.fanHappiness = clampFans(state.fanHappiness - 3);
+
         if (isHome) {
-          const attendanceRate = Math.min(0.99, 0.72 + userClub.reputation * 0.0025);
-          const mult = fx.competition === "ucl" ? 1.45 : fx.competition === "uel" ? 1.2 : 1.0;
+          const attendanceRate = Math.min(0.99, 0.65 + (state.fanHappiness / 100) * 0.34);
+          const mult = fx.competition === "ucl" || fx.competition === "cwc" ? 1.45 : fx.competition === "uel" ? 1.2 : 1.0;
           const ticketM =
             Math.round(((userClub.stadiumCapacity * attendanceRate * (42 + userClub.facilities.stadium * 4) * mult) / 1_000_000) * 100) /
             100;
           awardUserMoney(ticketM);
         }
 
-        const badge = myG > oppG ? "✅ فوز" : myG < oppG ? "❌ خسارة" : "🤝 تعادل";
         const compName =
           fx.roundLabel ||
           (fx.competition === "league" ? `${meta.shortAr} ج${fx.round}` : meta.cupNameAr);
+
+        // Save Big Match Report for European, Super Cup, CWC, Cup SF/Final, or top-reputation clashes
+        const isBigMatch =
+          fx.competition !== "league" || opp.reputation >= 86;
+        if (isBigMatch) {
+          const report: BigMatchReport = {
+            id: fx.id,
+            competitionLabel: compName,
+            homeId: home.id,
+            awayId: away.id,
+            homeGoals: res.homeGoals,
+            awayGoals: res.awayGoals,
+            penaltiesWinnerId: res.penaltiesWinnerId,
+            homePossession: res.homePossession,
+            homeShots: res.homeShots,
+            awayShots: res.awayShots,
+            manOfTheMatch: res.motm,
+            goals: res.goals,
+          };
+          state.lastBigMatch = report;
+        }
+
+        const badge = myG > oppG ? "✅ فوز" : myG < oppG ? "❌ خسارة" : "🤝 تعادل";
         const penTxt = fx.penaltiesWinnerId
           ? fx.penaltiesWinnerId === userClub.id
             ? " (بركلات الترجيح)"
@@ -626,7 +835,7 @@ export function advanceCareerDays(prev: CareerState, days: number): CareerState 
         pushNews(
           `${badge} ${userClub.nameAr} ${myG} - ${oppG} ${opp.nameAr}`,
           `${compName}${penTxt}`,
-          fx.competition === "ucl" || fx.competition === "uel" || fx.competition === "euro_super"
+          fx.competition === "ucl" || fx.competition === "uel" || fx.competition === "euro_super" || fx.competition === "cwc"
             ? "europe"
             : fx.competition === "cup" || fx.competition === "super_cup"
             ? "cup"
@@ -634,7 +843,7 @@ export function advanceCareerDays(prev: CareerState, days: number): CareerState 
           d
         );
 
-        const injChance = Math.max(0.015, 0.085 - userClub.facilities.medical * 0.008);
+        const injChance = Math.max(0.015, 0.08 - userClub.facilities.medical * 0.008);
         if (Math.random() < injChance) {
           const fitList = userClub.players.filter((p) => p.injuredDays === 0);
           const victim = fitList[Math.floor(Math.random() * fitList.length)];
@@ -654,6 +863,7 @@ export function advanceCareerDays(prev: CareerState, days: number): CareerState 
         const champ = clubMap.get(state.cupWinnerId)!;
         if (champ.id === userClub.id) {
           state.trophiesCup += 1;
+          state.fanHappiness = clampFans(state.fanHappiness + 8);
           awardUserMoney(15);
           pushNews(`🏆 بطل ${meta.cupNameAr}!`, `فاز ${userClub.nameAr} بالكأس وجائزة €15M!`, "cup", d);
         } else {
@@ -667,7 +877,7 @@ export function advanceCareerDays(prev: CareerState, days: number): CareerState 
       }
     }
 
-    // Advance UCL from Group Stage -> QF
+    // Advance UCL Groups -> QF
     if (uclGroupPlayedToday && state.uclRound === 0) {
       const remainingUclGroups = state.fixtures.some((f) => f.competition === "ucl" && f.groupName && !f.played);
       if (!remainingUclGroups) {
@@ -683,15 +893,14 @@ export function advanceCareerDays(prev: CareerState, days: number): CareerState 
           [gD[0].clubId, gC[1].clubId],
         ];
         state.fixtures.push(...generateKnockoutFixtures("ucl", qfPairs, 1, 177));
-        const qualified = qfPairs.flat();
-        if (qualified.includes(userClub.id)) {
+        if (qfPairs.flat().includes(userClub.id)) {
           awardUserMoney(12);
           pushNews("🌟 تأهل لربع نهائي دوري الأبطال!", `حصل ${userClub.nameAr} على مكافأة تأهل €12M!`, "europe", d);
         }
       }
     }
 
-    // Advance UCL Knockouts (QF -> SF -> Final -> Winner)
+    // Advance UCL Knockouts
     if (uclKoWinners.length > 0) {
       if (uclKoWinners.length === 1) {
         state.uclWinnerId = uclKoWinners[0];
@@ -699,6 +908,7 @@ export function advanceCareerDays(prev: CareerState, days: number): CareerState 
         const champ = clubMap.get(state.uclWinnerId)!;
         if (champ.id === userClub.id) {
           state.trophiesUcl += 1;
+          state.fanHappiness = clampFans(state.fanHappiness + 15);
           awardUserMoney(85);
           pushNews("👑🌟 بطل دوري أبطال أوروبا!", `إنجاز تاريخي لـ ${userClub.nameAr}! جائزة €85M!`, "europe", d);
         } else {
@@ -714,7 +924,7 @@ export function advanceCareerDays(prev: CareerState, days: number): CareerState 
       }
     }
 
-    // Advance UEL Knockouts (QF -> SF -> Final -> Winner)
+    // Advance UEL Knockouts
     if (uelKoWinners.length > 0) {
       if (uelKoWinners.length === 1) {
         state.uelWinnerId = uelKoWinners[0];
@@ -722,6 +932,7 @@ export function advanceCareerDays(prev: CareerState, days: number): CareerState 
         const champ = clubMap.get(state.uelWinnerId)!;
         if (champ.id === userClub.id) {
           state.trophiesUel += 1;
+          state.fanHappiness = clampFans(state.fanHappiness + 10);
           awardUserMoney(35);
           pushNews("🔥🏆 بطل الدوري الأوروبي!", `تُوّج ${userClub.nameAr} باللقب وجائزة €35M!`, "europe", d);
         } else {
@@ -737,37 +948,74 @@ export function advanceCareerDays(prev: CareerState, days: number): CareerState 
       }
     }
 
-    // Schedule UEFA Super Cup once both European champions are crowned
-    if (
-      state.uclWinnerId &&
-      state.uelWinnerId &&
-      !state.fixtures.some((f) => f.competition === "euro_super")
-    ) {
-      state.fixtures.push({
-        id: `euro_super_${state.season}`,
-        competition: "euro_super",
-        round: 1,
-        roundLabel: "كأس السوبر الأوروبي ⚡🏆",
-        dayOfSeason: Math.max(d + 5, 276),
-        homeId: state.uclWinnerId,
-        awayId: state.uelWinnerId,
-        played: false,
-      });
+    // Schedule UEFA Super Cup & FIFA Club World Cup once UCL & UEL champions are crowned
+    if (state.uclWinnerId && state.uelWinnerId) {
+      if (!state.fixtures.some((f) => f.competition === "euro_super")) {
+        state.fixtures.push({
+          id: `euro_super_${state.season}`,
+          competition: "euro_super",
+          round: 1,
+          roundLabel: "كأس السوبر الأوروبي ⚡🏆",
+          dayOfSeason: Math.max(d + 5, 274),
+          homeId: state.uclWinnerId,
+          awayId: state.uelWinnerId,
+          played: false,
+        });
+      }
+      if (!state.fixtures.some((f) => f.competition === "cwc")) {
+        state.cwcRound = 1;
+        state.fixtures.push(
+          ...generateKnockoutFixtures(
+            "cwc",
+            [
+              [state.uclWinnerId, "al_hilal"],
+              [state.uelWinnerId, "flamengo"],
+            ],
+            1,
+            Math.max(d + 10, 281)
+          )
+        );
+      }
     }
 
-    // 4. End of season check (all league + euro_super done or day >= 285)
-    const remainingLeague = state.fixtures.some((f) => f.competition === "league" && !f.played);
-    const remainingEuroSuper = state.fixtures.some((f) => f.competition === "euro_super" && !f.played);
-    if (!remainingLeague && !remainingEuroSuper && !state.seasonFinished) {
+    // Advance FIFA Club World Cup (SF -> Final -> Champion)
+    if (cwcWinners.length > 0) {
+      if (cwcWinners.length === 1) {
+        state.cwcWinnerId = cwcWinners[0];
+        state.cwcRound = 3;
+        const champ = clubMap.get(state.cwcWinnerId)!;
+        if (champ.id === userClub.id) {
+          state.trophiesCwc += 1;
+          state.fanHappiness = clampFans(state.fanHappiness + 14);
+          awardUserMoney(50);
+          pushNews("🌍👑 بطل كأس العالم للأندية!", `تُوّج ${userClub.nameAr} زعيماً للعالم وجائزة €50M!`, "europe", d);
+        } else {
+          pushNews(`🌍 ${champ.nameAr} بطل كأس العالم للأندية`, "انتهت البطولة العالمية.", "europe", d);
+        }
+      } else {
+        state.cwcRound = 2;
+        state.fixtures.push(
+          ...generateKnockoutFixtures("cwc", [[cwcWinners[0], cwcWinners[1]]], 2, Math.max(d + 5, 287))
+        );
+      }
+    }
+
+    // End of season check
+    const remainingMajor = state.fixtures.some(
+      (f) => (f.competition === "league" || f.competition === "euro_super" || f.competition === "cwc") && !f.played
+    );
+    if (!remainingMajor && !state.seasonFinished) {
       state.seasonFinished = true;
       state.table = sortLeagueTable(state.table);
       const pos = state.table.findIndex((r) => r.clubId === userClub.id) + 1;
       const prizeM = pos === 1 ? 65 : pos <= 4 ? 42 : pos <= 10 ? 25 : 14;
       const bonusM = pos === 1 ? state.sponsor.titleBonusM : 0;
       awardUserMoney(prizeM + bonusM);
-      if (pos === 1) state.trophiesLeague += 1;
+      if (pos === 1) {
+        state.trophiesLeague += 1;
+        state.fanHappiness = clampFans(state.fanHappiness + 12);
+      }
 
-      // Crown Ballon d'Or winner
       let bestPlayer: { pl: Player; clubName: string; score: number } | null = null;
       for (const c of state.clubs) {
         for (const pl of c.players) {
@@ -808,6 +1056,165 @@ export function advanceCareerDays(prev: CareerState, days: number): CareerState 
   return state;
 }
 
+export function respondToIncomingOffer(
+  prev: CareerState,
+  offerId: string,
+  action: "accept" | "counter" | "reject"
+): { state: CareerState; message: string } {
+  const state: CareerState = JSON.parse(JSON.stringify(prev));
+  const club = state.clubs.find((c) => c.id === state.userClubId)!;
+  const idx = (state.incomingOffers || []).findIndex((o) => o.id === offerId);
+  if (idx === -1) return { state: prev, message: "انتهى العرض بالفعل." };
+  const offer = state.incomingOffers[idx];
+
+  if (action === "reject") {
+    state.incomingOffers.splice(idx, 1);
+    return { state, message: `تم رفض عرض ${offer.buyerClubName} لضم ${offer.playerName}.` };
+  }
+
+  if (action === "counter") {
+    if (offer.negotiated) {
+      state.incomingOffers.splice(idx, 1);
+      return { state, message: `انسحب ${offer.buyerClubName} من المفاوضات!` };
+    }
+    const raised = Math.round(offer.offerM * 1.15 * 10) / 10;
+    if (Math.random() < 0.65) {
+      offer.offerM = raised;
+      offer.negotiated = true;
+      return { state, message: `🔥 وافق ${offer.buyerClubName} على رفع العرض إلى ${formatMoneyM(raised)}!` };
+    }
+    state.incomingOffers.splice(idx, 1);
+    return { state, message: `❌ رفض ${offer.buyerClubName} الزيادة وانسحب من الصفقة.` };
+  }
+
+  // Accept sale
+  if (club.players.length <= 13) {
+    return { state: prev, message: "لا يمكنك البيع؛ يجب الحفاظ على 13 لاعباً على الأقل." };
+  }
+  const pIdx = club.players.findIndex((p) => p.id === offer.playerId);
+  if (pIdx !== -1) {
+    const sold = club.players.splice(pIdx, 1)[0];
+    state.transferMarket.unshift(sold);
+  }
+  club.budgetM = Math.round((club.budgetM + offer.offerM) * 100) / 100;
+  state.totalIncomeM = Math.round((state.totalIncomeM + offer.offerM) * 100) / 100;
+  state.incomingOffers.splice(idx, 1);
+  state.news.unshift({
+    id: `sell_off_${Date.now()}`,
+    day: state.dayOfSeason,
+    dateLabel: formatSeasonDate(state.season, state.dayOfSeason),
+    title: `💰 صفقة بيع كبرى: ${offer.playerName}`,
+    body: `انتقل إلى ${offer.buyerClubName} مقابل ${formatMoneyM(offer.offerM)}!`,
+    type: "transfer",
+  });
+  return { state, message: `✅ تم بيع ${offer.playerName} مقابل ${formatMoneyM(offer.offerM)}!` };
+}
+
+export function resolvePresidentDecision(
+  prev: CareerState,
+  optionId: string
+): { state: CareerState; message: string } {
+  const state: CareerState = JSON.parse(JSON.stringify(prev));
+  if (!state.pendingDecision) return { state: prev, message: "" };
+  const opt = state.pendingDecision.options.find((o) => o.id === optionId);
+  if (!opt) return { state: prev, message: "" };
+  const club = state.clubs.find((c) => c.id === state.userClubId)!;
+
+  club.budgetM = Math.round((club.budgetM + opt.budgetDeltaM) * 100) / 100;
+  if (opt.budgetDeltaM > 0) state.totalIncomeM = Math.round((state.totalIncomeM + opt.budgetDeltaM) * 100) / 100;
+  else if (opt.budgetDeltaM < 0) state.totalExpenseM = Math.round((state.totalExpenseM - opt.budgetDeltaM) * 100) / 100;
+
+  state.fanHappiness = clampFans((state.fanHappiness ?? 78) + opt.fanDelta);
+
+  if (opt.sponsorWeeklyM && opt.sponsorName) {
+    state.sponsor.name = opt.sponsorName;
+    state.sponsor.weeklyIncomeM = opt.sponsorWeeklyM;
+  }
+  if (opt.wageBoostPlayerId && opt.wageBoostK) {
+    const pl = club.players.find((p) => p.id === opt.wageBoostPlayerId);
+    if (pl) pl.wageK += opt.wageBoostK;
+  }
+
+  state.news.unshift({
+    id: `dec_res_${Date.now()}`,
+    day: state.dayOfSeason,
+    dateLabel: formatSeasonDate(state.season, state.dayOfSeason),
+    title: `👑 قرار رئاسي: ${state.pendingDecision.title}`,
+    body: opt.resultText,
+    type: "finance",
+  });
+  state.pendingDecision = null;
+  return { state, message: opt.resultText };
+}
+
+export function negotiateGlobalPlayer(
+  prev: CareerState,
+  player: Player,
+  fromClubName: string,
+  offerM: number
+): { state: CareerState; status: "accepted" | "counter" | "rejected"; counterM?: number; message: string } {
+  const state: CareerState = JSON.parse(JSON.stringify(prev));
+  const club = state.clubs.find((c) => c.id === state.userClubId)!;
+  if (club.players.some((p) => p.name === player.name)) {
+    return { state: prev, status: "rejected", message: "هذا اللاعب موجود في فريقك بالفعل!" };
+  }
+  if (club.budgetM < offerM) {
+    return { state: prev, status: "rejected", message: `ميزانيتك لا تكفي لتقديم ${formatMoneyM(offerM)}.` };
+  }
+
+  const ratio = offerM / Math.max(1, player.valueM);
+  const acceptThreshold = player.ovr >= 88 ? 1.12 : 1.02;
+
+  if (ratio >= acceptThreshold || (ratio >= 0.96 && Math.random() < 0.45)) {
+    club.budgetM = Math.round((club.budgetM - offerM) * 100) / 100;
+    state.totalExpenseM = Math.round((state.totalExpenseM + offerM) * 100) / 100;
+    const signed: Player = {
+      ...player,
+      id: `signed_${Date.now()}_${Math.random().toString(36).slice(2, 5)}`,
+      goals: 0,
+      assists: 0,
+      injuredDays: 0,
+    };
+    club.players.unshift(signed);
+    state.fanHappiness = clampFans((state.fanHappiness ?? 78) + (player.ovr >= 86 ? 6 : 2));
+    // Remove from domestic rival if in same league
+    for (const c of state.clubs) {
+      if (c.id !== club.id) {
+        c.players = c.players.filter((p) => p.name !== player.name);
+      }
+    }
+    state.news.unshift({
+      id: `neg_ok_${Date.now()}`,
+      day: state.dayOfSeason,
+      dateLabel: formatSeasonDate(state.season, state.dayOfSeason),
+      title: `✍️ صفقة عالمية: ${player.name}`,
+      body: `تعاقد ${club.nameAr} مع نجم ${fromClubName} مقابل ${formatMoneyM(offerM)}!`,
+      type: "transfer",
+    });
+    return {
+      state,
+      status: "accepted",
+      message: `🎉 مبروك! وافق ${fromClubName} وانضم ${player.name} مقابل ${formatMoneyM(offerM)}!`,
+    };
+  }
+
+  if (ratio >= 0.85) {
+    const counterM = Math.round(player.valueM * (player.ovr >= 88 ? 1.18 : 1.08) * 10) / 10;
+    return {
+      state: prev,
+      status: "counter",
+      counterM,
+      message: `💬 ${fromClubName} يطلب ${formatMoneyM(counterM)} للموافقة على بيع ${player.name}.`,
+    };
+  }
+
+  return {
+    state: prev,
+    status: "rejected",
+    message: `❌ رفض ${fromClubName} العرض لكونه أقل بكثير من القيمة السوقية (${formatMoneyM(player.valueM)}).`,
+  };
+}
+
 export function startNextSeason(prev: CareerState): CareerState {
   const state: CareerState = JSON.parse(JSON.stringify(prev));
   const meta = getLeagueMeta(state.leagueId || "la_liga");
@@ -825,6 +1232,11 @@ export function startNextSeason(prev: CareerState): CareerState {
   state.uelWinnerId = null;
   state.superCupWinnerId = null;
   state.euroSuperWinnerId = null;
+  state.cwcRound = 1;
+  state.cwcWinnerId = null;
+  state.incomingOffers = [];
+  state.pendingDecision = null;
+  state.lastBigMatch = null;
 
   for (const club of state.clubs) {
     for (const pl of club.players) {
@@ -844,7 +1256,7 @@ export function startNextSeason(prev: CareerState): CareerState {
   const youthOvr = Math.min(84, 68 + userClub.facilities.youth + Math.floor(Math.random() * 5));
   const posList: Player["position"][] = ["DEF", "MID", "FWD"];
   const pos = posList[Math.floor(Math.random() * posList.length)];
-  const youthNames = ["أليكس غاريدو", "ليو مارتن", "ماتيو كوستا", "جاك سيلفا", "إيكر فاسكيز"];
+  const youthNames = ["أليكس غاريدو", "ليو مارتن", "ماتيو كوستا", "جاك سيلفا", "فلو مولر"];
   const yName = youthNames[state.season % youthNames.length];
   userClub.players.push({
     id: `y_${state.season}_${Date.now()}`,
@@ -901,6 +1313,7 @@ export function buyPlayerFromMarket(prev: CareerState, playerId: string): { stat
   state.totalExpenseM = Math.round((state.totalExpenseM + player.valueM) * 100) / 100;
   club.players.unshift(player);
   state.transferMarket.splice(idx, 1);
+  state.fanHappiness = clampFans((state.fanHappiness ?? 78) + (player.ovr >= 86 ? 5 : 2));
   state.news.unshift({
     id: `tr_buy_${Date.now()}`,
     day: state.dayOfSeason,
@@ -951,6 +1364,7 @@ export function hireCoachFromMarket(prev: CareerState, coachId: string): { state
   state.totalExpenseM = Math.round((state.totalExpenseM + nextCoach.feeM) * 100) / 100;
   club.coach = nextCoach;
   state.coachMarket.splice(idx, 1, oldCoach);
+  state.fanHappiness = clampFans((state.fanHappiness ?? 78) + 3);
   state.news.unshift({
     id: `co_${Date.now()}`,
     day: state.dayOfSeason,
@@ -977,9 +1391,8 @@ export function upgradeFacility(
   club.budgetM = Math.round((club.budgetM - cost) * 100) / 100;
   state.totalExpenseM = Math.round((state.totalExpenseM + cost) * 100) / 100;
   club.facilities[key] = lvl + 1;
-  if (key === "stadium") {
-    club.stadiumCapacity += 5500;
-  }
+  state.fanHappiness = clampFans((state.fanHappiness ?? 78) + 3);
+  if (key === "stadium") club.stadiumCapacity += 5500;
   if (key === "marketing") {
     state.sponsor.weeklyIncomeM = Math.round((state.sponsor.weeklyIncomeM + 0.4) * 10) / 10;
   }
@@ -997,9 +1410,7 @@ export function upgradeFacility(
 export async function saveCareerToStorage(state: CareerState): Promise<void> {
   try {
     await AsyncStorage.setItem(SAVE_KEY, JSON.stringify(state));
-  } catch {
-    // ignore storage errors
-  }
+  } catch {}
 }
 
 export async function loadCareerFromStorage(): Promise<CareerState | null> {
@@ -1009,14 +1420,20 @@ export async function loadCareerFromStorage(): Promise<CareerState | null> {
     const parsed = JSON.parse(raw) as CareerState;
     if (parsed && parsed.userClubId && Array.isArray(parsed.clubs)) {
       if (!parsed.leagueId) parsed.leagueId = "la_liga";
+      if (typeof parsed.fanHappiness !== "number") parsed.fanHappiness = 78;
       if (!Array.isArray(parsed.europeClubs)) parsed.europeClubs = [];
       if (!Array.isArray(parsed.uclGroups)) parsed.uclGroups = [];
       if (typeof parsed.uclRound !== "number") parsed.uclRound = 0;
       if (typeof parsed.uelRound !== "number") parsed.uelRound = 1;
+      if (typeof parsed.cwcRound !== "number") parsed.cwcRound = 1;
+      if (!Array.isArray(parsed.incomingOffers)) parsed.incomingOffers = [];
+      if (parsed.pendingDecision === undefined) parsed.pendingDecision = null;
+      if (parsed.lastBigMatch === undefined) parsed.lastBigMatch = null;
       if (typeof parsed.trophiesUcl !== "number") parsed.trophiesUcl = 0;
       if (typeof parsed.trophiesUel !== "number") parsed.trophiesUel = 0;
       if (typeof parsed.trophiesSuperCup !== "number") parsed.trophiesSuperCup = 0;
       if (typeof parsed.trophiesEuroSuper !== "number") parsed.trophiesEuroSuper = 0;
+      if (typeof parsed.trophiesCwc !== "number") parsed.trophiesCwc = 0;
       if (!Array.isArray(parsed.ballonDorHistory)) parsed.ballonDorHistory = [];
       return parsed;
     }

@@ -2,6 +2,7 @@ import { createInitialLaLigaClubs } from "./laLigaClubs";
 import { createPremierLeagueClubs } from "./premierLeagueClubs";
 import { createSerieAClubs } from "./serieAClubs";
 import { createLigue1Clubs } from "./ligue1Clubs";
+import { createBundesligaClubs } from "./bundesligaClubs";
 import type { Club, LeagueId, LeagueMeta } from "../types/game";
 
 export const LEAGUES: LeagueMeta[] = [
@@ -49,6 +50,17 @@ export const LEAGUES: LeagueMeta[] = [
     clubCount: 18,
     featuredIds: ["psg", "marseille", "monaco"],
   },
+  {
+    id: "bundesliga",
+    nameAr: "الدوري الألماني (البوندسليغا)",
+    shortAr: "الألماني",
+    cupNameAr: "كأس ألمانيا",
+    superCupNameAr: "كأس السوبر الألماني",
+    countryAr: "ألمانيا",
+    flag: "🇩🇪",
+    clubCount: 18,
+    featuredIds: ["bayern", "leverkusen", "dortmund"],
+  },
 ];
 
 export function getLeagueMeta(leagueId: LeagueId): LeagueMeta {
@@ -63,8 +75,20 @@ export function createClubsForLeague(leagueId: LeagueId): Club[] {
       return createSerieAClubs();
     case "ligue_1":
       return createLigue1Clubs();
+    case "bundesliga":
+      return createBundesligaClubs();
     case "la_liga":
     default:
       return createInitialLaLigaClubs();
   }
+}
+
+export function getAllWorldClubsSnapshot(): { club: Club; league: LeagueMeta }[] {
+  const out: { club: Club; league: LeagueMeta }[] = [];
+  for (const lg of LEAGUES) {
+    for (const club of createClubsForLeague(lg.id)) {
+      out.push({ club, league: lg });
+    }
+  }
+  return out;
 }
