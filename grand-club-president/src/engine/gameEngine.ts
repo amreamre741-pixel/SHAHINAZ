@@ -468,7 +468,7 @@ export function createNewCareer(
   return {
     version: 4,
     leagueId,
-    season: 2025,
+    season: 2026,
     dayOfSeason: 1,
     userClubId: userClub.id,
     presidentName,
