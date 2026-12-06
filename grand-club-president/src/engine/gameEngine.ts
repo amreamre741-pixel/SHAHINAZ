@@ -475,7 +475,7 @@ export function createNewCareer(
   const coachMarket = createInitialCoachMarket().filter((c) => !existingCoachNames.has(c.name));
 
   const weeklySponsor =
-    Math.round((0.8 + userClub.facilities.marketing * 0.35 + userClub.reputation * 0.025) * 10) / 10;
+    Math.round((0.5 + userClub.facilities.marketing * 0.22 + userClub.reputation * 0.015) * 10) / 10;
 
   return {
     version: 4,
@@ -565,14 +565,40 @@ function simulateSingleMatch(home: Club, away: Club, needsWinner: boolean) {
   const awayGoals = sampleGoals(expectedAway);
 
   const goals: BigMatchGoalEvent[] = [];
+  const pickWeighted = (pool: Player[], weights: number[]): Player | undefined => {
+    const total = weights.reduce((s, w) => s + w, 0);
+    if (total <= 0) return pool[0];
+    let r = Math.random() * total;
+    for (let i = 0; i < pool.length; i++) {
+      r -= weights[i];
+      if (r <= 0) return pool[i];
+    }
+    return pool[pool.length - 1];
+  };
   const assignGoals = (club: Club, count: number, isHome: boolean) => {
-    const attackers = club.players.filter((p) => p.position === "FWD" || p.position === "MID");
+    const outfield = club.players.filter((p) => p.position !== "GK" && p.injuredDays === 0);
+    const pool = outfield.length > 0 ? outfield : club.players;
+    const goalWeights = pool.map((p) => {
+      const base = Math.pow(Math.max(8, p.ovr - 56), 1.35);
+      const posMult = p.position === "FWD" ? 4.2 : p.position === "MID" ? 1.7 : 0.35;
+      return base * posMult;
+    });
+    const assistWeights = pool.map((p) => {
+      const base = Math.pow(Math.max(8, p.ovr - 56), 1.3);
+      const posMult = p.position === "MID" ? 3.5 : p.position === "FWD" ? 2.4 : 0.9;
+      return base * posMult;
+    });
+
     for (let i = 0; i < count; i++) {
-      const scorer = attackers[Math.floor(Math.random() * attackers.length)] || club.players[0];
+      const scorer = pickWeighted(pool, goalWeights) || club.players[0];
       if (scorer) {
         scorer.goals += 1;
+        if (Math.random() < 0.78 && pool.length > 1) {
+          const assister = pickWeighted(pool, assistWeights);
+          if (assister && assister.id !== scorer.id) assister.assists += 1;
+        }
         goals.push({
-          minute: 5 + Math.floor(Math.random() * 84),
+          minute: 4 + Math.floor(Math.random() * 86),
           playerName: scorer.name,
           isHome,
         });
@@ -667,12 +693,12 @@ export function advanceCareerDays(prev: CareerState, days: number): CareerState 
             userClub.facilities.youth +
             userClub.facilities.medical +
             userClub.facilities.marketing) *
-            0.04 *
+            0.095 *
             100
         ) / 100;
-      const fanBoost = 0.85 + ((state.fanHappiness ?? 78) / 100) * 0.35;
+      const fanBoost = 0.8 + ((state.fanHappiness ?? 78) / 100) * 0.35;
       const merchIncome =
-        Math.round((userClub.facilities.marketing * 0.28 + userClub.reputation * 0.015) * fanBoost * 100) / 100;
+        Math.round((userClub.facilities.marketing * 0.16 + userClub.reputation * 0.01) * fanBoost * 100) / 100;
       const sponsorIncome = state.sponsor.weeklyIncomeM;
 
       const net = sponsorIncome + merchIncome - wages - facilityUpkeep;
@@ -680,11 +706,12 @@ export function advanceCareerDays(prev: CareerState, days: number): CareerState 
       state.totalIncomeM = Math.round((state.totalIncomeM + sponsorIncome + merchIncome) * 100) / 100;
       state.totalExpenseM = Math.round((state.totalExpenseM + wages + facilityUpkeep) * 100) / 100;
 
-      const growChance = 0.04 + userClub.facilities.training * 0.014;
+      const growChance = 0.018 + userClub.facilities.training * 0.006;
       for (const pl of userClub.players) {
-        if (pl.age <= 24 && pl.ovr < 95 && Math.random() < growChance) {
+        const cap = pl.potential ?? 92;
+        if (pl.age <= 23 && pl.ovr < cap && Math.random() < growChance) {
           pl.ovr += 1;
-          pl.valueM = Math.round(pl.valueM * 1.07 * 10) / 10;
+          pl.valueM = Math.round(pl.valueM * 1.06 * 10) / 10;
         }
       }
 
@@ -864,10 +891,12 @@ export function advanceCareerDays(prev: CareerState, days: number): CareerState 
         const oppG = isHome ? res.awayGoals : res.homeGoals;
 
         if (myG > oppG) {
-          state.fanHappiness = clampFans(state.fanHappiness + 2);
+          const fanGain = myG - oppG >= 3 ? 2 : 1;
+          state.fanHappiness = clampFans(state.fanHappiness + fanGain);
           state.careerWins = (state.careerWins || 0) + 1;
         } else if (myG < oppG) {
-          state.fanHappiness = clampFans(state.fanHappiness - 3);
+          const fanDrop = oppG - myG >= 3 ? 4 : 2;
+          state.fanHappiness = clampFans(state.fanHappiness - fanDrop);
           state.careerLosses = (state.careerLosses || 0) + 1;
         } else {
           state.careerDraws = (state.careerDraws || 0) + 1;
@@ -876,9 +905,9 @@ export function advanceCareerDays(prev: CareerState, days: number): CareerState 
 
         if (isHome) {
           const attendanceRate = Math.min(0.99, 0.65 + (state.fanHappiness / 100) * 0.34);
-          const mult = fx.competition === "ucl" || fx.competition === "cwc" ? 1.45 : fx.competition === "uel" ? 1.2 : 1.0;
+          const mult = fx.competition === "ucl" || fx.competition === "cwc" ? 1.35 : fx.competition === "uel" ? 1.15 : 1.0;
           const ticketM =
-            Math.round(((userClub.stadiumCapacity * attendanceRate * (42 + userClub.facilities.stadium * 4) * mult) / 1_000_000) * 100) /
+            Math.round(((userClub.stadiumCapacity * attendanceRate * (24 + userClub.facilities.stadium * 2.1) * mult) / 1_000_000) * 100) /
             100;
           awardUserMoney(ticketM);
         }
@@ -1098,10 +1127,19 @@ export function advanceCareerDays(prev: CareerState, days: number): CareerState 
       }
     }
 
-    // End of season check
-    const remainingMajor = state.fixtures.some(
-      (f) => (f.competition === "league" || f.competition === "euro_super" || f.competition === "cwc") && !f.played
-    );
+    // End of season check — wait for league, cup, UCL, UEL, UEFA Super Cup AND FIFA Club World Cup
+    const remainingMajor =
+      state.fixtures.some(
+        (f) =>
+          (f.competition === "league" ||
+            f.competition === "cup" ||
+            f.competition === "ucl" ||
+            f.competition === "uel" ||
+            f.competition === "euro_super" ||
+            f.competition === "cwc") &&
+          !f.played
+      ) ||
+      (!state.cwcWinnerId && d < SEASON_TOTAL_DAYS);
     if (!remainingMajor && !state.seasonFinished) {
       state.seasonFinished = true;
       state.table = sortLeagueTable(state.table);
@@ -1413,25 +1451,23 @@ export function startNextSeason(prev: CareerState): CareerState {
   }
 
   const userClub = state.clubs.find((c) => c.id === state.userClubId)!;
-  const youthOvr = Math.min(84, 68 + userClub.facilities.youth + Math.floor(Math.random() * 5));
-  const posList: Player["position"][] = ["DEF", "MID", "FWD"];
-  const pos = posList[Math.floor(Math.random() * posList.length)];
-  const youthNames = ["أليكس غاريدو", "ليو مارتن", "ماتيو كوستا", "جاك سيلفا", "فلو مولر"];
-  const yName = youthNames[state.season % youthNames.length];
-  userClub.players.push({
-    id: `y_${state.season}_${Date.now()}`,
-    name: yName,
-    position: pos,
-    age: 17,
-    ovr: youthOvr,
-    valueM: Math.round((youthOvr - 64) * 1.4),
-    wageK: 22,
-    nationality: meta.countryAr,
-    goals: 0,
-    assists: 0,
-    fitness: 100,
-    injuredDays: 0,
-  });
+  state.totalIncomeM = 0;
+  state.totalExpenseM = 0;
+  if (!Array.isArray(state.youthAcademy)) state.youthAcademy = [];
+  const homeRegion: ScoutRegionId =
+    state.leagueId === "la_liga"
+      ? "spain"
+      : state.leagueId === "premier_league"
+      ? "england"
+      : state.leagueId === "ligue_1"
+      ? "france"
+      : state.leagueId === "bundesliga"
+      ? "germany"
+      : "brazil";
+  const goldenKid = generateYouthProspect(homeRegion, Math.min(10, userClub.facilities.youth + 1), 1, state.season);
+  if (state.youthAcademy.length < 10) {
+    state.youthAcademy.unshift(goldenKid);
+  }
 
   const clubIds = state.clubs.map((c) => c.id);
   const leagueFixtures = generateLeagueFixtures(clubIds);
@@ -1454,9 +1490,10 @@ export function startNextSeason(prev: CareerState): CareerState {
     day: 1,
     dateLabel: formatSeasonDate(state.season, 1),
     title: `⚽ انطلاق موسم ${state.season}/${state.season + 1}`,
-    body: `تم تصعيد الموهبة الشابة ${yName} (${youthOvr} OVR) من أكاديمية النادي!`,
+    body: `انضمت موهبة الموسم الجديد ${goldenKid.name} (${goldenKid.ovr} OVR / ⭐${goldenKid.potential}) إلى الأكاديمية!`,
     type: "season",
   });
+  if (state.news.length > 50) state.news = state.news.slice(0, 50);
   return state;
 }
 

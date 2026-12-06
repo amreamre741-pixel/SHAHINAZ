@@ -133,7 +133,7 @@ export default function SquadScreen({
                       <Text style={styles.playerName}>{pl.name}</Text>
                     </View>
                     <Text style={styles.playerMeta}>
-                      {pl.nationality} · {pl.age} سنة · راتب €{pl.wageK}K · ⚽ {pl.goals}
+                      {pl.nationality} · {pl.age} سنة · €{pl.wageK}K · ⚽ {pl.goals} · 🎯 {pl.assists}
                     </Text>
                   </View>
 
