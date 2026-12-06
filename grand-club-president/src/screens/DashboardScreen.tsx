@@ -2,6 +2,7 @@ import React from "react";
 import { ScrollView, StyleSheet, Text, TouchableOpacity, View } from "react-native";
 import { LinearGradient } from "expo-linear-gradient";
 import ClubCrest from "../components/ClubCrest";
+import { getLeagueMeta } from "../data/leagues";
 import {
   formatMoneyM,
   formatSeasonDate,
@@ -24,6 +25,7 @@ export default function DashboardScreen({
   onStartNextSeason,
   onBackToMenu,
 }: DashboardScreenProps) {
+  const meta = getLeagueMeta(career.leagueId || "la_liga");
   const club = career.clubs.find((c) => c.id === career.userClubId)!;
   const clubMap = new Map(career.clubs.map((c) => [c.id, c]));
   const rank = career.table.findIndex((r) => r.clubId === club.id) + 1;
@@ -138,7 +140,7 @@ export default function DashboardScreen({
               بعد {Math.max(1, nextMatch.dayOfSeason - career.dayOfSeason)} أيام
             </Text>
             <Text style={styles.sectionTitle}>
-              ⚽ المباراة القادمة · {nextMatch.competition === "cup" ? (nextMatch.roundLabel || "كأس إسبانيا") : `الجولة ${nextMatch.round}`}
+              ⚽ المباراة القادمة · {nextMatch.competition === "cup" ? (nextMatch.roundLabel || meta.cupNameAr) : `${meta.shortAr} · الجولة ${nextMatch.round}`}
             </Text>
           </View>
           <View style={styles.matchBox}>

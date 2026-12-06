@@ -1,3 +1,16 @@
+export type LeagueId = "la_liga" | "premier_league" | "serie_a" | "ligue_1";
+
+export interface LeagueMeta {
+  id: LeagueId;
+  nameAr: string;
+  shortAr: string;
+  cupNameAr: string;
+  countryAr: string;
+  flag: string;
+  clubCount: number;
+  featuredIds: string[];
+}
+
 export type PlayerPosition = "GK" | "DEF" | "MID" | "FWD";
 
 export type CoachStyle = "هجومي" | "استحواذ" | "متوازن" | "مرتدات" | "دفاعي";
@@ -98,8 +111,9 @@ export interface SponsorContract {
 
 export interface CareerState {
   version: number;
+  leagueId: LeagueId;
   season: number; // e.g. 2025
-  dayOfSeason: number; // 1..300
+  dayOfSeason: number; // 1..290
   userClubId: string;
   presidentName: string;
   clubs: Club[];

@@ -1,6 +1,7 @@
 import React, { useState } from "react";
 import { ScrollView, StyleSheet, Text, TouchableOpacity, View } from "react-native";
 import ClubCrest from "../components/ClubCrest";
+import { getLeagueMeta } from "../data/leagues";
 import { formatMoneyM } from "../engine/gameEngine";
 import type { CareerState } from "../types/game";
 
@@ -10,6 +11,7 @@ interface LeagueScreenProps {
 
 export default function LeagueScreen({ career }: LeagueScreenProps) {
   const [subTab, setSubTab] = useState<"league" | "cup">("league");
+  const meta = getLeagueMeta(career.leagueId || "la_liga");
   const clubMap = new Map(career.clubs.map((c) => [c.id, c]));
   const cupFixtures = career.fixtures
     .filter((f) => f.competition === "cup")
@@ -24,7 +26,7 @@ export default function LeagueScreen({ career }: LeagueScreenProps) {
           style={[styles.segBtn, subTab === "cup" && styles.segBtnActive]}
         >
           <Text style={[styles.segText, subTab === "cup" && styles.segTextActive]}>
-            🏅 كأس إسبانيا
+            🏅 {meta.cupNameAr}
           </Text>
         </TouchableOpacity>
         <TouchableOpacity
@@ -32,7 +34,7 @@ export default function LeagueScreen({ career }: LeagueScreenProps) {
           style={[styles.segBtn, subTab === "league" && styles.segBtnActive]}
         >
           <Text style={[styles.segText, subTab === "league" && styles.segTextActive]}>
-            🇪🇸 الدوري الإسباني (20)
+            {meta.flag} {meta.shortAr} ({career.clubs.length})
           </Text>
         </TouchableOpacity>
       </View>
@@ -85,7 +87,7 @@ export default function LeagueScreen({ career }: LeagueScreenProps) {
                   style={[
                     styles.rankTxt,
                     idx === 0 && { color: "#F5C451" },
-                    idx >= 17 && { color: "#F87171" },
+                    idx >= career.clubs.length - 3 && { color: "#F87171" },
                   ]}
                 >
                   {idx + 1}
@@ -99,7 +101,7 @@ export default function LeagueScreen({ career }: LeagueScreenProps) {
           {career.cupWinnerId && (
             <View style={styles.champBanner}>
               <Text style={styles.champText}>
-                🏆 بطل كأس إسبانيا: {clubMap.get(career.cupWinnerId)?.nameAr}
+                🏆 بطل {meta.cupNameAr}: {clubMap.get(career.cupWinnerId)?.nameAr}
               </Text>
             </View>
           )}

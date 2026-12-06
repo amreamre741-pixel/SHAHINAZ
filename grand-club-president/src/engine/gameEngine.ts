@@ -1,14 +1,14 @@
 import AsyncStorage from "@react-native-async-storage/async-storage";
 import {
   createInitialCoachMarket,
-  createInitialLaLigaClubs,
   createInitialTransferMarket,
 } from "../data/laLigaClubs";
+import { createClubsForLeague, getLeagueMeta } from "../data/leagues";
 import type {
   CareerState,
   Club,
-  Coach,
   FacilityLevels,
+  LeagueId,
   LeagueRow,
   MatchFixture,
   NewsItem,
@@ -75,7 +75,6 @@ export function getFacilityUpgradeCostM(key: keyof FacilityLevels, currentLevel:
 }
 
 function generateLeagueFixtures(clubIds: string[]): MatchFixture[] {
-  // Standard circle-method double round-robin (38 rounds, 10 matches per round)
   const list = [...clubIds];
   const n = list.length;
   const rounds = n - 1;
@@ -120,14 +119,15 @@ function generateLeagueFixtures(clubIds: string[]): MatchFixture[] {
 function generateCupRoundFixtures(
   clubIds: string[],
   cupRound: number,
-  dayOfSeason: number
+  dayOfSeason: number,
+  cupNameAr: string
 ): MatchFixture[] {
   const shuffled = [...clubIds].sort(() => Math.random() - 0.5);
   const labels: Record<number, string> = {
-    1: "دور الـ 16 - كأس إسبانيا",
-    2: "ربع نهائي كأس إسبانيا",
-    3: "نصف نهائي كأس إسبانيا",
-    4: "نهائي كأس إسبانيا 🏆",
+    1: `دور الـ 16 - ${cupNameAr}`,
+    2: `ربع نهائي ${cupNameAr}`,
+    3: `نصف نهائي ${cupNameAr}`,
+    4: `نهائي ${cupNameAr} 🏆`,
   };
   const out: MatchFixture[] = [];
   for (let i = 0; i + 1 < shuffled.length; i += 2) {
@@ -135,7 +135,7 @@ function generateCupRoundFixtures(
       id: `cup_r${cupRound}_${i / 2 + 1}_${dayOfSeason}`,
       competition: "cup",
       round: cupRound,
-      roundLabel: labels[cupRound] || "كأس إسبانيا",
+      roundLabel: labels[cupRound] || cupNameAr,
       dayOfSeason,
       homeId: shuffled[i],
       awayId: shuffled[i + 1],
@@ -156,15 +156,43 @@ export function sortLeagueTable(rows: LeagueRow[]): LeagueRow[] {
   });
 }
 
-export function createNewCareer(userClubId: string, presidentName = "الرئيس"): CareerState {
-  const clubs = createInitialLaLigaClubs();
+function getSponsorName(clubId: string, leagueId: LeagueId): string {
+  const map: Record<string, string> = {
+    real_madrid: "طيران الإمارات VIP",
+    barcelona: "سبوتيفاي العالمي",
+    man_city: "طيران الاتحاد VIP",
+    liverpool: "ستاندرد تشارترد",
+    arsenal: "طيران الإمارات لندن",
+    chelsea: "شركة الطاقة البريطانية",
+    man_utd: "سناب دراغون العالمي",
+    psg: "الخطوط القطرية VIP",
+    inter: "بيتسون إيطاليا",
+    ac_milan: "طيران الإمارات ميلانو",
+    juventus: "جيب تورينو",
+  };
+  if (map[clubId]) return map[clubId];
+  if (leagueId === "premier_league") return "بنك لندن الرياضي";
+  if (leagueId === "serie_a") return "مجموعة إيطاليا للاتصالات";
+  if (leagueId === "ligue_1") return "مجموعة باريس للاستثمار";
+  return "بنك إسبانيا الرياضي";
+}
+
+export function createNewCareer(
+  leagueId: LeagueId,
+  userClubId: string,
+  presidentName = "الرئيس"
+): CareerState {
+  const meta = getLeagueMeta(leagueId);
+  const clubs = createClubsForLeague(leagueId);
   const userClub = clubs.find((c) => c.id === userClubId) || clubs[0];
   const clubIds = clubs.map((c) => c.id);
   const leagueFixtures = generateLeagueFixtures(clubIds);
 
-  // Pick 16 clubs for Copa del Rey R16 (always include user club!)
-  const others = clubIds.filter((id) => id !== userClub.id).sort(() => Math.random() - 0.5).slice(0, 15);
-  const cupFixtures = generateCupRoundFixtures([userClub.id, ...others], 1, 74);
+  const others = clubIds
+    .filter((id) => id !== userClub.id)
+    .sort(() => Math.random() - 0.5)
+    .slice(0, 15);
+  const cupFixtures = generateCupRoundFixtures([userClub.id, ...others], 1, 74, meta.cupNameAr);
 
   const table: LeagueRow[] = clubs.map((c) => ({
     clubId: c.id,
@@ -177,10 +205,18 @@ export function createNewCareer(userClubId: string, presidentName = "الرئي�
     points: 0,
   }));
 
-  const weeklySponsor = Math.round((0.8 + userClub.facilities.marketing * 0.35 + userClub.reputation * 0.025) * 10) / 10;
+  // Avoid duplicate players/coaches in markets that already belong to clubs in this league
+  const existingPlayerNames = new Set(clubs.flatMap((c) => c.players.map((p) => p.name)));
+  const existingCoachNames = new Set(clubs.map((c) => c.coach.name));
+  const transferMarket = createInitialTransferMarket().filter((p) => !existingPlayerNames.has(p.name));
+  const coachMarket = createInitialCoachMarket().filter((c) => !existingCoachNames.has(c.name));
+
+  const weeklySponsor =
+    Math.round((0.8 + userClub.facilities.marketing * 0.35 + userClub.reputation * 0.025) * 10) / 10;
 
   return {
-    version: 1,
+    version: 2,
+    leagueId,
     season: 2025,
     dayOfSeason: 1,
     userClubId: userClub.id,
@@ -190,11 +226,11 @@ export function createNewCareer(userClubId: string, presidentName = "الرئي�
     fixtures: [...leagueFixtures, ...cupFixtures],
     cupRound: 1,
     cupWinnerId: null,
-    transferMarket: createInitialTransferMarket(),
-    coachMarket: createInitialCoachMarket(),
+    transferMarket,
+    coachMarket,
     sponsor: {
       id: "sp_main",
-      name: userClub.id === "real_madrid" ? "طيران الإمارات VIP" : userClub.id === "barcelona" ? "سبوتيفاي العالمي" : "بنك إسبانيا الرياضي",
+      name: getSponsorName(userClub.id, leagueId),
       weeklyIncomeM: weeklySponsor,
       titleBonusM: 25,
       seasonsLeft: 2,
@@ -205,7 +241,7 @@ export function createNewCareer(userClubId: string, presidentName = "الرئي�
         day: 1,
         dateLabel: formatSeasonDate(2025, 1),
         title: `👑 تنصيبك رئيساً لنادي ${userClub.nameAr}!`,
-        body: `ميزانيتك الافتتاحية ${formatMoneyM(userClub.budgetM)}. قُد النادي نحو لقب الدوري الإسباني وكأس إسبانيا!`,
+        body: `ميزانيتك الافتتاحية ${formatMoneyM(userClub.budgetM)}. قُد النادي نحو لقب ${meta.nameAr} و${meta.cupNameAr}!`,
         type: "season",
       },
     ],
@@ -236,7 +272,6 @@ function simulateSingleMatch(home: Club, away: Club, isCup: boolean) {
   const homeGoals = sampleGoals(expectedHome);
   const awayGoals = sampleGoals(expectedAway);
 
-  // Assign goals to attacking/midfield players
   const assignGoals = (club: Club, count: number) => {
     const attackers = club.players.filter((p) => p.position === "FWD" || p.position === "MID");
     for (let i = 0; i < count; i++) {
@@ -258,6 +293,7 @@ function simulateSingleMatch(home: Club, away: Club, isCup: boolean) {
 export function advanceCareerDays(prev: CareerState, days: number): CareerState {
   if (prev.seasonFinished) return prev;
   const state: CareerState = JSON.parse(JSON.stringify(prev));
+  const meta = getLeagueMeta(state.leagueId || "la_liga");
   const userClub = state.clubs.find((c) => c.id === state.userClubId)!;
   const clubMap = new Map<string, Club>(state.clubs.map((c) => [c.id, c]));
   const rowMap = new Map<string, LeagueRow>(state.table.map((r) => [r.clubId, r]));
@@ -279,7 +315,6 @@ export function advanceCareerDays(prev: CareerState, days: number): CareerState 
     state.dayOfSeason += 1;
     const d = state.dayOfSeason;
 
-    // 1. Daily recovery & minor injury tick
     for (const pl of userClub.players) {
       if (pl.injuredDays > 0) {
         const healStep = userClub.facilities.medical >= 7 ? 2 : 1;
@@ -289,7 +324,6 @@ export function advanceCareerDays(prev: CareerState, days: number): CareerState 
       }
     }
 
-    // 2. Weekly economy & training progression every 7 days
     if (d % 7 === 0) {
       const wages = getWeeklyWagesM(userClub);
       const facilityUpkeep =
@@ -310,7 +344,6 @@ export function advanceCareerDays(prev: CareerState, days: number): CareerState 
       state.totalIncomeM = Math.round((state.totalIncomeM + sponsorIncome + merchIncome) * 100) / 100;
       state.totalExpenseM = Math.round((state.totalExpenseM + wages + facilityUpkeep) * 100) / 100;
 
-      // Training growth for young players
       const growChance = 0.04 + userClub.facilities.training * 0.014;
       for (const pl of userClub.players) {
         if (pl.age <= 24 && pl.ovr < 95 && Math.random() < growChance) {
@@ -320,7 +353,6 @@ export function advanceCareerDays(prev: CareerState, days: number): CareerState 
       }
     }
 
-    // 3. Play scheduled matches on day d
     const todayMatches = state.fixtures.filter((f) => !f.played && f.dayOfSeason === d);
     let cupJustFinishedRound = false;
     const cupWinnersThisRound: string[] = [];
@@ -358,7 +390,6 @@ export function advanceCareerDays(prev: CareerState, days: number): CareerState 
         cupWinnersThisRound.push(winnerId);
       }
 
-      // User matchday ticket revenue + news summary
       if (home.id === userClub.id || away.id === userClub.id) {
         const isHome = home.id === userClub.id;
         const opp = isHome ? away : home;
@@ -367,13 +398,15 @@ export function advanceCareerDays(prev: CareerState, days: number): CareerState 
 
         if (isHome) {
           const attendanceRate = Math.min(0.99, 0.72 + userClub.reputation * 0.0025);
-          const ticketM = Math.round(((userClub.stadiumCapacity * attendanceRate * (42 + userClub.facilities.stadium * 4)) / 1_000_000) * 100) / 100;
+          const ticketM =
+            Math.round(((userClub.stadiumCapacity * attendanceRate * (42 + userClub.facilities.stadium * 4)) / 1_000_000) * 100) /
+            100;
           userClub.budgetM = Math.round((userClub.budgetM + ticketM) * 100) / 100;
           state.totalIncomeM = Math.round((state.totalIncomeM + ticketM) * 100) / 100;
         }
 
         const badge = myG > oppG ? "✅ فوز" : myG < oppG ? "❌ خسارة" : "🤝 تعادل";
-        const compName = fx.competition === "cup" ? (fx.roundLabel || "كأس إسبانيا") : `الدوري ج${fx.round}`;
+        const compName = fx.competition === "cup" ? (fx.roundLabel || meta.cupNameAr) : `${meta.shortAr} ج${fx.round}`;
         const penTxt = fx.penaltiesWinnerId
           ? fx.penaltiesWinnerId === userClub.id
             ? " (تأهل بركلات الترجيح)"
@@ -386,7 +419,6 @@ export function advanceCareerDays(prev: CareerState, days: number): CareerState 
           d
         );
 
-        // Small injury chance reduced by Medical Center
         const injChance = Math.max(0.015, 0.09 - userClub.facilities.medical * 0.008);
         if (Math.random() < injChance) {
           const fitList = userClub.players.filter((p) => p.injuredDays === 0);
@@ -399,7 +431,6 @@ export function advanceCareerDays(prev: CareerState, days: number): CareerState 
       }
     }
 
-    // Advance Copa del Rey knockout bracket
     if (cupJustFinishedRound && cupWinnersThisRound.length > 0) {
       if (cupWinnersThisRound.length === 1) {
         state.cupWinnerId = cupWinnersThisRound[0];
@@ -409,15 +440,15 @@ export function advanceCareerDays(prev: CareerState, days: number): CareerState 
           state.trophiesCup += 1;
           userClub.budgetM = Math.round((userClub.budgetM + 15) * 100) / 100;
           state.totalIncomeM = Math.round((state.totalIncomeM + 15) * 100) / 100;
-          pushNews("🏆 بطل كأس إسبانيا!", `فاز ${userClub.nameAr} بكأس إسبانيا وحصل على جائزة €15M!`, "cup", d);
+          pushNews(`🏆 بطل ${meta.cupNameAr}!`, `فاز ${userClub.nameAr} باللقب وحصل على جائزة €15M!`, "cup", d);
         } else {
-          pushNews(`🏆 ${champ.nameAr} يتوّج بكأس إسبانيا`, "انتهت منافسات الكأس لهذا الموسم.", "cup", d);
+          pushNews(`🏆 ${champ.nameAr} يتوّج بلقب ${meta.cupNameAr}`, "انتهت منافسات الكأس لهذا الموسم.", "cup", d);
         }
       } else {
         state.cupRound += 1;
         const nextCupDays: Record<number, number> = { 2: 126, 3: 182, 4: 245 };
         const nextDay = nextCupDays[state.cupRound] || d + 35;
-        const nextFx = generateCupRoundFixtures(cupWinnersThisRound, state.cupRound, nextDay);
+        const nextFx = generateCupRoundFixtures(cupWinnersThisRound, state.cupRound, nextDay, meta.cupNameAr);
         state.fixtures.push(...nextFx);
         if (cupWinnersThisRound.includes(userClub.id)) {
           userClub.budgetM = Math.round((userClub.budgetM + 3.5) * 100) / 100;
@@ -426,7 +457,6 @@ export function advanceCareerDays(prev: CareerState, days: number): CareerState 
       }
     }
 
-    // 4. End of season check (when all 38 league rounds played)
     const remainingLeague = state.fixtures.some((f) => f.competition === "league" && !f.played);
     if (!remainingLeague && !state.seasonFinished) {
       state.seasonFinished = true;
@@ -438,7 +468,7 @@ export function advanceCareerDays(prev: CareerState, days: number): CareerState 
       state.totalIncomeM = Math.round((state.totalIncomeM + prizeM + bonusM) * 100) / 100;
       if (pos === 1) state.trophiesLeague += 1;
       pushNews(
-        pos === 1 ? `👑 ${userClub.nameAr} بطل الدوري الإسباني!` : `🏁 نهاية موسم ${state.season}/${state.season + 1}`,
+        pos === 1 ? `👑 ${userClub.nameAr} بطل ${meta.nameAr}!` : `🏁 نهاية موسم ${state.season}/${state.season + 1}`,
         `أنهيت الدوري في المركز #${pos} وحصلت على جوائز بقيمة ${formatMoneyM(prizeM + bonusM)}.`,
         "season",
         d
@@ -453,6 +483,7 @@ export function advanceCareerDays(prev: CareerState, days: number): CareerState 
 
 export function startNextSeason(prev: CareerState): CareerState {
   const state: CareerState = JSON.parse(JSON.stringify(prev));
+  const meta = getLeagueMeta(state.leagueId || "la_liga");
   state.season += 1;
   state.dayOfSeason = 1;
   state.seasonFinished = false;
@@ -473,12 +504,11 @@ export function startNextSeason(prev: CareerState): CareerState {
     }
   }
 
-  // Graduate 1 youth academy talent for user club
   const userClub = state.clubs.find((c) => c.id === state.userClubId)!;
   const youthOvr = Math.min(84, 68 + userClub.facilities.youth + Math.floor(Math.random() * 5));
   const posList: Player["position"][] = ["DEF", "MID", "FWD"];
   const pos = posList[Math.floor(Math.random() * posList.length)];
-  const youthNames = ["أليكس غاريدو", "مارك نافاس", "إيكر فاسكيز", "هوغو بيلتران", "بابلو سولير"];
+  const youthNames = ["أليكس غاريدو", "ليو مارتن", "ماتيو كوستا", "جاك سيلفا", "إيكر فاسكيز"];
   const yName = youthNames[state.season % youthNames.length];
   userClub.players.push({
     id: `y_${state.season}_${Date.now()}`,
@@ -488,7 +518,7 @@ export function startNextSeason(prev: CareerState): CareerState {
     ovr: youthOvr,
     valueM: Math.round((youthOvr - 64) * 1.4),
     wageK: 22,
-    nationality: "إسبانيا",
+    nationality: meta.countryAr,
     goals: 0,
     assists: 0,
     fitness: 100,
@@ -498,7 +528,7 @@ export function startNextSeason(prev: CareerState): CareerState {
   const clubIds = state.clubs.map((c) => c.id);
   const leagueFixtures = generateLeagueFixtures(clubIds);
   const others = clubIds.filter((id) => id !== userClub.id).sort(() => Math.random() - 0.5).slice(0, 15);
-  const cupFixtures = generateCupRoundFixtures([userClub.id, ...others], 1, 74);
+  const cupFixtures = generateCupRoundFixtures([userClub.id, ...others], 1, 74, meta.cupNameAr);
 
   state.fixtures = [...leagueFixtures, ...cupFixtures];
   state.table = state.clubs.map((c) => ({
@@ -632,7 +662,7 @@ export async function saveCareerToStorage(state: CareerState): Promise<void> {
   try {
     await AsyncStorage.setItem(SAVE_KEY, JSON.stringify(state));
   } catch {
-    // ignore storage quota errors
+    // ignore storage errors
   }
 }
 
@@ -641,7 +671,10 @@ export async function loadCareerFromStorage(): Promise<CareerState | null> {
     const raw = await AsyncStorage.getItem(SAVE_KEY);
     if (!raw) return null;
     const parsed = JSON.parse(raw) as CareerState;
-    if (parsed && parsed.userClubId && Array.isArray(parsed.clubs)) return parsed;
+    if (parsed && parsed.userClubId && Array.isArray(parsed.clubs)) {
+      if (!parsed.leagueId) parsed.leagueId = "la_liga";
+      return parsed;
+    }
     return null;
   } catch {
     return null;

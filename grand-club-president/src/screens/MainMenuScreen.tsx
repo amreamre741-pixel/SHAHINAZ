@@ -34,27 +34,19 @@ export default function MainMenuScreen({
 
           <View style={styles.crestShowcase}>
             <View style={styles.crestBubble}>
-              <ClubCrest
-                clubId="real_madrid"
-                shortName="RMA"
-                primaryColor="#FFFFFF"
-                secondaryColor="#F5C451"
-                accentColor="#4F46E5"
-                size={62}
-              />
-            </View>
-            <View style={styles.crownCenter}>
-              <Text style={{ fontSize: 34 }}>👑</Text>
+              <ClubCrest clubId="real_madrid" shortName="RMA" primaryColor="#FFFFFF" secondaryColor="#F5C451" accentColor="#4F46E5" size={46} />
             </View>
             <View style={styles.crestBubble}>
-              <ClubCrest
-                clubId="barcelona"
-                shortName="BAR"
-                primaryColor="#004D98"
-                secondaryColor="#A50044"
-                accentColor="#EDBB00"
-                size={62}
-              />
+              <ClubCrest clubId="man_city" shortName="MCI" primaryColor="#6CABDD" secondaryColor="#FFFFFF" accentColor="#1C2C5B" size={46} />
+            </View>
+            <View style={styles.crownCenter}>
+              <Text style={{ fontSize: 28 }}>👑</Text>
+            </View>
+            <View style={styles.crestBubble}>
+              <ClubCrest clubId="inter" shortName="INT" primaryColor="#010E80" secondaryColor="#111827" accentColor="#F5C451" size={46} />
+            </View>
+            <View style={styles.crestBubble}>
+              <ClubCrest clubId="psg" shortName="PSG" primaryColor="#004170" secondaryColor="#DA291C" accentColor="#FFFFFF" size={46} />
             </View>
           </View>
 
@@ -105,9 +97,9 @@ export default function MainMenuScreen({
         {/* Feature Highlights Grid */}
         <View style={styles.featuresGrid}>
           <View style={styles.featCard}>
-            <Text style={styles.featEmoji}>🇪🇸</Text>
-            <Text style={styles.featTitle}>الدوري الإسباني + الكأس</Text>
-            <Text style={styles.featSub}>20 نادياً ونجوم حقيقيون</Text>
+            <Text style={styles.featEmoji}>🌍</Text>
+            <Text style={styles.featTitle}>4 دوريات أوروبية + كؤوس</Text>
+            <Text style={styles.featSub}>78 نادياً ونجوم حقيقيون</Text>
           </View>
           <View style={styles.featCard}>
             <Text style={styles.featEmoji}>⚡</Text>
@@ -154,13 +146,13 @@ const styles = StyleSheet.create({
     flexDirection: "row",
     alignItems: "center",
     justifyContent: "center",
-    gap: 14,
+    gap: 8,
     marginBottom: 14,
   },
   crestBubble: {
-    width: 78,
-    height: 78,
-    borderRadius: 24,
+    width: 58,
+    height: 58,
+    borderRadius: 18,
     backgroundColor: "rgba(15,23,42,0.88)",
     borderWidth: 1.5,
     borderColor: "rgba(245,196,81,0.45)",
@@ -168,8 +160,8 @@ const styles = StyleSheet.create({
     justifyContent: "center",
   },
   crownCenter: {
-    width: 56,
-    height: 56,
+    width: 48,
+    height: 48,
     borderRadius: 999,
     backgroundColor: "rgba(245,196,81,0.16)",
     borderWidth: 1.5,

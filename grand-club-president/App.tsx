@@ -31,7 +31,7 @@ import {
   upgradeFacility,
 } from "./src/engine/gameEngine";
 import { t } from "./src/i18n";
-import type { CareerState, FacilityLevels, MainTab } from "./src/types/game";
+import type { CareerState, FacilityLevels, LeagueId, MainTab } from "./src/types/game";
 
 type AppRoute = "menu" | "selectClub" | "game";
 
@@ -67,8 +67,8 @@ export default function App() {
     saveCareerToStorage(next);
   };
 
-  const handleSelectClub = (clubId: string) => {
-    const fresh = createNewCareer(clubId);
+  const handleSelectClub = (leagueId: LeagueId, clubId: string) => {
+    const fresh = createNewCareer(leagueId, clubId);
     commitCareer(fresh);
     setActiveTab("dashboard");
     setRoute("game");

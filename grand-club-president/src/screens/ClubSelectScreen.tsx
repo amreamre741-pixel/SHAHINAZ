@@ -2,26 +2,35 @@ import React, { useMemo, useState } from "react";
 import { ScrollView, StyleSheet, Text, TouchableOpacity, View } from "react-native";
 import { LinearGradient } from "expo-linear-gradient";
 import ClubCrest from "../components/ClubCrest";
-import { createInitialLaLigaClubs } from "../data/laLigaClubs";
+import { createClubsForLeague, getLeagueMeta, LEAGUES } from "../data/leagues";
 import { formatMoneyM, getClubOvr } from "../engine/gameEngine";
 import { t } from "../i18n";
-import type { Club } from "../types/game";
+import type { Club, LeagueId } from "../types/game";
 
 interface ClubSelectScreenProps {
   onBack: () => void;
-  onSelectClub: (clubId: string) => void;
+  onSelectClub: (leagueId: LeagueId, clubId: string) => void;
 }
 
 export default function ClubSelectScreen({ onBack, onSelectClub }: ClubSelectScreenProps) {
-  const clubs = useMemo(() => createInitialLaLigaClubs(), []);
-  const [selectedId, setSelectedId] = useState<string>("real_madrid");
+  const [leagueId, setLeagueId] = useState<LeagueId>("la_liga");
+  const clubs = useMemo(() => createClubsForLeague(leagueId), [leagueId]);
+  const meta = getLeagueMeta(leagueId);
+  const [selectedId, setSelectedId] = useState<string>(clubs[0].id);
 
-  const featured = clubs.slice(0, 2); // Real Madrid & FC Barcelona
-  const rest = clubs.slice(2);
+  const handleChangeLeague = (nextLeague: LeagueId) => {
+    setLeagueId(nextLeague);
+    const nextClubs = createClubsForLeague(nextLeague);
+    setSelectedId(nextClubs[0].id);
+  };
+
+  const featuredSet = new Set(meta.featuredIds);
+  const featured = clubs.filter((c) => featuredSet.has(c.id));
+  const rest = clubs.filter((c) => !featuredSet.has(c.id));
   const selectedClub = clubs.find((c) => c.id === selectedId) || clubs[0];
 
   const renderClubCard = (club: Club, isFeatured = false) => {
-    const active = club.id === selectedId;
+    const active = club.id === selectedClub.id;
     const ovr = getClubOvr(club);
     const stars = club.players
       .slice()
@@ -48,16 +57,16 @@ export default function ClubSelectScreen({ onBack, onSelectClub }: ClubSelectScr
             primaryColor={club.primaryColor}
             secondaryColor={club.secondaryColor}
             accentColor={club.accentColor}
-            size={isFeatured ? 58 : 44}
+            size={isFeatured ? 56 : 44}
           />
           <View style={{ flex: 1, alignItems: "flex-end", marginRight: 10 }}>
             <View style={styles.nameRow}>
               <View style={styles.ovrBadge}>
                 <Text style={styles.ovrText}>{ovr} OVR</Text>
               </View>
-              <Text style={[styles.clubName, isFeatured && { fontSize: 17 }]}>{club.nameAr}</Text>
+              <Text style={[styles.clubName, isFeatured && { fontSize: 16.5 }]}>{club.nameAr}</Text>
             </View>
-            <Text style={styles.clubSub}>
+            <Text style={styles.clubSub} numberOfLines={1}>
               🏟️ {club.stadiumNameAr} ({club.stadiumCapacity.toLocaleString("en-US")}) · 👔 {club.coach.name}
             </Text>
             <Text style={styles.starsLine} numberOfLines={1}>
@@ -82,21 +91,45 @@ export default function ClubSelectScreen({ onBack, onSelectClub }: ClubSelectScr
         </TouchableOpacity>
         <View style={{ alignItems: "flex-end" }}>
           <Text style={styles.headerTitle}>{t.clubSelect.title}</Text>
-          <Text style={styles.headerSub}>{t.clubSelect.subtitle}</Text>
+          <Text style={styles.headerSub}>
+            {meta.flag} {meta.nameAr} · {meta.clubCount} نادياً
+          </Text>
         </View>
       </View>
 
+      {/* 4-League Switcher Bar */}
+      <View style={styles.leagueBar}>
+        {LEAGUES.map((lg) => {
+          const active = lg.id === leagueId;
+          return (
+            <TouchableOpacity
+              key={lg.id}
+              activeOpacity={0.85}
+              onPress={() => handleChangeLeague(lg.id)}
+              style={[styles.leagueTab, active && styles.leagueTabActive]}
+            >
+              <Text style={styles.leagueFlag}>{lg.flag}</Text>
+              <Text style={[styles.leagueName, active && styles.leagueNameActive]}>
+                {lg.shortAr}
+              </Text>
+            </TouchableOpacity>
+          );
+        })}
+      </View>
+
       <ScrollView contentContainerStyle={styles.scroll} showsVerticalScrollIndicator={false}>
-        <Text style={styles.sectionTitle}>👑 {t.clubSelect.featured}</Text>
+        <Text style={styles.sectionTitle}>👑 {t.clubSelect.featured} ({meta.shortAr})</Text>
         {featured.map((c) => renderClubCard(c, true))}
 
-        <Text style={[styles.sectionTitle, { marginTop: 10 }]}>🇪🇸 {t.clubSelect.allClubs}</Text>
+        <Text style={[styles.sectionTitle, { marginTop: 10 }]}>
+          {meta.flag} {t.clubSelect.allClubs} ({rest.length})
+        </Text>
         {rest.map((c) => renderClubCard(c, false))}
       </ScrollView>
 
-      {/* Bottom Sticky Confirm Bar */}
+      {/* Sticky Confirm Bar */}
       <View style={styles.footer}>
-        <TouchableOpacity activeOpacity={0.9} onPress={() => onSelectClub(selectedClub.id)}>
+        <TouchableOpacity activeOpacity={0.9} onPress={() => onSelectClub(leagueId, selectedClub.id)}>
           <LinearGradient colors={["#F5C451", "#D97706"]} style={styles.confirmBtn}>
             <Text style={styles.confirmBtnText}>
               👑 {t.clubSelect.startBtn}: {selectedClub.nameAr}
@@ -115,7 +148,7 @@ const styles = StyleSheet.create({
     alignItems: "center",
     justifyContent: "space-between",
     paddingHorizontal: 14,
-    paddingVertical: 12,
+    paddingVertical: 11,
     borderBottomWidth: 1,
     borderBottomColor: "rgba(255,255,255,0.08)",
   },
@@ -128,6 +161,33 @@ const styles = StyleSheet.create({
   backText: { color: "#CBD5E1", fontWeight: "800", fontSize: 12 },
   headerTitle: { color: "#FFFFFF", fontWeight: "900", fontSize: 16 },
   headerSub: { color: "#FDE68A", fontWeight: "700", fontSize: 11.5 },
+  leagueBar: {
+    flexDirection: "row-reverse",
+    paddingHorizontal: 12,
+    paddingVertical: 9,
+    gap: 7,
+    backgroundColor: "rgba(9,14,26,0.92)",
+    borderBottomWidth: 1,
+    borderBottomColor: "rgba(245,196,81,0.18)",
+  },
+  leagueTab: {
+    flex: 1,
+    alignItems: "center",
+    justifyContent: "center",
+    paddingVertical: 7,
+    borderRadius: 12,
+    backgroundColor: "rgba(15,23,42,0.9)",
+    borderWidth: 1,
+    borderColor: "rgba(255,255,255,0.1)",
+    gap: 2,
+  },
+  leagueTabActive: {
+    backgroundColor: "rgba(245,196,81,0.18)",
+    borderColor: "#F5C451",
+  },
+  leagueFlag: { fontSize: 18 },
+  leagueName: { color: "#94A3B8", fontWeight: "800", fontSize: 11 },
+  leagueNameActive: { color: "#FDE68A", fontWeight: "900" },
   scroll: { padding: 14, gap: 10, paddingBottom: 24 },
   sectionTitle: { color: "#FDE68A", fontWeight: "900", fontSize: 13.5, textAlign: "right", marginBottom: 2 },
   clubCard: {
@@ -140,7 +200,7 @@ const styles = StyleSheet.create({
   featuredCard: {
     backgroundColor: "rgba(20,28,48,0.96)",
     borderColor: "rgba(245,196,81,0.4)",
-    paddingVertical: 14,
+    paddingVertical: 13,
   },
   clubCardActive: {
     borderColor: "#F5C451",
@@ -161,7 +221,7 @@ const styles = StyleSheet.create({
   ovrText: { color: "#34D399", fontWeight: "900", fontSize: 10 },
   clubSub: { color: "#CBD5E1", fontSize: 11, fontWeight: "700", marginTop: 3, textAlign: "right" },
   starsLine: { color: "#94A3B8", fontSize: 10.5, fontWeight: "700", marginTop: 3, textAlign: "right" },
-  budgetCol: { alignItems: "center", minWidth: 62 },
+  budgetCol: { alignItems: "center", minWidth: 60 },
   budgetLabel: { color: "#94A3B8", fontSize: 9.5, fontWeight: "700" },
   budgetVal: { color: "#F5C451", fontSize: 13, fontWeight: "900", marginTop: 2 },
   footer: {
