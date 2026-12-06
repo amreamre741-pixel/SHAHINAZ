@@ -26,15 +26,18 @@ import {
   hireCoachFromMarket,
   loadCareerFromStorage,
   negotiateGlobalPlayer,
+  promoteYouthProspect,
   resolvePresidentDecision,
   respondToIncomingOffer,
   saveCareerToStorage,
   sellPlayerFromSquad,
+  sellYouthProspect,
   startNextSeason,
+  startScoutMission,
   upgradeFacility,
 } from "./src/engine/gameEngine";
 import { getLocale, loadSavedLocale, setLocale, t } from "./src/i18n";
-import type { CareerState, FacilityLevels, LeagueId, MainTab, Player, SupportedLocale } from "./src/types/game";
+import type { CareerState, FacilityLevels, LeagueId, MainTab, Player, ScoutRegionId, SupportedLocale } from "./src/types/game";
 
 type AppRoute = "menu" | "selectClub" | "game";
 
@@ -136,6 +139,33 @@ export default function App() {
     return { status: res.status, counterM: res.counterM, message: res.message };
   };
 
+  const handleStartScout = (regionId: ScoutRegionId) => {
+    if (!career) return;
+    const res = startScoutMission(career, regionId);
+    if (res.error) Alert.alert("الكشافون 🔭", res.error);
+    else commitCareer(res.state);
+  };
+
+  const handlePromoteYouth = (prospectId: string) => {
+    if (!career) return;
+    const res = promoteYouthProspect(career, prospectId);
+    if (res.error) Alert.alert("الأكاديمية 🌱", res.error);
+    else {
+      commitCareer(res.state);
+      if (res.message) Alert.alert("الأكاديمية 🌱", res.message);
+    }
+  };
+
+  const handleSellYouth = (prospectId: string) => {
+    if (!career) return;
+    const res = sellYouthProspect(career, prospectId);
+    if (res.error) Alert.alert("الأكاديمية 🌱", res.error);
+    else {
+      commitCareer(res.state);
+      if (res.message) Alert.alert("الأكاديمية 💰", res.message);
+    }
+  };
+
   const handlePickLocale = (loc: SupportedLocale) => {
     setLocale(loc);
     setLocaleState(loc);
@@ -189,6 +219,9 @@ export default function App() {
                   setTransferSubTab("coaches");
                   setActiveTab("transfers");
                 }}
+                onStartScout={handleStartScout}
+                onPromoteYouth={handlePromoteYouth}
+                onSellYouth={handleSellYouth}
               />
             )}
             {activeTab === "transfers" && (

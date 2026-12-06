@@ -36,6 +36,45 @@ export interface Player {
   assists: number;
   fitness: number; // 0..100
   injuredDays: number;
+  potential?: number; // max OVR potential for young/academy players
+  isYouthProduct?: boolean;
+}
+
+export type ScoutRegionId =
+  | "brazil"
+  | "argentina"
+  | "spain"
+  | "france"
+  | "morocco"
+  | "egypt"
+  | "germany"
+  | "england"
+  | "japan";
+
+export interface YouthProspect {
+  id: string;
+  name: string;
+  position: PlayerPosition;
+  age: number; // 16..18
+  ovr: number; // 63..78
+  potential: number; // 78..95
+  nationality: string;
+  flag: string;
+  region: ScoutRegionId;
+  valueM: number;
+  wageK: number;
+  trait: "wonderkid" | "clinical" | "playmaker" | "speedster" | "wall";
+  discoveredDay: number;
+}
+
+export interface ScoutMission {
+  id: string;
+  region: ScoutRegionId;
+  regionNameAr: string;
+  flag: string;
+  daysRemaining: number;
+  totalDays: number;
+  costM: number;
 }
 
 export interface Coach {
@@ -231,6 +270,8 @@ export interface CareerState {
   trophiesEuroSuper: number;
   trophiesCwc: number;
   ballonDorHistory: BallonDorRecord[];
+  youthAcademy: YouthProspect[];
+  activeScoutMissions: ScoutMission[];
   seasonFinished: boolean;
 }
 

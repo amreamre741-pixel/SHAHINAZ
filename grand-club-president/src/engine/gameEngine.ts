@@ -5,6 +5,12 @@ import {
 } from "../data/laLigaClubs";
 import { createWorldCupGuestClubs } from "../data/bundesligaClubs";
 import { createClubsForLeague, getLeagueMeta, LEAGUES } from "../data/leagues";
+import {
+  generateInitialYouthAcademy,
+  generateYouthProspect,
+  getMaxScoutSlots,
+  getScoutRegion,
+} from "../data/scoutingRegions";
 import type {
   BallonDorRecord,
   BigMatchGoalEvent,
@@ -20,6 +26,9 @@ import type {
   NewsItem,
   Player,
   PresidentDecision,
+  ScoutMission,
+  ScoutRegionId,
+  YouthProspect,
 } from "../types/game";
 
 const SAVE_KEY = "GRAND_CLUB_PRESIDENT_SAVE_V1";
@@ -504,7 +513,7 @@ export function createNewCareer(
       {
         id: "n_init",
         day: 1,
-        dateLabel: formatSeasonDate(2025, 1),
+        dateLabel: formatSeasonDate(2026, 1),
         title: `👑 تنصيبك رئيساً لنادي ${userClub.nameAr}!`,
         body: `ميزانيتك ${formatMoneyM(userClub.budgetM)}. نافس على ${meta.nameAr} و${meta.cupNameAr} ودوري الأبطال وكأس العالم للأندية!`,
         type: "season",
@@ -520,6 +529,8 @@ export function createNewCareer(
     trophiesEuroSuper: 0,
     trophiesCwc: 0,
     ballonDorHistory: [],
+    youthAcademy: generateInitialYouthAcademy(userClub.facilities.youth),
+    activeScoutMissions: [],
     seasonFinished: false,
   };
 }
@@ -698,6 +709,59 @@ export function advanceCareerDays(prev: CareerState, days: number): CareerState 
       if (!state.pendingDecision && d >= 14 && Math.random() < 0.24) {
         state.pendingDecision = buildRandomDecision(userClub, d);
       }
+    }
+
+    // Tick active Global Scouting Missions daily
+    if (!Array.isArray(state.youthAcademy)) state.youthAcademy = [];
+    if (!Array.isArray(state.activeScoutMissions)) state.activeScoutMissions = [];
+    if (state.activeScoutMissions.length > 0) {
+      const remainingMissions: ScoutMission[] = [];
+      for (const m of state.activeScoutMissions) {
+        m.daysRemaining -= 1;
+        if (m.daysRemaining <= 0) {
+          const count = userClub.facilities.youth >= 6 && Math.random() < 0.5 ? 2 : 1;
+          const found: YouthProspect[] = [];
+          for (let k = 0; k < count; k++) {
+            const p = generateYouthProspect(m.region, userClub.facilities.youth, d, k + 1);
+            found.push(p);
+            if (state.youthAcademy.length < 10) {
+              state.youthAcademy.unshift(p);
+            }
+          }
+          const best = found.slice().sort((a, b) => b.potential - a.potential)[0];
+          pushNews(
+            `🌱 تقرير الكشافين من ${m.flag} ${m.regionNameAr}`,
+            `تم اكتشاف ${best.name} (${best.position} · ${best.age} سنة · تقييم ${best.ovr} / إمكانية ⭐${best.potential})! راجع الأكاديمية.`,
+            "transfer",
+            d
+          );
+        } else {
+          remainingMissions.push(m);
+        }
+      }
+      state.activeScoutMissions = remainingMissions;
+    }
+
+    // Passive homegrown academy intake every 45 days
+    if (d % 45 === 0 && state.youthAcademy.length < 8) {
+      const homeRegion: ScoutRegionId =
+        state.leagueId === "la_liga"
+          ? "spain"
+          : state.leagueId === "premier_league"
+          ? "england"
+          : state.leagueId === "ligue_1"
+          ? "france"
+          : state.leagueId === "bundesliga"
+          ? "germany"
+          : "spain";
+      const localKid = generateYouthProspect(homeRegion, userClub.facilities.youth, d, 9);
+      state.youthAcademy.unshift(localKid);
+      pushNews(
+        `🎓 موهبة جديدة من أكاديمية ${userClub.nameAr}`,
+        `انضم ${localKid.name} (${localKid.position} · ${localKid.age} سنة · إمكانية ⭐${localKid.potential}) إلى فريق الشباب.`,
+        "facility",
+        d
+      );
     }
 
     // Play scheduled matches on day d
@@ -1239,13 +1303,22 @@ export function startNextSeason(prev: CareerState): CareerState {
   state.lastBigMatch = null;
 
   for (const club of state.clubs) {
+    const trainingBoost = club.facilities.training >= 8 ? 1 : 0;
     for (const pl of club.players) {
       pl.age += 1;
       pl.goals = 0;
       pl.assists = 0;
       pl.injuredDays = 0;
       pl.fitness = 98;
-      if (pl.age >= 33 && pl.ovr > 70) {
+      if (pl.potential && pl.ovr < pl.potential && pl.age <= 24) {
+        const gain = Math.min(pl.potential - pl.ovr, 2 + Math.floor(Math.random() * 2) + trainingBoost);
+        pl.ovr += gain;
+        pl.valueM = Math.round((pl.valueM + gain * 4.5) * 10) / 10;
+      } else if (pl.age <= 22 && pl.ovr < 88) {
+        const gain = 1 + (Math.random() < 0.45 ? 1 : 0);
+        pl.ovr += gain;
+        pl.valueM = Math.round((pl.valueM + gain * 3.2) * 10) / 10;
+      } else if (pl.age >= 33 && pl.ovr > 70) {
         pl.ovr -= 1;
         pl.valueM = Math.max(2, Math.round(pl.valueM * 0.82 * 10) / 10);
       }
@@ -1407,6 +1480,123 @@ export function upgradeFacility(
   return { state };
 }
 
+export function startScoutMission(
+  prev: CareerState,
+  regionId: ScoutRegionId
+): { state: CareerState; error?: string } {
+  const state: CareerState = JSON.parse(JSON.stringify(prev));
+  const club = state.clubs.find((c) => c.id === state.userClubId)!;
+  if (!Array.isArray(state.activeScoutMissions)) state.activeScoutMissions = [];
+  if (!Array.isArray(state.youthAcademy)) state.youthAcademy = [];
+
+  const maxSlots = getMaxScoutSlots(club.facilities.youth);
+  if (state.activeScoutMissions.length >= maxSlots) {
+    return {
+      state: prev,
+      error: `لديك ${maxSlots} بعثات كشافين نشطة حالياً (طوّر الأكاديمية لزيادة العدد).`,
+    };
+  }
+  if (state.activeScoutMissions.some((m) => m.region === regionId)) {
+    return { state: prev, error: "يوجد كشاف يعمل بالفعل في هذه الدولة!" };
+  }
+  const region = getScoutRegion(regionId);
+  if (club.budgetM < region.costM) {
+    return { state: prev, error: `تحتاج ${formatMoneyM(region.costM)} لإرسال بعثة الكشافين.` };
+  }
+
+  club.budgetM = Math.round((club.budgetM - region.costM) * 100) / 100;
+  state.totalExpenseM = Math.round((state.totalExpenseM + region.costM) * 100) / 100;
+  state.activeScoutMissions.push({
+    id: `sm_${regionId}_${Date.now()}`,
+    region: region.id,
+    regionNameAr: region.nameAr,
+    flag: region.flag,
+    daysRemaining: region.days,
+    totalDays: region.days,
+    costM: region.costM,
+  });
+  state.news.unshift({
+    id: `sc_go_${Date.now()}`,
+    day: state.dayOfSeason,
+    dateLabel: formatSeasonDate(state.season, state.dayOfSeason),
+    title: `🔭 إرسال كشاف إلى ${region.flag} ${region.nameAr}`,
+    body: `ستعود البعثة خلال ${region.days} يوماً بتقرير عن أبرز المواهب (${region.specialtyAr}).`,
+    type: "facility",
+  });
+  return { state };
+}
+
+export function promoteYouthProspect(
+  prev: CareerState,
+  prospectId: string
+): { state: CareerState; error?: string; message?: string } {
+  const state: CareerState = JSON.parse(JSON.stringify(prev));
+  const club = state.clubs.find((c) => c.id === state.userClubId)!;
+  if (!Array.isArray(state.youthAcademy)) return { state: prev, error: "الموهبة غير موجودة." };
+  const idx = state.youthAcademy.findIndex((p) => p.id === prospectId);
+  if (idx === -1) return { state: prev, error: "الموهبة غير موجودة." };
+  if (club.players.length >= 28) {
+    return { state: prev, error: "قائمة الفريق الأول ممتلئة (28 لاعباً). بِع لاعباً أولاً." };
+  }
+
+  const prospect = state.youthAcademy.splice(idx, 1)[0];
+  const promoted: Player = {
+    id: `pro_${prospect.id}`,
+    name: prospect.name,
+    position: prospect.position,
+    age: prospect.age,
+    ovr: prospect.ovr,
+    potential: prospect.potential,
+    isYouthProduct: true,
+    valueM: prospect.valueM,
+    wageK: prospect.wageK,
+    nationality: prospect.nationality,
+    goals: 0,
+    assists: 0,
+    fitness: 100,
+    injuredDays: 0,
+  };
+  club.players.push(promoted);
+  state.fanHappiness = clampFans((state.fanHappiness ?? 78) + 2);
+  state.news.unshift({
+    id: `yp_pro_${Date.now()}`,
+    day: state.dayOfSeason,
+    dateLabel: formatSeasonDate(state.season, state.dayOfSeason),
+    title: `⬆️ تصعيد نجم الأكاديمية: ${promoted.name}`,
+    body: `تم تصعيد الموهبة الشابة (${promoted.position} · ${promoted.ovr} OVR · إمكانية ⭐${promoted.potential}) للفريق الأول مجاناً!`,
+    type: "transfer",
+  });
+  return {
+    state,
+    message: `🎉 تم تصعيد ${promoted.name} (${promoted.ovr} OVR / ⭐${promoted.potential}) إلى الفريق الأول!`,
+  };
+}
+
+export function sellYouthProspect(
+  prev: CareerState,
+  prospectId: string
+): { state: CareerState; error?: string; message?: string } {
+  const state: CareerState = JSON.parse(JSON.stringify(prev));
+  const club = state.clubs.find((c) => c.id === state.userClubId)!;
+  if (!Array.isArray(state.youthAcademy)) return { state: prev, error: "الموهبة غير موجودة." };
+  const idx = state.youthAcademy.findIndex((p) => p.id === prospectId);
+  if (idx === -1) return { state: prev, error: "الموهبة غير موجودة." };
+
+  const prospect = state.youthAcademy.splice(idx, 1)[0];
+  const priceM = Math.max(1, Math.round(prospect.valueM * 1.05 * 10) / 10);
+  club.budgetM = Math.round((club.budgetM + priceM) * 100) / 100;
+  state.totalIncomeM = Math.round((state.totalIncomeM + priceM) * 100) / 100;
+  state.news.unshift({
+    id: `yp_sell_${Date.now()}`,
+    day: state.dayOfSeason,
+    dateLabel: formatSeasonDate(state.season, state.dayOfSeason),
+    title: `💰 بيع موهبة الأكاديمية: ${prospect.name}`,
+    body: `أرباح فورية بقيمة ${formatMoneyM(priceM)} من بيع الشاب ${prospect.name} (⭐${prospect.potential}).`,
+    type: "finance",
+  });
+  return { state, message: `💰 تم بيع ${prospect.name} مقابل ${formatMoneyM(priceM)}!` };
+}
+
 export async function saveCareerToStorage(state: CareerState): Promise<void> {
   try {
     await AsyncStorage.setItem(SAVE_KEY, JSON.stringify(state));
@@ -1435,6 +1625,11 @@ export async function loadCareerFromStorage(): Promise<CareerState | null> {
       if (typeof parsed.trophiesEuroSuper !== "number") parsed.trophiesEuroSuper = 0;
       if (typeof parsed.trophiesCwc !== "number") parsed.trophiesCwc = 0;
       if (!Array.isArray(parsed.ballonDorHistory)) parsed.ballonDorHistory = [];
+      const uClub = parsed.clubs.find((c) => c.id === parsed.userClubId);
+      if (!Array.isArray(parsed.youthAcademy)) {
+        parsed.youthAcademy = generateInitialYouthAcademy(uClub?.facilities.youth ?? 5);
+      }
+      if (!Array.isArray(parsed.activeScoutMissions)) parsed.activeScoutMissions = [];
       return parsed;
     }
     return null;

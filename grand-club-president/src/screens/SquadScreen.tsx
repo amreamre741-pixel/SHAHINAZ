@@ -1,13 +1,17 @@
 import React, { useState } from "react";
 import { ScrollView, StyleSheet, Text, TouchableOpacity, View } from "react-native";
+import { getMaxScoutSlots, SCOUT_REGIONS } from "../data/scoutingRegions";
 import { formatMoneyM, getWeeklyWagesM } from "../engine/gameEngine";
 import { t } from "../i18n";
-import type { CareerState, PlayerPosition } from "../types/game";
+import type { CareerState, PlayerPosition, ScoutRegionId, YouthProspect } from "../types/game";
 
 interface SquadScreenProps {
   career: CareerState;
   onSellPlayer: (playerId: string) => void;
   onGoToCoachMarket: () => void;
+  onStartScout: (regionId: ScoutRegionId) => void;
+  onPromoteYouth: (prospectId: string) => void;
+  onSellYouth: (prospectId: string) => void;
 }
 
 const POS_COLORS: Record<PlayerPosition, string> = {
@@ -17,9 +21,30 @@ const POS_COLORS: Record<PlayerPosition, string> = {
   FWD: "#F43F5E",
 };
 
-export default function SquadScreen({ career, onSellPlayer, onGoToCoachMarket }: SquadScreenProps) {
+const TRAIT_LABELS: Record<YouthProspect["trait"], { label: string; color: string }> = {
+  wonderkid: { label: "🌟 موهبة خارقة", color: "#F5C451" },
+  clinical: { label: "🎯 هداف فطري", color: "#F43F5E" },
+  playmaker: { label: "🧠 صانع ألعاب", color: "#34D399" },
+  speedster: { label: "⚡ سريع جداً", color: "#38BDF8" },
+  wall: { label: "🛡️ صخرة دفاعية", color: "#A78BFA" },
+};
+
+export default function SquadScreen({
+  career,
+  onSellPlayer,
+  onGoToCoachMarket,
+  onStartScout,
+  onPromoteYouth,
+  onSellYouth,
+}: SquadScreenProps) {
+  const [subTab, setSubTab] = useState<"first" | "academy">("first");
   const [filter, setFilter] = useState<"ALL" | PlayerPosition>("ALL");
   const club = career.clubs.find((c) => c.id === career.userClubId)!;
+
+  const academy = career.youthAcademy || [];
+  const missions = career.activeScoutMissions || [];
+  const maxSlots = getMaxScoutSlots(club.facilities.youth);
+  const wonderkidPct = Math.round((0.16 + Math.min(10, club.facilities.youth) * 0.032) * 100);
 
   const list = club.players
     .filter((p) => (filter === "ALL" ? true : p.position === filter))
@@ -27,80 +52,262 @@ export default function SquadScreen({ career, onSellPlayer, onGoToCoachMarket }:
 
   return (
     <ScrollView contentContainerStyle={styles.scroll} showsVerticalScrollIndicator={false}>
-      {/* Head Coach Card */}
-      <View style={styles.coachCard}>
-        <View style={styles.coachTop}>
-          <TouchableOpacity onPress={onGoToCoachMarket} style={styles.changeCoachBtn}>
-            <Text style={styles.changeCoachText}>تغيير المدرب</Text>
-          </TouchableOpacity>
-          <View style={{ alignItems: "flex-end" }}>
-            <Text style={styles.coachLabel}>👔 المدير الفني الحالي</Text>
-            <Text style={styles.coachName}>{club.coach.name}</Text>
-            <Text style={styles.coachSub}>
-              {club.coach.nationality} · تقييم {club.coach.ovr} · أسلوب {club.coach.style} ({club.coach.formation})
-            </Text>
-          </View>
-        </View>
+      {/* Top 2-Tab Switcher: First Team vs Youth Academy & Scouting */}
+      <View style={styles.topTabs}>
+        <TouchableOpacity
+          onPress={() => setSubTab("first")}
+          style={[styles.topTab, subTab === "first" && styles.topTabActive]}
+        >
+          <Text style={[styles.topTabText, subTab === "first" && styles.topTabTextActive]}>
+            👥 الفريق الأول ({club.players.length})
+          </Text>
+        </TouchableOpacity>
+        <TouchableOpacity
+          onPress={() => setSubTab("academy")}
+          style={[styles.topTab, subTab === "academy" && styles.topTabActiveGreen]}
+        >
+          <Text style={[styles.topTabText, subTab === "academy" && styles.topTabTextActive]}>
+            🌱 الأكاديمية والكشافون ({academy.length})
+          </Text>
+        </TouchableOpacity>
       </View>
 
-      {/* Squad Summary & Position Filters */}
-      <View style={styles.summaryRow}>
-        <Text style={styles.summaryMeta}>
-          الرواتب: {formatMoneyM(getWeeklyWagesM(club))}/أسبوع
-        </Text>
-        <Text style={styles.summaryTitle}>قائمة الفريق ({club.players.length} لاعباً)</Text>
-      </View>
-
-      <View style={styles.filterRow}>
-        {(["ALL", "GK", "DEF", "MID", "FWD"] as const).map((pos) => (
-          <TouchableOpacity
-            key={pos}
-            onPress={() => setFilter(pos)}
-            style={[styles.filterChip, filter === pos && styles.filterChipActive]}
-          >
-            <Text style={[styles.filterText, filter === pos && styles.filterTextActive]}>
-              {t.positions[pos]}
-            </Text>
-          </TouchableOpacity>
-        ))}
-      </View>
-
-      {/* Players List */}
-      <View style={{ gap: 8 }}>
-        {list.map((pl) => {
-          const sellVal = Math.round(pl.valueM * 0.92 * 10) / 10;
-          return (
-            <View key={pl.id} style={styles.playerRow}>
-              <TouchableOpacity onPress={() => onSellPlayer(pl.id)} style={styles.sellBtn}>
-                <Text style={styles.sellBtnText}>بيع {formatMoneyM(sellVal)}</Text>
+      {subTab === "first" ? (
+        <>
+          {/* Head Coach Card */}
+          <View style={styles.coachCard}>
+            <View style={styles.coachTop}>
+              <TouchableOpacity onPress={onGoToCoachMarket} style={styles.changeCoachBtn}>
+                <Text style={styles.changeCoachText}>تغيير المدرب</Text>
               </TouchableOpacity>
-
-              <View style={{ flex: 1, alignItems: "flex-end", marginHorizontal: 10 }}>
-                <View style={styles.nameLine}>
-                  {pl.injuredDays > 0 && <Text style={styles.injTag}>🏥 {pl.injuredDays}ي</Text>}
-                  <Text style={styles.playerName}>{pl.name}</Text>
-                </View>
-                <Text style={styles.playerMeta}>
-                  {pl.nationality} · {pl.age} سنة · راتب €{pl.wageK}K · ⚽ {pl.goals}
+              <View style={{ alignItems: "flex-end" }}>
+                <Text style={styles.coachLabel}>👔 المدير الفني الحالي</Text>
+                <Text style={styles.coachName}>{club.coach.name}</Text>
+                <Text style={styles.coachSub}>
+                  {club.coach.nationality} · تقييم {club.coach.ovr} · أسلوب {club.coach.style} ({club.coach.formation})
                 </Text>
               </View>
+            </View>
+          </View>
 
-              <View style={styles.ovrCol}>
-                <View style={[styles.posBadge, { backgroundColor: POS_COLORS[pl.position] }]}>
-                  <Text style={styles.posText}>{pl.position}</Text>
+          {/* Squad Summary & Position Filters */}
+          <View style={styles.summaryRow}>
+            <Text style={styles.summaryMeta}>
+              الرواتب: {formatMoneyM(getWeeklyWagesM(club))}/أسبوع
+            </Text>
+            <Text style={styles.summaryTitle}>قائمة الفريق ({club.players.length} لاعباً)</Text>
+          </View>
+
+          <View style={styles.filterRow}>
+            {(["ALL", "GK", "DEF", "MID", "FWD"] as const).map((pos) => (
+              <TouchableOpacity
+                key={pos}
+                onPress={() => setFilter(pos)}
+                style={[styles.filterChip, filter === pos && styles.filterChipActive]}
+              >
+                <Text style={[styles.filterText, filter === pos && styles.filterTextActive]}>
+                  {t.positions[pos]}
+                </Text>
+              </TouchableOpacity>
+            ))}
+          </View>
+
+          {/* Players List */}
+          <View style={{ gap: 8 }}>
+            {list.map((pl) => {
+              const sellVal = Math.round(pl.valueM * 0.92 * 10) / 10;
+              return (
+                <View key={pl.id} style={styles.playerRow}>
+                  <TouchableOpacity onPress={() => onSellPlayer(pl.id)} style={styles.sellBtn}>
+                    <Text style={styles.sellBtnText}>بيع {formatMoneyM(sellVal)}</Text>
+                  </TouchableOpacity>
+
+                  <View style={{ flex: 1, alignItems: "flex-end", marginHorizontal: 10 }}>
+                    <View style={styles.nameLine}>
+                      {pl.injuredDays > 0 && <Text style={styles.injTag}>🏥 {pl.injuredDays}ي</Text>}
+                      {pl.potential && pl.potential > pl.ovr && (
+                        <View style={styles.potMiniBadge}>
+                          <Text style={styles.potMiniText}>🌱⭐{pl.potential}</Text>
+                        </View>
+                      )}
+                      <Text style={styles.playerName}>{pl.name}</Text>
+                    </View>
+                    <Text style={styles.playerMeta}>
+                      {pl.nationality} · {pl.age} سنة · راتب €{pl.wageK}K · ⚽ {pl.goals}
+                    </Text>
+                  </View>
+
+                  <View style={styles.ovrCol}>
+                    <View style={[styles.posBadge, { backgroundColor: POS_COLORS[pl.position] }]}>
+                      <Text style={styles.posText}>{pl.position}</Text>
+                    </View>
+                    <Text style={styles.ovrNum}>{pl.ovr}</Text>
+                  </View>
                 </View>
-                <Text style={styles.ovrNum}>{pl.ovr}</Text>
+              );
+            })}
+          </View>
+        </>
+      ) : (
+        <>
+          {/* Academy Level & Scouting Power Banner */}
+          <View style={styles.academyHero}>
+            <View style={styles.academyHeroTop}>
+              <View style={styles.slotPill}>
+                <Text style={styles.slotPillText}>
+                  🔭 البعثات: {missions.length} / {maxSlots}
+                </Text>
+              </View>
+              <View style={{ alignItems: "flex-end" }}>
+                <Text style={styles.academyHeroTitle}>🌱 أكاديمية {club.nameAr}</Text>
+                <Text style={styles.academyHeroSub}>
+                  مستوى الأكاديمية: {club.facilities.youth}/10 · فرصة موهبة خارقة: {wonderkidPct}%
+                </Text>
               </View>
             </View>
-          );
-        })}
-      </View>
+            <Text style={styles.academyTip}>
+              💡 طوّر «أكاديمية الناشئين» في المنشآت لزيادة عدد الكشافين (حتى 3) واكتشاف مواهب بإمكانية ⭐94+!
+            </Text>
+          </View>
+
+          {/* Active Scout Missions */}
+          {missions.length > 0 && (
+            <View style={styles.card}>
+              <Text style={styles.sectionTitle}>✈️ بعثات الكشافين النشطة ({missions.length})</Text>
+              <View style={{ gap: 8 }}>
+                {missions.map((m) => {
+                  const pct = Math.min(100, Math.round(((m.totalDays - m.daysRemaining) / m.totalDays) * 100));
+                  return (
+                    <View key={m.id} style={styles.missionRow}>
+                      <View style={styles.missionTop}>
+                        <Text style={styles.missionDays}>متبقي {m.daysRemaining} يوم</Text>
+                        <Text style={styles.missionTitle}>
+                          {m.flag} كشاف في {m.regionNameAr}
+                        </Text>
+                      </View>
+                      <View style={styles.progressTrack}>
+                        <View style={[styles.progressFill, { width: `${Math.max(8, pct)}%` }]} />
+                      </View>
+                    </View>
+                  );
+                })}
+              </View>
+            </View>
+          )}
+
+          {/* Youth Academy Discovered Prospects */}
+          <View style={styles.card}>
+            <Text style={styles.sectionTitle}>🌟 مواهب الأكاديمية الجاهزة ({academy.length}/10)</Text>
+            {academy.length === 0 ? (
+              <Text style={styles.emptyText}>
+                لا توجد مواهب في الأكاديمية حالياً — أرسل كشافاً لأحد البلدان بالأسفل!
+              </Text>
+            ) : (
+              <View style={{ gap: 9 }}>
+                {academy.map((yp) => {
+                  const tr = TRAIT_LABELS[yp.trait];
+                  const sellPrice = Math.max(1, Math.round(yp.valueM * 1.05 * 10) / 10);
+                  return (
+                    <View key={yp.id} style={styles.prospectCard}>
+                      <View style={styles.prospectTop}>
+                        <View style={styles.potBadge}>
+                          <Text style={styles.potLabel}>إمكانية</Text>
+                          <Text style={styles.potNum}>⭐ {yp.potential}</Text>
+                        </View>
+                        <View style={{ flex: 1, alignItems: "flex-end", marginHorizontal: 10 }}>
+                          <Text style={styles.prospectName}>
+                            {yp.flag} {yp.name}
+                          </Text>
+                          <Text style={styles.prospectMeta}>
+                            {yp.age} سنة · {yp.nationality} · قيمة {formatMoneyM(yp.valueM)} · راتب €{yp.wageK}K
+                          </Text>
+                          <View style={[styles.traitPill, { borderColor: tr.color }]}>
+                            <Text style={[styles.traitText, { color: tr.color }]}>{tr.label}</Text>
+                          </View>
+                        </View>
+                        <View style={styles.ovrCol}>
+                          <View style={[styles.posBadge, { backgroundColor: POS_COLORS[yp.position] }]}>
+                            <Text style={styles.posText}>{yp.position}</Text>
+                          </View>
+                          <Text style={styles.ovrNum}>{yp.ovr}</Text>
+                        </View>
+                      </View>
+
+                      <View style={styles.prospectActions}>
+                        <TouchableOpacity
+                          onPress={() => onSellYouth(yp.id)}
+                          style={styles.sellYouthBtn}
+                        >
+                          <Text style={styles.sellYouthText}>💰 بيع ({formatMoneyM(sellPrice)})</Text>
+                        </TouchableOpacity>
+                        <TouchableOpacity
+                          onPress={() => onPromoteYouth(yp.id)}
+                          style={styles.promoteBtn}
+                        >
+                          <Text style={styles.promoteText}>⬆️ تصعيد للفريق الأول (مجاناً)</Text>
+                        </TouchableOpacity>
+                      </View>
+                    </View>
+                  );
+                })}
+              </View>
+            )}
+          </View>
+
+          {/* 9-Country Global Scouting Map */}
+          <View style={styles.card}>
+            <Text style={styles.sectionTitle}>🌍 إرسال كشاف عالمي (اختر دولة)</Text>
+            <View style={styles.regionsGrid}>
+              {SCOUT_REGIONS.map((reg) => {
+                const activeHere = missions.some((m) => m.region === reg.id);
+                const disabled = activeHere || missions.length >= maxSlots;
+                return (
+                  <TouchableOpacity
+                    key={reg.id}
+                    activeOpacity={0.85}
+                    disabled={disabled}
+                    onPress={() => onStartScout(reg.id)}
+                    style={[
+                      styles.regionCard,
+                      activeHere && styles.regionCardBusy,
+                      disabled && !activeHere && { opacity: 0.55 },
+                    ]}
+                  >
+                    <Text style={styles.regionFlag}>{reg.flag}</Text>
+                    <Text style={styles.regionName}>{reg.nameAr}</Text>
+                    <Text style={styles.regionSpec}>{reg.specialtyAr}</Text>
+                    <View style={styles.regionCostPill}>
+                      <Text style={styles.regionCostText}>
+                        {activeHere ? "✈️ جاري البحث" : `${formatMoneyM(reg.costM)} · ${reg.days}ي`}
+                      </Text>
+                    </View>
+                  </TouchableOpacity>
+                );
+              })}
+            </View>
+          </View>
+        </>
+      )}
     </ScrollView>
   );
 }
 
 const styles = StyleSheet.create({
   scroll: { padding: 12, gap: 10, paddingBottom: 28 },
+  topTabs: { flexDirection: "row-reverse", gap: 8 },
+  topTab: {
+    flex: 1,
+    paddingVertical: 10,
+    borderRadius: 13,
+    backgroundColor: "rgba(15,23,42,0.9)",
+    borderWidth: 1,
+    borderColor: "rgba(255,255,255,0.12)",
+    alignItems: "center",
+  },
+  topTabActive: { backgroundColor: "#F5C451", borderColor: "#F5C451" },
+  topTabActiveGreen: { backgroundColor: "#34D399", borderColor: "#34D399" },
+  topTabText: { color: "#CBD5E1", fontWeight: "900", fontSize: 12 },
+  topTabTextActive: { color: "#090B10" },
   coachCard: {
     backgroundColor: "rgba(20,30,52,0.95)",
     borderRadius: 16,
@@ -151,6 +358,15 @@ const styles = StyleSheet.create({
   nameLine: { flexDirection: "row", alignItems: "center", gap: 6 },
   playerName: { color: "#FFFFFF", fontWeight: "900", fontSize: 13.5 },
   injTag: { color: "#F87171", fontWeight: "900", fontSize: 10.5 },
+  potMiniBadge: {
+    backgroundColor: "rgba(52,211,153,0.18)",
+    borderWidth: 1,
+    borderColor: "rgba(52,211,153,0.5)",
+    borderRadius: 6,
+    paddingHorizontal: 5,
+    paddingVertical: 1,
+  },
+  potMiniText: { color: "#34D399", fontWeight: "900", fontSize: 9.5 },
   playerMeta: { color: "#94A3B8", fontWeight: "700", fontSize: 10.5, marginTop: 2 },
   sellBtn: {
     backgroundColor: "rgba(239,68,68,0.16)",
@@ -161,4 +377,128 @@ const styles = StyleSheet.create({
     paddingVertical: 7,
   },
   sellBtnText: { color: "#FCA5A5", fontWeight: "900", fontSize: 10.5 },
+  academyHero: {
+    backgroundColor: "rgba(6,78,59,0.42)",
+    borderRadius: 16,
+    padding: 13,
+    borderWidth: 1.4,
+    borderColor: "rgba(52,211,153,0.5)",
+    gap: 8,
+  },
+  academyHeroTop: { flexDirection: "row", alignItems: "center", justifyContent: "space-between", gap: 8 },
+  academyHeroTitle: { color: "#FFFFFF", fontWeight: "900", fontSize: 16 },
+  academyHeroSub: { color: "#A7F3D0", fontWeight: "800", fontSize: 11, marginTop: 2 },
+  slotPill: {
+    backgroundColor: "rgba(15,23,42,0.85)",
+    borderWidth: 1,
+    borderColor: "#34D399",
+    borderRadius: 999,
+    paddingHorizontal: 10,
+    paddingVertical: 5,
+  },
+  slotPillText: { color: "#34D399", fontWeight: "900", fontSize: 11 },
+  academyTip: { color: "#CBD5E1", fontWeight: "700", fontSize: 10.5, textAlign: "right" },
+  card: {
+    backgroundColor: "rgba(15,23,42,0.92)",
+    borderRadius: 16,
+    padding: 12,
+    borderWidth: 1,
+    borderColor: "rgba(255,255,255,0.09)",
+    gap: 9,
+  },
+  sectionTitle: { color: "#FDE68A", fontWeight: "900", fontSize: 13.5, textAlign: "right" },
+  emptyText: { color: "#94A3B8", fontWeight: "700", fontSize: 12, textAlign: "center", paddingVertical: 10 },
+  missionRow: {
+    backgroundColor: "rgba(30,41,59,0.65)",
+    borderRadius: 12,
+    padding: 10,
+    gap: 6,
+  },
+  missionTop: { flexDirection: "row", justifyContent: "space-between", alignItems: "center" },
+  missionTitle: { color: "#FFFFFF", fontWeight: "900", fontSize: 12.5 },
+  missionDays: { color: "#38BDF8", fontWeight: "900", fontSize: 11 },
+  progressTrack: { height: 6, borderRadius: 99, backgroundColor: "rgba(15,23,42,0.9)", overflow: "hidden" },
+  progressFill: { height: "100%", borderRadius: 99, backgroundColor: "#34D399" },
+  prospectCard: {
+    backgroundColor: "rgba(20,30,52,0.92)",
+    borderRadius: 14,
+    padding: 10,
+    borderWidth: 1,
+    borderColor: "rgba(52,211,153,0.32)",
+    gap: 9,
+  },
+  prospectTop: { flexDirection: "row", alignItems: "center" },
+  potBadge: {
+    backgroundColor: "rgba(245,196,81,0.16)",
+    borderWidth: 1,
+    borderColor: "#F5C451",
+    borderRadius: 10,
+    paddingHorizontal: 8,
+    paddingVertical: 5,
+    alignItems: "center",
+  },
+  potLabel: { color: "#FDE68A", fontSize: 8.5, fontWeight: "800" },
+  potNum: { color: "#F5C451", fontSize: 13, fontWeight: "900" },
+  prospectName: { color: "#FFFFFF", fontWeight: "900", fontSize: 14 },
+  prospectMeta: { color: "#94A3B8", fontWeight: "700", fontSize: 10.5, marginTop: 2 },
+  traitPill: {
+    marginTop: 4,
+    borderWidth: 1,
+    borderRadius: 999,
+    paddingHorizontal: 8,
+    paddingVertical: 2,
+    backgroundColor: "rgba(15,23,42,0.7)",
+  },
+  traitText: { fontWeight: "900", fontSize: 10 },
+  prospectActions: { flexDirection: "row", gap: 8 },
+  promoteBtn: {
+    flex: 1.5,
+    backgroundColor: "#34D399",
+    borderRadius: 10,
+    paddingVertical: 8,
+    alignItems: "center",
+  },
+  promoteText: { color: "#052E16", fontWeight: "900", fontSize: 11.5 },
+  sellYouthBtn: {
+    flex: 1,
+    backgroundColor: "rgba(245,196,81,0.16)",
+    borderWidth: 1,
+    borderColor: "rgba(245,196,81,0.5)",
+    borderRadius: 10,
+    paddingVertical: 8,
+    alignItems: "center",
+  },
+  sellYouthText: { color: "#FDE68A", fontWeight: "900", fontSize: 11 },
+  regionsGrid: {
+    flexDirection: "row-reverse",
+    flexWrap: "wrap",
+    justifyContent: "space-between",
+    rowGap: 8,
+  },
+  regionCard: {
+    width: "31.8%",
+    backgroundColor: "rgba(30,41,59,0.75)",
+    borderWidth: 1,
+    borderColor: "rgba(148,163,184,0.28)",
+    borderRadius: 13,
+    paddingVertical: 9,
+    paddingHorizontal: 6,
+    alignItems: "center",
+    gap: 3,
+  },
+  regionCardBusy: {
+    borderColor: "#34D399",
+    backgroundColor: "rgba(6,78,59,0.4)",
+  },
+  regionFlag: { fontSize: 22 },
+  regionName: { color: "#FFFFFF", fontWeight: "900", fontSize: 12 },
+  regionSpec: { color: "#94A3B8", fontWeight: "700", fontSize: 9.5, textAlign: "center" },
+  regionCostPill: {
+    marginTop: 2,
+    backgroundColor: "rgba(15,23,42,0.85)",
+    borderRadius: 8,
+    paddingHorizontal: 6,
+    paddingVertical: 3,
+  },
+  regionCostText: { color: "#FDE68A", fontWeight: "900", fontSize: 9.5 },
 });
