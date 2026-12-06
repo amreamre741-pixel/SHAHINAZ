@@ -6,6 +6,7 @@ import { getLeagueMeta } from "../data/leagues";
 import {
   formatMoneyM,
   formatSeasonDate,
+  getAllClubMap,
   getClubOvr,
   getWeeklyWagesM,
 } from "../engine/gameEngine";
@@ -27,7 +28,7 @@ export default function DashboardScreen({
 }: DashboardScreenProps) {
   const meta = getLeagueMeta(career.leagueId || "la_liga");
   const club = career.clubs.find((c) => c.id === career.userClubId)!;
-  const clubMap = new Map(career.clubs.map((c) => [c.id, c]));
+  const clubMap = getAllClubMap(career);
   const rank = career.table.findIndex((r) => r.clubId === club.id) + 1;
   const myRow = career.table.find((r) => r.clubId === club.id);
   const ovr = getClubOvr(club);
@@ -70,7 +71,7 @@ export default function DashboardScreen({
               🏟️ {club.stadiumNameAr} · 👔 {club.coach.name}
             </Text>
             <Text style={styles.trophyLine}>
-              🏆 ألقاب الدوري: {career.trophiesLeague} · 🏅 الكأس: {career.trophiesCup}
+              🏆 الدوري: {career.trophiesLeague} · 🌟 الأبطال: {career.trophiesUcl || 0} · 🏅 الكأس: {career.trophiesCup}
             </Text>
           </View>
         </View>

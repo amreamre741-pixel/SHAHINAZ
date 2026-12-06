@@ -5,6 +5,7 @@ export interface LeagueMeta {
   nameAr: string;
   shortAr: string;
   cupNameAr: string;
+  superCupNameAr: string;
   countryAr: string;
   flag: string;
   clubCount: number;
@@ -78,11 +79,20 @@ export interface LeagueRow {
   points: number;
 }
 
+export type MatchCompetition =
+  | "league"
+  | "cup"
+  | "ucl"
+  | "uel"
+  | "super_cup"
+  | "euro_super";
+
 export interface MatchFixture {
   id: string;
-  competition: "league" | "cup";
+  competition: MatchCompetition;
   round: number;
   roundLabel?: string;
+  groupName?: "A" | "B" | "C" | "D";
   dayOfSeason: number;
   homeId: string;
   awayId: string;
@@ -92,13 +102,26 @@ export interface MatchFixture {
   penaltiesWinnerId?: string;
 }
 
+export interface EuropeGroup {
+  name: "A" | "B" | "C" | "D";
+  rows: LeagueRow[];
+}
+
+export interface BallonDorRecord {
+  season: number;
+  playerName: string;
+  clubName: string;
+  ovr: number;
+  goals: number;
+}
+
 export interface NewsItem {
   id: string;
   day: number;
   dateLabel: string;
   title: string;
   body: string;
-  type: "match" | "transfer" | "finance" | "facility" | "cup" | "season";
+  type: "match" | "transfer" | "finance" | "facility" | "cup" | "season" | "europe";
 }
 
 export interface SponsorContract {
@@ -117,10 +140,18 @@ export interface CareerState {
   userClubId: string;
   presidentName: string;
   clubs: Club[];
+  europeClubs: Club[];
   table: LeagueRow[];
   fixtures: MatchFixture[];
   cupRound: number; // 1=R16, 2=QF, 3=SF, 4=Final, 5=Done
   cupWinnerId: string | null;
+  uclGroups: EuropeGroup[];
+  uclRound: number; // 0=Groups, 1=QF, 2=SF, 3=Final, 4=Done
+  uclWinnerId: string | null;
+  uelRound: number; // 1=QF, 2=SF, 3=Final, 4=Done
+  uelWinnerId: string | null;
+  superCupWinnerId: string | null;
+  euroSuperWinnerId: string | null;
   transferMarket: Player[];
   coachMarket: Coach[];
   sponsor: SponsorContract;
@@ -129,6 +160,11 @@ export interface CareerState {
   totalExpenseM: number;
   trophiesLeague: number;
   trophiesCup: number;
+  trophiesUcl: number;
+  trophiesUel: number;
+  trophiesSuperCup: number;
+  trophiesEuroSuper: number;
+  ballonDorHistory: BallonDorRecord[];
   seasonFinished: boolean;
 }
 

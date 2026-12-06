@@ -3,10 +3,12 @@ import {
   createInitialCoachMarket,
   createInitialTransferMarket,
 } from "../data/laLigaClubs";
-import { createClubsForLeague, getLeagueMeta } from "../data/leagues";
+import { createClubsForLeague, getLeagueMeta, LEAGUES } from "../data/leagues";
 import type {
+  BallonDorRecord,
   CareerState,
   Club,
+  EuropeGroup,
   FacilityLevels,
   LeagueId,
   LeagueRow,
@@ -72,6 +74,28 @@ export function getFacilityUpgradeCostM(key: keyof FacilityLevels, currentLevel:
     marketing: 11,
   };
   return Math.round(baseMap[key] * Math.pow(1.42, currentLevel - 1) * 10) / 10;
+}
+
+export function getAllClubMap(career: CareerState): Map<string, Club> {
+  const map = new Map<string, Club>();
+  for (const c of career.europeClubs || []) map.set(c.id, c);
+  for (const c of career.clubs || []) map.set(c.id, c);
+  return map;
+}
+
+function makeEmptyRow(clubId: string): LeagueRow {
+  return { clubId, played: 0, won: 0, drawn: 0, lost: 0, gf: 0, ga: 0, points: 0 };
+}
+
+export function sortLeagueTable(rows: LeagueRow[]): LeagueRow[] {
+  return [...rows].sort((a, b) => {
+    if (b.points !== a.points) return b.points - a.points;
+    const gdA = a.gf - a.ga;
+    const gdB = b.gf - b.ga;
+    if (gdB !== gdA) return gdB - gdA;
+    if (b.gf !== a.gf) return b.gf - a.gf;
+    return a.clubId.localeCompare(b.clubId);
+  });
 }
 
 function generateLeagueFixtures(clubIds: string[]): MatchFixture[] {
@@ -145,15 +169,133 @@ function generateCupRoundFixtures(
   return out;
 }
 
-export function sortLeagueTable(rows: LeagueRow[]): LeagueRow[] {
-  return [...rows].sort((a, b) => {
-    if (b.points !== a.points) return b.points - a.points;
-    const gdA = a.gf - a.ga;
-    const gdB = b.gf - b.ga;
-    if (gdB !== gdA) return gdB - gdA;
-    if (b.gf !== a.gf) return b.gf - a.gf;
-    return a.clubId.localeCompare(b.clubId);
-  });
+function generateKnockoutFixtures(
+  competition: "ucl" | "uel",
+  pairs: [string, string][],
+  round: number,
+  dayOfSeason: number
+): MatchFixture[] {
+  const compTitle = competition === "ucl" ? "دوري أبطال أوروبا 🌟" : "الدوري الأوروبي 🔥";
+  const labels: Record<number, string> = {
+    1: `ربع نهائي ${compTitle}`,
+    2: `نصف نهائي ${compTitle}`,
+    3: `نهائي ${compTitle}`,
+  };
+  return pairs.map(([homeId, awayId], idx) => ({
+    id: `${competition}_ko_r${round}_${idx + 1}_${dayOfSeason}`,
+    competition,
+    round,
+    roundLabel: labels[round] || compTitle,
+    dayOfSeason,
+    homeId,
+    awayId,
+    played: false,
+  }));
+}
+
+function buildSeasonCompetitions(
+  leagueId: LeagueId,
+  domesticClubs: Club[],
+  prevTableIds?: string[],
+  prevCupWinnerId?: string | null
+) {
+  const meta = getLeagueMeta(leagueId);
+  const orderedDomestic = prevTableIds && prevTableIds.length >= 6
+    ? prevTableIds
+        .map((id) => domesticClubs.find((c) => c.id === id))
+        .filter((c): c is Club => Boolean(c))
+    : [...domesticClubs].sort((a, b) => b.reputation - a.reputation);
+
+  const domesticUclIds = orderedDomestic.slice(0, 4).map((c) => c.id);
+  const domesticUelIds = orderedDomestic.slice(4, 6).map((c) => c.id);
+
+  // Pull foreign clubs from the other 3 European leagues
+  const europeClubs: Club[] = [];
+  const foreignUclBuckets: string[][] = [];
+  const foreignUelIds: string[] = [];
+
+  for (const lg of LEAGUES) {
+    if (lg.id === leagueId) continue;
+    const fClubs = createClubsForLeague(lg.id).sort((a, b) => b.reputation - a.reputation);
+    const top4 = fClubs.slice(0, 4);
+    const next2 = fClubs.slice(4, 6);
+    europeClubs.push(...top4, ...next2);
+    foreignUclBuckets.push(top4.map((c) => c.id));
+    foreignUelIds.push(...next2.map((c) => c.id));
+  }
+
+  // Build 4 balanced UCL groups (1 club from each of the 4 leagues per group!)
+  const pots = [
+    [...domesticUclIds].sort(() => Math.random() - 0.5),
+    ...foreignUclBuckets.map((b) => [...b].sort(() => Math.random() - 0.5)),
+  ];
+  const groupNames: ("A" | "B" | "C" | "D")[] = ["A", "B", "C", "D"];
+  const uclGroups: EuropeGroup[] = groupNames.map((gName, gIdx) => ({
+    name: gName,
+    rows: pots.map((pot) => makeEmptyRow(pot[gIdx])),
+  }));
+
+  // 6 UCL group matchdays (double round-robin for 4 teams)
+  const uclDays = [30, 51, 79, 100, 121, 142];
+  const uclGroupFixtures: MatchFixture[] = [];
+  let uSeq = 1;
+  for (const grp of uclGroups) {
+    const ids = grp.rows.map((r) => r.clubId);
+    const schedule: [number, number][][] = [
+      [[0, 1], [2, 3]],
+      [[0, 2], [1, 3]],
+      [[0, 3], [1, 2]],
+      [[1, 0], [3, 2]],
+      [[2, 0], [3, 1]],
+      [[3, 0], [2, 1]],
+    ];
+    schedule.forEach((dayPairs, mdIdx) => {
+      for (const [hi, ai] of dayPairs) {
+        uclGroupFixtures.push({
+          id: `ucl_g_${grp.name}_${uSeq++}`,
+          competition: "ucl",
+          round: mdIdx + 1,
+          groupName: grp.name,
+          roundLabel: `دوري الأبطال · المجموعة ${grp.name} (ج${mdIdx + 1})`,
+          dayOfSeason: uclDays[mdIdx],
+          homeId: ids[hi],
+          awayId: ids[ai],
+          played: false,
+        });
+      }
+    });
+  }
+
+  // 8-club UEL Quarter-Finals (day 107)
+  const uelPool = [...domesticUelIds, ...foreignUelIds].sort(() => Math.random() - 0.5);
+  const uelPairs: [string, string][] = [];
+  for (let i = 0; i + 1 < uelPool.length; i += 2) {
+    uelPairs.push([uelPool[i], uelPool[i + 1]]);
+  }
+  const uelQfFixtures = generateKnockoutFixtures("uel", uelPairs, 1, 107);
+
+  // Domestic Super Cup (Day 3)
+  const superHome = orderedDomestic[0].id;
+  const superAway =
+    prevCupWinnerId && prevCupWinnerId !== superHome
+      ? prevCupWinnerId
+      : orderedDomestic[1].id;
+  const superCupFixture: MatchFixture = {
+    id: `super_cup_${Date.now()}`,
+    competition: "super_cup",
+    round: 1,
+    roundLabel: `${meta.superCupNameAr} ⚡`,
+    dayOfSeason: 3,
+    homeId: superHome,
+    awayId: superAway,
+    played: false,
+  };
+
+  return {
+    europeClubs,
+    uclGroups,
+    europeFixtures: [superCupFixture, ...uclGroupFixtures, ...uelQfFixtures],
+  };
 }
 
 function getSponsorName(clubId: string, leagueId: LeagueId): string {
@@ -194,18 +336,10 @@ export function createNewCareer(
     .slice(0, 15);
   const cupFixtures = generateCupRoundFixtures([userClub.id, ...others], 1, 74, meta.cupNameAr);
 
-  const table: LeagueRow[] = clubs.map((c) => ({
-    clubId: c.id,
-    played: 0,
-    won: 0,
-    drawn: 0,
-    lost: 0,
-    gf: 0,
-    ga: 0,
-    points: 0,
-  }));
+  const { europeClubs, uclGroups, europeFixtures } = buildSeasonCompetitions(leagueId, clubs);
 
-  // Avoid duplicate players/coaches in markets that already belong to clubs in this league
+  const table: LeagueRow[] = clubs.map((c) => makeEmptyRow(c.id));
+
   const existingPlayerNames = new Set(clubs.flatMap((c) => c.players.map((p) => p.name)));
   const existingCoachNames = new Set(clubs.map((c) => c.coach.name));
   const transferMarket = createInitialTransferMarket().filter((p) => !existingPlayerNames.has(p.name));
@@ -215,17 +349,25 @@ export function createNewCareer(
     Math.round((0.8 + userClub.facilities.marketing * 0.35 + userClub.reputation * 0.025) * 10) / 10;
 
   return {
-    version: 2,
+    version: 3,
     leagueId,
     season: 2025,
     dayOfSeason: 1,
     userClubId: userClub.id,
     presidentName,
     clubs,
+    europeClubs,
     table,
-    fixtures: [...leagueFixtures, ...cupFixtures],
+    fixtures: [...leagueFixtures, ...cupFixtures, ...europeFixtures],
     cupRound: 1,
     cupWinnerId: null,
+    uclGroups,
+    uclRound: 0,
+    uclWinnerId: null,
+    uelRound: 1,
+    uelWinnerId: null,
+    superCupWinnerId: null,
+    euroSuperWinnerId: null,
     transferMarket,
     coachMarket,
     sponsor: {
@@ -241,7 +383,7 @@ export function createNewCareer(
         day: 1,
         dateLabel: formatSeasonDate(2025, 1),
         title: `👑 تنصيبك رئيساً لنادي ${userClub.nameAr}!`,
-        body: `ميزانيتك الافتتاحية ${formatMoneyM(userClub.budgetM)}. قُد النادي نحو لقب ${meta.nameAr} و${meta.cupNameAr}!`,
+        body: `ميزانيتك ${formatMoneyM(userClub.budgetM)}. نافس على ${meta.nameAr} و${meta.cupNameAr} والبطولات الأوروبية!`,
         type: "season",
       },
     ],
@@ -249,11 +391,16 @@ export function createNewCareer(
     totalExpenseM: 0,
     trophiesLeague: 0,
     trophiesCup: 0,
+    trophiesUcl: 0,
+    trophiesUel: 0,
+    trophiesSuperCup: 0,
+    trophiesEuroSuper: 0,
+    ballonDorHistory: [],
     seasonFinished: false,
   };
 }
 
-function simulateSingleMatch(home: Club, away: Club, isCup: boolean) {
+function simulateSingleMatch(home: Club, away: Club, needsWinner: boolean) {
   const homeStr = getClubOvr(home) + 2.4 + home.facilities.stadium * 0.15;
   const awayStr = getClubOvr(away);
   const diff = (homeStr - awayStr) / 14;
@@ -283,11 +430,26 @@ function simulateSingleMatch(home: Club, away: Club, isCup: boolean) {
   assignGoals(away, awayGoals);
 
   let penaltiesWinnerId: string | undefined;
-  if (isCup && homeGoals === awayGoals) {
+  if (needsWinner && homeGoals === awayGoals) {
     penaltiesWinnerId = Math.random() < 0.5 + diff * 0.08 ? home.id : away.id;
   }
 
   return { homeGoals, awayGoals, penaltiesWinnerId };
+}
+
+function updateRowWithResult(row: LeagueRow, gf: number, ga: number) {
+  row.played += 1;
+  row.gf += gf;
+  row.ga += ga;
+  if (gf > ga) {
+    row.won += 1;
+    row.points += 3;
+  } else if (gf < ga) {
+    row.lost += 1;
+  } else {
+    row.drawn += 1;
+    row.points += 1;
+  }
 }
 
 export function advanceCareerDays(prev: CareerState, days: number): CareerState {
@@ -295,7 +457,7 @@ export function advanceCareerDays(prev: CareerState, days: number): CareerState 
   const state: CareerState = JSON.parse(JSON.stringify(prev));
   const meta = getLeagueMeta(state.leagueId || "la_liga");
   const userClub = state.clubs.find((c) => c.id === state.userClubId)!;
-  const clubMap = new Map<string, Club>(state.clubs.map((c) => [c.id, c]));
+  const clubMap = getAllClubMap(state);
   const rowMap = new Map<string, LeagueRow>(state.table.map((r) => [r.clubId, r]));
 
   const pushNews = (title: string, body: string, type: NewsItem["type"], day: number) => {
@@ -307,7 +469,12 @@ export function advanceCareerDays(prev: CareerState, days: number): CareerState 
       body,
       type,
     });
-    if (state.news.length > 40) state.news = state.news.slice(0, 40);
+    if (state.news.length > 50) state.news = state.news.slice(0, 50);
+  };
+
+  const awardUserMoney = (amountM: number) => {
+    userClub.budgetM = Math.round((userClub.budgetM + amountM) * 100) / 100;
+    state.totalIncomeM = Math.round((state.totalIncomeM + amountM) * 100) / 100;
   };
 
   for (let step = 0; step < days; step++) {
@@ -315,6 +482,7 @@ export function advanceCareerDays(prev: CareerState, days: number): CareerState 
     state.dayOfSeason += 1;
     const d = state.dayOfSeason;
 
+    // 1. Recovery
     for (const pl of userClub.players) {
       if (pl.injuredDays > 0) {
         const healStep = userClub.facilities.medical >= 7 ? 2 : 1;
@@ -324,6 +492,7 @@ export function advanceCareerDays(prev: CareerState, days: number): CareerState 
       }
     }
 
+    // 2. Weekly finances & training
     if (d % 7 === 0) {
       const wages = getWeeklyWagesM(userClub);
       const facilityUpkeep =
@@ -353,43 +522,83 @@ export function advanceCareerDays(prev: CareerState, days: number): CareerState 
       }
     }
 
+    // 3. Play scheduled matches on day d
     const todayMatches = state.fixtures.filter((f) => !f.played && f.dayOfSeason === d);
-    let cupJustFinishedRound = false;
-    const cupWinnersThisRound: string[] = [];
+    const cupWinners: string[] = [];
+    const uclKoWinners: string[] = [];
+    const uelKoWinners: string[] = [];
+    let uclGroupPlayedToday = false;
 
     for (const fx of todayMatches) {
-      const home = clubMap.get(fx.homeId)!;
-      const away = clubMap.get(fx.awayId)!;
-      const res = simulateSingleMatch(home, away, fx.competition === "cup");
+      const home = clubMap.get(fx.homeId);
+      const away = clubMap.get(fx.awayId);
+      if (!home || !away) continue;
+
+      const isKnockout =
+        fx.competition === "cup" ||
+        fx.competition === "super_cup" ||
+        fx.competition === "euro_super" ||
+        fx.competition === "uel" ||
+        (fx.competition === "ucl" && !fx.groupName);
+
+      const res = simulateSingleMatch(home, away, isKnockout);
       fx.played = true;
       fx.homeGoals = res.homeGoals;
       fx.awayGoals = res.awayGoals;
       fx.penaltiesWinnerId = res.penaltiesWinnerId;
 
+      const winnerId =
+        res.homeGoals > res.awayGoals
+          ? home.id
+          : res.awayGoals > res.homeGoals
+          ? away.id
+          : res.penaltiesWinnerId || home.id;
+
       if (fx.competition === "league") {
-        const rh = rowMap.get(home.id)!;
-        const ra = rowMap.get(away.id)!;
-        rh.played++; ra.played++;
-        rh.gf += res.homeGoals; rh.ga += res.awayGoals;
-        ra.gf += res.awayGoals; ra.ga += res.homeGoals;
-        if (res.homeGoals > res.awayGoals) {
-          rh.won++; rh.points += 3; ra.lost++;
-        } else if (res.homeGoals < res.awayGoals) {
-          ra.won++; ra.points += 3; rh.lost++;
+        updateRowWithResult(rowMap.get(home.id)!, res.homeGoals, res.awayGoals);
+        updateRowWithResult(rowMap.get(away.id)!, res.awayGoals, res.homeGoals);
+      } else if (fx.competition === "cup") {
+        cupWinners.push(winnerId);
+      } else if (fx.competition === "super_cup") {
+        state.superCupWinnerId = winnerId;
+        const champ = clubMap.get(winnerId)!;
+        if (winnerId === userClub.id) {
+          state.trophiesSuperCup += 1;
+          awardUserMoney(8);
+          pushNews(`⚡ بطل ${meta.superCupNameAr}!`, `تُوّج ${userClub.nameAr} باللقب وحصل على جائزة €8M!`, "cup", d);
         } else {
-          rh.drawn++; ra.drawn++; rh.points += 1; ra.points += 1;
+          pushNews(`⚡ ${champ.nameAr} يتوّج بـ ${meta.superCupNameAr}`, "انتهت مباراة السوبر المحلي.", "cup", d);
         }
-      } else {
-        cupJustFinishedRound = true;
-        const winnerId =
-          res.homeGoals > res.awayGoals
-            ? home.id
-            : res.awayGoals > res.homeGoals
-            ? away.id
-            : res.penaltiesWinnerId || home.id;
-        cupWinnersThisRound.push(winnerId);
+      } else if (fx.competition === "euro_super") {
+        state.euroSuperWinnerId = winnerId;
+        const champ = clubMap.get(winnerId)!;
+        if (winnerId === userClub.id) {
+          state.trophiesEuroSuper += 1;
+          awardUserMoney(12);
+          pushNews("⚡🏆 بطل كأس السوبر الأوروبي!", `حصد ${userClub.nameAr} السوبر الأوروبي وجائزة €12M!`, "europe", d);
+        } else {
+          pushNews(`⚡ ${champ.nameAr} يتوّج بكأس السوبر الأوروبي`, "قمة أبطال أوروبا حُسمت بنجاح.", "europe", d);
+        }
+      } else if (fx.competition === "ucl" && fx.groupName) {
+        uclGroupPlayedToday = true;
+        const grp = state.uclGroups.find((g) => g.name === fx.groupName);
+        if (grp) {
+          const rh = grp.rows.find((r) => r.clubId === home.id);
+          const ra = grp.rows.find((r) => r.clubId === away.id);
+          if (rh) updateRowWithResult(rh, res.homeGoals, res.awayGoals);
+          if (ra) updateRowWithResult(ra, res.awayGoals, res.homeGoals);
+          grp.rows = sortLeagueTable(grp.rows);
+        }
+        if ((home.id === userClub.id && res.homeGoals > res.awayGoals) || (away.id === userClub.id && res.awayGoals > res.homeGoals)) {
+          awardUserMoney(2.5);
+        }
+      } else if (fx.competition === "ucl" && !fx.groupName) {
+        uclKoWinners.push(winnerId);
+      } else if (fx.competition === "uel") {
+        uelKoWinners.push(winnerId);
       }
 
+      // User matchday ticket income & news
       if (home.id === userClub.id || away.id === userClub.id) {
         const isHome = home.id === userClub.id;
         const opp = isHome ? away : home;
@@ -398,28 +607,34 @@ export function advanceCareerDays(prev: CareerState, days: number): CareerState 
 
         if (isHome) {
           const attendanceRate = Math.min(0.99, 0.72 + userClub.reputation * 0.0025);
+          const mult = fx.competition === "ucl" ? 1.45 : fx.competition === "uel" ? 1.2 : 1.0;
           const ticketM =
-            Math.round(((userClub.stadiumCapacity * attendanceRate * (42 + userClub.facilities.stadium * 4)) / 1_000_000) * 100) /
+            Math.round(((userClub.stadiumCapacity * attendanceRate * (42 + userClub.facilities.stadium * 4) * mult) / 1_000_000) * 100) /
             100;
-          userClub.budgetM = Math.round((userClub.budgetM + ticketM) * 100) / 100;
-          state.totalIncomeM = Math.round((state.totalIncomeM + ticketM) * 100) / 100;
+          awardUserMoney(ticketM);
         }
 
         const badge = myG > oppG ? "✅ فوز" : myG < oppG ? "❌ خسارة" : "🤝 تعادل";
-        const compName = fx.competition === "cup" ? (fx.roundLabel || meta.cupNameAr) : `${meta.shortAr} ج${fx.round}`;
+        const compName =
+          fx.roundLabel ||
+          (fx.competition === "league" ? `${meta.shortAr} ج${fx.round}` : meta.cupNameAr);
         const penTxt = fx.penaltiesWinnerId
           ? fx.penaltiesWinnerId === userClub.id
-            ? " (تأهل بركلات الترجيح)"
-            : " (خروج بركلات الترجيح)"
+            ? " (بركلات الترجيح)"
+            : " (خروج بالترجيح)"
           : "";
         pushNews(
           `${badge} ${userClub.nameAr} ${myG} - ${oppG} ${opp.nameAr}`,
           `${compName}${penTxt}`,
-          fx.competition === "cup" ? "cup" : "match",
+          fx.competition === "ucl" || fx.competition === "uel" || fx.competition === "euro_super"
+            ? "europe"
+            : fx.competition === "cup" || fx.competition === "super_cup"
+            ? "cup"
+            : "match",
           d
         );
 
-        const injChance = Math.max(0.015, 0.09 - userClub.facilities.medical * 0.008);
+        const injChance = Math.max(0.015, 0.085 - userClub.facilities.medical * 0.008);
         if (Math.random() < injChance) {
           const fitList = userClub.players.filter((p) => p.injuredDays === 0);
           const victim = fitList[Math.floor(Math.random() * fitList.length)];
@@ -431,42 +646,154 @@ export function advanceCareerDays(prev: CareerState, days: number): CareerState 
       }
     }
 
-    if (cupJustFinishedRound && cupWinnersThisRound.length > 0) {
-      if (cupWinnersThisRound.length === 1) {
-        state.cupWinnerId = cupWinnersThisRound[0];
+    // Advance Domestic Cup
+    if (cupWinners.length > 0) {
+      if (cupWinners.length === 1) {
+        state.cupWinnerId = cupWinners[0];
         state.cupRound = 5;
         const champ = clubMap.get(state.cupWinnerId)!;
         if (champ.id === userClub.id) {
           state.trophiesCup += 1;
-          userClub.budgetM = Math.round((userClub.budgetM + 15) * 100) / 100;
-          state.totalIncomeM = Math.round((state.totalIncomeM + 15) * 100) / 100;
-          pushNews(`🏆 بطل ${meta.cupNameAr}!`, `فاز ${userClub.nameAr} باللقب وحصل على جائزة €15M!`, "cup", d);
+          awardUserMoney(15);
+          pushNews(`🏆 بطل ${meta.cupNameAr}!`, `فاز ${userClub.nameAr} بالكأس وجائزة €15M!`, "cup", d);
         } else {
-          pushNews(`🏆 ${champ.nameAr} يتوّج بلقب ${meta.cupNameAr}`, "انتهت منافسات الكأس لهذا الموسم.", "cup", d);
+          pushNews(`🏆 ${champ.nameAr} يتوّج بلقب ${meta.cupNameAr}`, "انتهت منافسات الكأس المحلية.", "cup", d);
         }
       } else {
         state.cupRound += 1;
         const nextCupDays: Record<number, number> = { 2: 126, 3: 182, 4: 245 };
-        const nextDay = nextCupDays[state.cupRound] || d + 35;
-        const nextFx = generateCupRoundFixtures(cupWinnersThisRound, state.cupRound, nextDay, meta.cupNameAr);
-        state.fixtures.push(...nextFx);
-        if (cupWinnersThisRound.includes(userClub.id)) {
-          userClub.budgetM = Math.round((userClub.budgetM + 3.5) * 100) / 100;
-          state.totalIncomeM = Math.round((state.totalIncomeM + 3.5) * 100) / 100;
+        state.fixtures.push(...generateCupRoundFixtures(cupWinners, state.cupRound, nextCupDays[state.cupRound] || d + 35, meta.cupNameAr));
+        if (cupWinners.includes(userClub.id)) awardUserMoney(3.5);
+      }
+    }
+
+    // Advance UCL from Group Stage -> QF
+    if (uclGroupPlayedToday && state.uclRound === 0) {
+      const remainingUclGroups = state.fixtures.some((f) => f.competition === "ucl" && f.groupName && !f.played);
+      if (!remainingUclGroups) {
+        state.uclRound = 1;
+        const gA = sortLeagueTable(state.uclGroups[0].rows);
+        const gB = sortLeagueTable(state.uclGroups[1].rows);
+        const gC = sortLeagueTable(state.uclGroups[2].rows);
+        const gD = sortLeagueTable(state.uclGroups[3].rows);
+        const qfPairs: [string, string][] = [
+          [gA[0].clubId, gB[1].clubId],
+          [gB[0].clubId, gA[1].clubId],
+          [gC[0].clubId, gD[1].clubId],
+          [gD[0].clubId, gC[1].clubId],
+        ];
+        state.fixtures.push(...generateKnockoutFixtures("ucl", qfPairs, 1, 177));
+        const qualified = qfPairs.flat();
+        if (qualified.includes(userClub.id)) {
+          awardUserMoney(12);
+          pushNews("🌟 تأهل لربع نهائي دوري الأبطال!", `حصل ${userClub.nameAr} على مكافأة تأهل €12M!`, "europe", d);
         }
       }
     }
 
+    // Advance UCL Knockouts (QF -> SF -> Final -> Winner)
+    if (uclKoWinners.length > 0) {
+      if (uclKoWinners.length === 1) {
+        state.uclWinnerId = uclKoWinners[0];
+        state.uclRound = 4;
+        const champ = clubMap.get(state.uclWinnerId)!;
+        if (champ.id === userClub.id) {
+          state.trophiesUcl += 1;
+          awardUserMoney(85);
+          pushNews("👑🌟 بطل دوري أبطال أوروبا!", `إنجاز تاريخي لـ ${userClub.nameAr}! جائزة €85M!`, "europe", d);
+        } else {
+          pushNews(`🌟 ${champ.nameAr} يتوّج بدوري أبطال أوروبا`, "نهائي أوروبي مثير!", "europe", d);
+        }
+      } else {
+        state.uclRound += 1;
+        const pairs: [string, string][] = [];
+        for (let i = 0; i + 1 < uclKoWinners.length; i += 2) pairs.push([uclKoWinners[i], uclKoWinners[i + 1]]);
+        const nextDay = state.uclRound === 2 ? 212 : 262;
+        state.fixtures.push(...generateKnockoutFixtures("ucl", pairs, state.uclRound, nextDay));
+        if (uclKoWinners.includes(userClub.id)) awardUserMoney(18);
+      }
+    }
+
+    // Advance UEL Knockouts (QF -> SF -> Final -> Winner)
+    if (uelKoWinners.length > 0) {
+      if (uelKoWinners.length === 1) {
+        state.uelWinnerId = uelKoWinners[0];
+        state.uelRound = 4;
+        const champ = clubMap.get(state.uelWinnerId)!;
+        if (champ.id === userClub.id) {
+          state.trophiesUel += 1;
+          awardUserMoney(35);
+          pushNews("🔥🏆 بطل الدوري الأوروبي!", `تُوّج ${userClub.nameAr} باللقب وجائزة €35M!`, "europe", d);
+        } else {
+          pushNews(`🔥 ${champ.nameAr} يتوّج بالدوري الأوروبي`, "انتهى نهائي اليوروبا ليغ.", "europe", d);
+        }
+      } else {
+        state.uelRound += 1;
+        const pairs: [string, string][] = [];
+        for (let i = 0; i + 1 < uelKoWinners.length; i += 2) pairs.push([uelKoWinners[i], uelKoWinners[i + 1]]);
+        const nextDay = state.uelRound === 2 ? 163 : 254;
+        state.fixtures.push(...generateKnockoutFixtures("uel", pairs, state.uelRound, nextDay));
+        if (uelKoWinners.includes(userClub.id)) awardUserMoney(6);
+      }
+    }
+
+    // Schedule UEFA Super Cup once both European champions are crowned
+    if (
+      state.uclWinnerId &&
+      state.uelWinnerId &&
+      !state.fixtures.some((f) => f.competition === "euro_super")
+    ) {
+      state.fixtures.push({
+        id: `euro_super_${state.season}`,
+        competition: "euro_super",
+        round: 1,
+        roundLabel: "كأس السوبر الأوروبي ⚡🏆",
+        dayOfSeason: Math.max(d + 5, 276),
+        homeId: state.uclWinnerId,
+        awayId: state.uelWinnerId,
+        played: false,
+      });
+    }
+
+    // 4. End of season check (all league + euro_super done or day >= 285)
     const remainingLeague = state.fixtures.some((f) => f.competition === "league" && !f.played);
-    if (!remainingLeague && !state.seasonFinished) {
+    const remainingEuroSuper = state.fixtures.some((f) => f.competition === "euro_super" && !f.played);
+    if (!remainingLeague && !remainingEuroSuper && !state.seasonFinished) {
       state.seasonFinished = true;
       state.table = sortLeagueTable(state.table);
       const pos = state.table.findIndex((r) => r.clubId === userClub.id) + 1;
       const prizeM = pos === 1 ? 65 : pos <= 4 ? 42 : pos <= 10 ? 25 : 14;
       const bonusM = pos === 1 ? state.sponsor.titleBonusM : 0;
-      userClub.budgetM = Math.round((userClub.budgetM + prizeM + bonusM) * 100) / 100;
-      state.totalIncomeM = Math.round((state.totalIncomeM + prizeM + bonusM) * 100) / 100;
+      awardUserMoney(prizeM + bonusM);
       if (pos === 1) state.trophiesLeague += 1;
+
+      // Crown Ballon d'Or winner
+      let bestPlayer: { pl: Player; clubName: string; score: number } | null = null;
+      for (const c of state.clubs) {
+        for (const pl of c.players) {
+          const sc = pl.ovr * 2 + pl.goals * 1.8;
+          if (!bestPlayer || sc > bestPlayer.score) {
+            bestPlayer = { pl, clubName: c.nameAr, score: sc };
+          }
+        }
+      }
+      if (bestPlayer) {
+        const rec: BallonDorRecord = {
+          season: state.season,
+          playerName: bestPlayer.pl.name,
+          clubName: bestPlayer.clubName,
+          ovr: bestPlayer.pl.ovr,
+          goals: bestPlayer.pl.goals,
+        };
+        state.ballonDorHistory = [rec, ...(state.ballonDorHistory || [])].slice(0, 10);
+        pushNews(
+          `🏅 الكرة الذهبية: ${rec.playerName}`,
+          `تُوّج نجم ${rec.clubName} بجائزة أفضل لاعب في الموسم (${rec.goals} هدفاً)!`,
+          "season",
+          d
+        );
+      }
+
       pushNews(
         pos === 1 ? `👑 ${userClub.nameAr} بطل ${meta.nameAr}!` : `🏁 نهاية موسم ${state.season}/${state.season + 1}`,
         `أنهيت الدوري في المركز #${pos} وحصلت على جوائز بقيمة ${formatMoneyM(prizeM + bonusM)}.`,
@@ -484,11 +811,20 @@ export function advanceCareerDays(prev: CareerState, days: number): CareerState 
 export function startNextSeason(prev: CareerState): CareerState {
   const state: CareerState = JSON.parse(JSON.stringify(prev));
   const meta = getLeagueMeta(state.leagueId || "la_liga");
+  const prevTableIds = sortLeagueTable(state.table).map((r) => r.clubId);
+  const prevCupWinner = state.cupWinnerId;
+
   state.season += 1;
   state.dayOfSeason = 1;
   state.seasonFinished = false;
   state.cupRound = 1;
   state.cupWinnerId = null;
+  state.uclRound = 0;
+  state.uclWinnerId = null;
+  state.uelRound = 1;
+  state.uelWinnerId = null;
+  state.superCupWinnerId = null;
+  state.euroSuperWinnerId = null;
 
   for (const club of state.clubs) {
     for (const pl of club.players) {
@@ -530,17 +866,17 @@ export function startNextSeason(prev: CareerState): CareerState {
   const others = clubIds.filter((id) => id !== userClub.id).sort(() => Math.random() - 0.5).slice(0, 15);
   const cupFixtures = generateCupRoundFixtures([userClub.id, ...others], 1, 74, meta.cupNameAr);
 
-  state.fixtures = [...leagueFixtures, ...cupFixtures];
-  state.table = state.clubs.map((c) => ({
-    clubId: c.id,
-    played: 0,
-    won: 0,
-    drawn: 0,
-    lost: 0,
-    gf: 0,
-    ga: 0,
-    points: 0,
-  }));
+  const { europeClubs, uclGroups, europeFixtures } = buildSeasonCompetitions(
+    state.leagueId || "la_liga",
+    state.clubs,
+    prevTableIds,
+    prevCupWinner
+  );
+
+  state.europeClubs = europeClubs;
+  state.uclGroups = uclGroups;
+  state.fixtures = [...leagueFixtures, ...cupFixtures, ...europeFixtures];
+  state.table = state.clubs.map((c) => makeEmptyRow(c.id));
   state.news.unshift({
     id: `n_new_${state.season}`,
     day: 1,
@@ -673,6 +1009,15 @@ export async function loadCareerFromStorage(): Promise<CareerState | null> {
     const parsed = JSON.parse(raw) as CareerState;
     if (parsed && parsed.userClubId && Array.isArray(parsed.clubs)) {
       if (!parsed.leagueId) parsed.leagueId = "la_liga";
+      if (!Array.isArray(parsed.europeClubs)) parsed.europeClubs = [];
+      if (!Array.isArray(parsed.uclGroups)) parsed.uclGroups = [];
+      if (typeof parsed.uclRound !== "number") parsed.uclRound = 0;
+      if (typeof parsed.uelRound !== "number") parsed.uelRound = 1;
+      if (typeof parsed.trophiesUcl !== "number") parsed.trophiesUcl = 0;
+      if (typeof parsed.trophiesUel !== "number") parsed.trophiesUel = 0;
+      if (typeof parsed.trophiesSuperCup !== "number") parsed.trophiesSuperCup = 0;
+      if (typeof parsed.trophiesEuroSuper !== "number") parsed.trophiesEuroSuper = 0;
+      if (!Array.isArray(parsed.ballonDorHistory)) parsed.ballonDorHistory = [];
       return parsed;
     }
     return null;
