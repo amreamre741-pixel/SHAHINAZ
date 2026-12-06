@@ -1,5 +1,5 @@
 import React, { useEffect, useMemo, useRef, useState } from "react";
-import { Modal, ScrollView, StyleSheet, Text, TouchableOpacity, View } from "react-native";
+import { Animated, Modal, Platform, ScrollView, StyleSheet, Text, TouchableOpacity, Vibration, View } from "react-native";
 import { LinearGradient } from "expo-linear-gradient";
 import ClubCrest from "./ClubCrest";
 import { getClubOvr } from "../engine/gameEngine";
@@ -87,6 +87,27 @@ export default function LiveMatchModal({
   const [subbedInIds, setSubbedInIds] = useState<string[]>([]);
   const [penaltiesWinnerId, setPenaltiesWinnerId] = useState<string | undefined>(undefined);
   const [finished, setFinished] = useState(false);
+  const [goalBanner, setGoalBanner] = useState<string | null>(null);
+  const [attackSide, setAttackSide] = useState<"home" | "away" | "mid">("mid");
+  const [radarWidth, setRadarWidth] = useState(280);
+  const ballPos = useRef(new Animated.ValueXY({ x: 132, y: 48 })).current;
+
+  const moveBall = (xRatio: number, yRatio: number, duration = 240) => {
+    const px = Math.max(8, Math.min(radarWidth - 20, xRatio * radarWidth - 7));
+    const py = Math.max(8, Math.min(92, yRatio * 106 - 7));
+    Animated.timing(ballPos, {
+      toValue: { x: px, y: py },
+      duration,
+      useNativeDriver: true,
+    }).start();
+  };
+
+  const triggerVibe = (pattern: number | number[]) => {
+    if (Platform.OS === "web") return;
+    try {
+      Vibration.vibrate(pattern);
+    } catch {}
+  };
 
   const stateRef = useRef({
     minute: 0,
@@ -130,6 +151,9 @@ export default function LiveMatchModal({
     setSubbedInIds([]);
     setPenaltiesWinnerId(undefined);
     setFinished(false);
+    setGoalBanner(null);
+    setAttackSide("mid");
+    moveBall(0.5, 0.5, 100);
     setEvents([
       {
         minute: 0,
@@ -159,7 +183,7 @@ export default function LiveMatchModal({
   const benchCandidates = useMemo(() => {
     if (!userClub) return [];
     const sorted = userClub.players
-      .filter((p) => p.position !== "GK" && p.injuredDays === 0 && !subbedInIds.includes(p.id))
+      .filter((p) => p.position !== "GK" && p.injuredDays === 0 && !p.onLoanTo && !subbedInIds.includes(p.id))
       .sort((a, b) => b.ovr - a.ovr);
     return sorted.slice(Math.min(6, Math.max(0, sorted.length - 6)));
   }, [userClub, subbedInIds]);
@@ -230,6 +254,11 @@ export default function LiveMatchModal({
       cur.homeGoals += 1;
       cur.homeShots += 1;
       cur.goals.push({ minute: nextMin, playerName: scorer.name, isHome: true });
+      setAttackSide("home");
+      moveBall(0.05, 0.5, 200);
+      setGoalBanner(`⚽ هدف! ${scorer.name} (${homeClub.shortName})`);
+      setTimeout(() => setGoalBanner(null), 1300);
+      triggerVibe([0, 70, 45, 130]);
       newEvents.push({
         minute: nextMin,
         type: "goal",
@@ -241,6 +270,11 @@ export default function LiveMatchModal({
       cur.awayGoals += 1;
       cur.awayShots += 1;
       cur.goals.push({ minute: nextMin, playerName: scorer.name, isHome: false });
+      setAttackSide("away");
+      moveBall(0.95, 0.5, 200);
+      setGoalBanner(`⚽ هدف! ${scorer.name} (${awayClub.shortName})`);
+      setTimeout(() => setGoalBanner(null), 1300);
+      triggerVibe([0, 70, 45, 130]);
       newEvents.push({
         minute: nextMin,
         type: "goal",
@@ -255,6 +289,9 @@ export default function LiveMatchModal({
       const gk = defClub.players.find((p) => p.position === "GK");
       if (homeChance) cur.homeShots += 1;
       else cur.awayShots += 1;
+      setAttackSide(homeChance ? "home" : "away");
+      moveBall(homeChance ? 0.14 : 0.86, 0.25 + Math.random() * 0.5, 200);
+      triggerVibe(28);
       newEvents.push({
         minute: nextMin,
         type: Math.random() < 0.5 ? "save" : "chance",
@@ -272,6 +309,14 @@ export default function LiveMatchModal({
         type: "card",
         text: `🟨 بطاقة صفراء على ${p?.name || "لاعب"} (${cClub.nameAr})`,
       });
+    } else if (nextMin % 2 === 0) {
+      const homePush = Math.random() < cur.homePoss / 100;
+      setAttackSide(homePush ? "home" : "away");
+      moveBall(
+        homePush ? 0.25 + Math.random() * 0.3 : 0.45 + Math.random() * 0.3,
+        0.18 + Math.random() * 0.64,
+        240
+      );
     }
 
     if (nextMin >= 90) {
@@ -408,6 +453,82 @@ export default function LiveMatchModal({
             <Text style={styles.statTxt}>تسديدات: {awayShots} - {homeShots}</Text>
             <Text style={styles.statTxt}>استحواذ: {100 - homePoss}% - {homePoss}%</Text>
           </View>
+
+          {/* 2D Live Animated Pitch Radar */}
+          <LinearGradient
+            colors={["#0F5132", "#157347", "#0F5132"]}
+            start={{ x: 0, y: 0 }}
+            end={{ x: 1, y: 0 }}
+            style={styles.radarPitch}
+            onLayout={(e) => setRadarWidth(e.nativeEvent.layout.width)}
+          >
+            {/* Pitch markings */}
+            <View style={styles.radarCenterLine} />
+            <View style={styles.radarCenterCircle} />
+            <View style={styles.radarBoxLeft} />
+            <View style={styles.radarBoxRight} />
+
+            {/* Away dots (left side attacking right) */}
+            {[
+              { x: attackSide === "away" ? 0.14 : 0.08, y: 0.5 },
+              { x: attackSide === "away" ? 0.34 : 0.22, y: 0.24 },
+              { x: attackSide === "away" ? 0.34 : 0.22, y: 0.76 },
+              { x: attackSide === "away" ? 0.62 : 0.44, y: 0.34 },
+              { x: attackSide === "away" ? 0.78 : 0.56, y: 0.64 },
+            ].map((pt, i) => (
+              <View
+                key={`a_${i}`}
+                style={[
+                  styles.radarDot,
+                  {
+                    left: `${pt.x * 100}%`,
+                    top: `${pt.y * 100}%`,
+                    backgroundColor: awayClub.primaryColor,
+                    borderColor: "#FFFFFF",
+                  },
+                ]}
+              />
+            ))}
+
+            {/* Home dots (right side attacking left) */}
+            {[
+              { x: attackSide === "home" ? 0.86 : 0.92, y: 0.5 },
+              { x: attackSide === "home" ? 0.66 : 0.78, y: 0.24 },
+              { x: attackSide === "home" ? 0.66 : 0.78, y: 0.76 },
+              { x: attackSide === "home" ? 0.38 : 0.56, y: 0.34 },
+              { x: attackSide === "home" ? 0.22 : 0.44, y: 0.64 },
+            ].map((pt, i) => (
+              <View
+                key={`h_${i}`}
+                style={[
+                  styles.radarDot,
+                  {
+                    left: `${pt.x * 100}%`,
+                    top: `${pt.y * 100}%`,
+                    backgroundColor: homeClub.primaryColor,
+                    borderColor: "#F5C451",
+                  },
+                ]}
+              />
+            ))}
+
+            {/* Animated Ball */}
+            <Animated.View
+              style={[
+                styles.radarBall,
+                { transform: ballPos.getTranslateTransform() },
+              ]}
+            >
+              <Text style={styles.radarBallEmoji}>⚽</Text>
+            </Animated.View>
+
+            {/* Goal Celebration Flash */}
+            {goalBanner && (
+              <View style={styles.goalFlashOverlay}>
+                <Text style={styles.goalFlashText}>{goalBanner}</Text>
+              </View>
+            )}
+          </LinearGradient>
 
           {/* Live Mentality Controls */}
           {!finished && (
@@ -684,4 +805,82 @@ const styles = StyleSheet.create({
     alignItems: "center",
   },
   cancelText: { color: "#94A3B8", fontWeight: "800", fontSize: 11.5 },
+  radarPitch: {
+    height: 106,
+    borderRadius: 14,
+    borderWidth: 1.5,
+    borderColor: "rgba(255,255,255,0.28)",
+    overflow: "hidden",
+    position: "relative",
+  },
+  radarCenterLine: {
+    position: "absolute",
+    top: 0,
+    bottom: 0,
+    left: "50%",
+    width: 1.2,
+    backgroundColor: "rgba(255,255,255,0.28)",
+  },
+  radarCenterCircle: {
+    position: "absolute",
+    top: "50%",
+    left: "50%",
+    width: 34,
+    height: 34,
+    marginLeft: -17,
+    marginTop: -17,
+    borderRadius: 17,
+    borderWidth: 1.2,
+    borderColor: "rgba(255,255,255,0.28)",
+  },
+  radarBoxLeft: {
+    position: "absolute",
+    left: 0,
+    top: "22%",
+    height: "56%",
+    width: 26,
+    borderWidth: 1.2,
+    borderLeftWidth: 0,
+    borderColor: "rgba(255,255,255,0.28)",
+  },
+  radarBoxRight: {
+    position: "absolute",
+    right: 0,
+    top: "22%",
+    height: "56%",
+    width: 26,
+    borderWidth: 1.2,
+    borderRightWidth: 0,
+    borderColor: "rgba(255,255,255,0.28)",
+  },
+  radarDot: {
+    position: "absolute",
+    width: 11,
+    height: 11,
+    marginLeft: -5.5,
+    marginTop: -5.5,
+    borderRadius: 6,
+    borderWidth: 1.4,
+  },
+  radarBall: {
+    position: "absolute",
+    width: 15,
+    height: 15,
+    alignItems: "center",
+    justifyContent: "center",
+  },
+  radarBallEmoji: { fontSize: 12 },
+  goalFlashOverlay: {
+    ...StyleSheet.absoluteFillObject,
+    backgroundColor: "rgba(245,196,81,0.88)",
+    alignItems: "center",
+    justifyContent: "center",
+    paddingHorizontal: 10,
+  },
+  goalFlashText: {
+    color: "#090B10",
+    fontWeight: "900",
+    fontSize: 16,
+    textAlign: "center",
+  },
 });

@@ -1,0 +1,422 @@
+import React from "react";
+import { Modal, ScrollView, StyleSheet, Text, TouchableOpacity, View } from "react-native";
+import { LinearGradient } from "expo-linear-gradient";
+import PlayerAvatar from "./PlayerAvatar";
+import { formatMoneyM } from "../engine/gameEngine";
+import type { Club, Player } from "../types/game";
+
+interface PlayerCardModalProps {
+  player: Player | null;
+  club?: Club;
+  isUserPlayer?: boolean;
+  onClose: () => void;
+  onPraise?: (playerId: string) => void;
+  onRenew?: (playerId: string) => void;
+  onLoan?: (playerId: string) => void;
+}
+
+function hashSeed(s: string): number {
+  let h = 1337;
+  for (let i = 0; i < s.length; i++) h = (h * 31 + s.charCodeAt(i)) >>> 0;
+  return h;
+}
+
+function clampStat(v: number): number {
+  return Math.max(38, Math.min(99, Math.round(v)));
+}
+
+function computeAttributes(pl: Player) {
+  const h = hashSeed(pl.name);
+  const jitter = (shift: number) => ((h >> shift) % 9) - 4;
+  const o = pl.ovr;
+  const ageSpeedMod = pl.age <= 24 ? 3 : pl.age >= 33 ? -6 : 0;
+
+  if (pl.position === "GK") {
+    return [
+      { key: "DIV", label: "ارتماء", val: clampStat(o + 2 + jitter(1)) },
+      { key: "HAN", label: "إمساك", val: clampStat(o + 1 + jitter(3)) },
+      { key: "KIC", label: "ركل", val: clampStat(o - 3 + jitter(5)) },
+      { key: "REF", label: "ردة فعل", val: clampStat(o + 3 + jitter(7)) },
+      { key: "SPD", label: "سرعة", val: clampStat(52 + jitter(9)) },
+      { key: "POS", label: "تمركز", val: clampStat(o + 1 + jitter(11)) },
+    ];
+  }
+  if (pl.position === "FWD") {
+    return [
+      { key: "PAC", label: "السرعة", val: clampStat(o + 2 + ageSpeedMod + jitter(1)) },
+      { key: "SHO", label: "التسديد", val: clampStat(o + 3 + jitter(3)) },
+      { key: "PAS", label: "التمرير", val: clampStat(o - 5 + jitter(5)) },
+      { key: "DRI", label: "المراوغة", val: clampStat(o + 1 + jitter(7)) },
+      { key: "DEF", label: "الدفاع", val: clampStat(o - 34 + jitter(9)) },
+      { key: "PHY", label: "البدنية", val: clampStat(o - 6 + jitter(11)) },
+    ];
+  }
+  if (pl.position === "MID") {
+    return [
+      { key: "PAC", label: "السرعة", val: clampStat(o - 2 + ageSpeedMod + jitter(1)) },
+      { key: "SHO", label: "التسديد", val: clampStat(o - 4 + jitter(3)) },
+      { key: "PAS", label: "التمرير", val: clampStat(o + 4 + jitter(5)) },
+      { key: "DRI", label: "المراوغة", val: clampStat(o + 2 + jitter(7)) },
+      { key: "DEF", label: "الدفاع", val: clampStat(o - 9 + jitter(9)) },
+      { key: "PHY", label: "البدنية", val: clampStat(o - 3 + jitter(11)) },
+    ];
+  }
+  return [
+    { key: "PAC", label: "السرعة", val: clampStat(o - 4 + ageSpeedMod + jitter(1)) },
+    { key: "SHO", label: "التسديد", val: clampStat(o - 24 + jitter(3)) },
+    { key: "PAS", label: "التمرير", val: clampStat(o - 6 + jitter(5)) },
+    { key: "DRI", label: "المراوغة", val: clampStat(o - 11 + jitter(7)) },
+    { key: "DEF", label: "الدفاع", val: clampStat(o + 4 + jitter(9)) },
+    { key: "PHY", label: "البدنية", val: clampStat(o + 3 + jitter(11)) },
+  ];
+}
+
+function getCardTier(ovr: number): {
+  label: string;
+  colors: [string, string, string];
+  border: string;
+  text: string;
+} {
+  if (ovr >= 90) {
+    return {
+      label: "👑 ICON · أسطورة عالمية",
+      colors: ["#1E3A8A", "#0F172A", "#92400E"],
+      border: "#F5C451",
+      text: "#FDE68A",
+    };
+  }
+  if (ovr >= 85) {
+    return {
+      label: "✨ GOLD RARE · نجم سوبر",
+      colors: ["#78350F", "#451A03", "#1E1B18"],
+      border: "#F5C451",
+      text: "#FEF08A",
+    };
+  }
+  if (ovr >= 80) {
+    return {
+      label: "⚡ GOLD · لاعب أساسي",
+      colors: ["#422006", "#1C1917", "#0F172A"],
+      border: "#D97706",
+      text: "#FDE68A",
+    };
+  }
+  if (ovr >= 75) {
+    return {
+      label: "🥈 SILVER · موهبة صاعدة",
+      colors: ["#334155", "#1E293B", "#0F172A"],
+      border: "#94A3B8",
+      text: "#E2E8F0",
+    };
+  }
+  return {
+    label: "🥉 BRONZE · لاعب شاب",
+    colors: ["#431407", "#1C1917", "#0F172A"],
+    border: "#B45309",
+    text: "#FDBA74",
+  };
+}
+
+export function getMoraleInfo(morale?: number): { emoji: string; label: string; color: string } {
+  const m = typeof morale === "number" ? morale : 78;
+  if (m >= 85) return { emoji: "🔥", label: "متألق", color: "#34D399" };
+  if (m >= 65) return { emoji: "🙂", label: "سعيد", color: "#38BDF8" };
+  if (m >= 45) return { emoji: "😐", label: "عادي", color: "#F59E0B" };
+  return { emoji: "😠", label: "غاضب", color: "#F43F5E" };
+}
+
+export default function PlayerCardModal({
+  player,
+  club,
+  isUserPlayer = false,
+  onClose,
+  onPraise,
+  onRenew,
+  onLoan,
+}: PlayerCardModalProps) {
+  if (!player) return null;
+  const tier = getCardTier(player.ovr);
+  const attrs = computeAttributes(player);
+  const morale = getMoraleInfo(player.morale);
+  const moraleVal = typeof player.morale === "number" ? player.morale : 78;
+  const yearsLeft = typeof player.contractYears === "number" ? player.contractYears : 2;
+
+  return (
+    <Modal visible={Boolean(player)} transparent animationType="fade" onRequestClose={onClose}>
+      <View style={styles.overlay}>
+        <ScrollView contentContainerStyle={styles.scrollCenter} showsVerticalScrollIndicator={false}>
+          <LinearGradient
+            colors={tier.colors}
+            style={[styles.card, { borderColor: tier.border }]}
+          >
+            {/* Tier Pill & Close */}
+            <View style={styles.topBar}>
+              <TouchableOpacity onPress={onClose} style={styles.closeBtn}>
+                <Text style={styles.closeText}>✕</Text>
+              </TouchableOpacity>
+              <View style={[styles.tierPill, { borderColor: tier.border }]}>
+                <Text style={[styles.tierText, { color: tier.text }]}>{tier.label}</Text>
+              </View>
+            </View>
+
+            {/* Hero FUT Top: OVR/POS + Large Avatar */}
+            <View style={styles.heroRow}>
+              <View style={styles.ovrStack}>
+                <Text style={[styles.bigOvr, { color: tier.text }]}>{player.ovr}</Text>
+                <Text style={styles.bigPos}>{player.position}</Text>
+                {player.potential && player.potential > player.ovr && (
+                  <View style={styles.potBadge}>
+                    <Text style={styles.potText}>⭐ {player.potential}</Text>
+                  </View>
+                )}
+              </View>
+              <PlayerAvatar
+                name={player.name}
+                nationality={player.nationality}
+                ovr={player.ovr}
+                jerseyColor={club?.primaryColor || "#1D4ED8"}
+                jerseyAccent={club?.accentColor || "#F5C451"}
+                size={96}
+              />
+            </View>
+
+            {/* Name & Bio */}
+            <Text style={styles.playerName}>{player.name}</Text>
+            <Text style={styles.playerBio}>
+              {club ? `${club.nameAr} · ` : ""}
+              {player.nationality} · {player.age} سنة
+            </Text>
+
+            {/* Morale & Contract Strip */}
+            <View style={styles.pillsRow}>
+              <View style={[styles.infoPill, { borderColor: morale.color }]}>
+                <Text style={[styles.infoPillText, { color: morale.color }]}>
+                  {morale.emoji} {morale.label} ({moraleVal}%)
+                </Text>
+              </View>
+              {player.onLoanTo ? (
+                <View style={[styles.infoPill, { borderColor: "#38BDF8" }]}>
+                  <Text style={[styles.infoPillText, { color: "#7DD3FC" }]}>
+                    ✈️ معار: {player.onLoanTo}
+                  </Text>
+                </View>
+              ) : (
+                <View style={[styles.infoPill, { borderColor: yearsLeft <= 1 ? "#F59E0B" : "rgba(255,255,255,0.2)" }]}>
+                  <Text style={styles.infoPillText}>
+                    📝 عقد: {yearsLeft} {yearsLeft === 1 ? "سنة" : "سنوات"}
+                  </Text>
+                </View>
+              )}
+            </View>
+
+            {/* 6 FUT Attributes Grid */}
+            <View style={styles.attrsGrid}>
+              {attrs.map((a) => {
+                const barColor =
+                  a.val >= 85 ? "#34D399" : a.val >= 75 ? "#F5C451" : a.val >= 65 ? "#38BDF8" : "#94A3B8";
+                return (
+                  <View key={a.key} style={styles.attrBox}>
+                    <View style={styles.attrTop}>
+                      <Text style={[styles.attrVal, { color: barColor }]}>{a.val}</Text>
+                      <Text style={styles.attrLabel}>
+                        {a.label} ({a.key})
+                      </Text>
+                    </View>
+                    <View style={styles.barTrack}>
+                      <View style={[styles.barFill, { width: `${a.val}%`, backgroundColor: barColor }]} />
+                    </View>
+                  </View>
+                );
+              })}
+            </View>
+
+            {/* Season Stats & Financials */}
+            <View style={styles.statsRow}>
+              <View style={styles.statItem}>
+                <Text style={styles.statVal}>⚽ {player.goals}</Text>
+                <Text style={styles.statLbl}>أهداف</Text>
+              </View>
+              <View style={styles.statItem}>
+                <Text style={styles.statVal}>🎯 {player.assists}</Text>
+                <Text style={styles.statLbl}>صناعة</Text>
+              </View>
+              <View style={styles.statItem}>
+                <Text style={styles.statVal}>{formatMoneyM(player.valueM)}</Text>
+                <Text style={styles.statLbl}>القيمة</Text>
+              </View>
+              <View style={styles.statItem}>
+                <Text style={styles.statVal}>€{player.wageK}K</Text>
+                <Text style={styles.statLbl}>أسبوعي</Text>
+              </View>
+            </View>
+
+            {/* Quick President Actions (for user players) */}
+            {isUserPlayer && !player.onLoanTo && (
+              <View style={styles.actionsRow}>
+                {onPraise && (
+                  <TouchableOpacity
+                    onPress={() => onPraise(player.id)}
+                    style={[styles.actBtn, { backgroundColor: "rgba(52,211,153,0.2)", borderColor: "#34D399" }]}
+                  >
+                    <Text style={[styles.actTxt, { color: "#6EE7B7" }]}>💬 تحفيز اللاعب</Text>
+                  </TouchableOpacity>
+                )}
+                {onRenew && (
+                  <TouchableOpacity
+                    onPress={() => onRenew(player.id)}
+                    style={[styles.actBtn, { backgroundColor: "rgba(245,196,81,0.2)", borderColor: "#F5C451" }]}
+                  >
+                    <Text style={[styles.actTxt, { color: "#FDE68A" }]}>📝 تجديد +3س</Text>
+                  </TouchableOpacity>
+                )}
+                {onLoan && player.age <= 23 && (
+                  <TouchableOpacity
+                    onPress={() => onLoan(player.id)}
+                    style={[styles.actBtn, { backgroundColor: "rgba(56,189,248,0.2)", borderColor: "#38BDF8" }]}
+                  >
+                    <Text style={[styles.actTxt, { color: "#7DD3FC" }]}>✈️ إعارة</Text>
+                  </TouchableOpacity>
+                )}
+              </View>
+            )}
+          </LinearGradient>
+        </ScrollView>
+      </View>
+    </Modal>
+  );
+}
+
+const styles = StyleSheet.create({
+  overlay: {
+    flex: 1,
+    backgroundColor: "rgba(3,7,18,0.86)",
+    justifyContent: "center",
+    padding: 16,
+  },
+  scrollCenter: {
+    flexGrow: 1,
+    justifyContent: "center",
+    alignItems: "center",
+  },
+  card: {
+    width: "100%",
+    maxWidth: 360,
+    borderRadius: 24,
+    padding: 16,
+    borderWidth: 2,
+    gap: 10,
+  },
+  topBar: {
+    flexDirection: "row",
+    justifyContent: "space-between",
+    alignItems: "center",
+  },
+  closeBtn: {
+    width: 30,
+    height: 30,
+    borderRadius: 15,
+    backgroundColor: "rgba(15,23,42,0.75)",
+    alignItems: "center",
+    justifyContent: "center",
+  },
+  closeText: { color: "#CBD5E1", fontWeight: "900", fontSize: 13 },
+  tierPill: {
+    borderWidth: 1,
+    borderRadius: 999,
+    paddingHorizontal: 10,
+    paddingVertical: 3,
+    backgroundColor: "rgba(15,23,42,0.65)",
+  },
+  tierText: { fontWeight: "900", fontSize: 10.5 },
+  heroRow: {
+    flexDirection: "row",
+    alignItems: "center",
+    justifyContent: "center",
+    gap: 22,
+    marginTop: 4,
+  },
+  ovrStack: {
+    alignItems: "center",
+  },
+  bigOvr: { fontSize: 42, fontWeight: "900", lineHeight: 46 },
+  bigPos: { color: "#FFFFFF", fontSize: 15, fontWeight: "900", letterSpacing: 1 },
+  potBadge: {
+    marginTop: 4,
+    backgroundColor: "rgba(52,211,153,0.2)",
+    borderRadius: 8,
+    paddingHorizontal: 7,
+    paddingVertical: 2,
+  },
+  potText: { color: "#6EE7B7", fontWeight: "900", fontSize: 11 },
+  playerName: {
+    color: "#FFFFFF",
+    fontSize: 20,
+    fontWeight: "900",
+    textAlign: "center",
+  },
+  playerBio: {
+    color: "#CBD5E1",
+    fontSize: 12,
+    fontWeight: "700",
+    textAlign: "center",
+    marginTop: -4,
+  },
+  pillsRow: {
+    flexDirection: "row",
+    justifyContent: "center",
+    flexWrap: "wrap",
+    gap: 8,
+  },
+  infoPill: {
+    borderWidth: 1,
+    borderRadius: 999,
+    paddingHorizontal: 10,
+    paddingVertical: 4,
+    backgroundColor: "rgba(15,23,42,0.7)",
+  },
+  infoPillText: { color: "#E2E8F0", fontWeight: "800", fontSize: 11 },
+  attrsGrid: {
+    flexDirection: "row",
+    flexWrap: "wrap",
+    justifyContent: "space-between",
+    rowGap: 8,
+    backgroundColor: "rgba(7,11,20,0.65)",
+    borderRadius: 16,
+    padding: 11,
+  },
+  attrBox: { width: "48%", gap: 4 },
+  attrTop: { flexDirection: "row", justifyContent: "space-between", alignItems: "center" },
+  attrVal: { fontWeight: "900", fontSize: 13.5 },
+  attrLabel: { color: "#CBD5E1", fontWeight: "700", fontSize: 10 },
+  barTrack: {
+    height: 5,
+    borderRadius: 99,
+    backgroundColor: "rgba(148,163,184,0.2)",
+    overflow: "hidden",
+  },
+  barFill: { height: "100%", borderRadius: 99 },
+  statsRow: {
+    flexDirection: "row",
+    justifyContent: "space-between",
+    backgroundColor: "rgba(15,23,42,0.7)",
+    borderRadius: 14,
+    paddingVertical: 9,
+    paddingHorizontal: 8,
+  },
+  statItem: { flex: 1, alignItems: "center", gap: 2 },
+  statVal: { color: "#FFFFFF", fontWeight: "900", fontSize: 12.5 },
+  statLbl: { color: "#94A3B8", fontWeight: "700", fontSize: 9.5 },
+  actionsRow: {
+    flexDirection: "row",
+    gap: 7,
+    marginTop: 2,
+  },
+  actBtn: {
+    flex: 1,
+    borderWidth: 1,
+    borderRadius: 11,
+    paddingVertical: 9,
+    alignItems: "center",
+  },
+  actTxt: { fontWeight: "900", fontSize: 11 },
+});

@@ -1,6 +1,8 @@
 import React, { useState } from "react";
 import { ScrollView, StyleSheet, Text, TouchableOpacity, View } from "react-native";
 import PitchView from "../components/PitchView";
+import PlayerAvatar from "../components/PlayerAvatar";
+import PlayerCardModal, { getMoraleInfo } from "../components/PlayerCardModal";
 import { getMaxScoutSlots, SCOUT_REGIONS } from "../data/scoutingRegions";
 import { autoPickStartingXI, formatMoneyM, getWeeklyWagesM } from "../engine/gameEngine";
 import { t } from "../i18n";
@@ -26,6 +28,7 @@ interface SquadScreenProps {
   onAutoPickXI: () => void;
   onRenewContract: (playerId: string) => void;
   onLoanPlayer: (playerId: string) => void;
+  onPraisePlayer: (playerId: string) => void;
 }
 
 const FORMATIONS: TacticalFormation[] = ["4-3-3", "4-2-3-1", "3-5-2", "4-4-2", "5-3-2"];
@@ -63,11 +66,16 @@ export default function SquadScreen({
   onAutoPickXI,
   onRenewContract,
   onLoanPlayer,
+  onPraisePlayer,
 }: SquadScreenProps) {
   const [subTab, setSubTab] = useState<"first" | "academy">("first");
   const [filter, setFilter] = useState<"ALL" | PlayerPosition>("ALL");
   const [showPitch, setShowPitch] = useState(true);
+  const [selectedPlayerId, setSelectedPlayerId] = useState<string | null>(null);
   const club = career.clubs.find((c) => c.id === career.userClubId)!;
+  const selectedPlayer = selectedPlayerId
+    ? club.players.find((p) => p.id === selectedPlayerId) || null
+    : null;
   const tactics: ClubTactics = career.tactics || { formation: "4-3-3", mentality: "balanced" };
   const startingXIIds =
     Array.isArray(career.startingXIIds) && career.startingXIIds.length > 0
@@ -87,6 +95,7 @@ export default function SquadScreen({
     .sort((a, b) => b.ovr - a.ovr);
 
   return (
+    <>
     <ScrollView contentContainerStyle={styles.scroll} showsVerticalScrollIndicator={false}>
       {/* Top 2-Tab Switcher: First Team vs Youth Academy & Scouting */}
       <View style={styles.topTabs}>
@@ -199,7 +208,7 @@ export default function SquadScreen({
             <Text style={styles.summaryMeta}>
               الرواتب: {formatMoneyM(getWeeklyWagesM(club))}/أسبوع
             </Text>
-            <Text style={styles.summaryTitle}>قائمة الفريق ({club.players.length} لاعباً)</Text>
+            <Text style={styles.summaryTitle}>🃏 اضغط أي لاعب لبطاقته ({club.players.length})</Text>
           </View>
 
           <View style={styles.filterRow}>
@@ -223,6 +232,7 @@ export default function SquadScreen({
               const yearsLeft = typeof pl.contractYears === "number" ? pl.contractYears : 2;
               const isExpiring = !pl.onLoanTo && yearsLeft <= 1;
               const canLoan = !pl.onLoanTo && pl.age <= 23;
+              const morale = getMoraleInfo(pl.morale);
               return (
                 <View
                   key={pl.id}
@@ -250,43 +260,60 @@ export default function SquadScreen({
                     )}
                   </View>
 
-                  <View style={{ flex: 1, alignItems: "flex-end", marginHorizontal: 10 }}>
-                    <View style={styles.nameLine}>
-                      {pl.injuredDays > 0 && <Text style={styles.injTag}>🏥 {pl.injuredDays}ي</Text>}
-                      {pl.onLoanTo ? (
-                        <View style={styles.loanBadge}>
-                          <Text style={styles.loanBadgeText}>✈️ معار: {pl.onLoanTo}</Text>
-                        </View>
-                      ) : (
-                        <View style={[styles.contractPill, isExpiring && styles.contractPillWarn]}>
-                          <Text style={[styles.contractPillText, isExpiring && styles.contractPillWarnText]}>
-                            📝 {yearsLeft} {yearsLeft === 1 ? "سنة" : "سنوات"}
-                          </Text>
-                        </View>
-                      )}
-                      {pl.potential && pl.potential > pl.ovr && (
-                        <View style={styles.potMiniBadge}>
-                          <Text style={styles.potMiniText}>🌱⭐{pl.potential}</Text>
-                        </View>
-                      )}
-                      <Text style={styles.playerName}>{pl.name}</Text>
+                  <TouchableOpacity
+                    activeOpacity={0.8}
+                    onPress={() => setSelectedPlayerId(pl.id)}
+                    style={{ flex: 1, flexDirection: "row", alignItems: "center" }}
+                  >
+                    <View style={{ flex: 1, alignItems: "flex-end", marginHorizontal: 8 }}>
+                      <View style={styles.nameLine}>
+                        <Text style={{ fontSize: 11 }}>{morale.emoji}</Text>
+                        {pl.injuredDays > 0 && <Text style={styles.injTag}>🏥 {pl.injuredDays}ي</Text>}
+                        {pl.onLoanTo ? (
+                          <View style={styles.loanBadge}>
+                            <Text style={styles.loanBadgeText}>✈️ معار: {pl.onLoanTo}</Text>
+                          </View>
+                        ) : (
+                          <View style={[styles.contractPill, isExpiring && styles.contractPillWarn]}>
+                            <Text style={[styles.contractPillText, isExpiring && styles.contractPillWarnText]}>
+                              📝 {yearsLeft} {yearsLeft === 1 ? "سنة" : "سنوات"}
+                            </Text>
+                          </View>
+                        )}
+                        {pl.potential && pl.potential > pl.ovr && (
+                          <View style={styles.potMiniBadge}>
+                            <Text style={styles.potMiniText}>🌱⭐{pl.potential}</Text>
+                          </View>
+                        )}
+                        <Text style={styles.playerName}>{pl.name}</Text>
+                      </View>
+                      <View style={styles.metaRow}>
+                        <Text style={styles.statChip}>🎯 {pl.assists}</Text>
+                        <Text style={styles.statChip}>⚽ {pl.goals}</Text>
+                        <Text style={styles.wageChip}>€{pl.wageK}K</Text>
+                        <Text style={styles.playerMeta}>
+                          {pl.nationality} · {pl.age} سنة
+                        </Text>
+                      </View>
                     </View>
-                    <View style={styles.metaRow}>
-                      <Text style={styles.statChip}>🎯 {pl.assists}</Text>
-                      <Text style={styles.statChip}>⚽ {pl.goals}</Text>
-                      <Text style={styles.wageChip}>€{pl.wageK}K</Text>
-                      <Text style={styles.playerMeta}>
-                        {pl.nationality} · {pl.age} سنة
-                      </Text>
-                    </View>
-                  </View>
 
-                  <View style={styles.ovrCol}>
-                    <View style={[styles.posBadge, { backgroundColor: POS_COLORS[pl.position] }]}>
-                      <Text style={styles.posText}>{pl.position}</Text>
+                    <View style={styles.ovrCol}>
+                      <PlayerAvatar
+                        name={pl.name}
+                        nationality={pl.nationality}
+                        ovr={pl.ovr}
+                        jerseyColor={club.primaryColor}
+                        jerseyAccent={club.accentColor}
+                        size={38}
+                      />
+                      <View style={{ flexDirection: "row", alignItems: "center", gap: 3 }}>
+                        <View style={[styles.posBadge, { backgroundColor: POS_COLORS[pl.position] }]}>
+                          <Text style={styles.posText}>{pl.position}</Text>
+                        </View>
+                        <Text style={[styles.ovrNum, { fontSize: 13 }]}>{pl.ovr}</Text>
+                      </View>
                     </View>
-                    <Text style={styles.ovrNum}>{pl.ovr}</Text>
-                  </View>
+                  </TouchableOpacity>
                 </View>
               );
             })}
@@ -433,6 +460,19 @@ export default function SquadScreen({
         </>
       )}
     </ScrollView>
+    <PlayerCardModal
+      player={selectedPlayer}
+      club={club}
+      isUserPlayer
+      onClose={() => setSelectedPlayerId(null)}
+      onPraise={(id) => onPraisePlayer(id)}
+      onRenew={(id) => onRenewContract(id)}
+      onLoan={(id) => {
+        onLoanPlayer(id);
+        setSelectedPlayerId(null);
+      }}
+    />
+    </>
   );
 }
 

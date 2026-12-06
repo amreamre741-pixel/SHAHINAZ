@@ -10,6 +10,7 @@ import {
   getAllClubMap,
   getClubOvr,
   getPresidentRank,
+  getSquadMorale,
   getWeeklyWagesM,
 } from "../engine/gameEngine";
 import { t } from "../i18n";
@@ -23,6 +24,10 @@ interface DashboardScreenProps {
   onRespondOffer: (offerId: string, action: "accept" | "counter" | "reject") => void;
   onResolveDecision: (optionId: string) => void;
   onCommitLiveMatch: (result: LiveMatchResultPayload) => void;
+  onResolvePress: (optionId: string) => void;
+  onAcceptJobOffer: () => void;
+  onDeclineJobOffer: () => void;
+  onTeamTalk: (style: "pep" | "bonus") => void;
 }
 
 export default function DashboardScreen({
@@ -33,6 +38,10 @@ export default function DashboardScreen({
   onRespondOffer,
   onResolveDecision,
   onCommitLiveMatch,
+  onResolvePress,
+  onAcceptJobOffer,
+  onDeclineJobOffer,
+  onTeamTalk,
 }: DashboardScreenProps) {
   const [bigMatchOpen, setBigMatchOpen] = useState(false);
   const [liveOpen, setLiveOpen] = useState(false);
@@ -41,9 +50,11 @@ export default function DashboardScreen({
   const clubMap = getAllClubMap(career);
   const rank = career.table.findIndex((r) => r.clubId === club.id) + 1;
   const myRow = career.table.find((r) => r.clubId === club.id);
-  const ovr = getClubOvr(club);
+  const ovr = getClubOvr(club, career.startingXIIds);
   const wages = getWeeklyWagesM(club);
   const fans = career.fanHappiness ?? 78;
+  const board = career.boardConfidence ?? 78;
+  const morale = getSquadMorale(club);
   const presRank = getPresidentRank(career);
 
   const nextMatch = career.fixtures
@@ -122,15 +133,33 @@ export default function DashboardScreen({
             </Text>
           </View>
           <View style={styles.statBox}>
-            <Text style={styles.statLabel}>الجماهير</Text>
-            <Text style={[styles.statVal, { color: fans >= 70 ? "#34D399" : fans >= 45 ? "#FACC15" : "#F87171" }]}>
-              ❤️ {fans}%
+            <Text style={styles.statLabel}>الجماهير / المجلس</Text>
+            <Text style={[styles.statVal, { color: board >= 70 ? "#34D399" : board >= 45 ? "#FACC15" : "#F87171" }]}>
+              ❤️{fans}% · 🏛️{board}%
             </Text>
           </View>
           <View style={styles.statBox}>
             <Text style={styles.statLabel}>قوة / رواتب</Text>
             <Text style={styles.statVal}>{ovr} · {formatMoneyM(wages)}</Text>
           </View>
+        </View>
+
+        {/* Dressing Room Morale & Team Talk Strip */}
+        <View style={styles.dressingBar}>
+          <View style={styles.dressingBtns}>
+            <TouchableOpacity onPress={() => onTeamTalk("bonus")} style={styles.bonusTalkBtn}>
+              <Text style={styles.bonusTalkText}>💰 مكافأة €2M</Text>
+            </TouchableOpacity>
+            <TouchableOpacity onPress={() => onTeamTalk("pep")} style={styles.pepTalkBtn}>
+              <Text style={styles.pepTalkText}>🗣️ خطاب تحفيزي</Text>
+            </TouchableOpacity>
+          </View>
+          <Text style={styles.moraleLabel}>
+            🔥 غرفة الملابس:{" "}
+            <Text style={{ color: morale >= 80 ? "#34D399" : morale >= 60 ? "#F5C451" : "#F43F5E" }}>
+              {morale}%
+            </Text>
+          </Text>
         </View>
       </LinearGradient>
 
@@ -166,6 +195,44 @@ export default function DashboardScreen({
           </View>
         )}
       </View>
+
+      {/* Giant Club Job Offer Card */}
+      {career.pendingJobOffer && (
+        <View style={styles.jobOfferCard}>
+          <Text style={styles.jobOfferTitle}>
+            📩 عرض رئاسة تاريخي: {career.pendingJobOffer.flag} {career.pendingJobOffer.clubNameAr}!
+          </Text>
+          <Text style={styles.decDesc}>{career.pendingJobOffer.messageAr}</Text>
+          <View style={{ flexDirection: "row", gap: 8, marginTop: 6 }}>
+            <TouchableOpacity onPress={onDeclineJobOffer} style={styles.jobDeclineBtn}>
+              <Text style={styles.jobDeclineText}>❤️ رفض والبقاء (+5% ولاء)</Text>
+            </TouchableOpacity>
+            <TouchableOpacity onPress={onAcceptJobOffer} style={styles.jobAcceptBtn}>
+              <Text style={styles.jobAcceptText}>👑 قبول الرئاسة!</Text>
+            </TouchableOpacity>
+          </View>
+        </View>
+      )}
+
+      {/* Press Conference Card */}
+      {career.pendingPressConference && (
+        <View style={styles.pressCard}>
+          <Text style={styles.pressTitle}>{career.pendingPressConference.contextAr}</Text>
+          <Text style={styles.decDesc}>{career.pendingPressConference.questionAr}</Text>
+          <View style={{ gap: 7, marginTop: 6 }}>
+            {career.pendingPressConference.options.map((opt) => (
+              <TouchableOpacity
+                key={opt.id}
+                activeOpacity={0.85}
+                onPress={() => onResolvePress(opt.id)}
+                style={styles.pressBtn}
+              >
+                <Text style={styles.decBtnText}>{opt.label}</Text>
+              </TouchableOpacity>
+            ))}
+          </View>
+        </View>
+      )}
 
       {/* Interactive President Decision Card */}
       {career.pendingDecision && (
@@ -519,4 +586,79 @@ const styles = StyleSheet.create({
   goalLine: { color: "#E2E8F0", fontWeight: "700", fontSize: 12, textAlign: "right" },
   modalCloseBtn: { backgroundColor: "#F5C451", borderRadius: 12, paddingVertical: 11, alignItems: "center" },
   modalCloseText: { color: "#090B10", fontWeight: "900", fontSize: 14 },
+  dressingBar: {
+    flexDirection: "row",
+    alignItems: "center",
+    justifyContent: "space-between",
+    backgroundColor: "rgba(7,11,20,0.68)",
+    borderRadius: 11,
+    paddingHorizontal: 9,
+    paddingVertical: 7,
+    borderWidth: 1,
+    borderColor: "rgba(255,255,255,0.08)",
+  },
+  dressingBtns: { flexDirection: "row", gap: 6 },
+  pepTalkBtn: {
+    backgroundColor: "rgba(56,189,248,0.18)",
+    borderWidth: 1,
+    borderColor: "rgba(56,189,248,0.5)",
+    borderRadius: 8,
+    paddingHorizontal: 8,
+    paddingVertical: 4,
+  },
+  pepTalkText: { color: "#7DD3FC", fontWeight: "900", fontSize: 10 },
+  bonusTalkBtn: {
+    backgroundColor: "rgba(245,196,81,0.18)",
+    borderWidth: 1,
+    borderColor: "rgba(245,196,81,0.5)",
+    borderRadius: 8,
+    paddingHorizontal: 8,
+    paddingVertical: 4,
+  },
+  bonusTalkText: { color: "#FDE68A", fontWeight: "900", fontSize: 10 },
+  moraleLabel: { color: "#E2E8F0", fontWeight: "900", fontSize: 11 },
+  jobOfferCard: {
+    backgroundColor: "rgba(30,27,75,0.92)",
+    borderRadius: 16,
+    padding: 13,
+    borderWidth: 1.5,
+    borderColor: "#F5C451",
+    gap: 6,
+  },
+  jobOfferTitle: { color: "#FDE68A", fontWeight: "900", fontSize: 14, textAlign: "right" },
+  jobAcceptBtn: {
+    flex: 1,
+    backgroundColor: "#F5C451",
+    borderRadius: 10,
+    paddingVertical: 10,
+    alignItems: "center",
+  },
+  jobAcceptText: { color: "#090B10", fontWeight: "900", fontSize: 12 },
+  jobDeclineBtn: {
+    flex: 1,
+    backgroundColor: "rgba(244,63,94,0.16)",
+    borderWidth: 1,
+    borderColor: "rgba(244,63,94,0.5)",
+    borderRadius: 10,
+    paddingVertical: 10,
+    alignItems: "center",
+  },
+  jobDeclineText: { color: "#FDA4AF", fontWeight: "900", fontSize: 11 },
+  pressCard: {
+    backgroundColor: "rgba(15,23,42,0.95)",
+    borderRadius: 16,
+    padding: 13,
+    borderWidth: 1.5,
+    borderColor: "rgba(56,189,248,0.55)",
+    gap: 6,
+  },
+  pressTitle: { color: "#7DD3FC", fontWeight: "900", fontSize: 13.5, textAlign: "right" },
+  pressBtn: {
+    backgroundColor: "rgba(56,189,248,0.12)",
+    borderWidth: 1,
+    borderColor: "rgba(56,189,248,0.4)",
+    borderRadius: 10,
+    paddingVertical: 9,
+    paddingHorizontal: 10,
+  },
 });

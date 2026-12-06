@@ -24,12 +24,14 @@ import type {
   EuropeGroup,
   FacilityLevels,
   IncomingOffer,
+  JobOffer,
   LeagueId,
   LeagueRow,
   MatchFixture,
   NewsItem,
   Player,
   PresidentDecision,
+  PressConference,
   ScoutMission,
   ScoutRegionId,
   SeasonHistoryRecord,
@@ -525,13 +527,169 @@ function buildRandomDecision(club: Club, day: number): PresidentDecision {
   return templates[Math.floor(Math.random() * templates.length)];
 }
 
+function clampMorale(v: number): number {
+  return Math.max(20, Math.min(100, Math.round(v)));
+}
+
+export function getSquadMorale(club: Club): number {
+  const active = club.players.filter((p) => !p.onLoanTo);
+  if (!active.length) return 78;
+  const sum = active.reduce((s, p) => s + (typeof p.morale === "number" ? p.morale : 78), 0);
+  return Math.round(sum / active.length);
+}
+
 function assignInitialContracts(players: Player[]) {
   players.forEach((p, idx) => {
     if (typeof p.contractYears !== "number") {
       // Give a realistic spread (1..4 yrs) so a few contracts need renewal soon
       p.contractYears = (idx % 4) + 1;
     }
+    if (typeof p.morale !== "number") {
+      p.morale = 76 + (idx % 12);
+    }
   });
+}
+
+function buildPressConference(club: Club, day: number): PressConference {
+  const templates: PressConference[] = [
+    {
+      id: `pc_${day}_1`,
+      contextAr: "🎙️ المؤتمر الصحفي قبل الجولة القادمة",
+      questionAr: `الصحفي: "سيادة الرئيس، هل ${club.nameAr} قادر فعلاً على اكتساح جميع البطولات هذا الموسم أم أن الضغوط بدأت تؤثر؟"`,
+      options: [
+        {
+          id: "fiery",
+          tone: "fiery",
+          label: "🔥 تصريح ناري: سنكتسح الجميع ولا نخشى أحداً!",
+          moraleDelta: 6,
+          fansDelta: 4,
+          boardDelta: 1,
+          responseAr: "أشعل تصريحك حماس الجماهير وغرفة الملابس!",
+        },
+        {
+          id: "calm",
+          tone: "calm",
+          label: "🧠 هادئ: نركز على كل مباراة خطوة بخطوة",
+          moraleDelta: 3,
+          fansDelta: 1,
+          boardDelta: 3,
+          responseAr: "أثنى مجلس الإدارة على اتزانك وحكمتك الإعلامية.",
+        },
+        {
+          id: "humble",
+          tone: "humble",
+          label: "🤝 متواضع: الفضل للاعبين والجهاز الفني",
+          moraleDelta: 7,
+          fansDelta: 2,
+          boardDelta: 2,
+          responseAr: "شعر اللاعبون بتقدير كبير وارتفعت الروح المعنوية!",
+        },
+      ],
+    },
+    {
+      id: `pc_${day}_2`,
+      contextAr: "🎙️ سؤال ساخن حول سوق الانتقالات",
+      questionAr: `الصحفي: "الجماهير تتساءل عن صفقات جديدة في ${club.nameAr}.. هل ستفجرون الميركاتو قريباً؟"`,
+      options: [
+        {
+          id: "fiery",
+          tone: "fiery",
+          label: "🔥 نراقب أفضل نجوم العالم ولن نبخل على النادي!",
+          moraleDelta: 2,
+          fansDelta: 5,
+          boardDelta: 0,
+          responseAr: "اشتعلت منصات التواصل بتفاؤل الجماهير بصفقات كبرى!",
+        },
+        {
+          id: "calm",
+          tone: "calm",
+          label: "🧠 لدينا قائمة رائعة وثقتنا كاملة بنجومنا الحاليين",
+          moraleDelta: 8,
+          fansDelta: 1,
+          boardDelta: 3,
+          responseAr: "ازدادت ثقة اللاعبين بأنفسهم وارتفعت معنويات غرفة الملابس!",
+        },
+        {
+          id: "humble",
+          tone: "humble",
+          label: "🌱 نراهن على أكاديميتنا والمواهب الشابة",
+          moraleDelta: 4,
+          fansDelta: 2,
+          boardDelta: 4,
+          responseAr: "أشاد مجلس الإدارة برؤيتك المستدامة للمستقبل.",
+        },
+      ],
+    },
+    {
+      id: `pc_${day}_3`,
+      contextAr: "🎙️ حديث الإعلام عن المنافسين",
+      questionAr: `الصحفي: "بعض المنافسين صرّحوا أنهم سيتفوقون على ${club.nameAr} هذا الموسم.. ما ردك؟"`,
+      options: [
+        {
+          id: "fiery",
+          tone: "fiery",
+          label: "🔥 الرد سيكون في أرض الملعب وبالأهداف!",
+          moraleDelta: 7,
+          fansDelta: 4,
+          boardDelta: 2,
+          responseAr: "تصفيق حار في القاعة وحماس ناري بين اللاعبين!",
+        },
+        {
+          id: "calm",
+          tone: "calm",
+          label: "🧠 نحترم جميع الأندية ونترك الكلام للنتائج",
+          moraleDelta: 4,
+          fansDelta: 2,
+          boardDelta: 3,
+          responseAr: "رد دبلوماسي راقٍ نال إعجاب الإدارة والجماهير.",
+        },
+        {
+          id: "humble",
+          tone: "humble",
+          label: "🤝 المنافسة القوية تجعلنا أقوى وأكثر تركيزاً",
+          moraleDelta: 5,
+          fansDelta: 1,
+          boardDelta: 3,
+          responseAr: "زاد تركيز الفريق قبل المواجهات الحاسمة.",
+        },
+      ],
+    },
+  ];
+  return templates[Math.floor(Math.random() * templates.length)];
+}
+
+function buildGiantJobOffer(currentLeagueId: LeagueId, currentClubId: string, season: number): JobOffer | null {
+  const allCandidates: { leagueId: LeagueId; clubId: string }[] = [
+    { leagueId: "premier_league", clubId: "man_city" },
+    { leagueId: "premier_league", clubId: "arsenal" },
+    { leagueId: "premier_league", clubId: "liverpool" },
+    { leagueId: "la_liga", clubId: "real_madrid" },
+    { leagueId: "la_liga", clubId: "barcelona" },
+    { leagueId: "bundesliga", clubId: "bayern" },
+    { leagueId: "ligue_1", clubId: "psg" },
+    { leagueId: "serie_a", clubId: "inter" },
+    { leagueId: "serie_a", clubId: "ac_milan" },
+  ];
+  const candidates = allCandidates.filter((x) => x.clubId !== currentClubId && x.leagueId !== currentLeagueId);
+
+  if (!candidates.length) return null;
+  const pick = candidates[Math.floor(Math.random() * candidates.length)];
+  const meta = getLeagueMeta(pick.leagueId);
+  const leagueClubs = createClubsForLeague(pick.leagueId);
+  const target = leagueClubs.find((c) => c.id === pick.clubId);
+  if (!target) return null;
+
+  return {
+    id: `job_${season}_${target.id}`,
+    leagueId: pick.leagueId,
+    clubId: target.id,
+    clubNameAr: target.nameAr,
+    leagueNameAr: meta.nameAr,
+    flag: meta.flag,
+    budgetM: target.budgetM,
+    reputation: target.reputation,
+    messageAr: `مجلس إدارة ${target.nameAr} منبهر بنجاحاتك ويعرض عليك رئاسة النادي في ${meta.nameAr} بميزانية ${formatMoneyM(target.budgetM)}! (ستحتفظ بكل ألقابك وتاريخك الرئاسي)`,
+  };
 }
 
 function generateFreeAgents(
@@ -558,6 +716,7 @@ function generateFreeAgents(
     }
     p.id = `fa_${season}_${i}_${Math.random().toString(36).slice(2, 6)}`;
     p.contractYears = 0;
+    p.morale = 82;
     result.push(p);
   }
   return result.sort((a, b) => b.ovr - a.ovr);
@@ -605,6 +764,8 @@ export function createNewCareer(
     userClubId: userClub.id,
     presidentName,
     fanHappiness: 78,
+    boardConfidence: 78,
+    lastTeamTalkDay: -20,
     tactics: initialTactics,
     startingXIIds,
     clubs,
@@ -627,6 +788,8 @@ export function createNewCareer(
     coachMarket,
     incomingOffers: [],
     pendingDecision: null,
+    pendingPressConference: null,
+    pendingJobOffer: null,
     lastBigMatch: null,
     sponsor: {
       id: "sp_main",
@@ -903,6 +1066,11 @@ export function advanceCareerDays(
       if (!state.pendingDecision && d >= 14 && Math.random() < 0.24) {
         state.pendingDecision = buildRandomDecision(userClub, d);
       }
+
+      // Generate Press Conference periodically (~38% weekly chance if none pending)
+      if (!state.pendingPressConference && d >= 10 && Math.random() < 0.38) {
+        state.pendingPressConference = buildPressConference(userClub, d);
+      }
     }
 
     // Tick active Global Scouting Missions daily
@@ -1072,16 +1240,39 @@ export function advanceCareerDays(
         const myG = isHome ? res.homeGoals : res.awayGoals;
         const oppG = isHome ? res.awayGoals : res.homeGoals;
 
+        const xiSet = new Set(state.startingXIIds || []);
         if (myG > oppG) {
           const fanGain = myG - oppG >= 3 ? 2 : 1;
           state.fanHappiness = clampFans(state.fanHappiness + fanGain);
+          state.boardConfidence = clampFans((state.boardConfidence ?? 78) + (myG - oppG >= 3 ? 3 : 2));
           state.careerWins = (state.careerWins || 0) + 1;
+          for (const pl of userClub.players) {
+            if (pl.onLoanTo) continue;
+            const curM = typeof pl.morale === "number" ? pl.morale : 78;
+            if (xiSet.has(pl.id)) {
+              pl.morale = clampMorale(curM + 3);
+            } else if (pl.ovr >= 80 && pl.injuredDays <= 0) {
+              pl.morale = clampMorale(curM - 2);
+            }
+          }
         } else if (myG < oppG) {
           const fanDrop = oppG - myG >= 3 ? 4 : 2;
           state.fanHappiness = clampFans(state.fanHappiness - fanDrop);
+          state.boardConfidence = clampFans((state.boardConfidence ?? 78) - (oppG - myG >= 3 ? 4 : 2));
           state.careerLosses = (state.careerLosses || 0) + 1;
+          for (const pl of userClub.players) {
+            if (pl.onLoanTo) continue;
+            const curM = typeof pl.morale === "number" ? pl.morale : 78;
+            pl.morale = clampMorale(curM - (xiSet.has(pl.id) ? 3 : 2));
+          }
         } else {
           state.careerDraws = (state.careerDraws || 0) + 1;
+          for (const pl of userClub.players) {
+            if (pl.onLoanTo) continue;
+            if (!xiSet.has(pl.id) && pl.ovr >= 81 && pl.injuredDays <= 0) {
+              pl.morale = clampMorale((typeof pl.morale === "number" ? pl.morale : 78) - 2);
+            }
+          }
         }
         state.careerGoalsFor = (state.careerGoalsFor || 0) + myG;
 
@@ -1790,7 +1981,14 @@ export function startNextSeason(prev: CareerState): CareerState {
   state.cwcWinnerId = null;
   state.incomingOffers = [];
   state.pendingDecision = null;
+  state.pendingPressConference = null;
+  state.lastTeamTalkDay = -20;
   state.lastBigMatch = null;
+  if ((state.boardConfidence ?? 78) >= 70) {
+    state.pendingJobOffer = buildGiantJobOffer(state.leagueId || "la_liga", state.userClubId, state.season);
+  } else {
+    state.pendingJobOffer = null;
+  }
 
   const usedNames = new Set(state.clubs.flatMap((c) => c.players.map((p) => p.name)));
   const retiredUserNames: string[] = [];
@@ -2504,6 +2702,166 @@ export function signFreeAgent(
   };
 }
 
+export function resolvePressConference(
+  prev: CareerState,
+  optionId: string
+): { state: CareerState; message: string } {
+  if (!prev.pendingPressConference) return { state: prev, message: "" };
+  const state: CareerState = JSON.parse(JSON.stringify(prev));
+  const club = state.clubs.find((c) => c.id === state.userClubId);
+  const opt = state.pendingPressConference?.options.find((o) => o.id === optionId);
+  if (!opt || !club) return { state: prev, message: "" };
+
+  state.fanHappiness = clampFans((state.fanHappiness ?? 78) + opt.fansDelta);
+  state.boardConfidence = clampFans((state.boardConfidence ?? 78) + opt.boardDelta);
+  for (const pl of club.players) {
+    if (!pl.onLoanTo) {
+      pl.morale = clampMorale((typeof pl.morale === "number" ? pl.morale : 78) + opt.moraleDelta);
+    }
+  }
+  state.news.unshift({
+    id: `pc_res_${Date.now()}`,
+    day: state.dayOfSeason,
+    dateLabel: formatSeasonDate(state.season, state.dayOfSeason),
+    title: `🎙️ تصريح الرئيس في المؤتمر الصحفي`,
+    body: opt.responseAr,
+    type: "season",
+  });
+  state.pendingPressConference = null;
+  return { state, message: opt.responseAr };
+}
+
+export function acceptJobOffer(prev: CareerState): { state: CareerState; message: string } {
+  if (!prev.pendingJobOffer) return { state: prev, message: "" };
+  const offer = prev.pendingJobOffer;
+  const fresh = createNewCareer(offer.leagueId, offer.clubId, prev.presidentName);
+  // Carry over president's legacy, trophies, and history!
+  fresh.season = prev.season;
+  fresh.trophiesLeague = prev.trophiesLeague;
+  fresh.trophiesCup = prev.trophiesCup;
+  fresh.trophiesUcl = prev.trophiesUcl;
+  fresh.trophiesUel = prev.trophiesUel;
+  fresh.trophiesSuperCup = prev.trophiesSuperCup;
+  fresh.trophiesEuroSuper = prev.trophiesEuroSuper;
+  fresh.trophiesCwc = prev.trophiesCwc;
+  fresh.ballonDorHistory = [...(prev.ballonDorHistory || [])];
+  fresh.seasonHistory = [...(prev.seasonHistory || [])];
+  fresh.clubLegends = [...(prev.clubLegends || [])];
+  fresh.biggestWin = prev.biggestWin;
+  fresh.careerWins = prev.careerWins;
+  fresh.careerDraws = prev.careerDraws;
+  fresh.careerLosses = prev.careerLosses;
+  fresh.careerGoalsFor = prev.careerGoalsFor;
+  fresh.boardConfidence = 84;
+  fresh.fanHappiness = 85;
+  fresh.news.unshift({
+    id: `job_acc_${Date.now()}`,
+    day: 1,
+    dateLabel: formatSeasonDate(fresh.season, 1),
+    title: `👑 انتقال تاريخي! أنت الآن رئيس ${offer.clubNameAr}`,
+    body: `قبلت عرض ${offer.clubNameAr} في ${offer.leagueNameAr} مع الاحتفاظ بجميع ألقابك وتاريخك الرئاسي!`,
+    type: "season",
+  });
+  return {
+    state: fresh,
+    message: `🎉 مبروك! تولّيت رئاسة ${offer.clubNameAr} (${offer.leagueNameAr}) مع الحفاظ على سجل ألقابك الكامل!`,
+  };
+}
+
+export function declineJobOffer(prev: CareerState): { state: CareerState; message: string } {
+  if (!prev.pendingJobOffer) return { state: prev, message: "" };
+  const state: CareerState = JSON.parse(JSON.stringify(prev));
+  const club = state.clubs.find((c) => c.id === state.userClubId);
+  const declinedName = state.pendingJobOffer!.clubNameAr;
+  state.pendingJobOffer = null;
+  state.fanHappiness = clampFans((state.fanHappiness ?? 78) + 5);
+  state.boardConfidence = clampFans((state.boardConfidence ?? 78) + 5);
+  state.news.unshift({
+    id: `job_dec_${Date.now()}`,
+    day: state.dayOfSeason,
+    dateLabel: formatSeasonDate(state.season, state.dayOfSeason),
+    title: `❤️ وفاء تاريخي لنادي ${club?.nameAr || ""}`,
+    body: `رفضت عرض ${declinedName} وقررت البقاء؛ الجماهير ومجلس الإدارة يحتفلون بولائك!`,
+    type: "season",
+  });
+  return {
+    state,
+    message: `❤️ رفضت عرض ${declinedName}! ارتفعت سعادة الجماهير وثقة المجلس +5%.`,
+  };
+}
+
+export function holdTeamTalk(
+  prev: CareerState,
+  style: "pep" | "bonus"
+): { state: CareerState; error?: string; message?: string } {
+  const state: CareerState = JSON.parse(JSON.stringify(prev));
+  const club = state.clubs.find((c) => c.id === state.userClubId);
+  if (!club) return { state: prev, error: "النادي غير موجود" };
+
+  if (style === "pep") {
+    const lastDay = typeof state.lastTeamTalkDay === "number" ? state.lastTeamTalkDay : -20;
+    const diff = state.dayOfSeason - lastDay;
+    if (diff >= 0 && diff < 14) {
+      return {
+        state: prev,
+        error: `الخطاب التحفيزي متاح مرة كل 14 يوماً (متبقي ${14 - diff} يوم).`,
+      };
+    }
+    state.lastTeamTalkDay = state.dayOfSeason;
+    for (const pl of club.players) {
+      if (!pl.onLoanTo) {
+        pl.morale = clampMorale((typeof pl.morale === "number" ? pl.morale : 78) + 8);
+      }
+    }
+    state.news.unshift({
+      id: `talk_${Date.now()}`,
+      day: state.dayOfSeason,
+      dateLabel: formatSeasonDate(state.season, state.dayOfSeason),
+      title: `🗣️ خطاب ناري في غرفة الملابس`,
+      body: `أشعل الرئيس حماس لاعبي ${club.nameAr} قبل المواجهات القادمة (+8% معنويات)!`,
+      type: "season",
+    });
+    return { state, message: "🗣️ خطاب رائع! ارتفعت معنويات جميع اللاعبين +8%!" };
+  }
+
+  // Bonus €2M
+  if (club.budgetM < 2) {
+    return { state: prev, error: "الميزانية لا تكفي لمكافأة €2M!" };
+  }
+  club.budgetM = Math.round((club.budgetM - 2) * 100) / 100;
+  state.totalExpenseM = Math.round((state.totalExpenseM + 2) * 100) / 100;
+  for (const pl of club.players) {
+    if (!pl.onLoanTo) {
+      pl.morale = clampMorale((typeof pl.morale === "number" ? pl.morale : 78) + 16);
+    }
+  }
+  state.fanHappiness = clampFans((state.fanHappiness ?? 78) + 2);
+  state.news.unshift({
+    id: `bonus_${Date.now()}`,
+    day: state.dayOfSeason,
+    dateLabel: formatSeasonDate(state.season, state.dayOfSeason),
+    title: `💰 مكافأة تحفيزية للفريق (€2M)`,
+    body: `صرفت إدارة ${club.nameAr} مكافأة خاصة للاعبين وقفزت المعنويات إلى القمة (+16%)!`,
+    type: "finance",
+  });
+  return { state, message: "💰 تم صرف مكافأة €2M! قفزت معنويات الفريق +16%!" };
+}
+
+export function praisePlayer(
+  prev: CareerState,
+  playerId: string
+): { state: CareerState; message: string } {
+  const state: CareerState = JSON.parse(JSON.stringify(prev));
+  const club = state.clubs.find((c) => c.id === state.userClubId);
+  const pl = club?.players.find((p) => p.id === playerId);
+  if (!pl) return { state: prev, message: "" };
+  pl.morale = clampMorale((typeof pl.morale === "number" ? pl.morale : 78) + 12);
+  return {
+    state,
+    message: `💬 أشاد الرئيس بـ ${pl.name}! ارتفعت معنوياته إلى ${pl.morale}%.`,
+  };
+}
+
 export function commitLiveMatchResult(
   prev: CareerState,
   override: LiveMatchOverride
@@ -2522,6 +2880,8 @@ export async function loadCareerFromStorage(): Promise<CareerState | null> {
     if (parsed && parsed.userClubId && Array.isArray(parsed.clubs)) {
       if (!parsed.leagueId) parsed.leagueId = "la_liga";
       if (typeof parsed.fanHappiness !== "number") parsed.fanHappiness = 78;
+      if (typeof parsed.boardConfidence !== "number") parsed.boardConfidence = 78;
+      if (typeof parsed.lastTeamTalkDay !== "number") parsed.lastTeamTalkDay = -20;
       if (!parsed.tactics) parsed.tactics = { formation: "4-3-3", mentality: "balanced" };
       if (!Array.isArray(parsed.europeClubs)) parsed.europeClubs = [];
       if (!Array.isArray(parsed.uclGroups)) parsed.uclGroups = [];
@@ -2530,6 +2890,8 @@ export async function loadCareerFromStorage(): Promise<CareerState | null> {
       if (typeof parsed.cwcRound !== "number") parsed.cwcRound = 1;
       if (!Array.isArray(parsed.incomingOffers)) parsed.incomingOffers = [];
       if (parsed.pendingDecision === undefined) parsed.pendingDecision = null;
+      if (parsed.pendingPressConference === undefined) parsed.pendingPressConference = null;
+      if (parsed.pendingJobOffer === undefined) parsed.pendingJobOffer = null;
       if (parsed.lastBigMatch === undefined) parsed.lastBigMatch = null;
       if (typeof parsed.trophiesUcl !== "number") parsed.trophiesUcl = 0;
       if (typeof parsed.trophiesUel !== "number") parsed.trophiesUel = 0;

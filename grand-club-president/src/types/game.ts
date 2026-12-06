@@ -40,6 +40,7 @@ export interface Player {
   isYouthProduct?: boolean;
   contractYears?: number; // remaining seasons on contract (1..5)
   onLoanTo?: string; // club name if currently loaned out
+  morale?: number; // 0..100 dressing room morale
 }
 
 export type ScoutRegionId =
@@ -279,6 +280,35 @@ export interface LiveMatchEvent {
   isUser?: boolean;
 }
 
+export interface PressConferenceOption {
+  id: string;
+  label: string;
+  tone: "fiery" | "calm" | "humble";
+  moraleDelta: number;
+  fansDelta: number;
+  boardDelta: number;
+  responseAr: string;
+}
+
+export interface PressConference {
+  id: string;
+  questionAr: string;
+  contextAr: string;
+  options: PressConferenceOption[];
+}
+
+export interface JobOffer {
+  id: string;
+  leagueId: LeagueId;
+  clubId: string;
+  clubNameAr: string;
+  leagueNameAr: string;
+  flag: string;
+  budgetM: number;
+  reputation: number;
+  messageAr: string;
+}
+
 export interface CareerState {
   version: number;
   leagueId: LeagueId;
@@ -287,6 +317,8 @@ export interface CareerState {
   userClubId: string;
   presidentName: string;
   fanHappiness: number; // 0..100
+  boardConfidence: number; // 0..100
+  lastTeamTalkDay?: number;
   tactics: ClubTactics;
   startingXIIds: string[];
   freeAgents: Player[];
@@ -309,6 +341,8 @@ export interface CareerState {
   coachMarket: Coach[];
   incomingOffers: IncomingOffer[];
   pendingDecision: PresidentDecision | null;
+  pendingPressConference: PressConference | null;
+  pendingJobOffer: JobOffer | null;
   lastBigMatch: BigMatchReport | null;
   sponsor: SponsorContract;
   news: NewsItem[];

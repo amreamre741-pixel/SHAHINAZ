@@ -20,18 +20,23 @@ import TransfersScreen from "./src/screens/TransfersScreen";
 import FacilitiesScreen from "./src/screens/FacilitiesScreen";
 import LeagueScreen from "./src/screens/LeagueScreen";
 import {
+  acceptJobOffer,
   advanceCareerDays,
   autoPickUserStartingXI,
   buyPlayerFromMarket,
   commitLiveMatchResult,
   createNewCareer,
+  declineJobOffer,
   hireCoachFromMarket,
+  holdTeamTalk,
   loadCareerFromStorage,
   loanOutPlayer,
   negotiateGlobalPlayer,
+  praisePlayer,
   promoteYouthProspect,
   renewPlayerContract,
   resolvePresidentDecision,
+  resolvePressConference,
   respondToIncomingOffer,
   saveCareerToStorage,
   sellPlayerFromSquad,
@@ -224,6 +229,44 @@ export default function App() {
     }
   };
 
+  const handleResolvePress = (optionId: string) => {
+    if (!career) return;
+    const res = resolvePressConference(career, optionId);
+    commitCareer(res.state);
+    if (res.message) Alert.alert("🎙️ المؤتمر الصحفي", res.message);
+  };
+
+  const handleAcceptJobOffer = () => {
+    if (!career) return;
+    const res = acceptJobOffer(career);
+    commitCareer(res.state);
+    if (res.message) Alert.alert("👑 انتقال تاريخي!", res.message);
+  };
+
+  const handleDeclineJobOffer = () => {
+    if (!career) return;
+    const res = declineJobOffer(career);
+    commitCareer(res.state);
+    if (res.message) Alert.alert("❤️ وفاء النادي", res.message);
+  };
+
+  const handleTeamTalk = (style: "pep" | "bonus") => {
+    if (!career) return;
+    const res = holdTeamTalk(career, style);
+    if (res.error) Alert.alert("تنبيه", res.error);
+    else {
+      commitCareer(res.state);
+      if (res.message) Alert.alert("🔥 غرفة الملابس", res.message);
+    }
+  };
+
+  const handlePraisePlayer = (playerId: string) => {
+    if (!career) return;
+    const res = praisePlayer(career, playerId);
+    commitCareer(res.state);
+    if (res.message) Alert.alert("💬 تحفيز اللاعب", res.message);
+  };
+
   const handlePickLocale = (loc: SupportedLocale) => {
     setLocale(loc);
     setLocaleState(loc);
@@ -268,6 +311,10 @@ export default function App() {
                 onRespondOffer={handleRespondOffer}
                 onResolveDecision={handleResolveDecision}
                 onCommitLiveMatch={handleCommitLiveMatch}
+                onResolvePress={handleResolvePress}
+                onAcceptJobOffer={handleAcceptJobOffer}
+                onDeclineJobOffer={handleDeclineJobOffer}
+                onTeamTalk={handleTeamTalk}
               />
             )}
             {activeTab === "squad" && (
@@ -286,6 +333,7 @@ export default function App() {
                 onAutoPickXI={handleAutoPickXI}
                 onRenewContract={handleRenewContract}
                 onLoanPlayer={handleLoanPlayer}
+                onPraisePlayer={handlePraisePlayer}
               />
             )}
             {activeTab === "transfers" && (
