@@ -230,6 +230,38 @@ export interface SponsorContract {
   seasonsLeft: number;
 }
 
+export interface SeasonHistoryRecord {
+  season: number;
+  leaguePos: number;
+  points: number;
+  won: number;
+  drawn: number;
+  lost: number;
+  gf: number;
+  ga: number;
+  trophiesWon: string[];
+  topScorerName: string;
+  topScorerGoals: number;
+}
+
+export interface ClubLegendRecord {
+  playerName: string;
+  position: PlayerPosition;
+  nationality: string;
+  careerGoals: number;
+  careerAssists: number;
+  peakOvr: number;
+  seasonsPlayed: number;
+}
+
+export interface BiggestWinRecord {
+  season: number;
+  competitionLabel: string;
+  opponentName: string;
+  userGoals: number;
+  opponentGoals: number;
+}
+
 export interface CareerState {
   version: number;
   leagueId: LeagueId;
@@ -272,6 +304,13 @@ export interface CareerState {
   ballonDorHistory: BallonDorRecord[];
   youthAcademy: YouthProspect[];
   activeScoutMissions: ScoutMission[];
+  seasonHistory: SeasonHistoryRecord[];
+  clubLegends: ClubLegendRecord[];
+  biggestWin: BiggestWinRecord | null;
+  careerWins: number;
+  careerDraws: number;
+  careerLosses: number;
+  careerGoalsFor: number;
   seasonFinished: boolean;
 }
 

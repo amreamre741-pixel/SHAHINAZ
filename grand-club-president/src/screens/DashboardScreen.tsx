@@ -8,6 +8,7 @@ import {
   formatSeasonDate,
   getAllClubMap,
   getClubOvr,
+  getPresidentRank,
   getWeeklyWagesM,
 } from "../engine/gameEngine";
 import { t } from "../i18n";
@@ -39,6 +40,7 @@ export default function DashboardScreen({
   const ovr = getClubOvr(club);
   const wages = getWeeklyWagesM(club);
   const fans = career.fanHappiness ?? 78;
+  const presRank = getPresidentRank(career);
 
   const nextMatch = career.fixtures
     .filter((f) => !f.played && (f.homeId === club.id || f.awayId === club.id))
@@ -76,7 +78,23 @@ export default function DashboardScreen({
             size={62}
           />
           <View style={{ flex: 1, alignItems: "flex-end", marginRight: 12 }}>
-            <Text style={styles.clubName}>{club.nameAr}</Text>
+            <View style={{ flexDirection: "row", alignItems: "center", gap: 6 }}>
+              <View
+                style={{
+                  borderWidth: 1,
+                  borderColor: presRank.badgeColor,
+                  backgroundColor: "rgba(15,23,42,0.85)",
+                  borderRadius: 999,
+                  paddingHorizontal: 8,
+                  paddingVertical: 2,
+                }}
+              >
+                <Text style={{ color: presRank.badgeColor, fontSize: 10, fontWeight: "900" }}>
+                  {presRank.titleAr}
+                </Text>
+              </View>
+              <Text style={styles.clubName}>{club.nameAr}</Text>
+            </View>
             <Text style={styles.clubMeta}>
               🏟️ {club.stadiumNameAr} · 👔 {club.coach.name}
             </Text>

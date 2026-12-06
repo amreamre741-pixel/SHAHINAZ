@@ -15,8 +15,10 @@ import type {
   BallonDorRecord,
   BigMatchGoalEvent,
   BigMatchReport,
+  BiggestWinRecord,
   CareerState,
   Club,
+  ClubLegendRecord,
   EuropeGroup,
   FacilityLevels,
   IncomingOffer,
@@ -28,6 +30,7 @@ import type {
   PresidentDecision,
   ScoutMission,
   ScoutRegionId,
+  SeasonHistoryRecord,
   YouthProspect,
 } from "../types/game";
 
@@ -531,6 +534,13 @@ export function createNewCareer(
     ballonDorHistory: [],
     youthAcademy: generateInitialYouthAcademy(userClub.facilities.youth),
     activeScoutMissions: [],
+    seasonHistory: [],
+    clubLegends: [],
+    biggestWin: null,
+    careerWins: 0,
+    careerDraws: 0,
+    careerLosses: 0,
+    careerGoalsFor: 0,
     seasonFinished: false,
   };
 }
@@ -853,8 +863,16 @@ export function advanceCareerDays(prev: CareerState, days: number): CareerState 
         const myG = isHome ? res.homeGoals : res.awayGoals;
         const oppG = isHome ? res.awayGoals : res.homeGoals;
 
-        if (myG > oppG) state.fanHappiness = clampFans(state.fanHappiness + 2);
-        else if (myG < oppG) state.fanHappiness = clampFans(state.fanHappiness - 3);
+        if (myG > oppG) {
+          state.fanHappiness = clampFans(state.fanHappiness + 2);
+          state.careerWins = (state.careerWins || 0) + 1;
+        } else if (myG < oppG) {
+          state.fanHappiness = clampFans(state.fanHappiness - 3);
+          state.careerLosses = (state.careerLosses || 0) + 1;
+        } else {
+          state.careerDraws = (state.careerDraws || 0) + 1;
+        }
+        state.careerGoalsFor = (state.careerGoalsFor || 0) + myG;
 
         if (isHome) {
           const attendanceRate = Math.min(0.99, 0.65 + (state.fanHappiness / 100) * 0.34);
@@ -868,6 +886,22 @@ export function advanceCareerDays(prev: CareerState, days: number): CareerState 
         const compName =
           fx.roundLabel ||
           (fx.competition === "league" ? `${meta.shortAr} ج${fx.round}` : meta.cupNameAr);
+
+        if (myG > oppG) {
+          const margin = myG - oppG;
+          const prevBest = state.biggestWin;
+          const prevMargin = prevBest ? prevBest.userGoals - prevBest.opponentGoals : -1;
+          if (!prevBest || margin > prevMargin || (margin === prevMargin && myG > prevBest.userGoals)) {
+            const bw: BiggestWinRecord = {
+              season: state.season,
+              competitionLabel: compName,
+              opponentName: opp.nameAr,
+              userGoals: myG,
+              opponentGoals: oppG,
+            };
+            state.biggestWin = bw;
+          }
+        }
 
         // Save Big Match Report for European, Super Cup, CWC, Cup SF/Final, or top-reputation clashes
         const isBigMatch =
@@ -1105,6 +1139,59 @@ export function advanceCareerDays(prev: CareerState, days: number): CareerState 
           d
         );
       }
+
+      // Record Season History & merge Club Legends
+      const userRow = state.table.find((r) => r.clubId === userClub.id);
+      const trophiesWon: string[] = [];
+      if (pos === 1) trophiesWon.push("🏆 الدوري");
+      if (state.cupWinnerId === userClub.id) trophiesWon.push("🏅 الكأس");
+      if (state.uclWinnerId === userClub.id) trophiesWon.push("🌟 الأبطال");
+      if (state.uelWinnerId === userClub.id) trophiesWon.push("🟠 الأوروبي");
+      if (state.superCupWinnerId === userClub.id) trophiesWon.push("⚡ السوبر");
+      if (state.euroSuperWinnerId === userClub.id) trophiesWon.push("⚡ السوبر الأوروبي");
+      if (state.cwcWinnerId === userClub.id) trophiesWon.push("🌍 المونديال");
+
+      const topClubScorer = userClub.players.slice().sort((a, b) => b.goals - a.goals || b.ovr - a.ovr)[0];
+      const histRec: SeasonHistoryRecord = {
+        season: state.season,
+        leaguePos: pos,
+        points: userRow?.points ?? 0,
+        won: userRow?.won ?? 0,
+        drawn: userRow?.drawn ?? 0,
+        lost: userRow?.lost ?? 0,
+        gf: userRow?.gf ?? 0,
+        ga: userRow?.ga ?? 0,
+        trophiesWon,
+        topScorerName: topClubScorer?.name ?? "-",
+        topScorerGoals: topClubScorer?.goals ?? 0,
+      };
+      state.seasonHistory = [histRec, ...(state.seasonHistory || [])].slice(0, 20);
+
+      const legMap = new Map<string, ClubLegendRecord>();
+      for (const l of state.clubLegends || []) legMap.set(l.playerName, { ...l });
+      for (const pl of userClub.players) {
+        if (pl.goals === 0 && pl.assists === 0) continue;
+        const ex = legMap.get(pl.name);
+        if (ex) {
+          ex.careerGoals += pl.goals;
+          ex.careerAssists += pl.assists;
+          ex.peakOvr = Math.max(ex.peakOvr, pl.ovr);
+          ex.seasonsPlayed += 1;
+        } else {
+          legMap.set(pl.name, {
+            playerName: pl.name,
+            position: pl.position,
+            nationality: pl.nationality,
+            careerGoals: pl.goals,
+            careerAssists: pl.assists,
+            peakOvr: pl.ovr,
+            seasonsPlayed: 1,
+          });
+        }
+      }
+      state.clubLegends = Array.from(legMap.values())
+        .sort((a, b) => b.careerGoals - a.careerGoals || b.peakOvr - a.peakOvr)
+        .slice(0, 15);
 
       pushNews(
         pos === 1 ? `👑 ${userClub.nameAr} بطل ${meta.nameAr}!` : `🏁 نهاية موسم ${state.season}/${state.season + 1}`,
@@ -1603,6 +1690,103 @@ export async function saveCareerToStorage(state: CareerState): Promise<void> {
   } catch {}
 }
 
+export interface PresidentRankInfo {
+  score: number;
+  level: number;
+  titleAr: string;
+  nextTitleAr: string | null;
+  progressPct: number;
+  badgeColor: string;
+  totalTrophies: number;
+}
+
+const PRESIDENT_TIERS = [
+  { min: 0, title: "رئيس صاعد 🌱", color: "#94A3B8" },
+  { min: 60, title: "رئيس طموح ⭐", color: "#38BDF8" },
+  { min: 160, title: "رئيس ناجح 🔥", color: "#34D399" },
+  { min: 320, title: "رئيس ذهبي 🏅", color: "#F5C451" },
+  { min: 550, title: "رئيس تاريخي 👑", color: "#FB923C" },
+  { min: 850, title: "أسطورة كرة القدم 🐐", color: "#F43F5E" },
+];
+
+export function getPresidentRank(state: CareerState): PresidentRankInfo {
+  const totalTrophies =
+    (state.trophiesLeague || 0) +
+    (state.trophiesCup || 0) +
+    (state.trophiesUcl || 0) +
+    (state.trophiesUel || 0) +
+    (state.trophiesSuperCup || 0) +
+    (state.trophiesEuroSuper || 0) +
+    (state.trophiesCwc || 0);
+
+  const score =
+    (state.trophiesUcl || 0) * 140 +
+    (state.trophiesCwc || 0) * 130 +
+    (state.trophiesLeague || 0) * 95 +
+    (state.trophiesUel || 0) * 80 +
+    (state.trophiesCup || 0) * 55 +
+    (state.trophiesEuroSuper || 0) * 45 +
+    (state.trophiesSuperCup || 0) * 35 +
+    (state.careerWins || 0) * 3 +
+    Math.floor((state.careerGoalsFor || 0) * 0.4);
+
+  let tierIdx = 0;
+  for (let i = PRESIDENT_TIERS.length - 1; i >= 0; i--) {
+    if (score >= PRESIDENT_TIERS[i].min) {
+      tierIdx = i;
+      break;
+    }
+  }
+  const cur = PRESIDENT_TIERS[tierIdx];
+  const next = PRESIDENT_TIERS[tierIdx + 1] || null;
+  const progressPct = next
+    ? Math.min(100, Math.max(4, Math.round(((score - cur.min) / (next.min - cur.min)) * 100)))
+    : 100;
+
+  return {
+    score,
+    level: tierIdx + 1,
+    titleAr: cur.title,
+    nextTitleAr: next ? next.title : null,
+    progressPct,
+    badgeColor: cur.color,
+    totalTrophies,
+  };
+}
+
+export function getMergedClubLegends(state: CareerState): ClubLegendRecord[] {
+  const userClub = state.clubs.find((c) => c.id === state.userClubId);
+  const legMap = new Map<string, ClubLegendRecord>();
+  for (const l of state.clubLegends || []) legMap.set(l.playerName, { ...l });
+
+  // Merge ongoing season goals/assists if season hasn't been archived yet
+  if (userClub && !state.seasonFinished) {
+    for (const pl of userClub.players) {
+      if (pl.goals === 0 && pl.assists === 0) continue;
+      const ex = legMap.get(pl.name);
+      if (ex) {
+        ex.careerGoals += pl.goals;
+        ex.careerAssists += pl.assists;
+        ex.peakOvr = Math.max(ex.peakOvr, pl.ovr);
+      } else {
+        legMap.set(pl.name, {
+          playerName: pl.name,
+          position: pl.position,
+          nationality: pl.nationality,
+          careerGoals: pl.goals,
+          careerAssists: pl.assists,
+          peakOvr: pl.ovr,
+          seasonsPlayed: 1,
+        });
+      }
+    }
+  }
+
+  return Array.from(legMap.values())
+    .sort((a, b) => b.careerGoals - a.careerGoals || b.peakOvr - a.peakOvr)
+    .slice(0, 10);
+}
+
 export async function loadCareerFromStorage(): Promise<CareerState | null> {
   try {
     const raw = await AsyncStorage.getItem(SAVE_KEY);
@@ -1630,6 +1814,13 @@ export async function loadCareerFromStorage(): Promise<CareerState | null> {
         parsed.youthAcademy = generateInitialYouthAcademy(uClub?.facilities.youth ?? 5);
       }
       if (!Array.isArray(parsed.activeScoutMissions)) parsed.activeScoutMissions = [];
+      if (!Array.isArray(parsed.seasonHistory)) parsed.seasonHistory = [];
+      if (!Array.isArray(parsed.clubLegends)) parsed.clubLegends = [];
+      if (parsed.biggestWin === undefined) parsed.biggestWin = null;
+      if (typeof parsed.careerWins !== "number") parsed.careerWins = 0;
+      if (typeof parsed.careerDraws !== "number") parsed.careerDraws = 0;
+      if (typeof parsed.careerLosses !== "number") parsed.careerLosses = 0;
+      if (typeof parsed.careerGoalsFor !== "number") parsed.careerGoalsFor = 0;
       return parsed;
     }
     return null;

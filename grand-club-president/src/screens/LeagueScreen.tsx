@@ -2,7 +2,7 @@ import React, { useState } from "react";
 import { ScrollView, StyleSheet, Text, TouchableOpacity, View } from "react-native";
 import ClubCrest from "../components/ClubCrest";
 import { getLeagueMeta } from "../data/leagues";
-import { formatMoneyM, getAllClubMap } from "../engine/gameEngine";
+import { formatMoneyM, getAllClubMap, getMergedClubLegends, getPresidentRank } from "../engine/gameEngine";
 import type { CareerState, MatchFixture } from "../types/game";
 
 interface LeagueScreenProps {
@@ -15,6 +15,10 @@ export default function LeagueScreen({ career }: LeagueScreenProps) {
   const [subTab, setSubTab] = useState<LeagueSubTab>("league");
   const meta = getLeagueMeta(career.leagueId || "la_liga");
   const clubMap = getAllClubMap(career);
+  const presRank = getPresidentRank(career);
+  const clubLegends = getMergedClubLegends(career);
+  const totalGames = (career.careerWins || 0) + (career.careerDraws || 0) + (career.careerLosses || 0);
+  const winRate = totalGames > 0 ? Math.round(((career.careerWins || 0) / totalGames) * 100) : 0;
 
   const cupFixtures = career.fixtures
     .filter((f) => f.competition === "cup")
@@ -67,7 +71,7 @@ export default function LeagueScreen({ career }: LeagueScreenProps) {
       {/* 4 Competition Sub-Tabs */}
       <View style={styles.segRow}>
         {[
-          { id: "trophies" as const, label: "🏛️ الكؤوس" },
+          { id: "trophies" as const, label: "🏛️ الأساطير" },
           { id: "europe" as const, label: "🌟 أوروبا" },
           { id: "cups" as const, label: "🏅 الكأس" },
           { id: "league" as const, label: `${meta.flag} الدوري` },
@@ -235,9 +239,76 @@ export default function LeagueScreen({ career }: LeagueScreenProps) {
         </View>
       )}
 
-      {/* TAB 4: TROPHY CABINET + TOP SCORERS + BALLON D'OR */}
+      {/* TAB 4: HALL OF FAME, PRESIDENT RANK, TROPHY CABINET, LEGENDS & SEASON HISTORY */}
       {subTab === "trophies" && (
         <View style={{ gap: 10 }}>
+          {/* President Rank Prestige Card */}
+          <View style={styles.rankCard}>
+            <View style={styles.rankTop}>
+              <View style={[styles.scorePill, { borderColor: presRank.badgeColor }]}>
+                <Text style={[styles.scorePillText, { color: presRank.badgeColor }]}>
+                  {presRank.score} نقطة
+                </Text>
+              </View>
+              <View style={{ alignItems: "flex-end" }}>
+                <Text style={styles.rankSub}>رتبة الرئيس (المستوى {presRank.level}/6)</Text>
+                <Text style={[styles.rankTitle, { color: presRank.badgeColor }]}>
+                  {presRank.titleAr}
+                </Text>
+              </View>
+            </View>
+
+            <View style={styles.rankBarTrack}>
+              <View
+                style={[
+                  styles.rankBarFill,
+                  { width: `${presRank.progressPct}%`, backgroundColor: presRank.badgeColor },
+                ]}
+              />
+            </View>
+            <Text style={styles.rankNextTxt}>
+              {presRank.nextTitleAr
+                ? `التقدم نحو «${presRank.nextTitleAr}»: ${presRank.progressPct}%`
+                : "👑 بلغت أعلى رتبة تاريخية في كرة القدم!"}
+            </Text>
+
+            <View style={styles.careerStatsRow}>
+              <View style={styles.cStatBox}>
+                <Text style={styles.cStatVal}>{presRank.totalTrophies}</Text>
+                <Text style={styles.cStatLbl}>بطولات</Text>
+              </View>
+              <View style={styles.cStatBox}>
+                <Text style={[styles.cStatVal, { color: "#34D399" }]}>{winRate}%</Text>
+                <Text style={styles.cStatLbl}>نسبة الفوز</Text>
+              </View>
+              <View style={styles.cStatBox}>
+                <Text style={styles.cStatVal}>
+                  {career.careerWins || 0}-{career.careerDraws || 0}-{career.careerLosses || 0}
+                </Text>
+                <Text style={styles.cStatLbl}>ف - ت - خ</Text>
+              </View>
+              <View style={styles.cStatBox}>
+                <Text style={[styles.cStatVal, { color: "#38BDF8" }]}>
+                  {career.careerGoalsFor || 0}
+                </Text>
+                <Text style={styles.cStatLbl}>أهداف</Text>
+              </View>
+            </View>
+          </View>
+
+          {/* Biggest Win Record */}
+          {career.biggestWin && (
+            <View style={styles.recordBanner}>
+              <Text style={styles.recordTitle}>🔥 أكبر انتصار تاريخي في مسيرتك</Text>
+              <Text style={styles.recordVal}>
+                {clubMap.get(career.userClubId)?.nameAr} {career.biggestWin.userGoals} - {career.biggestWin.opponentGoals} {career.biggestWin.opponentName}
+              </Text>
+              <Text style={styles.recordMeta}>
+                {career.biggestWin.competitionLabel} · موسم {career.biggestWin.season}/{career.biggestWin.season + 1}
+              </Text>
+            </View>
+          )}
+
           <Text style={styles.secTitle}>🏛️ خزينة كؤوس الرئيس</Text>
           <View style={styles.trophyGrid}>
             {[
@@ -256,7 +327,61 @@ export default function LeagueScreen({ career }: LeagueScreenProps) {
             ))}
           </View>
 
-          <Text style={styles.secTitle}>⚽ هدّافو {meta.nameAr}</Text>
+          {/* All-Time Club Legends */}
+          <Text style={styles.secTitle}>🐐 الهدافون التاريخيون وأساطير النادي</Text>
+          <View style={styles.tableCard}>
+            {clubLegends.length === 0 ? (
+              <Text style={styles.emptyTxt}>ابدأ المباريات لتسجيل أسماء أساطير ناديك هنا ⚽</Text>
+            ) : (
+              clubLegends.map((lg, idx) => (
+                <View key={lg.playerName} style={[styles.tr, idx === 0 && styles.trUser]}>
+                  <Text style={[styles.tdPts, { width: 50, color: "#F5C451" }]}>{lg.careerGoals} ⚽</Text>
+                  <View style={{ flex: 1, alignItems: "flex-end", marginRight: 8 }}>
+                    <Text style={styles.clubTxt}>
+                      {idx === 0 ? "👑 " : ""}{lg.playerName}
+                    </Text>
+                    <Text style={{ color: "#94A3B8", fontSize: 10, fontWeight: "700" }}>
+                      {lg.position} · {lg.nationality} · أعلى تقييم {lg.peakOvr} · {lg.seasonsPlayed} موسم
+                    </Text>
+                  </View>
+                  <Text style={[styles.rankTxt, idx === 0 && { color: "#F5C451" }]}>{idx + 1}</Text>
+                </View>
+              ))
+            )}
+          </View>
+
+          {/* Season History Log */}
+          <Text style={styles.secTitle}>📜 سجل المواسم السابقة</Text>
+          {(!career.seasonHistory || career.seasonHistory.length === 0) ? (
+            <View style={styles.tableCard}>
+              <Text style={styles.emptyTxt}>يُسجّل أرشيف كل موسم تلقائياً عند نهايته 📜</Text>
+            </View>
+          ) : (
+            <View style={{ gap: 7 }}>
+              {career.seasonHistory.map((sh) => (
+                <View key={sh.season} style={styles.histCard}>
+                  <View style={styles.histTop}>
+                    <Text style={styles.histPts}>
+                      المركز #{sh.leaguePos} · {sh.points} نقطة
+                    </Text>
+                    <Text style={styles.histSeason}>
+                      📅 موسم {sh.season}/{sh.season + 1}
+                    </Text>
+                  </View>
+                  <Text style={styles.histMeta}>
+                    فوز {sh.won} · تعادل {sh.drawn} · خسارة {sh.lost} · أهداف {sh.gf}:{sh.ga} · هدّاف الفريق: {sh.topScorerName} ({sh.topScorerGoals})
+                  </Text>
+                  {sh.trophiesWon.length > 0 && (
+                    <Text style={styles.histTrophies}>
+                      الألقاب: {sh.trophiesWon.join(" · ")}
+                    </Text>
+                  )}
+                </View>
+              ))}
+            </View>
+          )}
+
+          <Text style={styles.secTitle}>⚽ هدّافو {meta.nameAr} (الموسم الحالي)</Text>
           <View style={styles.tableCard}>
             {topScorers.map(({ player, club }, idx) => (
               <View key={player.id} style={[styles.tr, club.id === career.userClubId && styles.trUser]}>
@@ -385,4 +510,63 @@ const styles = StyleSheet.create({
   trophyNum: { color: "#FDE68A", fontWeight: "900", fontSize: 18 },
   trophyLbl: { color: "#CBD5E1", fontWeight: "800", fontSize: 10, textAlign: "center" },
   emptyTxt: { color: "#94A3B8", fontWeight: "700", fontSize: 12, textAlign: "center", padding: 10 },
+  rankCard: {
+    backgroundColor: "rgba(20,30,52,0.96)",
+    borderRadius: 16,
+    padding: 13,
+    borderWidth: 1.5,
+    borderColor: "rgba(245,196,81,0.45)",
+    gap: 8,
+  },
+  rankTop: { flexDirection: "row", alignItems: "center", justifyContent: "space-between" },
+  rankSub: { color: "#94A3B8", fontWeight: "800", fontSize: 10.5 },
+  rankTitle: { fontWeight: "900", fontSize: 18, marginTop: 2 },
+  scorePill: {
+    backgroundColor: "rgba(15,23,42,0.9)",
+    borderWidth: 1.2,
+    borderRadius: 999,
+    paddingHorizontal: 11,
+    paddingVertical: 5,
+  },
+  scorePillText: { fontWeight: "900", fontSize: 11.5 },
+  rankBarTrack: { height: 7, borderRadius: 99, backgroundColor: "rgba(15,23,42,0.95)", overflow: "hidden" },
+  rankBarFill: { height: "100%", borderRadius: 99 },
+  rankNextTxt: { color: "#CBD5E1", fontWeight: "700", fontSize: 10.5, textAlign: "right" },
+  careerStatsRow: { flexDirection: "row-reverse", gap: 6, marginTop: 2 },
+  cStatBox: {
+    flex: 1,
+    backgroundColor: "rgba(15,23,42,0.85)",
+    borderRadius: 10,
+    paddingVertical: 7,
+    alignItems: "center",
+    borderWidth: 1,
+    borderColor: "rgba(255,255,255,0.08)",
+  },
+  cStatVal: { color: "#FFFFFF", fontWeight: "900", fontSize: 12.5 },
+  cStatLbl: { color: "#94A3B8", fontWeight: "700", fontSize: 9.5, marginTop: 2 },
+  recordBanner: {
+    backgroundColor: "rgba(124,45,18,0.32)",
+    borderWidth: 1.2,
+    borderColor: "rgba(251,146,60,0.5)",
+    borderRadius: 14,
+    padding: 11,
+    alignItems: "center",
+    gap: 2,
+  },
+  recordTitle: { color: "#FDBA74", fontWeight: "900", fontSize: 11.5 },
+  recordVal: { color: "#FFFFFF", fontWeight: "900", fontSize: 15, textAlign: "center" },
+  recordMeta: { color: "#CBD5E1", fontWeight: "700", fontSize: 10.5 },
+  histCard: {
+    backgroundColor: "rgba(15,23,42,0.92)",
+    borderRadius: 13,
+    padding: 10,
+    borderWidth: 1,
+    borderColor: "rgba(255,255,255,0.09)",
+    gap: 4,
+  },
+  histTop: { flexDirection: "row", justifyContent: "space-between", alignItems: "center" },
+  histSeason: { color: "#FDE68A", fontWeight: "900", fontSize: 12.5 },
+  histPts: { color: "#34D399", fontWeight: "900", fontSize: 12 },
+  histMeta: { color: "#CBD5E1", fontWeight: "700", fontSize: 10.5, textAlign: "right" },
+  histTrophies: { color: "#F5C451", fontWeight: "900", fontSize: 11, textAlign: "right", marginTop: 2 },
 });
