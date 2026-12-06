@@ -20,8 +20,7 @@ const QUICK_WILAYAS = ["دبي", "القاهرة", "الرياض", "الدار �
 const CUP_GAMES = [
   { id: "ludo", label: "🎲 لودو" },
   { id: "domino", label: "🀄 دومينو" },
-  { id: "penalty", label: "⚽ ركلات" },
-  { id: "checkers", label: "♟️ دامة" },
+  { id: "xo", label: "❌⭕ إكس-أو" },
 ];
 
 export default function TournamentsClansModal({
@@ -155,7 +154,7 @@ export default function TournamentsClansModal({
     setLoading(true);
     try {
       await apiFetch<any>(`/api/clans/${id}/join`, token, { method: "POST" });
-      Alert.alert("🛡️ انضممت للقبيلة!", "كل فوز لك في الـ 14 لعبة سيرفع ترتيب قبيلتك الآن! 🔥");
+      Alert.alert("🛡️ انضممت للقبيلة!", "كل فوز لك في ألعاب الساحة (لودو، دومينو، إكس-أو) سيرفع ترتيب قبيلتك الآن! 🔥");
       refreshAll();
     } catch (err) {
       Alert.alert("خطأ", err instanceof Error ? err.message : "تعذر الانضمام");
@@ -370,7 +369,7 @@ export default function TournamentsClansModal({
                     📍 {myClan.wilaya} · 🏆 {myClan.trophies} كأس · 👥 {myClanMembers.length} أعضاء
                   </Text>
                   <Text style={{ color: "#34D399", fontSize: 11.5, fontWeight: "800", textAlign: "right" }}>
-                    ✨ كل فوز لك في الـ 14 لعبة يضيف تلقائياً +50 كأساً لقبيلتك!
+                    ✨ كل فوز لك في ألعاب الساحة (لودو، دومينو، إكس-أو) يضيف تلقائياً +50 كأساً لقبيلتك!
                   </Text>
                 </LinearGradient>
               )}

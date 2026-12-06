@@ -1,4 +1,4 @@
-import React, { useEffect, useRef, useState } from "react";
+import React, { useEffect, useState } from "react";
 import {
   ActivityIndicator,
   Alert,
@@ -15,26 +15,11 @@ import { Ionicons } from "@expo/vector-icons";
 import { LinearGradient } from "expo-linear-gradient";
 import { useApp } from "../store/AppContext";
 import { apiFetch } from "../services/api";
-import ArenaExtraBoards from "./ArenaExtraBoards";
 import ArenaProBoards from "./ArenaProBoards";
 import ArenaBotPractice from "./ArenaBotPractice";
 import { gameSounds } from "../services/ludoSounds";
 
-type GameType =
-  | "xo"
-  | "rps"
-  | "quiz"
-  | "penalty"
-  | "connect4"
-  | "mines"
-  | "reflex"
-  | "number"
-  | "memory"
-  | "ludo"
-  | "domino"
-  | "battleship"
-  | "checkers"
-  | "math";
+type GameType = "ludo" | "domino" | "xo";
 
 interface ArenaWallet {
   userId: string;
@@ -66,27 +51,10 @@ interface ArenaMatch {
 const GAMES: { id: GameType; emoji: string; title: string; desc: string }[] = [
   { id: "ludo", emoji: "🎲", title: "لودو كلاسيك 👑", desc: "4 أحجار + لوحة حقيقية" },
   { id: "domino", emoji: "🀄", title: "دومينو DZ", desc: "7 قطع مقهى جزائري" },
-  { id: "penalty", emoji: "⚽", title: "ركلات الترجيح", desc: "6 ركلات ضد الحارس" },
-  { id: "battleship", emoji: "⚓", title: "معركة السفن", desc: "أغرق 4 سفن مخفية" },
-  { id: "checkers", emoji: "♟️", title: "الدامة 1v1", desc: "أكل + دامة ملكية 👑" },
-  { id: "math", emoji: "🧮", title: "سرعة الحساب", desc: "8 مسائل في ثوانٍ" },
-  { id: "connect4", emoji: "🔴🟡", title: "4 على التوالي", desc: "لوحة 7×6 ذكية" },
-  { id: "mines", emoji: "💣", title: "تحدي الألغام", desc: "تجنّب القنابل الـ 3" },
   { id: "xo", emoji: "❌⭕", title: "إكس-أو 1v1", desc: "تحدي سريع 3×3" },
-  { id: "rps", emoji: "🪨📄✂️", title: "حجر ورقة مقص", desc: "أفضل من 3 جولات" },
-  { id: "quiz", emoji: "🧠", title: "تحدي الثقافة", desc: "5 أسئلة جزائرية" },
-  { id: "reflex", emoji: "⚡", title: "سرعة رد الفعل", desc: "الأسرع بالميلي-ثانية" },
-  { id: "number", emoji: "🔢", title: "الرقم السري", desc: "خمن بين 1 و 100" },
-  { id: "memory", emoji: "🃏", title: "ذاكرة البطاقات", desc: "6 أزواج متطابقة" },
 ];
 
 const ENTRY_FEES = [50, 100, 250, 500, 1000];
-
-const RPS_LABELS: Record<string, string> = {
-  rock: "🪨 حجر",
-  paper: "📄 ورقة",
-  scissors: "✂️ مقص",
-};
 
 export default function ArenaModal({ visible, onClose }: { visible: boolean; onClose: () => void }) {
   const { currentUser, token, theme, setMyPoints, pendingArenaCode, setPendingArenaCode } = useApp();
@@ -109,11 +77,6 @@ export default function ArenaModal({ visible, onClose }: { visible: boolean; onC
   const [isPrivate, setIsPrivate] = useState<boolean>(false);
   const [joinCode, setJoinCode] = useState("");
   const [loading, setLoading] = useState(false);
-
-  // Quiz local state
-  const [quizAnswers, setQuizAnswers] = useState<number[]>([]);
-  const [quizStep, setQuizStep] = useState(0);
-  const quizStartRef = useRef<number>(Date.now());
 
   const potTotal = selectedFee * 2;
   const platformFee = Math.round(potTotal * 0.1);
@@ -144,9 +107,14 @@ export default function ArenaModal({ visible, onClose }: { visible: boolean; onC
         apiFetch<any>("/api/arena/lobby", token),
         apiFetch<any>("/api/arena/leaderboard").catch(() => null),
       ]);
+      const allowed = new Set<string>(["ludo", "domino", "xo"]);
       if (data?.wallet) applyServerWallet(data.wallet);
-      if (Array.isArray(data?.openMatches)) setOpenMatches(data.openMatches);
-      if (Array.isArray(data?.myMatches)) setMyMatches(data.myMatches);
+      if (Array.isArray(data?.openMatches)) {
+        setOpenMatches(data.openMatches.filter((m: any) => allowed.has(m.gameType)));
+      }
+      if (Array.isArray(data?.myMatches)) {
+        setMyMatches(data.myMatches.filter((m: any) => allowed.has(m.gameType)));
+      }
       if (data?.treasury) setTreasury(data.treasury);
       if (Array.isArray(lb?.leaders)) setLeaders(lb.leaders);
     } catch {}
@@ -206,15 +174,6 @@ export default function ArenaModal({ visible, onClose }: { visible: boolean; onC
     return () => clearInterval(t);
   }, [visible, activeMatch?.id, activeMatch?.status, token]);
 
-  // Reset quiz local state when entering a new quiz match
-  useEffect(() => {
-    if (activeMatch?.gameType === "quiz" && activeMatch.status === "PLAYING") {
-      setQuizAnswers([]);
-      setQuizStep(0);
-      quizStartRef.current = Date.now();
-    }
-  }, [activeMatch?.id, activeMatch?.status]);
-
   async function handleCreateMatch() {
     if (!token) {
       Alert.alert("تسجيل الدخول", "يرجى تسجيل الدخول بحسابك أونلاين للدخول إلى ساحة التحديات 1v1.");
@@ -242,7 +201,7 @@ export default function ArenaModal({ visible, onClose }: { visible: boolean; onC
     }
     setLoading(true);
     try {
-      const data = await apiFetch<any>("/api/arena/join", token, {
+      const data = await apiFetch<any>(`/api/arena/join`, token, {
         method: "POST",
         body: JSON.stringify(payload),
       });
@@ -261,11 +220,7 @@ export default function ArenaModal({ visible, onClose }: { visible: boolean; onC
   async function handleMove(body: Record<string, any>) {
     if (!token || !activeMatch) return;
     try {
-      const gt = activeMatch.gameType;
-      if (gt === "connect4") gameSounds.drop();
-      else if (gt === "penalty") gameSounds.kick();
-      else if (gt === "memory") gameSounds.flip();
-      else if (gt !== "ludo") gameSounds.tap();
+      if (activeMatch.gameType !== "ludo") gameSounds.tap();
 
       const data = await apiFetch<any>(`/api/arena/match/${activeMatch.id}/move`, token, {
         method: "POST",
@@ -425,129 +380,9 @@ export default function ArenaModal({ visible, onClose }: { visible: boolean; onC
           </View>
         )}
 
-        {/* PLAYING: ROCK PAPER SCISSORS (RPS) */}
-        {activeMatch.status === "PLAYING" && activeMatch.gameType === "rps" && (
-          <View style={[styles.card, { backgroundColor: theme.surface, borderColor: theme.borderGlow, gap: 12 }]}>
-            <View style={styles.rowBetween}>
-              <Text style={{ color: theme.primary, fontWeight: "900", fontSize: 13 }}>
-                الجولة {st.round || 1} / {st.maxRounds || 3}
-              </Text>
-              <Text style={{ color: theme.text, fontWeight: "900", fontSize: 14 }}>
-                النتيجة: {st.hostScore || 0} - {st.guestScore || 0}
-              </Text>
-            </View>
-            {(isHost ? st.hostPick : st.guestPick) ? (
-              <View style={{ alignItems: "center", paddingVertical: 18, gap: 8 }}>
-                <ActivityIndicator color={theme.primary} />
-                <Text style={{ color: "#34D399", fontWeight: "900", fontSize: 14 }}>
-                  تم تثبيت اختيارك ({RPS_LABELS[isHost ? st.hostPick : st.guestPick]}) — بانتظار خصمك...
-                </Text>
-              </View>
-            ) : (
-              <View style={{ flexDirection: "row-reverse", justifyContent: "space-between", gap: 8 }}>
-                {(["rock", "paper", "scissors"] as const).map((ch) => (
-                  <TouchableOpacity
-                    key={ch}
-                    onPress={() => handleMove({ choice: ch })}
-                    style={[styles.rpsBtn, { backgroundColor: theme.surface2, borderColor: theme.borderGlow }]}
-                  >
-                    <Text style={{ fontSize: 28 }}>{ch === "rock" ? "🪨" : ch === "paper" ? "📄" : "✂️"}</Text>
-                    <Text style={{ color: theme.text, fontWeight: "900", fontSize: 12.5, marginTop: 4 }}>
-                      {ch === "rock" ? "حجر" : ch === "paper" ? "ورقة" : "مقص"}
-                    </Text>
-                  </TouchableOpacity>
-                ))}
-              </View>
-            )}
-            {Array.isArray(st.history) && st.history.length > 0 && (
-              <View style={{ gap: 4, marginTop: 6 }}>
-                {st.history.map((h: any, i: number) => (
-                  <Text key={i} style={{ color: theme.muted, fontSize: 11.5, textAlign: "right" }}>
-                    جولة {h.round}: {RPS_LABELS[h.hostPick]} ضد {RPS_LABELS[h.guestPick]}
-                  </Text>
-                ))}
-              </View>
-            )}
-            <TouchableOpacity onPress={handleCancelOrForfeit} style={{ alignSelf: "center" }}>
-              <Text style={{ color: "#FCA5A5", fontSize: 12, fontWeight: "700" }}>🏳️ انسحاب من المباراة</Text>
-            </TouchableOpacity>
-          </View>
-        )}
-
-        {/* PLAYING: QUIZ DUEL */}
-        {activeMatch.status === "PLAYING" && activeMatch.gameType === "quiz" && (
-          <View style={[styles.card, { backgroundColor: theme.surface, borderColor: theme.borderGlow, gap: 12 }]}>
-            {(isHost ? st.hostDone : st.guestDone) ? (
-              <View style={{ alignItems: "center", paddingVertical: 20, gap: 8 }}>
-                <ActivityIndicator color={theme.primary} />
-                <Text style={{ color: "#34D399", fontWeight: "900", fontSize: 15 }}>
-                  ✅ أنهيت الأسئلة! نتيجتك: {isHost ? st.hostScore : st.guestScore} / 5
-                </Text>
-                <Text style={{ color: theme.muted, fontSize: 12 }}>بانتظار خصمك لإعلان الفائز بالـ {activeMatch.winnerPayout} 🪙...</Text>
-              </View>
-            ) : (
-              (() => {
-                const questions = st.questions || [];
-                const q = questions[quizStep];
-                if (!q) return null;
-                return (
-                  <View style={{ gap: 10 }}>
-                    <Text style={{ color: theme.primary, fontWeight: "900", fontSize: 12, textAlign: "right" }}>
-                      السؤال {quizStep + 1} من {questions.length} ⚡ الأسرع والأدق يفوز!
-                    </Text>
-                    <Text style={{ color: theme.text, fontWeight: "900", fontSize: 16, textAlign: "right", lineHeight: 24 }}>
-                      {q.q}
-                    </Text>
-                    {(q.options || []).map((opt: string, idx: number) => (
-                      <TouchableOpacity
-                        key={idx}
-                        style={[styles.quizOpt, { backgroundColor: theme.surface2, borderColor: theme.border }]}
-                        onPress={() => {
-                          const nextAns = [...quizAnswers, idx];
-                          setQuizAnswers(nextAns);
-                          if (quizStep + 1 >= questions.length) {
-                            handleMove({ answers: nextAns, elapsedMs: Date.now() - quizStartRef.current });
-                          } else {
-                            setQuizStep(quizStep + 1);
-                          }
-                        }}
-                      >
-                        <Text style={{ color: theme.text, fontWeight: "800", fontSize: 14, textAlign: "right" }}>{opt}</Text>
-                      </TouchableOpacity>
-                    ))}
-                  </View>
-                );
-              })()
-            )}
-          </View>
-        )}
-
-        {/* PLAYING: 6 NEW ARENA GAMES (Penalty, Connect4, Mines, Reflex, Secret Number, Memory) */}
+        {/* PLAYING: Ludo & Domino (2 Pro Games) */}
         {activeMatch.status === "PLAYING" &&
-          (activeMatch.gameType === "penalty" ||
-            activeMatch.gameType === "connect4" ||
-            activeMatch.gameType === "mines" ||
-            activeMatch.gameType === "reflex" ||
-            activeMatch.gameType === "number" ||
-            activeMatch.gameType === "memory") && (
-            <ArenaExtraBoards
-              gameType={activeMatch.gameType}
-              state={st}
-              isHost={isHost}
-              winnerPayout={activeMatch.winnerPayout}
-              theme={theme}
-              onMove={handleMove}
-              onForfeit={handleCancelOrForfeit}
-            />
-          )}
-
-        {/* PLAYING: 5 PRO ARENA GAMES (Ludo, Domino, Battleship, Checkers, Math Blitz) */}
-        {activeMatch.status === "PLAYING" &&
-          (activeMatch.gameType === "ludo" ||
-            activeMatch.gameType === "domino" ||
-            activeMatch.gameType === "battleship" ||
-            activeMatch.gameType === "checkers" ||
-            activeMatch.gameType === "math") && (
+          (activeMatch.gameType === "ludo" || activeMatch.gameType === "domino") && (
             <ArenaProBoards
               gameType={activeMatch.gameType}
               state={st}
@@ -929,6 +764,4 @@ const styles = StyleSheet.create({
   matchRow: { flexDirection: "row", alignItems: "center", gap: 10, padding: 12, borderRadius: 14, borderWidth: 1 },
   xoGrid: { width: 258, flexDirection: "row", flexWrap: "wrap", gap: 9, justifyContent: "center" },
   xoCell: { width: 80, height: 80, borderRadius: 16, borderWidth: 1.5, alignItems: "center", justifyContent: "center" },
-  rpsBtn: { flex: 1, borderRadius: 16, borderWidth: 1, paddingVertical: 16, alignItems: "center" },
-  quizOpt: { padding: 13, borderRadius: 13, borderWidth: 1 },
 });

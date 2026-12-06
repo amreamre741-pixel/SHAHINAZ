@@ -10,42 +10,8 @@ interface AuthReq extends Request {
 }
 
 const ALLOWED_FEES = [50, 100, 250, 500, 1000];
-const ALLOWED_GAMES = [
-  "xo",
-  "rps",
-  "quiz",
-  "penalty",
-  "connect4",
-  "mines",
-  "reflex",
-  "number",
-  "memory",
-  "ludo",
-  "domino",
-  "battleship",
-  "checkers",
-  "math",
-] as const;
+const ALLOWED_GAMES = ["ludo", "domino", "xo"] as const;
 type GameType = (typeof ALLOWED_GAMES)[number];
-
-interface QuizQuestion {
-  q: string;
-  options: string[];
-  answer: number;
-}
-
-const QUIZ_BANK: QuizQuestion[] = [
-  { q: "ما هي أكبر قارة في العالم من حيث المساحة؟ 🌍", options: ["أفريقيا", "آسيا", "أوروبا", "أمريكا الشمالية"], answer: 1 },
-  { q: "ما هو أطول نهر في العالم؟ 🌊", options: ["الأمازون", "النيل", "الدانوب", "المسيسيبي"], answer: 1 },
-  { q: "في أي دولة تقع مدينة دبي؟ ✨", options: ["السعودية", "قطر", "الإمارات", "الكويت"], answer: 2 },
-  { q: "ما هو الكوكب المعروف بالكوكب الأحمر؟ 🪐", options: ["الزهرة", "المريخ", "المشتري", "زحل"], answer: 1 },
-  { q: "كم عدد لاعبي فريق كرة القدم على أرضية الملعب؟ ⚽", options: ["9", "10", "11", "12"], answer: 2 },
-  { q: "ما هو أكبر كوكب في المجموعة الشمسية؟ 🪐", options: ["المريخ", "زحل", "المشتري", "الأرض"], answer: 2 },
-  { q: "ما هي عاصمة اليابان؟ 🗼", options: ["أوساكا", "كيوتو", "طوكيو", "سيول"], answer: 2 },
-  { q: "ما هو أسرع حيوان بري في العالم؟ 🐆", options: ["الأسد", "الفهد", "النمر", "الغزال"], answer: 1 },
-  { q: "كم عدد قارات العالم؟ 🗺️", options: ["5 قارات", "6 قارات", "7 قارات", "8 قارات"], answer: 2 },
-  { q: "ما هي عاصمة فرنسا؟ 🥐", options: ["ليون", "مارسيليا", "باريس", "نيس"], answer: 2 },
-];
 
 export async function ensureArenaTables(prisma: PrismaClient) {
   const stmts = [
@@ -111,83 +77,7 @@ function buildInitialState(gameType: GameType) {
   if (isProGame(gameType)) {
     return buildProInitialState(gameType);
   }
-  if (gameType === "xo") {
-    return { board: Array(9).fill(""), turn: "host", lastMove: -1 };
-  }
-  if (gameType === "rps") {
-    return {
-      round: 1,
-      maxRounds: 3,
-      hostScore: 0,
-      guestScore: 0,
-      hostPick: "",
-      guestPick: "",
-      history: [] as { round: number; hostPick: string; guestPick: string; result: string }[],
-    };
-  }
-  if (gameType === "penalty") {
-    return {
-      round: 1,
-      maxRounds: 6, // 3 kicks each (odd = host shoots, even = guest shoots)
-      hostScore: 0,
-      guestScore: 0,
-      hostPick: "",
-      guestPick: "",
-      history: [] as { round: number; shooter: string; shot: string; dive: string; goal: boolean }[],
-    };
-  }
-  if (gameType === "connect4") {
-    return { board: Array(42).fill(""), turn: "host", lastMove: -1 };
-  }
-  if (gameType === "mines") {
-    const indices = Array.from({ length: 16 }, (_, i) => i).sort(() => Math.random() - 0.5);
-    return {
-      bombs: indices.slice(0, 3),
-      opened: [] as number[],
-      explodedCell: -1,
-      turn: "host",
-    };
-  }
-  if (gameType === "reflex") {
-    return {
-      hostDone: false,
-      guestDone: false,
-      hostAvgMs: 0,
-      guestAvgMs: 0,
-      hostTimes: [] as number[],
-      guestTimes: [] as number[],
-    };
-  }
-  if (gameType === "number") {
-    return {
-      target: Math.floor(1 + Math.random() * 100),
-      turn: "host",
-      guesses: [] as { by: string; name: string; value: number; hint: string }[],
-    };
-  }
-  if (gameType === "memory") {
-    const emojis = ["👑", "🔥", "⚽", "💎", "🦁", "🚀"];
-    const cards = [...emojis, ...emojis].sort(() => Math.random() - 0.5);
-    return {
-      cards,
-      matched: [] as number[],
-      turn: "host",
-      hostScore: 0,
-      guestScore: 0,
-      lastFlip: null as { a: number; b: number; ea: string; eb: string; hit: boolean } | null,
-    };
-  }
-  // quiz: 5 shuffled questions
-  const shuffled = [...QUIZ_BANK].sort(() => Math.random() - 0.5).slice(0, 5);
-  return {
-    questions: shuffled,
-    hostDone: false,
-    guestDone: false,
-    hostScore: 0,
-    guestScore: 0,
-    hostTimeMs: 0,
-    guestTimeMs: 0,
-  };
+  return { board: Array(9).fill(""), turn: "host", lastMove: -1 };
 }
 
 function checkXoWinner(board: string[]): "X" | "O" | "DRAW" | null {
@@ -210,79 +100,10 @@ function checkXoWinner(board: string[]): "X" | "O" | "DRAW" | null {
   return null;
 }
 
-function checkConnect4Winner(board: string[]): "R" | "Y" | "DRAW" | null {
-  const R = 6;
-  const C = 7;
-  const dirs = [
-    [0, 1],
-    [1, 0],
-    [1, 1],
-    [1, -1],
-  ];
-  for (let r = 0; r < R; r++) {
-    for (let c = 0; c < C; c++) {
-      const v = board[r * C + c];
-      if (!v) continue;
-      for (const [dr, dc] of dirs) {
-        let count = 1;
-        for (let k = 1; k < 4; k++) {
-          const nr = r + dr * k;
-          const nc = c + dc * k;
-          if (nr >= 0 && nr < R && nc >= 0 && nc < C && board[nr * C + nc] === v) {
-            count++;
-          } else {
-            break;
-          }
-        }
-        if (count === 4) return v as "R" | "Y";
-      }
-    }
-  }
-  if (board.every((x) => x !== "")) return "DRAW";
-  return null;
-}
-
-function resolveRps(a: string, b: string): "host" | "guest" | "draw" {
-  if (a === b) return "draw";
-  if (
-    (a === "rock" && b === "scissors") ||
-    (a === "scissors" && b === "paper") ||
-    (a === "paper" && b === "rock")
-  ) {
-    return "host";
-  }
-  return "guest";
-}
-
 function sanitizeMatchForUser(match: any, userId: string) {
   const state = JSON.parse(match.stateJson || "{}");
   const isHost = match.hostId === userId;
   const safeState = { ...state };
-  // Hide opponent's secret pick while playing (RPS & Penalty)
-  if ((match.gameType === "rps" || match.gameType === "penalty") && match.status === "PLAYING") {
-    if (isHost && safeState.guestPick && !safeState.hostPick) safeState.guestPick = "LOCKED";
-    if (!isHost && safeState.hostPick && !safeState.guestPick) safeState.hostPick = "LOCKED";
-  }
-  // Hide quiz answer keys while playing
-  if (match.gameType === "quiz" && match.status === "PLAYING" && Array.isArray(safeState.questions)) {
-    safeState.questions = safeState.questions.map((q: QuizQuestion) => ({
-      q: q.q,
-      options: q.options,
-    }));
-  }
-  // Hide Mines bomb locations while playing
-  if (match.gameType === "mines" && match.status === "PLAYING") {
-    delete safeState.bombs;
-  }
-  // Hide Secret Number target while playing
-  if (match.gameType === "number" && match.status === "PLAYING") {
-    delete safeState.target;
-  }
-  // Hide unmatched Memory cards while playing
-  if (match.gameType === "memory" && match.status === "PLAYING" && Array.isArray(safeState.cards)) {
-    const matchedSet = new Set<number>(safeState.matched || []);
-    safeState.cards = safeState.cards.map((em: string, idx: number) => (matchedSet.has(idx) ? em : ""));
-  }
   if (isProGame(match.gameType)) {
     sanitizeProState(match.gameType, safeState, isHost, match.status);
   }
@@ -409,6 +230,7 @@ export function mountArenaRoutes(
       const openMatches = await prisma.$queryRaw<any[]>`
         SELECT * FROM "ArenaMatch"
         WHERE "status" = 'WAITING' AND "isPrivate" = false AND "hostId" != ${userId}
+          AND "gameType" IN ('ludo', 'domino', 'xo')
         ORDER BY "createdAt" DESC
         LIMIT 20
       `;
@@ -416,6 +238,7 @@ export function mountArenaRoutes(
       const myMatches = await prisma.$queryRaw<any[]>`
         SELECT * FROM "ArenaMatch"
         WHERE ("hostId" = ${userId} OR "guestId" = ${userId})
+          AND "gameType" IN ('ludo', 'domino', 'xo')
         ORDER BY "updatedAt" DESC
         LIMIT 10
       `;
@@ -609,252 +432,6 @@ export function mountArenaRoutes(
             UPDATE "ArenaMatch" SET "stateJson" = ${JSON.stringify(state)}, "updatedAt" = CURRENT_TIMESTAMP WHERE "id" = ${match.id}
           `;
         }
-      } else if (match.gameType === "rps") {
-        const choice = String(req.body?.choice || "");
-        if (!["rock", "paper", "scissors"].includes(choice)) {
-          return res.status(400).json({ error: "اختر حجر أو ورقة أو مقص" });
-        }
-        if (isHost) state.hostPick = choice;
-        else state.guestPick = choice;
-
-        if (state.hostPick && state.guestPick) {
-          const r = resolveRps(state.hostPick, state.guestPick);
-          if (r === "host") state.hostScore += 1;
-          else if (r === "guest") state.guestScore += 1;
-          state.history = [
-            ...(state.history || []),
-            { round: state.round, hostPick: state.hostPick, guestPick: state.guestPick, result: r },
-          ];
-          state.hostPick = "";
-          state.guestPick = "";
-          state.round += 1;
-
-          const finished = state.hostScore >= 2 || state.guestScore >= 2 || state.round > (state.maxRounds || 3);
-          if (finished) {
-            if (state.hostScore > state.guestScore) await settleMatch(prisma, match, match.hostId, state);
-            else if (state.guestScore > state.hostScore) await settleMatch(prisma, match, match.guestId, state);
-            else await settleMatch(prisma, match, "DRAW", state);
-          } else {
-            await prisma.$executeRaw`
-              UPDATE "ArenaMatch" SET "stateJson" = ${JSON.stringify(state)}, "updatedAt" = CURRENT_TIMESTAMP WHERE "id" = ${match.id}
-            `;
-          }
-        } else {
-          await prisma.$executeRaw`
-            UPDATE "ArenaMatch" SET "stateJson" = ${JSON.stringify(state)}, "updatedAt" = CURRENT_TIMESTAMP WHERE "id" = ${match.id}
-          `;
-        }
-      } else if (match.gameType === "quiz") {
-        const answers: number[] = Array.isArray(req.body?.answers) ? req.body.answers : [];
-        const elapsedMs = Math.max(500, Math.min(180000, Number(req.body?.elapsedMs || 15000)));
-        const questions: QuizQuestion[] = state.questions || [];
-        let score = 0;
-        questions.forEach((q, idx) => {
-          if (answers[idx] === q.answer) score += 1;
-        });
-        if (isHost) {
-          state.hostDone = true;
-          state.hostScore = score;
-          state.hostTimeMs = elapsedMs;
-        } else {
-          state.guestDone = true;
-          state.guestScore = score;
-          state.guestTimeMs = elapsedMs;
-        }
-        if (state.hostDone && state.guestDone) {
-          if (state.hostScore > state.guestScore) await settleMatch(prisma, match, match.hostId, state);
-          else if (state.guestScore > state.hostScore) await settleMatch(prisma, match, match.guestId, state);
-          else if (state.hostTimeMs < state.guestTimeMs) await settleMatch(prisma, match, match.hostId, state);
-          else if (state.guestTimeMs < state.hostTimeMs) await settleMatch(prisma, match, match.guestId, state);
-          else await settleMatch(prisma, match, "DRAW", state);
-        } else {
-          await prisma.$executeRaw`
-            UPDATE "ArenaMatch" SET "stateJson" = ${JSON.stringify(state)}, "updatedAt" = CURRENT_TIMESTAMP WHERE "id" = ${match.id}
-          `;
-        }
-      } else if (match.gameType === "penalty") {
-        const pick = String(req.body?.pick || "");
-        if (!["left", "center", "right"].includes(pick)) {
-          return res.status(400).json({ error: "اختر زاوية: يمين أو وسط أو يسار" });
-        }
-        if (isHost) state.hostPick = pick;
-        else state.guestPick = pick;
-
-        if (state.hostPick && state.guestPick) {
-          const hostShoots = state.round % 2 === 1;
-          const shot = hostShoots ? state.hostPick : state.guestPick;
-          const dive = hostShoots ? state.guestPick : state.hostPick;
-          const goal = shot !== dive;
-          if (goal) {
-            if (hostShoots) state.hostScore += 1;
-            else state.guestScore += 1;
-          }
-          state.history = [
-            ...(state.history || []),
-            { round: state.round, shooter: hostShoots ? "host" : "guest", shot, dive, goal },
-          ];
-          state.hostPick = "";
-          state.guestPick = "";
-          state.round += 1;
-
-          const finished = state.round > (state.maxRounds || 6);
-          if (finished) {
-            if (state.hostScore > state.guestScore) await settleMatch(prisma, match, match.hostId, state);
-            else if (state.guestScore > state.hostScore) await settleMatch(prisma, match, match.guestId, state);
-            else await settleMatch(prisma, match, "DRAW", state);
-          } else {
-            await prisma.$executeRaw`
-              UPDATE "ArenaMatch" SET "stateJson" = ${JSON.stringify(state)}, "updatedAt" = CURRENT_TIMESTAMP WHERE "id" = ${match.id}
-            `;
-          }
-        } else {
-          await prisma.$executeRaw`
-            UPDATE "ArenaMatch" SET "stateJson" = ${JSON.stringify(state)}, "updatedAt" = CURRENT_TIMESTAMP WHERE "id" = ${match.id}
-          `;
-        }
-      } else if (match.gameType === "connect4") {
-        const col = Number(req.body?.col);
-        if (!Number.isInteger(col) || col < 0 || col > 6) {
-          return res.status(400).json({ error: "عمود غير صالح (0-6)" });
-        }
-        const expectedTurn = isHost ? "host" : "guest";
-        if (state.turn !== expectedTurn) {
-          return res.status(400).json({ error: "ليس دورك الآن — انتظر حركة خصمك!" });
-        }
-        let targetIdx = -1;
-        for (let r = 5; r >= 0; r--) {
-          if (state.board[r * 7 + col] === "") {
-            targetIdx = r * 7 + col;
-            break;
-          }
-        }
-        if (targetIdx === -1) return res.status(400).json({ error: "هذا العمود ممتلئ بالكامل" });
-        state.board[targetIdx] = isHost ? "R" : "Y";
-        state.lastMove = targetIdx;
-        state.turn = isHost ? "guest" : "host";
-
-        const outcome = checkConnect4Winner(state.board);
-        if (outcome === "R") await settleMatch(prisma, match, match.hostId, state);
-        else if (outcome === "Y") await settleMatch(prisma, match, match.guestId, state);
-        else if (outcome === "DRAW") await settleMatch(prisma, match, "DRAW", state);
-        else {
-          await prisma.$executeRaw`
-            UPDATE "ArenaMatch" SET "stateJson" = ${JSON.stringify(state)}, "updatedAt" = CURRENT_TIMESTAMP WHERE "id" = ${match.id}
-          `;
-        }
-      } else if (match.gameType === "mines") {
-        const cell = Number(req.body?.cell);
-        if (!Number.isInteger(cell) || cell < 0 || cell > 15) {
-          return res.status(400).json({ error: "مربع غير صالح" });
-        }
-        const expectedTurn = isHost ? "host" : "guest";
-        if (state.turn !== expectedTurn) {
-          return res.status(400).json({ error: "ليس دورك الآن — انتظر خصمك!" });
-        }
-        if ((state.opened || []).includes(cell)) {
-          return res.status(400).json({ error: "تم فتح هذا المربع مسبقاً" });
-        }
-        if ((state.bombs || []).includes(cell)) {
-          state.explodedCell = cell;
-          const winnerId = isHost ? match.guestId : match.hostId;
-          await settleMatch(prisma, match, winnerId, state);
-        } else {
-          state.opened = [...(state.opened || []), cell];
-          state.turn = isHost ? "guest" : "host";
-          if (state.opened.length >= 16 - (state.bombs?.length || 3)) {
-            await settleMatch(prisma, match, "DRAW", state);
-          } else {
-            await prisma.$executeRaw`
-              UPDATE "ArenaMatch" SET "stateJson" = ${JSON.stringify(state)}, "updatedAt" = CURRENT_TIMESTAMP WHERE "id" = ${match.id}
-            `;
-          }
-        }
-      } else if (match.gameType === "reflex") {
-        const rawTimes: number[] = Array.isArray(req.body?.timesMs) ? req.body.timesMs : [];
-        if (rawTimes.length !== 3) {
-          return res.status(400).json({ error: "يجب إكمال 3 جولات سرعة" });
-        }
-        const times = rawTimes.map((t) => Math.max(120, Math.min(5000, Math.round(Number(t) || 999))));
-        const avg = Math.round(times.reduce((a, b) => a + b, 0) / 3);
-        if (isHost) {
-          state.hostDone = true;
-          state.hostTimes = times;
-          state.hostAvgMs = avg;
-        } else {
-          state.guestDone = true;
-          state.guestTimes = times;
-          state.guestAvgMs = avg;
-        }
-        if (state.hostDone && state.guestDone) {
-          if (state.hostAvgMs < state.guestAvgMs) await settleMatch(prisma, match, match.hostId, state);
-          else if (state.guestAvgMs < state.hostAvgMs) await settleMatch(prisma, match, match.guestId, state);
-          else await settleMatch(prisma, match, "DRAW", state);
-        } else {
-          await prisma.$executeRaw`
-            UPDATE "ArenaMatch" SET "stateJson" = ${JSON.stringify(state)}, "updatedAt" = CURRENT_TIMESTAMP WHERE "id" = ${match.id}
-          `;
-        }
-      } else if (match.gameType === "number") {
-        const guess = Math.round(Number(req.body?.guess));
-        if (!Number.isInteger(guess) || guess < 1 || guess > 100) {
-          return res.status(400).json({ error: "أدخل رقماً صحيحاً بين 1 و 100" });
-        }
-        const expectedTurn = isHost ? "host" : "guest";
-        if (state.turn !== expectedTurn) {
-          return res.status(400).json({ error: "ليس دورك الآن — انتظر تخمين خصمك!" });
-        }
-        const playerName = isHost ? match.hostName : match.guestName;
-        if (guess === state.target) {
-          state.guesses = [
-            { by: expectedTurn, name: playerName, value: guess, hint: "🎯 صحيح! إجابة قاتلة!" },
-            ...(state.guesses || []),
-          ];
-          await settleMatch(prisma, match, userId, state);
-        } else {
-          const hint = guess < state.target ? "⬆️ الرقم السري أكبر" : "⬇️ الرقم السري أصغر";
-          state.guesses = [
-            { by: expectedTurn, name: playerName, value: guess, hint },
-            ...(state.guesses || []).slice(0, 19),
-          ];
-          state.turn = isHost ? "guest" : "host";
-          await prisma.$executeRaw`
-            UPDATE "ArenaMatch" SET "stateJson" = ${JSON.stringify(state)}, "updatedAt" = CURRENT_TIMESTAMP WHERE "id" = ${match.id}
-          `;
-        }
-      } else if (match.gameType === "memory") {
-        const first = Number(req.body?.first);
-        const second = Number(req.body?.second);
-        if (!Number.isInteger(first) || !Number.isInteger(second) || first < 0 || first > 11 || second < 0 || second > 11 || first === second) {
-          return res.status(400).json({ error: "اختر بطاقتين مختلفتين" });
-        }
-        const expectedTurn = isHost ? "host" : "guest";
-        if (state.turn !== expectedTurn) {
-          return res.status(400).json({ error: "ليس دورك الآن!" });
-        }
-        const matched: number[] = state.matched || [];
-        if (matched.includes(first) || matched.includes(second)) {
-          return res.status(400).json({ error: "إحدى البطاقتين مطابقة مسبقاً" });
-        }
-        const ea = state.cards[first];
-        const eb = state.cards[second];
-        const hit = ea === eb;
-        state.lastFlip = { a: first, b: second, ea, eb, hit };
-        if (hit) {
-          state.matched = [...matched, first, second];
-          if (isHost) state.hostScore += 1;
-          else state.guestScore += 1;
-        } else {
-          state.turn = isHost ? "guest" : "host";
-        }
-        if ((state.matched || []).length >= 12) {
-          if (state.hostScore > state.guestScore) await settleMatch(prisma, match, match.hostId, state);
-          else if (state.guestScore > state.hostScore) await settleMatch(prisma, match, match.guestId, state);
-          else await settleMatch(prisma, match, "DRAW", state);
-        } else {
-          await prisma.$executeRaw`
-            UPDATE "ArenaMatch" SET "stateJson" = ${JSON.stringify(state)}, "updatedAt" = CURRENT_TIMESTAMP WHERE "id" = ${match.id}
-          `;
-        }
       } else if (isProGame(match.gameType)) {
         const resPro = applyProMove(match.gameType, state, req.body || {}, isHost, match.hostId, match.guestId);
         if (resPro.error) {
@@ -867,6 +444,8 @@ export function mountArenaRoutes(
             UPDATE "ArenaMatch" SET "stateJson" = ${JSON.stringify(state)}, "updatedAt" = CURRENT_TIMESTAMP WHERE "id" = ${match.id}
           `;
         }
+      } else {
+        return res.status(400).json({ error: "نوع اللعبة غير مدعوم" });
       }
 
       const freshRows = await prisma.$queryRaw<any[]>`SELECT * FROM "ArenaMatch" WHERE "id" = ${match.id} LIMIT 1`;

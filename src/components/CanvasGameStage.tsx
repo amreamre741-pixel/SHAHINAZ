@@ -1,9 +1,8 @@
 import React from "react";
 import { Modal, StyleSheet, View } from "react-native";
 import { WebView } from "react-native-webview";
-import { THREE_GAMES_SCRIPT } from "./threeGames";
 
-export type CanvasGameId = "airhockey" | "ludo" | "domino" | "penalty" | "connect4" | "mines" | "memory" | "xo";
+export type CanvasGameId = "ludo" | "domino" | "xo";
 
 interface CanvasGameStageProps {
   visible: boolean;
@@ -17,7 +16,6 @@ function buildGameHtml(initialGame: CanvasGameId): string {
 <head>
 <meta charset="utf-8"/>
 <meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover"/>
-<script src="https://cdn.jsdelivr.net/npm/three@0.147.0/build/three.min.js"></script>
 <style>
   *{box-sizing:border-box;margin:0;padding:0;-webkit-tap-highlight-color:transparent;user-select:none}
   html,body{height:100%;width:100%;overflow:hidden;background:#050814;color:#fff;font-family:system-ui,-apple-system,"Segoe UI",Tahoma,sans-serif}
@@ -56,20 +54,6 @@ function buildGameHtml(initialGame: CanvasGameId): string {
   .half{display:grid;grid-template-columns:repeat(3,1fr);grid-template-rows:repeat(3,1fr);place-items:center}
   .pip{border-radius:50%}
   .divBar{background:#94a3b8;border-radius:2px}
-  /* Memory 3D Cards */
-  .memGrid{display:grid;grid-template-columns:repeat(4,1fr);gap:10px;width:100%;max-width:340px;perspective:900px}
-  .mCard{aspect-ratio:1;position:relative;transform-style:preserve-3d;transition:transform .42s cubic-bezier(.22,1,.36,1);cursor:pointer}
-  .mCard.flipped,.mCard.matched{transform:rotateY(180deg)}
-  .mFace{position:absolute;inset:0;border-radius:14px;backface-visibility:hidden;display:flex;align-items:center;justify-content:center;font-size:30px;box-shadow:0 8px 18px rgba(0,0,0,.45)}
-  .mBack{background:linear-gradient(135deg,#1e293b,#0f172a);border:2px solid #F5C451;color:#F5C451;font-size:22px;font-weight:900}
-  .mFront{background:linear-gradient(145deg,#1e1b4b,#312e81);border:2px solid #818cf8;transform:rotateY(180deg)}
-  .mCard.matched .mFront{background:linear-gradient(145deg,#065f46,#047857);border-color:#34d399;box-shadow:0 0 18px rgba(52,211,153,.55)}
-  /* Mines 3D Cyber-Vault */
-  .minesGrid{display:grid;grid-template-columns:repeat(4,1fr);gap:9px;width:100%;max-width:330px}
-  .mVault{aspect-ratio:1;border-radius:14px;background:linear-gradient(145deg,#1e293b,#0f172a);border:2px solid #475569;box-shadow:0 6px 14px rgba(0,0,0,.5);display:flex;align-items:center;justify-content:center;font-size:28px;cursor:pointer;transition:transform .15s,border-color .2s}
-  .mVault:active{transform:scale(.92)}
-  .mVault.safe{background:linear-gradient(145deg,#065f46,#047857);border-color:#34d399;box-shadow:0 0 18px rgba(52,211,153,.45)}
-  .mVault.boom{background:linear-gradient(145deg,#991b1b,#dc2626);border-color:#fca5a5;box-shadow:0 0 24px rgba(239,68,68,.75)}
 </style>
 </head>
 <body>
@@ -240,123 +224,7 @@ function drawVfx(ctx){
 }
 
 // ==========================================
-// 1) NEON AIR HOCKEY 60FPS PHYSICS ENGINE
-// ==========================================
-function initAirHockey(){
-  gTitle.textContent = "🏒 هوكي الطاولة النيون Pro";
-  gSub.textContent = "فيزياء تصادم 60fps · أول من يصل لـ 7 أهداف";
-  const W=Math.max(260,Math.min((window.innerWidth||360)-22,360)), H=Math.max(360,Math.min((window.innerHeight||640)-200,480));
-  const dpr=window.devicePixelRatio||2;
-  const cvs=document.createElement("canvas");
-  cvs.width=W*dpr; cvs.height=H*dpr; cvs.style.width=W+"px"; cvs.style.height=H+"px";
-  stage.innerHTML=""; stage.appendChild(cvs);
-  const ctx=cvs.getContext("2d"); ctx.scale(dpr,dpr);
-
-  const PR=14, MR=23, GW=W*.38;
-  let puck={x:W/2,y:H/2,vx:0,vy:0,trail:[]};
-  let me={x:W/2,y:H*.82,vx:0,vy:0}, bot={x:W/2,y:H*.18,vx:0,vy:0};
-  let sMe=0, sBot=0, winner=null;
-
-  function resetPuck(dir){
-    puck={x:W/2,y:H/2,vx:(Math.random()-.5)*3,vy:dir*3.5,trail:[]};
-  }
-  function updateHud(){
-    hud.innerHTML = winner
-      ? \`<button class="diceBtn" onclick="resetGame()">\${winner==="me"?"🏆 فزت بالكأس! العب مجدداً":"🤖 فاز الروبوت! انتقم الآن"}</button>\`
-      : \`<div style="width:100%;text-align:center;font-weight:900;color:#fde68a">اسحب مضربك الأزرق للهجوم والدفاع 🏒</div>\`;
-  }
-  function movePaddle(clientX,clientY){
-    if(winner) return;
-    const r=cvs.getBoundingClientRect();
-    const nx=Math.max(MR+6,Math.min(W-MR-6,(clientX-r.left)*(W/r.width)));
-    const ny=Math.max(H/2+MR+4,Math.min(H-MR-6,(clientY-r.top)*(H/r.height)));
-    me.vx=nx-me.x; me.vy=ny-me.y; me.x=nx; me.y=ny;
-  }
-  cvs.addEventListener("pointermove",(e)=>movePaddle(e.clientX,e.clientY));
-  cvs.addEventListener("pointerdown",(e)=>movePaddle(e.clientX,e.clientY));
-
-  function collide(pad){
-    const dx=puck.x-pad.x, dy=puck.y-pad.y, dist=Math.hypot(dx,dy), minD=PR+MR;
-    if(dist<minD && dist>0){
-      const nx=dx/dist, ny=dy/dist;
-      puck.x=pad.x+nx*minD; puck.y=pad.y+ny*minD;
-      const spd=Math.min(13, Math.hypot(puck.vx,puck.vy)*0.9 + Math.hypot(pad.vx,pad.vy)*0.65 + 4.2);
-      puck.vx=nx*spd; puck.vy=ny*spd;
-      sfx.hit(); spawnRing(puck.x,puck.y,"#38BDF8",28); spawnBurst(puck.x,puck.y,"#38BDF8",8);
-    }
-  }
-
-  function loop(){
-    if(GAME!=="airhockey") return;
-    if(!winner){
-      // AI striker
-      const targetX = puck.y<H*.52 ? Math.max(MR+8,Math.min(W-MR-8,puck.x)) : W/2;
-      const targetY = puck.y<H*.45 ? Math.max(MR+8,Math.min(H/2-MR-8,puck.y-12)) : H*.16;
-      bot.vx=(targetX-bot.x)*0.11; bot.vy=(targetY-bot.y)*0.11;
-      bot.x+=bot.vx; bot.y+=bot.vy;
-
-      puck.x+=puck.vx; puck.y+=puck.vy;
-      puck.vx*=0.994; puck.vy*=0.994;
-      puck.trail.push({x:puck.x,y:puck.y}); if(puck.trail.length>12) puck.trail.shift();
-
-      if(puck.x<PR+6){ puck.x=PR+6; puck.vx*=-0.92; sfx.hit(); }
-      if(puck.x>W-PR-6){ puck.x=W-PR-6; puck.vx*=-0.92; sfx.hit(); }
-
-      const inGoalX = Math.abs(puck.x-W/2)<GW/2;
-      if(puck.y<PR+6){
-        if(inGoalX){
-          sMe++; sfx.goal(); spawnBurst(puck.x,14,"#F5C451",30); spawnRing(puck.x,14,"#F5C451",55);
-          if(sMe>=7){ winner="me"; sfx.win(); spawnConfetti(W,H); updateHud(); } else resetPuck(1);
-        } else { puck.y=PR+6; puck.vy*=-0.92; sfx.hit(); }
-      }
-      if(puck.y>H-PR-6){
-        if(inGoalX){
-          sBot++; sfx.lose(); shake(8); spawnBurst(puck.x,H-14,"#EF4444",24);
-          if(sBot>=7){ winner="bot"; updateHud(); } else resetPuck(-1);
-        } else { puck.y=H-PR-6; puck.vy*=-0.92; sfx.hit(); }
-      }
-      collide(me); collide(bot);
-      me.vx*=0.6; me.vy*=0.6;
-    }
-
-    ctx.save(); applyShake(ctx);
-    ctx.fillStyle="#050b18"; ctx.fillRect(0,0,W,H);
-    ctx.strokeStyle="#38BDF8"; ctx.lineWidth=4; ctx.strokeRect(4,4,W-8,H-8);
-    // Center line & circle
-    ctx.strokeStyle="rgba(56,189,248,.35)"; ctx.lineWidth=2;
-    ctx.beginPath(); ctx.moveTo(6,H/2); ctx.lineTo(W-6,H/2); ctx.stroke();
-    ctx.beginPath(); ctx.arc(W/2,H/2,44,0,Math.PI*2); ctx.stroke();
-    // Goals
-    ctx.fillStyle="#EF4444"; ctx.fillRect(W/2-GW/2,0,GW,7);
-    ctx.fillStyle="#38BDF8"; ctx.fillRect(W/2-GW/2,H-7,GW,7);
-    // Score
-    ctx.fillStyle="rgba(255,255,255,.15)"; ctx.font="900 32px sans-serif"; ctx.textAlign="center";
-    ctx.fillText(sBot, W/2, H/2-24); ctx.fillText(sMe, W/2, H/2+46);
-    // Puck trail
-    puck.trail.forEach((pt,i)=>{
-      ctx.fillStyle=\`rgba(245,196,81,\${(i/12)*.4})\`;
-      ctx.beginPath(); ctx.arc(pt.x,pt.y,PR*(i/12),0,Math.PI*2); ctx.fill();
-    });
-    // Puck
-    const pg=ctx.createRadialGradient(puck.x-3,puck.y-3,2,puck.x,puck.y,PR);
-    pg.addColorStop(0,"#fff"); pg.addColorStop(.4,"#F5C451"); pg.addColorStop(1,"#B45309");
-    ctx.fillStyle=pg; ctx.beginPath(); ctx.arc(puck.x,puck.y,PR,0,Math.PI*2); ctx.fill();
-    // Paddles
-    [[me,"#38BDF8","#0284C7"],[bot,"#EF4444","#991B1B"]].forEach(([pd,c1,c2])=>{
-      const g=ctx.createRadialGradient(pd.x-4,pd.y-4,2,pd.x,pd.y,MR);
-      g.addColorStop(0,"#fff"); g.addColorStop(.35,c1); g.addColorStop(1,c2);
-      ctx.fillStyle=g; ctx.beginPath(); ctx.arc(pd.x,pd.y,MR,0,Math.PI*2); ctx.fill();
-      ctx.strokeStyle="#fff"; ctx.lineWidth=2; ctx.stroke();
-    });
-    drawVfx(ctx);
-    ctx.restore();
-    requestAnimationFrame(loop);
-  }
-  updateHud(); loop();
-}
-
-// ==========================================
-// 2) LUDO PRO 60FPS CANVAS ENGINE
+// 1) LUDO PRO 60FPS CANVAS ENGINE
 // ==========================================
 function initLudo(){
   gTitle.textContent = "🎲 لودو كلاسيك Pro";
@@ -633,218 +501,7 @@ function initDomino(){
 }
 
 // ==========================================
-// 4) PENALTY SHOOTOUT PRO STADIUM
-// ==========================================
-function initPenalty(){
-  gTitle.textContent = "⚽ ركلات الترجيح Pro";
-  gSub.textContent = "ملعب ليلي · فيزياء + جمهور";
-  const W=Math.max(260,Math.min((window.innerWidth||360)-24,370)), H=Math.max(260,Math.min((window.innerHeight||640)-230,360));
-  const dpr=window.devicePixelRatio||2;
-  const cvs=document.createElement("canvas");
-  cvs.width=W*dpr; cvs.height=H*dpr; cvs.style.width=W+"px"; cvs.style.height=H+"px";
-  stage.innerHTML=""; stage.appendChild(cvs);
-  const ctx=cvs.getContext("2d"); ctx.scale(dpr,dpr);
-
-  let round=1, me=0, bot=0, bx=W/2, by=H*.84, tx=W/2, ty=H*.84, kx=W/2, tkx=W/2, shooting=false, msg="اختر زاوية التسديد!";
-  let trail=[];
-  function renderHud(){
-    hud.innerHTML = round>5
-      ? '<button class="diceBtn" onclick="resetGame()">🔄 مباراة جديدة</button>'
-      : \`<button class="diceBtn" onclick="shoot(1)" \${shooting?"disabled":""}>➡️ يمين</button>
-         <button class="diceBtn" onclick="shoot(0)" \${shooting?"disabled":""}>⬆️ وسط</button>
-         <button class="diceBtn" onclick="shoot(-1)" \${shooting?"disabled":""}>⬅️ يسار</button>\`;
-  }
-  window.shoot = (dir)=>{
-    if(shooting||round>5) return;
-    shooting=true; renderHud(); sfx.kick();
-    const kDir=[-1,0,1][Math.floor(Math.random()*3)];
-    tx = W/2 + dir*(W*.28); ty = H*.24; tkx = W/2 + kDir*(W*.25);
-    setTimeout(()=>{
-      if(dir!==kDir){ me++; sfx.goal(); spawnBurst(tx,ty,"#F5C451",32); spawnRing(tx,ty,"#34D399",52); msg="⚽ جوووول! في المقص! 🔥"; }
-      else { bot++; sfx.save(); spawnBurst(tx,ty,"#38BDF8",16); msg="🧤 تصدى الحارس للكرة!"; }
-      setTimeout(()=>{ bx=W/2; by=H*.84; tx=W/2; ty=H*.84; kx=W/2; tkx=W/2; trail=[]; round++; shooting=false; if(round>5){ msg=me>bot?"🏆 مبروك فزت بالكأس!":"🤖 فاز الحارس!"; if(me>bot){sfx.win();spawnConfetti(W,H);} } else msg="الركلة "+round+" من 5"; renderHud(); },900);
-    },420);
-  };
-  function loop(){
-    if(GAME!=="penalty") return;
-    bx+=(tx-bx)*.18; by+=(ty-by)*.18; kx+=(tkx-kx)*.16;
-    if(shooting){ trail.push({x:bx,y:by}); if(trail.length>10)trail.shift(); }
-    ctx.save(); applyShake(ctx);
-    const grd=ctx.createLinearGradient(0,0,0,H); grd.addColorStop(0,"#020617"); grd.addColorStop(.32,"#064e3b"); grd.addColorStop(1,"#047857");
-    ctx.fillStyle=grd; ctx.fillRect(0,0,W,H);
-    const gx=W*.14, gw=W*.72, gy=H*.14, gh=H*.22;
-    ctx.strokeStyle="rgba(255,255,255,.15)"; ctx.lineWidth=1;
-    for(let x=gx;x<=gx+gw;x+=14){ ctx.beginPath(); ctx.moveTo(x,gy); ctx.lineTo(x,gy+gh); ctx.stroke(); }
-    for(let y=gy;y<=gy+gh;y+=12){ ctx.beginPath(); ctx.moveTo(gx,y); ctx.lineTo(gx+gw,y); ctx.stroke(); }
-    ctx.strokeStyle="#fff"; ctx.lineWidth=4; ctx.strokeRect(gx,gy,gw,gh);
-    ctx.fillStyle="#38bdf8"; ctx.beginPath(); ctx.roundRect(kx-18,gy+gh-42,36,40,8); ctx.fill();
-    ctx.fillStyle="#fde68a"; ctx.beginPath(); ctx.arc(kx,gy+gh-50,10,0,Math.PI*2); ctx.fill();
-    trail.forEach((pt,i)=>{ ctx.fillStyle=\`rgba(255,255,255,\${i/22})\`; ctx.beginPath(); ctx.arc(pt.x,pt.y,6*(i/10),0,Math.PI*2); ctx.fill(); });
-    const sc = 0.65 + (by/H)*.55;
-    ctx.fillStyle="rgba(0,0,0,.35)"; ctx.beginPath(); ctx.ellipse(bx,by+12*sc,14*sc,5*sc,0,0,Math.PI*2); ctx.fill();
-    ctx.fillStyle="#fff"; ctx.beginPath(); ctx.arc(bx,by,13*sc,0,Math.PI*2); ctx.fill();
-    ctx.strokeStyle="#0f172a"; ctx.lineWidth=2; ctx.stroke();
-    ctx.fillStyle="rgba(0,0,0,.58)"; ctx.beginPath(); ctx.roundRect(12,10,W-24,32,12); ctx.fill();
-    ctx.fillStyle="#fde68a"; ctx.font="bold 13px sans-serif"; ctx.textAlign="center";
-    ctx.fillText(\`⚽ أنت \${me} — \${bot} الحارس  |  \${msg}\`, W/2, 30);
-    drawVfx(ctx); ctx.restore();
-    requestAnimationFrame(loop);
-  }
-  renderHud(); loop();
-}
-
-// ==========================================
-// 5) CONNECT-4 PRO 60FPS ARCADE
-// ==========================================
-function initConnect4(){
-  gTitle.textContent = "🔴🟡 4 على التوالي Pro";
-  gSub.textContent = "فيزياء سقوط + ليزر الفوز";
-  const W=Math.max(260,Math.min((window.innerWidth||360)-24,350)), C=W/7, H=C*6;
-  const dpr=window.devicePixelRatio||2;
-  const cvs=document.createElement("canvas");
-  cvs.width=W*dpr; cvs.height=H*dpr; cvs.style.width=W+"px"; cvs.style.height=H+"px";
-  stage.innerHTML=""; stage.appendChild(cvs);
-  const ctx=cvs.getContext("2d"); ctx.scale(dpr,dpr);
-  let B=Array(42).fill(""), turn="R", win=null, dropY=0, animCell=-1, winLine=null;
-
-  function checkW(b){
-    for(let r=0;r<6;r++)for(let c=0;c<7;c++){
-      const v=b[r*7+c]; if(!v) continue;
-      for(const [dr,dc] of [[0,1],[1,0],[1,1],[1,-1]]){
-        let k=1; while(k<4&&r+dr*k>=0&&r+dr*k<6&&c+dc*k>=0&&c+dc*k<7&&b[(r+dr*k)*7+c+dc*k]===v)k++;
-        if(k===4) return {w:v, line:[r*7+c,(r+dr*3)*7+c+dc*3]};
-      }
-    }
-    return b.every(x=>x)?{w:"DRAW",line:null}:null;
-  }
-  function drop(col,sym){
-    for(let r=5;r>=0;r--) if(!B[r*7+col]){
-      B[r*7+col]=sym; animCell=r*7+col; dropY=-C; sfx.drop(); vibe(12);
-      const res=checkW(B);
-      if(res){ win=res.w; winLine=res.line; if(win==="R"){sfx.win();spawnConfetti(W,H);} else if(win==="Y")sfx.lose(); }
-      else turn=sym==="R"?"Y":"R";
-      updateHud(); return true;
-    }
-    return false;
-  }
-  function botMove(){
-    if(win||turn!=="Y") return;
-    const cols=[0,1,2,3,4,5,6].filter(c=>!B[c]);
-    let pick=cols[Math.floor(Math.random()*cols.length)];
-    for(const s of ["Y","R"]){
-      const found=cols.find(c=>{ const sim=[...B]; for(let r=5;r>=0;r--)if(!sim[r*7+c]){sim[r*7+c]=s;break;} return checkW(sim)?.w===s; });
-      if(found!==undefined){ pick=found; break; }
-    }
-    drop(pick,"Y");
-  }
-  function updateHud(){
-    hud.innerHTML = win
-      ? \`<button class="diceBtn" onclick="resetGame()">\${win==="R"?"🏆 فزت! العب مجدداً":win==="Y"?"🤖 فاز الروبوت! أعد اللعب":"🤝 تعادل! أعد اللعب"}</button>\`
-      : \`<div style="width:100%;text-align:center;font-weight:900;color:\${turn==="R"?"#fca5a5":"#fde047"}">\${turn==="R"?"🔴 دورك — اضغط على أي عمود":"🟡 دور الروبوت..."}</div>\`;
-  }
-  cvs.onclick=(e)=>{
-    if(turn!=="R"||win) return;
-    const rect=cvs.getBoundingClientRect();
-    const col=Math.floor(((e.clientX-rect.left)*(W/rect.width))/C);
-    if(drop(col,"R")&&!win) setTimeout(botMove,450);
-  };
-  function loop(){
-    if(GAME!=="connect4") return;
-    ctx.fillStyle="#1d4ed8"; ctx.beginPath(); ctx.roundRect(0,0,W,H,16); ctx.fill();
-    for(let r=0;r<6;r++)for(let c=0;c<7;c++){
-      const idx=r*7+c, v=B[idx], cx=(c+.5)*C, cy=(r+.5)*C;
-      ctx.fillStyle="#070d1d"; ctx.beginPath(); ctx.arc(cx,cy,C*.4,0,Math.PI*2); ctx.fill();
-      if(v){
-        let py=cy; if(idx===animCell){ dropY+=(cy-dropY)*.28; py=dropY; if(Math.abs(cy-dropY)<1){ animCell=-1; spawnRing(cx,cy,"#fff",C*.5); } }
-        const g=ctx.createRadialGradient(cx-4,py-4,2,cx,py,C*.4);
-        g.addColorStop(0,"#fff"); g.addColorStop(.35,v==="R"?"#ef4444":"#facc15"); g.addColorStop(1,v==="R"?"#991b1b":"#a16207");
-        ctx.fillStyle=g; ctx.beginPath(); ctx.arc(cx,py,C*.39,0,Math.PI*2); ctx.fill();
-      }
-    }
-    if(winLine){
-      const [a,b]=winLine;
-      ctx.strokeStyle="#34D399"; ctx.lineWidth=6; ctx.lineCap="round";
-      ctx.beginPath(); ctx.moveTo(((a%7)+.5)*C,(Math.floor(a/7)+.5)*C); ctx.lineTo(((b%7)+.5)*C,(Math.floor(b/7)+.5)*C); ctx.stroke();
-    }
-    drawVfx(ctx); requestAnimationFrame(loop);
-  }
-  updateHud(); loop();
-}
-
-// ==========================================
-// 6) CYBER-VAULT MINES PRO
-// ==========================================
-function initMines(){
-  gTitle.textContent = "💣 تحدي الألغام Pro";
-  gSub.textContent = "افتح الخزنات وتجنب القنابل الـ 3";
-  const bombs = new Set();
-  while(bombs.size<3) bombs.add(Math.floor(Math.random()*16));
-  let safeOpened=0, over=false;
-  const grid=document.createElement("div"); grid.className="minesGrid";
-  stage.innerHTML=""; stage.appendChild(grid);
-  for(let i=0;i<16;i++){
-    const btn=document.createElement("div"); btn.className="mVault"; btn.textContent="🛡️";
-    btn.onclick=()=>{
-      if(over||btn.classList.contains("safe")||btn.classList.contains("boom")) return;
-      if(bombs.has(i)){
-        over=true; sfx.boom(); btn.classList.add("boom"); btn.textContent="💥";
-        Array.from(grid.children).forEach((el,idx)=>{ if(bombs.has(idx)){ el.classList.add("boom"); el.textContent="💣"; } });
-        upd("💥 انفجرت قنبلة! حاول مجدداً");
-      } else {
-        safeOpened++; sfx.match(); vibe(15); btn.classList.add("safe"); btn.textContent="💎";
-        if(safeOpened>=13){ over=true; sfx.win(); upd("🏆 فتحت كل الجواهر! بطل!"); }
-        else upd(\`💎 جواهر مفتوحة: \${safeOpened} / 13\`);
-      }
-    };
-    grid.appendChild(btn);
-  }
-  function upd(msg){
-    hud.innerHTML = over
-      ? \`<button class="diceBtn" onclick="resetGame()">\${msg} · 🔄 جولة جديدة</button>\`
-      : \`<div style="width:100%;text-align:center;font-weight:900;color:#fde68a">\${msg}</div>\`;
-  }
-  upd("💎 افتح خزنة آمنة!");
-}
-
-// ==========================================
-// 7) MEMORY 3D FLIP CARDS
-// ==========================================
-function initMemory(){
-  gTitle.textContent = "🃏 ذاكرة البطاقات 3D";
-  gSub.textContent = "طابق كل الأزواج · لعب مجاني";
-  const icons=["👑","💎","🔥","⚡","🦁","🚀"];
-  const deck=[...icons,...icons].sort(()=>Math.random()-.5);
-  let picked=[], lock=false, matched=0, moves=0;
-  const grid=document.createElement("div"); grid.className="memGrid";
-  stage.innerHTML=""; stage.appendChild(grid);
-  deck.forEach((em)=>{
-    const c=document.createElement("div"); c.className="mCard";
-    c.innerHTML=\`<div class="mFace mBack">✦</div><div class="mFace mFront">\${em}</div>\`;
-    c.onclick=()=>{
-      if(lock||c.classList.contains("flipped")||c.classList.contains("matched")) return;
-      sfx.flip(); c.classList.add("flipped"); picked.push({em,c});
-      if(picked.length===2){
-        moves++; lock=true; const [a,b]=picked;
-        if(a.em===b.em){
-          setTimeout(()=>{ a.c.classList.add("matched"); b.c.classList.add("matched"); matched++; picked=[]; lock=false; if(matched===6)sfx.win(); else sfx.match(); upd(); },260);
-        } else {
-          setTimeout(()=>{ a.c.classList.remove("flipped"); b.c.classList.remove("flipped"); picked=[]; lock=false; upd(); },680);
-        }
-      }
-      upd();
-    };
-    grid.appendChild(c);
-  });
-  function upd(){
-    hud.innerHTML = matched===6
-      ? '<button class="diceBtn" onclick="resetGame()">🏆 ممتاز! العب مجدداً</button>'
-      : \`<div style="width:100%;text-align:center;font-weight:900;color:#fde68a">المحاولات: \${moves} · الأزواج: \${matched}/6</div>\`;
-  }
-  upd();
-}
-
-// ==========================================
-// 8) NEON XO 60FPS
+// 3) NEON XO 60FPS
 // ==========================================
 function initXO(){
   gTitle.textContent = "❌⭕ إكس-أو نيون";
@@ -888,21 +545,10 @@ function initXO(){
   upd(); loop();
 }
 
-${THREE_GAMES_SCRIPT}
-
 function resetGame(){
   chatLog.innerHTML=""; particles=[]; rings=[];
-  const has3D = typeof THREE !== "undefined";
-  if(GAME==="airhockey"){
-    if(has3D){ try{ initAirHockey3D(); return; }catch(e){} }
-    initAirHockey();
-  }
-  else if(GAME==="ludo") initLudo();
+  if(GAME==="ludo") initLudo();
   else if(GAME==="domino") initDomino();
-  else if(GAME==="penalty") initPenalty();
-  else if(GAME==="connect4") initConnect4();
-  else if(GAME==="mines") initMines();
-  else if(GAME==="memory") initMemory();
   else if(GAME==="xo") initXO();
 }
 resetGame();

@@ -41,7 +41,6 @@ const QUICK_REPLIES = [
 const CHALLENGE_GAMES = [
   { id: "ludo", label: "🎲 لودو" },
   { id: "domino", label: "🀄 دومينو" },
-  { id: "penalty", label: "⚽ ركلات" },
   { id: "xo", label: "❌⭕ إكس-أو" },
 ];
 
