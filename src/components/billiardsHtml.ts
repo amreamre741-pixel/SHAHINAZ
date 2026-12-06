@@ -1010,18 +1010,15 @@ const BILLIARDS_HTML_TEMPLATE = `<!doctype html>
     };
   }
 
-  // Raycast Object Ball Travel toward Cushions, Other Balls & Pockets
+  // Fair short object-ball direction preview (stops at cushions or other balls, no pocket lock)
   function raycastObjectBall(ox, oy, dx, dy, ignoreId) {
-    var wallT = 220;
-    var ballBlockT = 1e9;
-    var lockedPocket = null;
+    var bestT = 135;
 
-    if (dx > 1e-6) wallT = Math.min(wallT, (TABLE_W - BALL_R - ox) / dx);
-    else if (dx < -1e-6) wallT = Math.min(wallT, (BALL_R - ox) / dx);
-    if (dy > 1e-6) wallT = Math.min(wallT, (TABLE_H - BALL_R - oy) / dy);
-    else if (dy < -1e-6) wallT = Math.min(wallT, (BALL_R - oy) / dy);
+    if (dx > 1e-6) bestT = Math.min(bestT, (TABLE_W - BALL_R - ox) / dx);
+    else if (dx < -1e-6) bestT = Math.min(bestT, (BALL_R - ox) / dx);
+    if (dy > 1e-6) bestT = Math.min(bestT, (TABLE_H - BALL_R - oy) / dy);
+    else if (dy < -1e-6) bestT = Math.min(bestT, (BALL_R - oy) / dy);
 
-    var bestT = wallT;
     var radSum = BALL_R * 2;
     var radSq = radSum * radSum;
     for (var i = 0; i < st.balls.length; i++) {
@@ -1035,27 +1032,12 @@ const BILLIARDS_HTML_TEMPLATE = `<!doctype html>
       var tHit = -proj - Math.sqrt(disc);
       if (tHit > 0 && tHit < bestT) {
         bestT = tHit;
-        ballBlockT = tHit;
-      }
-    }
-
-    for (var p = 0; p < POCKETS.length; p++) {
-      var pk = POCKETS[p];
-      var px = pk.x - ox, py = pk.y - oy;
-      var tProj = px * dx + py * dy;
-      if (tProj > 4 && tProj < ballBlockT && tProj < wallT + 38) {
-        var perp = Math.hypot(px - dx * tProj, py - dy * tProj);
-        if (perp < pk.r * 0.88) {
-          bestT = tProj;
-          lockedPocket = pk;
-        }
       }
     }
 
     return {
       tx: ox + dx * bestT,
-      ty: oy + dy * bestT,
-      pocket: lockedPocket
+      ty: oy + dy * bestT
     };
   }
 
@@ -1233,31 +1215,16 @@ const BILLIARDS_HTML_TEMPLATE = `<!doctype html>
       var obx = RAIL + ray.hitBall.x, oby = RAIL + ray.hitBall.y;
       var otx = RAIL + objRay.tx, oty = RAIL + objRay.ty;
 
-      // Object ball predicted travel path (Emerald green when locked on a pocket!)
+      // Standard fair object-ball direction preview
       var objGrad = ctx.createLinearGradient(obx, oby, otx, oty);
-      if (objRay.pocket) {
-        objGrad.addColorStop(0, "rgba(52,211,153,0.98)");
-        objGrad.addColorStop(1, "rgba(52,211,153,0.45)");
-      } else {
-        objGrad.addColorStop(0, "rgba(250,204,21,0.95)");
-        objGrad.addColorStop(1, "rgba(250,204,21,0)");
-      }
+      objGrad.addColorStop(0, "rgba(250,204,21,0.92)");
+      objGrad.addColorStop(1, "rgba(250,204,21,0)");
       ctx.strokeStyle = objGrad;
-      ctx.lineWidth = objRay.pocket ? 3.8 : 3.0;
+      ctx.lineWidth = 3.0;
       ctx.beginPath();
       ctx.moveTo(obx, oby);
       ctx.lineTo(otx, oty);
       ctx.stroke();
-
-      // Pulsing Pocket Lock Ring
-      if (objRay.pocket) {
-        var pkGlowR = objRay.pocket.r * 0.72 + Math.sin(now / 110) * 3;
-        ctx.strokeStyle = "#34d399";
-        ctx.lineWidth = 2.8;
-        ctx.beginPath();
-        ctx.arc(RAIL + objRay.pocket.x, RAIL + objRay.pocket.y, pkGlowR, 0, Math.PI * 2);
-        ctx.stroke();
-      }
 
       // Cue ball tangent deflection preview adjusted by topspin/draw
       var tanX = ray.dx - (ray.dx * nx + ray.dy * ny) * nx + ray.dx * spinY * 0.25;
