@@ -2,6 +2,7 @@ import React, { useState } from "react";
 import { Modal, ScrollView, StyleSheet, Text, TouchableOpacity, View } from "react-native";
 import { LinearGradient } from "expo-linear-gradient";
 import ClubCrest from "../components/ClubCrest";
+import LiveMatchModal, { type LiveMatchResultPayload } from "../components/LiveMatchModal";
 import { getLeagueMeta } from "../data/leagues";
 import {
   formatMoneyM,
@@ -21,6 +22,7 @@ interface DashboardScreenProps {
   onBackToMenu: () => void;
   onRespondOffer: (offerId: string, action: "accept" | "counter" | "reject") => void;
   onResolveDecision: (optionId: string) => void;
+  onCommitLiveMatch: (result: LiveMatchResultPayload) => void;
 }
 
 export default function DashboardScreen({
@@ -30,8 +32,10 @@ export default function DashboardScreen({
   onBackToMenu,
   onRespondOffer,
   onResolveDecision,
+  onCommitLiveMatch,
 }: DashboardScreenProps) {
   const [bigMatchOpen, setBigMatchOpen] = useState(false);
+  const [liveOpen, setLiveOpen] = useState(false);
   const meta = getLeagueMeta(career.leagueId || "la_liga");
   const club = career.clubs.find((c) => c.id === career.userClubId)!;
   const clubMap = getAllClubMap(career);
@@ -250,8 +254,46 @@ export default function DashboardScreen({
               <Text style={styles.teamOvr}>{getClubOvr(awayClub)} OVR</Text>
             </View>
           </View>
+          <TouchableOpacity
+            activeOpacity={0.88}
+            onPress={() => setLiveOpen(true)}
+            style={{
+              marginTop: 8,
+              backgroundColor: "rgba(52,211,153,0.18)",
+              borderWidth: 1.2,
+              borderColor: "#34D399",
+              borderRadius: 11,
+              paddingVertical: 9,
+              alignItems: "center",
+            }}
+          >
+            <Text style={{ color: "#34D399", fontWeight: "900", fontSize: 12.5 }}>
+              📺 مشاهدة المباراة مباشرة (0' ← 90' + تكتيك وتبديلات)
+            </Text>
+          </TouchableOpacity>
         </View>
       )}
+
+      <LiveMatchModal
+        visible={liveOpen && Boolean(nextMatch && homeClub && awayClub)}
+        fixture={nextMatch || null}
+        homeClub={homeClub || null}
+        awayClub={awayClub || null}
+        userClubId={club.id}
+        competitionLabel={
+          nextMatch
+            ? nextMatch.competition === "league"
+              ? `${meta.shortAr} · الجولة ${nextMatch.round}`
+              : nextMatch.roundLabel || meta.cupNameAr
+            : ""
+        }
+        initialTactics={career.tactics || { formation: "4-3-3", mentality: "balanced" }}
+        onFinish={(res) => {
+          setLiveOpen(false);
+          onCommitLiveMatch(res);
+        }}
+        onCancel={() => setLiveOpen(false)}
+      />
 
       {/* Sponsor Summary */}
       <View style={styles.card}>

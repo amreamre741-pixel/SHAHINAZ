@@ -20,6 +20,7 @@ import type {
   CareerState,
   Club,
   ClubLegendRecord,
+  ClubTactics,
   EuropeGroup,
   FacilityLevels,
   IncomingOffer,
@@ -486,6 +487,7 @@ export function createNewCareer(
     userClubId: userClub.id,
     presidentName,
     fanHappiness: 78,
+    tactics: { formation: "4-3-3", mentality: "balanced" },
     clubs,
     europeClubs,
     table,
@@ -546,13 +548,32 @@ export function createNewCareer(
   };
 }
 
-function simulateSingleMatch(home: Club, away: Club, needsWinner: boolean) {
+function simulateSingleMatch(
+  home: Club,
+  away: Club,
+  needsWinner: boolean,
+  userClubId?: string,
+  userTactics?: ClubTactics
+) {
   const homeStr = getClubOvr(home) + 2.4 + home.facilities.stadium * 0.15;
   const awayStr = getClubOvr(away);
   const diff = (homeStr - awayStr) / 14;
 
-  const expectedHome = Math.max(0.35, Math.min(3.8, 1.45 + diff + (Math.random() - 0.5) * 0.8));
-  const expectedAway = Math.max(0.25, Math.min(3.4, 1.15 - diff + (Math.random() - 0.5) * 0.8));
+  let homeMod = 1.0;
+  let awayMod = 1.0;
+  if (userTactics && userClubId && (home.id === userClubId || away.id === userClubId)) {
+    const isH = home.id === userClubId;
+    if (userTactics.mentality === "attacking") {
+      if (isH) { homeMod = 1.18; awayMod = 1.10; } else { awayMod = 1.18; homeMod = 1.10; }
+    } else if (userTactics.mentality === "defensive") {
+      if (isH) { homeMod = 0.86; awayMod = 0.80; } else { awayMod = 0.86; homeMod = 0.80; }
+    } else if (userTactics.mentality === "gegenpress") {
+      if (isH) { homeMod = 1.14; awayMod = 0.96; } else { awayMod = 1.14; homeMod = 0.96; }
+    }
+  }
+
+  const expectedHome = Math.max(0.35, Math.min(3.8, (1.45 + diff + (Math.random() - 0.5) * 0.8) * homeMod));
+  const expectedAway = Math.max(0.25, Math.min(3.4, (1.15 - diff + (Math.random() - 0.5) * 0.8) * awayMod));
 
   const sampleGoals = (lambda: number) => {
     let g = 0;
@@ -642,7 +663,22 @@ function updateRowWithResult(row: LeagueRow, gf: number, ga: number) {
   }
 }
 
-export function advanceCareerDays(prev: CareerState, days: number): CareerState {
+export interface LiveMatchOverride {
+  fixtureId: string;
+  homeGoals: number;
+  awayGoals: number;
+  goals: BigMatchGoalEvent[];
+  penaltiesWinnerId?: string;
+  homePossession: number;
+  homeShots: number;
+  awayShots: number;
+}
+
+export function advanceCareerDays(
+  prev: CareerState,
+  days: number,
+  liveOverride?: LiveMatchOverride
+): CareerState {
   if (prev.seasonFinished) return prev;
   const state: CareerState = JSON.parse(JSON.stringify(prev));
   const meta = getLeagueMeta(state.leagueId || "la_liga");
@@ -828,7 +864,27 @@ export function advanceCareerDays(prev: CareerState, days: number): CareerState 
         fx.competition === "cwc" ||
         (fx.competition === "ucl" && !fx.groupName);
 
-      const res = simulateSingleMatch(home, away, isKnockout);
+      let res: ReturnType<typeof simulateSingleMatch>;
+      if (liveOverride && fx.id === liveOverride.fixtureId) {
+        // Credit live scorers' goals to their season totals
+        for (const g of liveOverride.goals) {
+          const targetClub = g.isHome ? home : away;
+          const scorer = targetClub.players.find((p) => p.name === g.playerName);
+          if (scorer) scorer.goals += 1;
+        }
+        res = {
+          homeGoals: liveOverride.homeGoals,
+          awayGoals: liveOverride.awayGoals,
+          penaltiesWinnerId: liveOverride.penaltiesWinnerId,
+          goals: liveOverride.goals,
+          homePossession: liveOverride.homePossession,
+          homeShots: liveOverride.homeShots,
+          awayShots: liveOverride.awayShots,
+          motm: liveOverride.goals[0]?.playerName || home.players[0]?.name || "نجم المباراة",
+        };
+      } else {
+        res = simulateSingleMatch(home, away, isKnockout, state.userClubId, state.tactics);
+      }
       fx.played = true;
       fx.homeGoals = res.homeGoals;
       fx.awayGoals = res.awayGoals;
@@ -2080,6 +2136,23 @@ export function getMergedClubLegends(state: CareerState): ClubLegendRecord[] {
     .slice(0, 10);
 }
 
+export function updateClubTactics(prev: CareerState, tactics: ClubTactics): CareerState {
+  return {
+    ...prev,
+    tactics: { ...tactics },
+  };
+}
+
+export function commitLiveMatchResult(
+  prev: CareerState,
+  override: LiveMatchOverride
+): CareerState {
+  const fx = prev.fixtures.find((f) => f.id === override.fixtureId);
+  if (!fx || fx.played) return prev;
+  const daysToAdvance = Math.max(1, fx.dayOfSeason - prev.dayOfSeason);
+  return advanceCareerDays(prev, daysToAdvance, override);
+}
+
 export async function loadCareerFromStorage(): Promise<CareerState | null> {
   try {
     const raw = await AsyncStorage.getItem(SAVE_KEY);
@@ -2088,6 +2161,7 @@ export async function loadCareerFromStorage(): Promise<CareerState | null> {
     if (parsed && parsed.userClubId && Array.isArray(parsed.clubs)) {
       if (!parsed.leagueId) parsed.leagueId = "la_liga";
       if (typeof parsed.fanHappiness !== "number") parsed.fanHappiness = 78;
+      if (!parsed.tactics) parsed.tactics = { formation: "4-3-3", mentality: "balanced" };
       if (!Array.isArray(parsed.europeClubs)) parsed.europeClubs = [];
       if (!Array.isArray(parsed.uclGroups)) parsed.uclGroups = [];
       if (typeof parsed.uclRound !== "number") parsed.uclRound = 0;

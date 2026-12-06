@@ -3,7 +3,15 @@ import { ScrollView, StyleSheet, Text, TouchableOpacity, View } from "react-nati
 import { getMaxScoutSlots, SCOUT_REGIONS } from "../data/scoutingRegions";
 import { formatMoneyM, getWeeklyWagesM } from "../engine/gameEngine";
 import { t } from "../i18n";
-import type { CareerState, PlayerPosition, ScoutRegionId, YouthProspect } from "../types/game";
+import type {
+  CareerState,
+  ClubTactics,
+  PlayerPosition,
+  ScoutRegionId,
+  TacticalFormation,
+  TacticalMentality,
+  YouthProspect,
+} from "../types/game";
 
 interface SquadScreenProps {
   career: CareerState;
@@ -12,7 +20,16 @@ interface SquadScreenProps {
   onStartScout: (regionId: ScoutRegionId) => void;
   onPromoteYouth: (prospectId: string) => void;
   onSellYouth: (prospectId: string) => void;
+  onUpdateTactics: (tactics: ClubTactics) => void;
 }
+
+const FORMATIONS: TacticalFormation[] = ["4-3-3", "4-2-3-1", "3-5-2", "4-4-2", "5-3-2"];
+const MENTALITY_OPTS: { id: TacticalMentality; label: string; emoji: string; color: string }[] = [
+  { id: "attacking", label: "هجومي", emoji: "🔥", color: "#F43F5E" },
+  { id: "gegenpress", label: "ضغط عالٍ", emoji: "⚡", color: "#F5C451" },
+  { id: "balanced", label: "متوازن", emoji: "⚖️", color: "#34D399" },
+  { id: "defensive", label: "دفاعي", emoji: "🛡️", color: "#38BDF8" },
+];
 
 const POS_COLORS: Record<PlayerPosition, string> = {
   GK: "#F59E0B",
@@ -36,10 +53,12 @@ export default function SquadScreen({
   onStartScout,
   onPromoteYouth,
   onSellYouth,
+  onUpdateTactics,
 }: SquadScreenProps) {
   const [subTab, setSubTab] = useState<"first" | "academy">("first");
   const [filter, setFilter] = useState<"ALL" | PlayerPosition>("ALL");
   const club = career.clubs.find((c) => c.id === career.userClubId)!;
+  const tactics: ClubTactics = career.tactics || { formation: "4-3-3", mentality: "balanced" };
 
   const academy = career.youthAcademy || [];
   const missions = career.activeScoutMissions || [];
@@ -87,6 +106,44 @@ export default function SquadScreen({
                   {club.coach.nationality} · تقييم {club.coach.ovr} · أسلوب {club.coach.style} ({club.coach.formation})
                 </Text>
               </View>
+            </View>
+          </View>
+
+          {/* Tactics & Formation Card */}
+          <View style={styles.card}>
+            <Text style={styles.sectionTitle}>🎯 التكتيك والخطة ({tactics.formation})</Text>
+            <View style={styles.filterRow}>
+              {FORMATIONS.map((f) => {
+                const active = tactics.formation === f;
+                return (
+                  <TouchableOpacity
+                    key={f}
+                    onPress={() => onUpdateTactics({ ...tactics, formation: f })}
+                    style={[styles.filterChip, active && styles.filterChipActive]}
+                  >
+                    <Text style={[styles.filterText, active && styles.filterTextActive]}>{f}</Text>
+                  </TouchableOpacity>
+                );
+              })}
+            </View>
+            <View style={styles.filterRow}>
+              {MENTALITY_OPTS.map((m) => {
+                const active = tactics.mentality === m.id;
+                return (
+                  <TouchableOpacity
+                    key={m.id}
+                    onPress={() => onUpdateTactics({ ...tactics, mentality: m.id })}
+                    style={[
+                      styles.filterChip,
+                      active && { backgroundColor: m.color, borderColor: m.color },
+                    ]}
+                  >
+                    <Text style={[styles.filterText, { fontSize: 10.5 }, active && { color: "#090B10" }]}>
+                      {m.emoji} {m.label}
+                    </Text>
+                  </TouchableOpacity>
+                );
+              })}
             </View>
           </View>
 

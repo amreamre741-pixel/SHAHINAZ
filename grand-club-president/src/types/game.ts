@@ -262,6 +262,21 @@ export interface BiggestWinRecord {
   opponentGoals: number;
 }
 
+export type TacticalFormation = "4-3-3" | "4-2-3-1" | "3-5-2" | "4-4-2" | "5-3-2";
+export type TacticalMentality = "attacking" | "balanced" | "defensive" | "gegenpress";
+
+export interface ClubTactics {
+  formation: TacticalFormation;
+  mentality: TacticalMentality;
+}
+
+export interface LiveMatchEvent {
+  minute: number;
+  type: "goal" | "chance" | "save" | "card" | "sub" | "whistle";
+  text: string;
+  isUser?: boolean;
+}
+
 export interface CareerState {
   version: number;
   leagueId: LeagueId;
@@ -270,6 +285,7 @@ export interface CareerState {
   userClubId: string;
   presidentName: string;
   fanHappiness: number; // 0..100
+  tactics: ClubTactics;
   clubs: Club[];
   europeClubs: Club[];
   table: LeagueRow[];

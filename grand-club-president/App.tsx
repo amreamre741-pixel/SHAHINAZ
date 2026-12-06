@@ -22,6 +22,7 @@ import LeagueScreen from "./src/screens/LeagueScreen";
 import {
   advanceCareerDays,
   buyPlayerFromMarket,
+  commitLiveMatchResult,
   createNewCareer,
   hireCoachFromMarket,
   loadCareerFromStorage,
@@ -34,10 +35,12 @@ import {
   sellYouthProspect,
   startNextSeason,
   startScoutMission,
+  updateClubTactics,
   upgradeFacility,
 } from "./src/engine/gameEngine";
+import type { LiveMatchResultPayload } from "./src/components/LiveMatchModal";
 import { getLocale, loadSavedLocale, setLocale, t } from "./src/i18n";
-import type { CareerState, FacilityLevels, LeagueId, MainTab, Player, ScoutRegionId, SupportedLocale } from "./src/types/game";
+import type { CareerState, ClubTactics, FacilityLevels, LeagueId, MainTab, Player, ScoutRegionId, SupportedLocale } from "./src/types/game";
 
 type AppRoute = "menu" | "selectClub" | "game";
 
@@ -166,6 +169,16 @@ export default function App() {
     }
   };
 
+  const handleCommitLiveMatch = (result: LiveMatchResultPayload) => {
+    if (!career) return;
+    commitCareer(commitLiveMatchResult(career, result));
+  };
+
+  const handleUpdateTactics = (tactics: ClubTactics) => {
+    if (!career) return;
+    commitCareer(updateClubTactics(career, tactics));
+  };
+
   const handlePickLocale = (loc: SupportedLocale) => {
     setLocale(loc);
     setLocaleState(loc);
@@ -209,6 +222,7 @@ export default function App() {
                 onBackToMenu={() => setRoute("menu")}
                 onRespondOffer={handleRespondOffer}
                 onResolveDecision={handleResolveDecision}
+                onCommitLiveMatch={handleCommitLiveMatch}
               />
             )}
             {activeTab === "squad" && (
@@ -222,6 +236,7 @@ export default function App() {
                 onStartScout={handleStartScout}
                 onPromoteYouth={handlePromoteYouth}
                 onSellYouth={handleSellYouth}
+                onUpdateTactics={handleUpdateTactics}
               />
             )}
             {activeTab === "transfers" && (
