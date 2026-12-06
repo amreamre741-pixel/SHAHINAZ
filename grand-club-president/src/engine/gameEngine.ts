@@ -1168,18 +1168,24 @@ export function advanceCareerDays(prev: CareerState, days: number): CareerState 
         }
       }
 
-      let bestPlayer: { pl: Player; clubName: string; score: number } | null = null;
+      const domesticIds = new Set(state.clubs.map((c) => c.id));
+      let bestPlayer: { pl: Player; clubName: string; score: number; displayGoals: number } | null = null;
       for (const c of allBallonClubs) {
+        const isForeign = !domesticIds.has(c.id);
         const trophyBonus =
           (c.id === leagueChampId ? 16 : 0) +
-          (c.id === state.uclWinnerId ? 26 : 0) +
-          (c.id === state.cwcWinnerId ? 12 : 0) +
+          (c.id === state.uclWinnerId ? 28 : 0) +
+          (c.id === state.cwcWinnerId ? 14 : 0) +
           (c.id === state.cupWinnerId ? 7 : 0);
         for (const pl of c.players) {
           if (pl.position === "GK" && pl.ovr < 88) continue;
-          const sc = pl.goals * 2.9 + pl.assists * 1.5 + pl.ovr * 1.25 + trophyBonus;
+          const estGoals = isForeign
+            ? Math.round(pl.goals * 2.2 + Math.max(0, pl.ovr - 76) * (pl.position === "FWD" ? 1.55 : pl.position === "MID" ? 0.75 : 0.2))
+            : pl.goals;
+          const estAssists = isForeign ? Math.round(pl.assists * 2 + (pl.position === "MID" ? 8 : 5)) : pl.assists;
+          const sc = estGoals * 2.7 + estAssists * 1.3 + pl.ovr * 1.35 + trophyBonus;
           if (!bestPlayer || sc > bestPlayer.score) {
-            bestPlayer = { pl, clubName: c.nameAr, score: sc };
+            bestPlayer = { pl, clubName: c.nameAr, score: sc, displayGoals: estGoals };
           }
         }
       }
@@ -1189,7 +1195,7 @@ export function advanceCareerDays(prev: CareerState, days: number): CareerState 
           playerName: bestPlayer.pl.name,
           clubName: bestPlayer.clubName,
           ovr: bestPlayer.pl.ovr,
-          goals: bestPlayer.pl.goals,
+          goals: bestPlayer.displayGoals,
         };
         state.ballonDorHistory = [rec, ...(state.ballonDorHistory || [])].slice(0, 10);
         pushNews(
@@ -1499,11 +1505,14 @@ function createUniqueRegen(
   }
   const age = primeReady ? 20 + Math.floor(Math.random() * 5) : 17 + Math.floor(Math.random() * 4);
   const repScale = Math.max(0, Math.min(1, (clubRep - 70) / 28));
+  const isGenerational = clubRep >= 86 && Math.random() < 0.08;
   const baseOvr = primeReady
-    ? Math.round(73 + repScale * 13 + (Math.random() * 4 - 1))
-    : Math.round(68 + repScale * 11 + Math.random() * 4);
-  const ovr = Math.max(66, Math.min(89, baseOvr));
-  const potential = Math.min(94, Math.max(ovr + 3, Math.round(78 + repScale * 14 + Math.random() * 3)));
+    ? Math.round(70 + repScale * 13 + (Math.random() * 4 - 2))
+    : Math.round(66 + repScale * 10 + Math.random() * 3);
+  const ovr = Math.max(65, Math.min(87, baseOvr));
+  const potential = isGenerational
+    ? Math.min(93, Math.max(ovr + 3, 90 + Math.floor(Math.random() * 4)))
+    : Math.min(90, Math.max(ovr + 2, Math.round(74 + repScale * 14 + (Math.random() * 3 - 1))));
   const valueM = Math.max(2, Math.round(((ovr - 62) * 2.1 + (potential - ovr) * 0.9) * 10) / 10);
   const wageK = Math.max(18, Math.round(valueM * 2.6));
   return {
