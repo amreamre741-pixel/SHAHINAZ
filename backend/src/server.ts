@@ -46,6 +46,7 @@ app.get("/mizaniya-icon.svg", (_req: Request, res: Response) => {
   res.sendFile(path.join(__dirname, "..", "public", "mizaniya-icon.svg"));
 });
 app.use("/swords-of-kings", express.static(path.join(__dirname, "..", "public", "swords-of-kings")));
+app.use("/block-world", express.static(path.join(__dirname, "..", "public", "block-world")));
 
 const JWT_SECRET = process.env.JWT_SECRET || "shahinaz-dev-secret-change-me";
 const ADMIN_SECRET_PIN = process.env.ADMIN_PIN || "1994";
