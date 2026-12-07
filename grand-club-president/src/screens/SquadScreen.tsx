@@ -22,7 +22,7 @@ interface SquadScreenProps {
   career: CareerState;
   onSellPlayer: (playerId: string) => void;
   onGoToCoachMarket: () => void;
-  onStartScout: (regionId: ScoutRegionId) => void;
+  onStartScout: (regionId: ScoutRegionId, targetRole?: PlayerRole) => void;
   onPromoteYouth: (prospectId: string) => void;
   onSellYouth: (prospectId: string) => void;
   onUpdateTactics: (tactics: ClubTactics) => void;
@@ -72,6 +72,7 @@ export default function SquadScreen({
 }: SquadScreenProps) {
   const [subTab, setSubTab] = useState<"pitch" | "roster" | "academy">("pitch");
   const [filter, setFilter] = useState<"ALL" | PlayerPosition>("ALL");
+  const [scoutRole, setScoutRole] = useState<"ALL" | PlayerRole>("ALL");
   const [selectedPlayerId, setSelectedPlayerId] = useState<string | null>(null);
   const club = career.clubs.find((c) => c.id === career.userClubId)!;
   const selectedPlayer = selectedPlayerId
@@ -390,6 +391,7 @@ export default function SquadScreen({
                         <Text style={styles.missionDays}>متبقي {m.daysRemaining} يوم</Text>
                         <Text style={styles.missionTitle}>
                           {m.flag} كشاف في {m.regionNameAr}
+                          {m.targetRole ? ` · 🎯 ${m.targetRole}` : ""}
                         </Text>
                       </View>
                       <View style={styles.progressTrack}>
@@ -413,7 +415,7 @@ export default function SquadScreen({
               <View style={{ gap: 9 }}>
                 {academy.map((yp) => {
                   const tr = TRAIT_LABELS[yp.trait];
-                  const sellPrice = Math.max(1, Math.round(yp.valueM * 1.05 * 10) / 10);
+                  const sellPrice = Math.max(0.5, Math.round(yp.valueM * 0.95 * 10) / 10);
                   return (
                     <View key={yp.id} style={styles.prospectCard}>
                       <View style={styles.prospectTop}>
@@ -434,7 +436,11 @@ export default function SquadScreen({
                         </View>
                         <View style={styles.ovrCol}>
                           {(() => {
-                            const role = getExactRole({ name: yp.name, position: yp.position });
+                            const role = getExactRole({
+                              name: yp.name,
+                              position: yp.position,
+                              role: yp.role,
+                            });
                             return (
                               <View style={[styles.posBadge, { backgroundColor: ROLE_COLORS[role] }]}>
                                 <Text style={styles.posText}>{role}</Text>
@@ -466,9 +472,40 @@ export default function SquadScreen({
             )}
           </View>
 
-          {/* 9-Country Global Scouting Map */}
+          {/* 9-Country Global Scouting Map with Target Role Selector */}
           <View style={styles.card}>
-            <Text style={styles.sectionTitle}>🌍 إرسال كشاف عالمي (اختر دولة)</Text>
+            <Text style={styles.sectionTitle}>🌍 إرسال كشاف عالمي (حدّد المركز ثم اختر دولة)</Text>
+            <ScrollView
+              horizontal
+              showsHorizontalScrollIndicator={false}
+              contentContainerStyle={{ gap: 6, paddingVertical: 2 }}
+            >
+              {(["ALL", ...ROLE_DISPLAY_ORDER] as const).map((r) => {
+                const active = scoutRole === r;
+                const badgeColor = r === "ALL" ? "#F5C451" : ROLE_COLORS[r];
+                return (
+                  <TouchableOpacity
+                    key={r}
+                    onPress={() => setScoutRole(r)}
+                    style={[
+                      styles.filterChip,
+                      { flex: 0, paddingHorizontal: 10 },
+                      active && { backgroundColor: badgeColor, borderColor: badgeColor },
+                    ]}
+                  >
+                    <Text
+                      style={[
+                        styles.filterText,
+                        { fontSize: 10.5 },
+                        active && { color: "#090B10" },
+                      ]}
+                    >
+                      {r === "ALL" ? "🎲 الكل" : `${r} · ${ROLE_AR_LABELS[r]}`}
+                    </Text>
+                  </TouchableOpacity>
+                );
+              })}
+            </ScrollView>
             <View style={styles.regionsGrid}>
               {SCOUT_REGIONS.map((reg) => {
                 const activeHere = missions.some((m) => m.region === reg.id);
@@ -478,7 +515,7 @@ export default function SquadScreen({
                     key={reg.id}
                     activeOpacity={0.85}
                     disabled={disabled}
-                    onPress={() => onStartScout(reg.id)}
+                    onPress={() => onStartScout(reg.id, scoutRole === "ALL" ? undefined : scoutRole)}
                     style={[
                       styles.regionCard,
                       activeHere && styles.regionCardBusy,
@@ -487,7 +524,9 @@ export default function SquadScreen({
                   >
                     <Text style={styles.regionFlag}>{reg.flag}</Text>
                     <Text style={styles.regionName}>{reg.nameAr}</Text>
-                    <Text style={styles.regionSpec}>{reg.specialtyAr}</Text>
+                    <Text style={styles.regionSpec}>
+                      {scoutRole === "ALL" ? reg.specialtyAr : `🎯 ${scoutRole} (${ROLE_AR_LABELS[scoutRole]})`}
+                    </Text>
                     <View style={styles.regionCostPill}>
                       <Text style={styles.regionCostText}>
                         {activeHere ? "✈️ جاري البحث" : `${formatMoneyM(reg.costM)} · ${reg.days}ي`}

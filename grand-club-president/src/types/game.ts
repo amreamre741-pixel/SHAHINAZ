@@ -60,6 +60,7 @@ export interface YouthProspect {
   id: string;
   name: string;
   position: PlayerPosition;
+  role?: PlayerRole;
   age: number; // 16..18
   ovr: number; // 63..78
   potential: number; // 78..95
@@ -80,6 +81,7 @@ export interface ScoutMission {
   daysRemaining: number;
   totalDays: number;
   costM: number;
+  targetRole?: PlayerRole;
 }
 
 export interface Coach {

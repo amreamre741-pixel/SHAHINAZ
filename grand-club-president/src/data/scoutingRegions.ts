@@ -1,4 +1,4 @@
-import type { PlayerPosition, ScoutRegionId, YouthProspect } from "../types/game";
+import type { PlayerPosition, PlayerRole, ScoutRegionId, YouthProspect } from "../types/game";
 
 export interface ScoutRegionMeta {
   id: ScoutRegionId;
@@ -134,18 +134,28 @@ export function getMaxScoutSlots(youthFacilityLevel: number): number {
   return 1;
 }
 
+function roleToPosition(role: PlayerRole): PlayerPosition {
+  if (role === "GK") return "GK";
+  if (role === "LB" || role === "CB" || role === "RB") return "DEF";
+  if (role === "CDM" || role === "CM" || role === "CAM") return "MID";
+  return "FWD";
+}
+
 export function generateYouthProspect(
   regionId: ScoutRegionId,
   youthFacilityLevel: number,
   currentDay: number,
-  salt = 0
+  salt = 0,
+  targetRole?: PlayerRole
 ): YouthProspect {
   const region = getScoutRegion(regionId);
   const fn = region.firstNames[Math.floor(Math.random() * region.firstNames.length)];
   const ln = region.lastNames[Math.floor(Math.random() * region.lastNames.length)];
 
   const posPool: PlayerPosition[] = ["GK", "DEF", "MID", "FWD", region.specialtyPos, region.specialtyPos];
-  const position = posPool[Math.floor(Math.random() * posPool.length)];
+  const position = targetRole
+    ? roleToPosition(targetRole)
+    : posPool[Math.floor(Math.random() * posPool.length)];
   const age = 16 + Math.floor(Math.random() * 3); // 16..18
 
   // Higher Youth Academy facility = much better OVR & Wonderkid potential!
@@ -170,9 +180,13 @@ export function generateYouthProspect(
   else if (position === "DEF" || position === "GK") trait = "wall";
   else trait = Math.random() < 0.6 ? "playmaker" : "speedster";
 
+  // Realistic unproven youth value (€0.6M - €5.5M): real value grows only after playing & performing!
   const valueM = Math.max(
-    1.5,
-    Math.round(((ovr - 58) * 0.45 + (potential - 76) * 0.65 + (isWonderkid ? 4 : 0)) * 10) / 10
+    0.6,
+    Math.min(
+      5.5,
+      Math.round(((ovr - 60) * 0.14 + (potential - 78) * 0.12 + (isWonderkid ? 1.0 : 0)) * 10) / 10
+    )
   );
   const wageK = Math.max(8, Math.round(8 + (ovr - 62) * 1.4));
 
@@ -180,6 +194,7 @@ export function generateYouthProspect(
     id: `yp_${regionId}_${currentDay}_${salt}_${Math.floor(Math.random() * 9999)}`,
     name: `${fn} ${ln}`,
     position,
+    ...(targetRole ? { role: targetRole } : {}),
     age,
     ovr,
     potential,

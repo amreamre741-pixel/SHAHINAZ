@@ -12,7 +12,7 @@ import {
   getScoutRegion,
   SCOUT_REGIONS,
 } from "../data/scoutingRegions";
-import { getExactRole, getFormationRowRoles } from "../utils/playerRoles";
+import { getExactRole, getFormationRowRoles, ROLE_AR_LABELS } from "../utils/playerRoles";
 import type {
   BallonDorRecord,
   BigMatchGoalEvent,
@@ -31,6 +31,7 @@ import type {
   MatchFixture,
   NewsItem,
   Player,
+  PlayerRole,
   PresidentDecision,
   PressConference,
   ScoutMission,
@@ -1456,16 +1457,17 @@ export function advanceCareerDays(
           const count = userClub.facilities.youth >= 6 && Math.random() < 0.5 ? 2 : 1;
           const found: YouthProspect[] = [];
           for (let k = 0; k < count; k++) {
-            const p = generateYouthProspect(m.region, userClub.facilities.youth, d, k + 1);
+            const p = generateYouthProspect(m.region, userClub.facilities.youth, d, k + 1, m.targetRole);
             found.push(p);
             if (state.youthAcademy.length < 10) {
               state.youthAcademy.unshift(p);
             }
           }
           const best = found.slice().sort((a, b) => b.potential - a.potential)[0];
+          const bestRoleLabel = best.role ? `${best.role} (${ROLE_AR_LABELS[best.role]})` : best.position;
           pushNews(
             `🌱 تقرير الكشافين من ${m.flag} ${m.regionNameAr}`,
-            `تم اكتشاف ${best.name} (${best.position} · ${best.age} سنة · تقييم ${best.ovr} / إمكانية ⭐${best.potential})! راجع الأكاديمية.`,
+            `تم اكتشاف ${best.name} (${bestRoleLabel} · ${best.age} سنة · تقييم ${best.ovr} / إمكانية ⭐${best.potential})! راجع الأكاديمية.`,
             "transfer",
             d
           );
@@ -2411,6 +2413,8 @@ export function startNextSeason(prev: CareerState): CareerState {
   let totalAutoRenewCostM = 0;
   if (!Array.isArray(state.freeAgents)) state.freeAgents = [];
 
+  const startingXISet = new Set(state.startingXIIds || []);
+
   for (const club of state.clubs) {
     const isUser = club.id === state.userClubId;
     const trainingBoost = club.facilities.training >= 8 ? 1 : 0;
@@ -2419,7 +2423,12 @@ export function startNextSeason(prev: CareerState): CareerState {
 
     for (let pi = 0; pi < club.players.length; pi++) {
       const pl = club.players[pi];
-      const remainingAfter = club.players.length - pi - 1;
+      const prevGoals = pl.goals || 0;
+      const prevAssists = pl.assists || 0;
+      const contrib = prevGoals + prevAssists;
+      const wasStarter = isUser ? startingXISet.has(pl.id) : pl.ovr >= 78;
+      const prevOvr = pl.ovr;
+
       pl.age += 1;
       pl.goals = 0;
       pl.assists = 0;
@@ -2440,21 +2449,56 @@ export function startNextSeason(prev: CareerState): CareerState {
         const cap = Math.max(pl.ovr, pl.potential ?? 91);
         const actualGain = Math.max(1, Math.min(cap - pl.ovr, boost));
         pl.ovr = Math.min(93, pl.ovr + actualGain);
-        pl.valueM = Math.round((pl.valueM + actualGain * 4.5) * 10) / 10;
         returnedLoanNames.push(`${pl.name} (+${actualGain} OVR من ${fromClub})`);
       } else if (pl.potential && pl.ovr < pl.potential && pl.age <= 24) {
         const gain = Math.min(pl.potential - pl.ovr, 2 + Math.floor(Math.random() * 2) + trainingBoost);
         pl.ovr += gain;
-        pl.valueM = Math.round((pl.valueM + gain * 4.5) * 10) / 10;
       } else if (pl.age <= 22 && pl.ovr < 88) {
         const gain = 1 + (Math.random() < 0.45 ? 1 : 0);
         pl.ovr += gain;
-        pl.valueM = Math.round((pl.valueM + gain * 3.2) * 10) / 10;
       } else if (pl.age >= 32) {
         const drop = pl.age >= 35 ? 2 : 1;
         pl.ovr = Math.max(58, pl.ovr - drop);
-        pl.valueM = Math.max(1, Math.round(pl.valueM * (pl.age >= 35 ? 0.65 : 0.8) * 10) / 10);
       }
+
+      // Dynamic Market Value: rises with OVR growth & strong on-pitch season, drops gradually if poor/benched or aging
+      const ovrDelta = pl.ovr - prevOvr;
+      let perfMult = 1.0;
+      if (wasLoaned) {
+        perfMult = 1.18;
+      } else if (pl.position === "FWD") {
+        if (contrib >= 22) perfMult = 1.22;
+        else if (contrib >= 12) perfMult = 1.1;
+        else if (contrib >= 5) perfMult = 1.02;
+        else if (contrib <= 2) perfMult = 0.86;
+      } else if (pl.position === "MID") {
+        if (contrib >= 15) perfMult = 1.2;
+        else if (contrib >= 8) perfMult = 1.1;
+        else if (contrib >= 3) perfMult = 1.02;
+        else if (contrib <= 1) perfMult = 0.88;
+      } else {
+        // DEF & GK: rewarded for starting & OVR growth, depreciate if unused on bench
+        if (wasStarter && (ovrDelta > 0 || pl.ovr >= 82)) perfMult = 1.1;
+        else if (wasStarter) perfMult = 1.02;
+        else if (ovrDelta <= 0) perfMult = 0.88;
+      }
+
+      const agePrimeMult =
+        pl.age <= 21
+          ? 1.12
+          : pl.age <= 27
+          ? 1.05
+          : pl.age <= 30
+          ? 0.92
+          : pl.age <= 33
+          ? 0.68
+          : 0.42;
+      const baseTargetM = Math.max(
+        0.8,
+        Math.pow(Math.max(1, pl.ovr - 62), 1.48) * 0.48 * agePrimeMult
+      );
+      const blendedM = pl.valueM * 0.55 + baseTargetM * 0.45;
+      pl.valueM = Math.max(0.5, Math.min(180, Math.round(blendedM * perfMult * 10) / 10));
 
       // Automatic contract renewal for user club if player's contract expires (never lose a forgotten player)
       if (isUser) {
@@ -2745,7 +2789,8 @@ export function upgradeFacility(
 
 export function startScoutMission(
   prev: CareerState,
-  regionId: ScoutRegionId
+  regionId: ScoutRegionId,
+  targetRole?: PlayerRole
 ): { state: CareerState; error?: string } {
   const state: CareerState = JSON.parse(JSON.stringify(prev));
   const club = state.clubs.find((c) => c.id === state.userClubId)!;
@@ -2777,13 +2822,17 @@ export function startScoutMission(
     daysRemaining: region.days,
     totalDays: region.days,
     costM: region.costM,
+    ...(targetRole ? { targetRole } : {}),
   });
+  const roleNote = targetRole
+    ? `للبحث عن ${targetRole} (${ROLE_AR_LABELS[targetRole]})`
+    : `للبحث عن أبرز المواهب (${region.specialtyAr})`;
   state.news.unshift({
     id: `sc_go_${Date.now()}`,
     day: state.dayOfSeason,
     dateLabel: formatSeasonDate(state.season, state.dayOfSeason),
     title: `🔭 إرسال كشاف إلى ${region.flag} ${region.nameAr}`,
-    body: `ستعود البعثة خلال ${region.days} يوماً بتقرير عن أبرز المواهب (${region.specialtyAr}).`,
+    body: `ستعود البعثة خلال ${region.days} يوماً ${roleNote}.`,
     type: "facility",
   });
   return { state };
@@ -2807,6 +2856,7 @@ export function promoteYouthProspect(
     id: `pro_${prospect.id}`,
     name: prospect.name,
     position: prospect.position,
+    ...(prospect.role ? { role: prospect.role } : {}),
     age: prospect.age,
     ovr: prospect.ovr,
     potential: prospect.potential,
@@ -2827,7 +2877,7 @@ export function promoteYouthProspect(
     day: state.dayOfSeason,
     dateLabel: formatSeasonDate(state.season, state.dayOfSeason),
     title: `⬆️ تصعيد نجم الأكاديمية: ${promoted.name}`,
-    body: `تم تصعيد الموهبة الشابة (${promoted.position} · ${promoted.ovr} OVR · إمكانية ⭐${promoted.potential}) للفريق الأول مجاناً!`,
+    body: `تم تصعيد الموهبة الشابة (${promoted.role || promoted.position} · ${promoted.ovr} OVR · إمكانية ⭐${promoted.potential}) للفريق الأول مجاناً!`,
     type: "transfer",
   });
   return {
@@ -2847,7 +2897,7 @@ export function sellYouthProspect(
   if (idx === -1) return { state: prev, error: "الموهبة غير موجودة." };
 
   const prospect = state.youthAcademy.splice(idx, 1)[0];
-  const priceM = Math.max(1, Math.round(prospect.valueM * 1.05 * 10) / 10);
+  const priceM = Math.max(0.5, Math.round(prospect.valueM * 0.95 * 10) / 10);
   club.budgetM = Math.round((club.budgetM + priceM) * 100) / 100;
   state.totalIncomeM = Math.round((state.totalIncomeM + priceM) * 100) / 100;
   state.news.unshift({
@@ -2855,7 +2905,7 @@ export function sellYouthProspect(
     day: state.dayOfSeason,
     dateLabel: formatSeasonDate(state.season, state.dayOfSeason),
     title: `💰 بيع موهبة الأكاديمية: ${prospect.name}`,
-    body: `أرباح فورية بقيمة ${formatMoneyM(priceM)} من بيع الشاب ${prospect.name} (⭐${prospect.potential}).`,
+    body: `أرباح بقيمة ${formatMoneyM(priceM)} من بيع الشاب ${prospect.name} (⭐${prospect.potential}).`,
     type: "finance",
   });
   return { state, message: `💰 تم بيع ${prospect.name} مقابل ${formatMoneyM(priceM)}!` };

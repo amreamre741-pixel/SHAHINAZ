@@ -54,7 +54,7 @@ import {
 } from "./src/engine/gameEngine";
 import type { LiveMatchResultPayload } from "./src/components/LiveMatchModal";
 import { getLocale, loadSavedLocale, setLocale, t } from "./src/i18n";
-import type { CareerState, ClubTactics, FacilityLevels, LeagueId, MainTab, Player, ScoutRegionId, SupportedLocale } from "./src/types/game";
+import type { CareerState, ClubTactics, FacilityLevels, LeagueId, MainTab, Player, PlayerRole, ScoutRegionId, SupportedLocale } from "./src/types/game";
 
 type AppRoute = "menu" | "selectClub" | "game";
 
@@ -171,9 +171,9 @@ function AppContent() {
     return { status: res.status, counterM: res.counterM, message: res.message };
   };
 
-  const handleStartScout = (regionId: ScoutRegionId) => {
+  const handleStartScout = (regionId: ScoutRegionId, targetRole?: PlayerRole) => {
     if (!career) return;
-    const res = startScoutMission(career, regionId);
+    const res = startScoutMission(career, regionId, targetRole);
     if (res.error) Alert.alert("الكشافون 🔭", res.error);
     else commitCareer(res.state);
   };
