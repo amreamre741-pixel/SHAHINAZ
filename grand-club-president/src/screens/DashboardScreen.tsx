@@ -50,6 +50,7 @@ export default function DashboardScreen({
   const [liveOpen, setLiveOpen] = useState(false);
   const [awardsOpen, setAwardsOpen] = useState(false);
   const [analyticsOpen, setAnalyticsOpen] = useState(false);
+  const [dressingOpen, setDressingOpen] = useState(false);
   const meta = getLeagueMeta(career.leagueId || "la_liga");
   const club = career.clubs.find((c) => c.id === career.userClubId)!;
   const clubMap = getAllClubMap(career);
@@ -161,62 +162,42 @@ export default function DashboardScreen({
           </View>
         </View>
 
-        {/* Dressing Room Morale & Team Talk Strip */}
-        <View style={styles.dressingBar}>
-          <View style={styles.dressingBtns}>
-            <TouchableOpacity onPress={() => onTeamTalk("bonus")} style={styles.bonusTalkBtn}>
-              <Text style={styles.bonusTalkText}>💰 مكافأة €2M</Text>
-            </TouchableOpacity>
-            <TouchableOpacity onPress={() => onTeamTalk("pep")} style={styles.pepTalkBtn}>
-              <Text style={styles.pepTalkText}>🗣️ خطاب تحفيزي</Text>
-            </TouchableOpacity>
-          </View>
-          <Text style={styles.moraleLabel}>
-            🔥 غرفة الملابس:{" "}
-            <Text style={{ color: morale >= 80 ? "#34D399" : morale >= 60 ? "#F5C451" : "#F43F5E" }}>
-              {morale}%
+        {/* Clean 2-Button Quick Strip: Dressing Room + Fixtures/Form */}
+        <View style={{ flexDirection: "row", gap: 8 }}>
+          <TouchableOpacity
+            activeOpacity={0.86}
+            onPress={() => setAnalyticsOpen(true)}
+            style={[styles.dressingBar, { flex: 1.15, justifyContent: "center", gap: 6 }]}
+          >
+            <Text style={{ color: "#7DD3FC", fontWeight: "900", fontSize: 11 }}>
+              📅 المباريات {analytics.winStreak >= 2 ? `· 🔥${analytics.winStreak}` : ""}
             </Text>
-          </Text>
+          </TouchableOpacity>
+          <TouchableOpacity
+            activeOpacity={0.86}
+            onPress={() => setDressingOpen((v) => !v)}
+            style={[styles.dressingBar, { flex: 1, justifyContent: "center" }]}
+          >
+            <Text style={styles.moraleLabel}>
+              🔥 الغرفة:{" "}
+              <Text style={{ color: morale >= 80 ? "#34D399" : morale >= 60 ? "#F5C451" : "#F43F5E" }}>
+                {morale}%
+              </Text>
+            </Text>
+          </TouchableOpacity>
         </View>
 
-        {/* Form, Win Streak & Fixtures/Analytics Shortcut */}
-        <TouchableOpacity
-          activeOpacity={0.86}
-          onPress={() => setAnalyticsOpen(true)}
-          style={styles.dressingBar}
-        >
-          <View style={{ flexDirection: "row", alignItems: "center", gap: 4 }}>
-            {analytics.recentForm.length === 0 ? (
-              <Text style={{ color: "#94A3B8", fontWeight: "800", fontSize: 10 }}>بداية الموسم</Text>
-            ) : (
-              analytics.recentForm.map((r, i) => (
-                <View
-                  key={i}
-                  style={{
-                    width: 19,
-                    height: 19,
-                    borderRadius: 5,
-                    backgroundColor: r === "W" ? "#34D399" : r === "D" ? "#F59E0B" : "#F43F5E",
-                    alignItems: "center",
-                    justifyContent: "center",
-                  }}
-                >
-                  <Text style={{ color: "#090B10", fontWeight: "900", fontSize: 9.5 }}>{r}</Text>
-                </View>
-              ))
-            )}
+        {dressingOpen && (
+          <View style={styles.dressingBar}>
+            <TouchableOpacity onPress={() => onTeamTalk("bonus")} style={[styles.bonusTalkBtn, { flex: 1, alignItems: "center", paddingVertical: 6 }]}>
+              <Text style={styles.bonusTalkText}>💰 مكافأة €2M (+16%)</Text>
+            </TouchableOpacity>
+            <View style={{ width: 8 }} />
+            <TouchableOpacity onPress={() => onTeamTalk("pep")} style={[styles.pepTalkBtn, { flex: 1, alignItems: "center", paddingVertical: 6 }]}>
+              <Text style={styles.pepTalkText}>🗣️ خطاب تحفيزي (+8%)</Text>
+            </TouchableOpacity>
           </View>
-          <View style={{ flexDirection: "row", alignItems: "center", gap: 6 }}>
-            {analytics.winStreak >= 2 && (
-              <Text style={{ color: "#F5C451", fontWeight: "900", fontSize: 10.5 }}>
-                🔥 {analytics.winStreak} متتالية
-              </Text>
-            )}
-            <Text style={{ color: "#7DD3FC", fontWeight: "900", fontSize: 11 }}>
-              📅 المباريات والإحصائيات ◀
-            </Text>
-          </View>
-        </TouchableOpacity>
+        )}
       </LinearGradient>
 
       {/* Fast Simulation Controls: Daily / Weekly / Monthly */}

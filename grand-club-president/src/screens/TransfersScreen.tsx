@@ -59,6 +59,7 @@ export default function TransfersScreen({
   const [youngOnly, setYoungOnly] = useState(false);
   const [starsOnly, setStarsOnly] = useState(false);
   const [sortBy, setSortBy] = useState<"ovr" | "price" | "age">("ovr");
+  const [filtersOpen, setFiltersOpen] = useState(false);
   const [query, setQuery] = useState("");
   const [previewTarget, setPreviewTarget] = useState<{ player: Player; club?: Club } | null>(null);
   const [compareTarget, setCompareTarget] = useState<{ player: Player; club?: Club } | null>(null);
@@ -240,7 +241,7 @@ export default function TransfersScreen({
         </TouchableOpacity>
       </View>
 
-      {/* Pro Smart Search & Filters (for all player tabs) */}
+      {/* Pro Smart Search & Collapsible Filters (for all player tabs) */}
       {subTab !== "coaches" && (
         <View style={styles.searchCard}>
           {/* Search Input + Clear Button */}
@@ -253,116 +254,130 @@ export default function TransfersScreen({
             <TextInput
               value={query}
               onChangeText={setQuery}
-              placeholder="🔍 ابحث بالاسم، النادي، الجنسية، أو المركز (CF، مبابي، البرازيل...)"
+              placeholder="🔍 ابحث بالاسم، النادي، الجنسية، أو المركز (CF، مبابي...)"
               placeholderTextColor="#64748B"
               style={styles.searchInput}
             />
           </View>
 
-          {/* Exact Role Horizontal Filter */}
-          <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.hChips}>
-            {ROLE_FILTERS.map((rf) => {
-              const active = roleFilter === rf;
-              const badgeCol = rf === "ALL" ? "#F5C451" : ROLE_COLORS[rf];
-              return (
-                <TouchableOpacity
-                  key={rf}
-                  onPress={() => setRoleFilter(rf)}
-                  style={[
-                    styles.roleChip,
-                    active && { backgroundColor: badgeCol, borderColor: badgeCol },
-                  ]}
-                >
-                  <Text style={[styles.roleChipTxt, active && { color: "#090B10" }]}>
-                    {rf === "ALL" ? "الكل" : rf}
-                  </Text>
-                </TouchableOpacity>
-              );
-            })}
-          </ScrollView>
-
-          {/* 1-Tap Quick Smart Toggles */}
-          <View style={styles.quickRow}>
-            <TouchableOpacity
-              onPress={() => setWithinBudgetOnly((v) => !v)}
-              style={[styles.quickChip, withinBudgetOnly && styles.quickChipGreen]}
-            >
-              <Text style={[styles.quickChipTxt, withinBudgetOnly && { color: "#052E16" }]}>
-                💰 ضمن ميزانيتي
-              </Text>
-            </TouchableOpacity>
-            <TouchableOpacity
-              onPress={() => setYoungOnly((v) => !v)}
-              style={[styles.quickChip, youngOnly && styles.quickChipSky]}
-            >
-              <Text style={[styles.quickChipTxt, youngOnly && { color: "#082F49" }]}>
-                🌱 مواهب ≤23
-              </Text>
-            </TouchableOpacity>
-            <TouchableOpacity
-              onPress={() => setStarsOnly((v) => !v)}
-              style={[styles.quickChip, starsOnly && styles.quickChipGold]}
-            >
-              <Text style={[styles.quickChipTxt, starsOnly && { color: "#090B10" }]}>
-                ⭐ نجوم 85+
-              </Text>
-            </TouchableOpacity>
-          </View>
-
-          {/* League Filter (Global tab only) */}
-          {subTab === "global" && (
-            <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.hChips}>
-              <TouchableOpacity
-                onPress={() => setLeagueFilter("ALL")}
-                style={[styles.leagueChip, leagueFilter === "ALL" && styles.leagueChipActive]}
-              >
-                <Text style={[styles.leagueChipTxt, leagueFilter === "ALL" && { color: "#FDE68A" }]}>
-                  🌍 كل الدوريات
-                </Text>
-              </TouchableOpacity>
-              {LEAGUES.map((lg) => {
-                const active = leagueFilter === lg.id;
-                return (
-                  <TouchableOpacity
-                    key={lg.id}
-                    onPress={() => setLeagueFilter(lg.id)}
-                    style={[styles.leagueChip, active && styles.leagueChipActive]}
-                  >
-                    <Text style={[styles.leagueChipTxt, active && { color: "#FDE68A" }]}>
-                      {lg.flag} {lg.shortAr}
-                    </Text>
-                  </TouchableOpacity>
-                );
-              })}
-            </ScrollView>
-          )}
-
-          {/* Sort Bar + Result Count + Reset */}
+          {/* Compact Filter Toggle Bar */}
           <View style={styles.sortRow}>
-            <View style={{ flexDirection: "row", gap: 5 }}>
-              {[
-                { id: "ovr" as const, label: "⭐ الأعلى" },
-                { id: "price" as const, label: "💰 الأرخص" },
-                { id: "age" as const, label: "🌱 الأصغر" },
-              ].map((s) => (
-                <TouchableOpacity
-                  key={s.id}
-                  onPress={() => setSortBy(s.id)}
-                  style={[styles.sortChip, sortBy === s.id && styles.sortChipActive]}
-                >
-                  <Text style={[styles.sortTxt, sortBy === s.id && { color: "#090B10" }]}>{s.label}</Text>
-                </TouchableOpacity>
-              ))}
-            </View>
-            <View style={{ flexDirection: "row", alignItems: "center", gap: 6 }}>
+            <TouchableOpacity
+              onPress={() => setFiltersOpen((v) => !v)}
+              style={[styles.sortChip, (filtersOpen || hasActiveFilters) && styles.sortChipActive]}
+            >
+              <Text style={[styles.sortTxt, (filtersOpen || hasActiveFilters) && { color: "#090B10" }]}>
+                {filtersOpen ? "▲ إخفاء الفلاتر" : "⚙️ فلاتر وترتيب"}
+              </Text>
+            </TouchableOpacity>
+            <View style={{ flexDirection: "row", alignItems: "center", gap: 8 }}>
               {hasActiveFilters && (
                 <TouchableOpacity onPress={resetFilters}>
-                  <Text style={styles.resetTxt}>مسح الفلاتر</Text>
+                  <Text style={styles.resetTxt}>مسح</Text>
                 </TouchableOpacity>
               )}
               <Text style={styles.countTxt}>{activeCount} لاعب</Text>
             </View>
           </View>
+
+          {filtersOpen && (
+            <View style={{ gap: 8, paddingTop: 2 }}>
+              {/* Exact Role Horizontal Filter */}
+              <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.hChips}>
+                {ROLE_FILTERS.map((rf) => {
+                  const active = roleFilter === rf;
+                  const badgeCol = rf === "ALL" ? "#F5C451" : ROLE_COLORS[rf];
+                  return (
+                    <TouchableOpacity
+                      key={rf}
+                      onPress={() => setRoleFilter(rf)}
+                      style={[
+                        styles.roleChip,
+                        active && { backgroundColor: badgeCol, borderColor: badgeCol },
+                      ]}
+                    >
+                      <Text style={[styles.roleChipTxt, active && { color: "#090B10" }]}>
+                        {rf === "ALL" ? "الكل" : rf}
+                      </Text>
+                    </TouchableOpacity>
+                  );
+                })}
+              </ScrollView>
+
+              {/* 1-Tap Quick Smart Toggles */}
+              <View style={styles.quickRow}>
+                <TouchableOpacity
+                  onPress={() => setWithinBudgetOnly((v) => !v)}
+                  style={[styles.quickChip, withinBudgetOnly && styles.quickChipGreen]}
+                >
+                  <Text style={[styles.quickChipTxt, withinBudgetOnly && { color: "#052E16" }]}>
+                    💰 ضمن ميزانيتي
+                  </Text>
+                </TouchableOpacity>
+                <TouchableOpacity
+                  onPress={() => setYoungOnly((v) => !v)}
+                  style={[styles.quickChip, youngOnly && styles.quickChipSky]}
+                >
+                  <Text style={[styles.quickChipTxt, youngOnly && { color: "#082F49" }]}>
+                    🌱 مواهب ≤23
+                  </Text>
+                </TouchableOpacity>
+                <TouchableOpacity
+                  onPress={() => setStarsOnly((v) => !v)}
+                  style={[styles.quickChip, starsOnly && styles.quickChipGold]}
+                >
+                  <Text style={[styles.quickChipTxt, starsOnly && { color: "#090B10" }]}>
+                    ⭐ نجوم 85+
+                  </Text>
+                </TouchableOpacity>
+              </View>
+
+              {/* League Filter (Global tab only) */}
+              {subTab === "global" && (
+                <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.hChips}>
+                  <TouchableOpacity
+                    onPress={() => setLeagueFilter("ALL")}
+                    style={[styles.leagueChip, leagueFilter === "ALL" && styles.leagueChipActive]}
+                  >
+                    <Text style={[styles.leagueChipTxt, leagueFilter === "ALL" && { color: "#FDE68A" }]}>
+                      🌍 كل الدوريات
+                    </Text>
+                  </TouchableOpacity>
+                  {LEAGUES.map((lg) => {
+                    const active = leagueFilter === lg.id;
+                    return (
+                      <TouchableOpacity
+                        key={lg.id}
+                        onPress={() => setLeagueFilter(lg.id)}
+                        style={[styles.leagueChip, active && styles.leagueChipActive]}
+                      >
+                        <Text style={[styles.leagueChipTxt, active && { color: "#FDE68A" }]}>
+                          {lg.flag} {lg.shortAr}
+                        </Text>
+                      </TouchableOpacity>
+                    );
+                  })}
+                </ScrollView>
+              )}
+
+              {/* Sort Bar */}
+              <View style={{ flexDirection: "row-reverse", gap: 6 }}>
+                {[
+                  { id: "ovr" as const, label: "⭐ الأعلى تقييماً" },
+                  { id: "price" as const, label: "💰 الأرخص" },
+                  { id: "age" as const, label: "🌱 الأصغر سناً" },
+                ].map((s) => (
+                  <TouchableOpacity
+                    key={s.id}
+                    onPress={() => setSortBy(s.id)}
+                    style={[styles.sortChip, { flex: 1, alignItems: "center" }, sortBy === s.id && styles.sortChipActive]}
+                  >
+                    <Text style={[styles.sortTxt, sortBy === s.id && { color: "#090B10" }]}>{s.label}</Text>
+                  </TouchableOpacity>
+                ))}
+              </View>
+            </View>
+          )}
         </View>
       )}
 

@@ -69,9 +69,8 @@ export default function SquadScreen({
   onLoanPlayer,
   onPraisePlayer,
 }: SquadScreenProps) {
-  const [subTab, setSubTab] = useState<"first" | "academy">("first");
+  const [subTab, setSubTab] = useState<"pitch" | "roster" | "academy">("pitch");
   const [filter, setFilter] = useState<"ALL" | PlayerPosition>("ALL");
-  const [showPitch, setShowPitch] = useState(true);
   const [selectedPlayerId, setSelectedPlayerId] = useState<string | null>(null);
   const club = career.clubs.find((c) => c.id === career.userClubId)!;
   const selectedPlayer = selectedPlayerId
@@ -98,27 +97,35 @@ export default function SquadScreen({
   return (
     <>
     <ScrollView contentContainerStyle={styles.scroll} showsVerticalScrollIndicator={false}>
-      {/* Top 2-Tab Switcher: First Team vs Youth Academy & Scouting */}
+      {/* Clean 3-Tab Switcher: Pitch/Tactics | Squad Roster | Youth Academy */}
       <View style={styles.topTabs}>
-        <TouchableOpacity
-          onPress={() => setSubTab("first")}
-          style={[styles.topTab, subTab === "first" && styles.topTabActive]}
-        >
-          <Text style={[styles.topTabText, subTab === "first" && styles.topTabTextActive]}>
-            👥 الفريق الأول ({club.players.length})
-          </Text>
-        </TouchableOpacity>
         <TouchableOpacity
           onPress={() => setSubTab("academy")}
           style={[styles.topTab, subTab === "academy" && styles.topTabActiveGreen]}
         >
           <Text style={[styles.topTabText, subTab === "academy" && styles.topTabTextActive]}>
-            🌱 الأكاديمية والكشافون ({academy.length})
+            🌱 الأكاديمية ({academy.length})
+          </Text>
+        </TouchableOpacity>
+        <TouchableOpacity
+          onPress={() => setSubTab("roster")}
+          style={[styles.topTab, subTab === "roster" && styles.topTabActive]}
+        >
+          <Text style={[styles.topTabText, subTab === "roster" && styles.topTabTextActive]}>
+            👥 القائمة ({club.players.length})
+          </Text>
+        </TouchableOpacity>
+        <TouchableOpacity
+          onPress={() => setSubTab("pitch")}
+          style={[styles.topTab, subTab === "pitch" && styles.topTabActive]}
+        >
+          <Text style={[styles.topTabText, subTab === "pitch" && styles.topTabTextActive]}>
+            🟩 التشكيلة
           </Text>
         </TouchableOpacity>
       </View>
 
-      {subTab === "first" ? (
+      {subTab === "pitch" ? (
         <>
           {/* Head Coach Card */}
           <View style={styles.coachCard}>
@@ -130,7 +137,7 @@ export default function SquadScreen({
                 <Text style={styles.coachLabel}>👔 المدير الفني الحالي</Text>
                 <Text style={styles.coachName}>{club.coach.name}</Text>
                 <Text style={styles.coachSub}>
-                  {club.coach.nationality} · تقييم {club.coach.ovr} · أسلوب {club.coach.style} ({club.coach.formation})
+                  {club.coach.nationality} · تقييم {club.coach.ovr} · أسلوب {club.coach.style}
                 </Text>
               </View>
             </View>
@@ -138,17 +145,7 @@ export default function SquadScreen({
 
           {/* Tactics & Formation Card */}
           <View style={styles.card}>
-            <View style={styles.tacticsHeader}>
-              <TouchableOpacity
-                onPress={() => setShowPitch((s) => !s)}
-                style={styles.pitchToggleBtn}
-              >
-                <Text style={styles.pitchToggleText}>
-                  {showPitch ? "▲ إخفاء الملعب" : "🟩 عرض الملعب"}
-                </Text>
-              </TouchableOpacity>
-              <Text style={styles.sectionTitle}>🎯 التكتيك والخطة ({tactics.formation})</Text>
-            </View>
+            <Text style={styles.sectionTitle}>🎯 التكتيك والخطة ({tactics.formation})</Text>
             <View style={styles.filterRow}>
               {FORMATIONS.map((f) => {
                 const active = tactics.formation === f;
@@ -185,16 +182,16 @@ export default function SquadScreen({
           </View>
 
           {/* Interactive Starting XI Pitch View */}
-          {showPitch && (
-            <PitchView
-              allPlayers={club.players}
-              startingXIIds={startingXIIds}
-              formation={tactics.formation}
-              onSwapStarter={onSwapStarter}
-              onAutoPick={onAutoPickXI}
-            />
-          )}
-
+          <PitchView
+            allPlayers={club.players}
+            startingXIIds={startingXIIds}
+            formation={tactics.formation}
+            onSwapStarter={onSwapStarter}
+            onAutoPick={onAutoPickXI}
+          />
+        </>
+      ) : subTab === "roster" ? (
+        <>
           {/* Expiring Contracts Warning Banner */}
           {expiringCount > 0 && (
             <View style={styles.contractWarnBanner}>
