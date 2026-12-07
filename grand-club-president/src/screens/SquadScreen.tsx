@@ -213,11 +213,11 @@ export default function SquadScreen({
         </>
       ) : subTab === "roster" ? (
         <>
-          {/* Expiring Contracts Warning Banner */}
+          {/* Expiring Contracts Notice Banner */}
           {expiringCount > 0 && (
             <View style={styles.contractWarnBanner}>
               <Text style={styles.contractWarnText}>
-                ⚠️ لديك {expiringCount} لاعبين تنتهي عقودهم بنهاية الموسم! جدّد عقودهم قبل رحيلهم مجاناً.
+                📝 لديك {expiringCount} لاعبين تنتهي عقودهم بنهاية الموسم (يمكنك التجديد الآن أو سيتم تجديدهم تلقائياً إن نسيت).
               </Text>
             </View>
           )}

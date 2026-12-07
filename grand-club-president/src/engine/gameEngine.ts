@@ -2288,7 +2288,8 @@ export function startNextSeason(prev: CareerState): CareerState {
   const usedNames = new Set(state.clubs.flatMap((c) => c.players.map((p) => p.name)));
   const retiredUserNames: string[] = [];
   const returnedLoanNames: string[] = [];
-  const expiredContractNames: string[] = [];
+  const autoRenewedNames: string[] = [];
+  let totalAutoRenewCostM = 0;
   if (!Array.isArray(state.freeAgents)) state.freeAgents = [];
 
   for (const club of state.clubs) {
@@ -2336,20 +2337,25 @@ export function startNextSeason(prev: CareerState): CareerState {
         pl.valueM = Math.max(1, Math.round(pl.valueM * (pl.age >= 35 ? 0.65 : 0.8) * 10) / 10);
       }
 
-      // Contract expiration for user club
+      // Automatic contract renewal for user club if player's contract expires (never lose a forgotten player)
       if (isUser) {
         if (typeof pl.contractYears !== "number") pl.contractYears = 2;
         pl.contractYears -= 1;
-        if (wasLoaned && pl.contractYears <= 0) {
-          pl.contractYears = 1;
-        } else if (pl.contractYears <= 0 && kept.length + remainingAfter >= 14) {
-          pl.contractYears = 0;
-          state.freeAgents.unshift(pl);
-          expiredContractNames.push(`${pl.name} (${pl.ovr})`);
-          continue;
-        } else if (pl.contractYears <= 0) {
-          // Emergency 1-year extension to keep minimum squad size
-          pl.contractYears = 1;
+        if (pl.contractYears <= 0) {
+          if (wasLoaned) {
+            pl.contractYears = 2;
+          } else {
+            const signingBonusM = Math.max(0.8, Math.round(pl.valueM * 0.08 * 10) / 10);
+            const paidM = club.budgetM > 0 ? Math.min(club.budgetM, signingBonusM) : 0;
+            if (paidM > 0) {
+              club.budgetM = Math.round((club.budgetM - paidM) * 100) / 100;
+              state.totalExpenseM = Math.round((state.totalExpenseM + paidM) * 100) / 100;
+              totalAutoRenewCostM = Math.round((totalAutoRenewCostM + paidM) * 100) / 100;
+            }
+            pl.contractYears = 3;
+            pl.wageK = Math.round(pl.wageK * 1.08);
+            autoRenewedNames.push(`${pl.name} (${pl.ovr})`);
+          }
         }
       }
 
@@ -2408,13 +2414,15 @@ export function startNextSeason(prev: CareerState): CareerState {
     });
   }
 
-  if (expiredContractNames.length > 0) {
+  if (autoRenewedNames.length > 0) {
     state.news.unshift({
-      id: `exp_${state.season}`,
+      id: `auto_renew_${state.season}`,
       day: 1,
       dateLabel: formatSeasonDate(state.season, 1),
-      title: `⚠️ انتهاء عقود ورحيل مجاني!`,
-      body: `رحل عن النادي مجاناً لانتهاء العقد: ${expiredContractNames.join(" · ")}. جدد عقود نجومك مبكراً!`,
+      title: `📝 تجديد تلقائي لعقود ${autoRenewedNames.length} لاعبين!`,
+      body: `جدّدت الإدارة تلقائياً عقود (+3 سنوات): ${autoRenewedNames.join(" · ")}${
+        totalAutoRenewCostM > 0 ? ` بتكلفة إجمالية ${formatMoneyM(totalAutoRenewCostM)}` : ""
+      }.`,
       type: "transfer",
     });
   }
