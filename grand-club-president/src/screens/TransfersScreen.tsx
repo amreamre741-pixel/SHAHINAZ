@@ -70,13 +70,42 @@ export default function TransfersScreen({
 
   const worldPlayers = useMemo(() => {
     const snap = getAllWorldClubsSnapshot();
+    const yearsPassed = Math.max(0, (career.season || 2026) - 2026);
+    const currentLeagueMeta = LEAGUES.find((l) => l.id === career.leagueId) || LEAGUES[0];
     const list: { player: Player; club: Club; clubName: string; flag: string; leagueId: LeagueId }[] = [];
-    for (const item of snap) {
-      if (item.club.id === club.id) continue;
-      for (const pl of item.club.players) {
-        if (pl.ovr >= 70) {
+
+    // 1. Use LIVE domestic clubs from career.clubs (reflects AI transfers, regens, retirements!)
+    for (const liveClub of career.clubs) {
+      if (liveClub.id === club.id) continue;
+      for (const pl of liveClub.players) {
+        if (pl.ovr >= 70 && !pl.onLoanTo) {
           list.push({
             player: pl,
+            club: liveClub,
+            clubName: liveClub.nameAr,
+            flag: currentLeagueMeta.flag,
+            leagueId: career.leagueId,
+          });
+        }
+      }
+    }
+
+    // 2. Other 4 leagues: adjust player ages by yearsPassed and exclude retired legends
+    for (const item of snap) {
+      if (item.league.id === career.leagueId || item.club.id === club.id) continue;
+      for (const pl of item.club.players) {
+        const adjAge = pl.age + yearsPassed;
+        const maxAge = pl.position === "GK" ? 42 : 39;
+        if (adjAge > maxAge) continue;
+        const adjOvr =
+          adjAge >= 34
+            ? Math.max(66, pl.ovr - (adjAge - 33) * 2)
+            : adjAge <= 24 && yearsPassed > 0
+            ? Math.min(93, pl.ovr + Math.min(5, yearsPassed))
+            : pl.ovr;
+        if (adjOvr >= 70) {
+          list.push({
+            player: { ...pl, age: adjAge, ovr: adjOvr },
             club: item.club,
             clubName: item.club.nameAr,
             flag: item.league.flag,
@@ -86,7 +115,7 @@ export default function TransfersScreen({
       }
     }
     return list;
-  }, [club.id]);
+  }, [club.id, career.leagueId, career.clubs, career.season]);
 
   const normQ = useMemo(() => normalizeText(query), [query]);
 

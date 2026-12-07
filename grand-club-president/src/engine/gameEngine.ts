@@ -1115,7 +1115,7 @@ function simulateSingleMatch(
     return pool[pool.length - 1];
   };
   const assignGoals = (club: Club, count: number, isHome: boolean) => {
-    const outfield = club.players.filter((p) => p.position !== "GK" && p.injuredDays === 0);
+    const outfield = club.players.filter((p) => p.position !== "GK" && p.injuredDays === 0 && !p.onLoanTo);
     const pool = outfield.length > 0 ? outfield : club.players;
     const goalWeights = pool.map((p) => {
       const base = Math.pow(Math.max(8, p.ovr - 56), 1.35);
@@ -1579,7 +1579,7 @@ export function advanceCareerDays(
 
         const injChance = Math.max(0.015, 0.08 - userClub.facilities.medical * 0.008);
         if (Math.random() < injChance) {
-          const fitList = userClub.players.filter((p) => p.injuredDays === 0);
+          const fitList = userClub.players.filter((p) => p.injuredDays === 0 && !p.onLoanTo);
           const victim = fitList[Math.floor(Math.random() * fitList.length)];
           if (victim) {
             victim.injuredDays = 7 + Math.floor(Math.random() * 14);
@@ -1944,6 +1944,9 @@ export function respondToIncomingOffer(
   if (pIdx !== -1) {
     const sold = club.players.splice(pIdx, 1)[0];
     state.transferMarket.unshift(sold);
+    if (Array.isArray(state.startingXIIds) && state.startingXIIds.includes(offer.playerId)) {
+      state.startingXIIds = autoPickStartingXI(club, state.tactics?.formation || "4-3-3");
+    }
   }
   club.budgetM = Math.round((club.budgetM + offer.offerM) * 100) / 100;
   state.totalIncomeM = Math.round((state.totalIncomeM + offer.offerM) * 100) / 100;
