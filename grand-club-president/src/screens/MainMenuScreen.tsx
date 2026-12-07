@@ -1,5 +1,5 @@
 import React from "react";
-import { ScrollView, StyleSheet, Text, TouchableOpacity, View } from "react-native";
+import { ImageBackground, ScrollView, StyleSheet, Text, TouchableOpacity, View } from "react-native";
 import { LinearGradient } from "expo-linear-gradient";
 import ClubCrest from "../components/ClubCrest";
 import { t } from "../i18n";
@@ -10,6 +10,8 @@ import {
   getClubOvr,
   getPresidentRank,
 } from "../engine/gameEngine";
+
+const STADIUM_HERO_IMG = require("../../assets/art/stadium_night.jpg");
 
 interface MainMenuScreenProps {
   savedCareer: CareerState | null;
@@ -39,16 +41,17 @@ export default function MainMenuScreen({
     : 0;
 
   return (
-    <LinearGradient colors={["#050811", "#0C162A", "#071412"]} style={styles.root}>
-      {/* Subtle Stadium Spotlight Glow */}
-      <View style={styles.spotlightTop} pointerEvents="none" />
-
-      <ScrollView contentContainerStyle={styles.scroll} showsVerticalScrollIndicator={false}>
-        {/* Executive Emblem Hero */}
-        <View style={styles.heroWrap}>
-          <View style={styles.badge}>
-            <Text style={styles.badgeText}>✨ v6.0 · {t.versionTag}</Text>
-          </View>
+    <ImageBackground source={STADIUM_HERO_IMG} style={styles.root} resizeMode="cover">
+      <LinearGradient
+        colors={["rgba(5,8,17,0.62)", "rgba(9,15,28,0.84)", "rgba(5,9,18,0.96)"]}
+        style={styles.root}
+      >
+        <ScrollView contentContainerStyle={styles.scroll} showsVerticalScrollIndicator={false}>
+          {/* Executive Emblem Hero */}
+          <View style={styles.heroWrap}>
+            <View style={styles.badge}>
+              <Text style={styles.badgeText}>✨ v9.5 · Next-Gen · {t.versionTag}</Text>
+            </View>
 
           <View style={styles.crestShowcase}>
             <View style={styles.crestBubble}>
@@ -166,7 +169,8 @@ export default function MainMenuScreen({
           </View>
         </View>
       </ScrollView>
-    </LinearGradient>
+      </LinearGradient>
+    </ImageBackground>
   );
 }
 

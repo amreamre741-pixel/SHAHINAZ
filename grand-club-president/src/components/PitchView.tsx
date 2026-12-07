@@ -1,6 +1,6 @@
 import React, { useState } from "react";
 import { ScrollView, StyleSheet, Text, TouchableOpacity, View } from "react-native";
-import { LinearGradient } from "expo-linear-gradient";
+import Svg, { Circle, Defs, Line, Path, RadialGradient, Rect, Stop } from "react-native-svg";
 import { getExactRole, getFormationRowRoles, ROLE_COLORS } from "../utils/playerRoles";
 import type { Player, PlayerRole, TacticalFormation } from "../types/game";
 
@@ -8,6 +8,8 @@ interface PitchViewProps {
   formation: TacticalFormation;
   allPlayers: Player[];
   startingXIIds: string[];
+  jerseyColor?: string;
+  jerseyAccent?: string;
   onSwapStarter: (outPlayerId: string, inPlayerId: string) => void;
   onAutoPick: () => void;
 }
@@ -17,10 +19,37 @@ function shortLabel(name: string): string {
   return parts.length > 1 ? parts[parts.length - 1] : parts[0];
 }
 
+function JerseyIcon({
+  fill,
+  accent,
+  selected,
+}: {
+  fill: string;
+  accent: string;
+  selected: boolean;
+}) {
+  return (
+    <Svg width={44} height={42} viewBox="0 0 44 42">
+      {/* Jersey torso & sleeves */}
+      <Path
+        d="M14 4 L22 8 L30 4 L40 12 L35 20 L31 17 L31 38 L13 38 L13 17 L9 20 L4 12 Z"
+        fill={selected ? "#F5C451" : fill}
+        stroke={selected ? "#FFFFFF" : accent}
+        strokeWidth={2}
+        strokeLinejoin="round"
+      />
+      {/* Collar */}
+      <Path d="M17 5 Q22 11 27 5" fill="none" stroke={selected ? "#090B10" : accent} strokeWidth={1.8} />
+    </Svg>
+  );
+}
+
 export default function PitchView({
   formation,
   allPlayers,
   startingXIIds,
+  jerseyColor = "#1D4ED8",
+  jerseyAccent = "#F5C451",
   onSwapStarter,
   onAutoPick,
 }: PitchViewProps) {
@@ -60,7 +89,6 @@ export default function PitchView({
     FWD: rowRoles.FWD.map(() => null),
   };
 
-  // Pass 1: exact role match across all rows
   for (const row of rowDefs) {
     for (let i = 0; i < row.roles.length; i++) {
       const target = row.roles[i];
@@ -69,7 +97,6 @@ export default function PitchView({
     }
   }
 
-  // Pass 2: coarse position fallback for any unfilled slot
   for (const row of rowDefs) {
     for (let i = 0; i < row.roles.length; i++) {
       if (rowAssigned[row.key][i]) continue;
@@ -78,7 +105,6 @@ export default function PitchView({
     }
   }
 
-  // Pass 3: fill any remaining open slot with leftover starters
   for (const row of rowDefs) {
     for (let i = 0; i < row.roles.length; i++) {
       if (rowAssigned[row.key][i]) continue;
@@ -102,6 +128,10 @@ export default function PitchView({
     const actualRole = getExactRole(pl);
     const outOfPos = actualRole !== slotRole;
     const roleColor = ROLE_COLORS[actualRole];
+    const isGk = pl.position === "GK";
+    const fit = typeof pl.fitness === "number" ? pl.fitness : 96;
+    const fitColor = fit >= 82 ? "#34D399" : fit >= 68 ? "#F59E0B" : "#F43F5E";
+
     return (
       <TouchableOpacity
         key={pl.id}
@@ -109,8 +139,26 @@ export default function PitchView({
         onPress={() => setSelectedStarterId(selected ? null : pl.id)}
         style={[styles.node, selected && styles.nodeSelected]}
       >
-        <View style={[styles.ovrCircle, selected && styles.ovrCircleSel]}>
-          <Text style={[styles.ovrText, selected && { color: "#090B10" }]}>{pl.ovr}</Text>
+        <View style={{ position: "relative", alignItems: "center", justifyContent: "center" }}>
+          <JerseyIcon
+            fill={isGk ? "#F59E0B" : jerseyColor}
+            accent={isGk ? "#111827" : jerseyAccent}
+            selected={selected}
+          />
+          <Text
+            style={[
+              styles.ovrText,
+              {
+                position: "absolute",
+                top: 13,
+                color: selected ? "#090B10" : "#FFFFFF",
+                textShadowColor: "rgba(0,0,0,0.85)",
+                textShadowRadius: 3,
+              },
+            ]}
+          >
+            {pl.ovr}
+          </Text>
         </View>
         <View
           style={{
@@ -129,6 +177,10 @@ export default function PitchView({
         <Text style={styles.nodeName} numberOfLines={1}>
           {shortLabel(pl.name)}
         </Text>
+        {/* Mini Fitness Bar */}
+        <View style={{ width: 34, height: 3, borderRadius: 2, backgroundColor: "rgba(0,0,0,0.5)", overflow: "hidden" }}>
+          <View style={{ width: `${Math.max(12, Math.min(100, fit))}%`, height: "100%", backgroundColor: fitColor }} />
+        </View>
       </TouchableOpacity>
     );
   };
@@ -142,12 +194,35 @@ export default function PitchView({
         <Text style={styles.title}>🟩 التشكيلة الأساسية ({formation}) · اضغط على لاعب لتبديله</Text>
       </View>
 
-      <LinearGradient colors={["#0B4F30", "#0E6B3E", "#0B4F30"]} style={styles.pitch}>
-        {/* Pitch Markings */}
-        <View style={styles.halfLine} />
-        <View style={styles.centerCircle} />
-        <View style={styles.topBox} />
-        <View style={styles.botBox} />
+      <View style={styles.pitch}>
+        {/* EA FC Style Striped SVG Stadium Pitch */}
+        <Svg width="100%" height="100%" viewBox="0 0 320 380" preserveAspectRatio="none" style={StyleSheet.absoluteFill}>
+          <Defs>
+            <RadialGradient id="pitchGlow" cx="50%" cy="45%" r="65%">
+              <Stop offset="0%" stopColor="#34D399" stopOpacity="0.16" />
+              <Stop offset="100%" stopColor="#02190F" stopOpacity="0.45" />
+            </RadialGradient>
+          </Defs>
+          {[0, 1, 2, 3, 4, 5, 6, 7, 8, 9].map((s) => (
+            <Rect
+              key={s}
+              x={0}
+              y={s * 38}
+              width={320}
+              height={38}
+              fill={s % 2 === 0 ? "#0B5332" : "#0F663E"}
+            />
+          ))}
+          <Rect x={0} y={0} width={320} height={380} fill="url(#pitchGlow)" />
+          <Rect x={10} y={10} width={300} height={360} fill="none" stroke="rgba(255,255,255,0.35)" strokeWidth={1.4} />
+          <Line x1={10} y1={190} x2={310} y2={190} stroke="rgba(255,255,255,0.35)" strokeWidth={1.3} />
+          <Circle cx={160} cy={190} r={34} fill="none" stroke="rgba(255,255,255,0.35)" strokeWidth={1.3} />
+          <Circle cx={160} cy={190} r={2.5} fill="rgba(255,255,255,0.7)" />
+          <Rect x={78} y={10} width={164} height={54} fill="none" stroke="rgba(255,255,255,0.34)" strokeWidth={1.3} />
+          <Rect x={118} y={10} width={84} height={20} fill="none" stroke="rgba(255,255,255,0.28)" strokeWidth={1.1} />
+          <Rect x={78} y={316} width={164} height={54} fill="none" stroke="rgba(255,255,255,0.34)" strokeWidth={1.3} />
+          <Rect x={118} y={350} width={84} height={20} fill="none" stroke="rgba(255,255,255,0.28)" strokeWidth={1.1} />
+        </Svg>
 
         {/* Attackers */}
         <View style={styles.lineRow}>{sortedFwds.map(renderNode)}</View>
@@ -157,7 +232,7 @@ export default function PitchView({
         <View style={styles.lineRow}>{sortedDefs.map(renderNode)}</View>
         {/* Goalkeeper */}
         <View style={styles.lineRow}>{sortedGks.map(renderNode)}</View>
-      </LinearGradient>
+      </View>
 
       {selectedStarterId && (
         <View style={styles.swapTray}>

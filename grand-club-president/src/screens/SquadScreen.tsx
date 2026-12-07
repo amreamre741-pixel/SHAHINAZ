@@ -208,6 +208,8 @@ export default function SquadScreen({
             allPlayers={club.players}
             startingXIIds={startingXIIds}
             formation={tactics.formation}
+            jerseyColor={club.primaryColor}
+            jerseyAccent={club.accentColor}
             onSwapStarter={onSwapStarter}
             onAutoPick={onAutoPickXI}
           />

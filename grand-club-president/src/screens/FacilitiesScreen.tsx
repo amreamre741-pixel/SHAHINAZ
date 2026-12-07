@@ -1,5 +1,5 @@
 import React, { useState } from "react";
-import { Modal, ScrollView, StyleSheet, Text, TextInput, TouchableOpacity, View } from "react-native";
+import { ImageBackground, Modal, ScrollView, StyleSheet, Text, TextInput, TouchableOpacity, View } from "react-native";
 import { LinearGradient } from "expo-linear-gradient";
 import {
   formatMoneyM,
@@ -9,6 +9,14 @@ import {
 } from "../engine/gameEngine";
 import { t } from "../i18n";
 import type { CareerState, FacilityLevels } from "../types/game";
+
+const FACILITY_ART: Record<keyof FacilityLevels, number> = {
+  stadium: require("../../assets/art/stadium_night.jpg"),
+  training: require("../../assets/art/training_complex.jpg"),
+  youth: require("../../assets/art/youth_academy.jpg"),
+  medical: require("../../assets/art/medical_lab.jpg"),
+  marketing: require("../../assets/art/commercial_plaza.jpg"),
+};
 
 interface FacilitiesScreenProps {
   career: CareerState;
@@ -39,29 +47,39 @@ export default function FacilitiesScreen({
   return (
     <>
     <ScrollView contentContainerStyle={styles.scroll} showsVerticalScrollIndicator={false}>
-      {/* Stadium Executive Hero Card */}
-      <LinearGradient colors={["#17233D", "#0C1426"]} style={styles.headerCard}>
-        <View style={styles.headerTop}>
-          <TouchableOpacity
-            onPress={() => {
-              setDraftName(club.stadiumNameAr);
-              setRenameOpen(true);
-            }}
-            style={styles.renameBtn}
-          >
-            <Text style={styles.renameBtnTxt}>✏️ تسمية الملعب</Text>
-          </TouchableOpacity>
-          <View style={{ flex: 1, alignItems: "flex-end" }}>
-            <Text style={styles.headerTitle}>🏟️ {club.stadiumNameAr}</Text>
-            <Text style={styles.headerSub}>
-              السعة: {club.stadiumCapacity.toLocaleString("en-US")} / 120,000 متفرج
-            </Text>
-            <Text style={styles.headerBudget}>الميزانية: {formatMoneyM(club.budgetM)}</Text>
+      {/* Stadium Executive Visual Hero Card */}
+      <ImageBackground
+        source={FACILITY_ART.stadium}
+        style={[styles.headerCard, { padding: 0, overflow: "hidden" }]}
+        imageStyle={{ borderRadius: 18 }}
+        resizeMode="cover"
+      >
+        <LinearGradient
+          colors={["rgba(7,11,20,0.45)", "rgba(7,11,20,0.88)"]}
+          style={{ padding: 14, gap: 6 }}
+        >
+          <View style={styles.headerTop}>
+            <TouchableOpacity
+              onPress={() => {
+                setDraftName(club.stadiumNameAr);
+                setRenameOpen(true);
+              }}
+              style={styles.renameBtn}
+            >
+              <Text style={styles.renameBtnTxt}>✏️ تسمية الملعب</Text>
+            </TouchableOpacity>
+            <View style={{ flex: 1, alignItems: "flex-end" }}>
+              <Text style={styles.headerTitle}>🏟️ {club.stadiumNameAr}</Text>
+              <Text style={styles.headerSub}>
+                السعة: {club.stadiumCapacity.toLocaleString("en-US")} / 120,000 متفرج
+              </Text>
+              <Text style={styles.headerBudget}>الميزانية: {formatMoneyM(club.budgetM)}</Text>
+            </View>
           </View>
-        </View>
-      </LinearGradient>
+        </LinearGradient>
+      </ImageBackground>
 
-      {/* Facilities (1..15 Legendary Tiers) */}
+      {/* Facilities (1..15 Legendary Tiers) with AAA Visual Art Banners */}
       {ITEMS.map((item) => {
         const lvl = club.facilities[item.key];
         const max = lvl >= MAX_FACILITY_LEVEL;
@@ -71,54 +89,65 @@ export default function FacilitiesScreen({
         const meta = t.facilities[item.key];
 
         return (
-          <View key={item.key} style={[styles.card, isLegTier && styles.cardLeg]}>
-            <View style={styles.topRow}>
-              <TouchableOpacity
-                disabled={!canAfford}
-                onPress={() => onUpgrade(item.key)}
-                style={[
-                  styles.upBtn,
-                  isLegTier && !max && styles.upBtnLeg,
-                  max && styles.upBtnMax,
-                  !canAfford && !max && styles.upBtnDisabled,
-                ]}
-              >
-                <Text
+          <ImageBackground
+            key={item.key}
+            source={FACILITY_ART[item.key]}
+            style={[styles.card, isLegTier && styles.cardLeg, { padding: 0, overflow: "hidden" }]}
+            imageStyle={{ borderRadius: 15 }}
+            resizeMode="cover"
+          >
+            <LinearGradient
+              colors={["rgba(8,13,24,0.62)", "rgba(8,13,24,0.92)"]}
+              style={{ padding: 13, gap: 7 }}
+            >
+              <View style={styles.topRow}>
+                <TouchableOpacity
+                  disabled={!canAfford}
+                  onPress={() => onUpgrade(item.key)}
                   style={[
-                    styles.upBtnText,
-                    max && { color: "#FDE68A" },
-                    !canAfford && !max && { color: "#64748B" },
+                    styles.upBtn,
+                    isLegTier && !max && styles.upBtnLeg,
+                    max && styles.upBtnMax,
+                    !canAfford && !max && styles.upBtnDisabled,
                   ]}
                 >
-                  {max ? "الأسطوري ★" : `تطوير ${formatMoneyM(cost)}`}
-                </Text>
-              </TouchableOpacity>
+                  <Text
+                    style={[
+                      styles.upBtnText,
+                      max && { color: "#FDE68A" },
+                      !canAfford && !max && { color: "#64748B" },
+                    ]}
+                  >
+                    {max ? "الأسطوري ★" : `تطوير ${formatMoneyM(cost)}`}
+                  </Text>
+                </TouchableOpacity>
 
-              <View style={{ flex: 1, alignItems: "flex-end", marginRight: 10 }}>
-                <Text style={styles.title}>
-                  {item.emoji} {meta.name}
-                </Text>
-                <Text style={[styles.lvlTag, isLegTier && { color: "#F5C451" }]}>
-                  {isLegTier ? "👑 أسطوري · " : ""}المستوى {lvl} / {MAX_FACILITY_LEVEL}
-                </Text>
+                <View style={{ flex: 1, alignItems: "flex-end", marginRight: 10 }}>
+                  <Text style={styles.title}>
+                    {item.emoji} {meta.name}
+                  </Text>
+                  <Text style={[styles.lvlTag, isLegTier && { color: "#F5C451" }]}>
+                    {isLegTier ? "👑 أسطوري · " : ""}المستوى {lvl} / {MAX_FACILITY_LEVEL}
+                  </Text>
+                </View>
               </View>
-            </View>
 
-            <Text style={styles.desc}>{meta.desc}</Text>
+              <Text style={styles.desc}>{meta.desc}</Text>
 
-            {/* Level Progress Bar */}
-            <View style={styles.barTrack}>
-              <View
-                style={[
-                  styles.barFill,
-                  {
-                    width: `${Math.min(100, Math.round((lvl / MAX_FACILITY_LEVEL) * 100))}%`,
-                    backgroundColor: isLegTier ? "#38BDF8" : "#F5C451",
-                  },
-                ]}
-              />
-            </View>
-          </View>
+              {/* Level Progress Bar */}
+              <View style={styles.barTrack}>
+                <View
+                  style={[
+                    styles.barFill,
+                    {
+                      width: `${Math.min(100, Math.round((lvl / MAX_FACILITY_LEVEL) * 100))}%`,
+                      backgroundColor: isLegTier ? "#38BDF8" : "#F5C451",
+                    },
+                  ]}
+                />
+              </View>
+            </LinearGradient>
+          </ImageBackground>
         );
       })}
 

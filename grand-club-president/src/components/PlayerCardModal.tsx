@@ -1,6 +1,7 @@
 import React from "react";
 import { Modal, ScrollView, StyleSheet, Text, TouchableOpacity, View } from "react-native";
 import { LinearGradient } from "expo-linear-gradient";
+import Svg, { Line, Polygon, Text as SvgText } from "react-native-svg";
 import PlayerAvatar from "./PlayerAvatar";
 import { formatMoneyM } from "../engine/gameEngine";
 import { getExactRole, ROLE_AR_LABELS } from "../utils/playerRoles";
@@ -213,6 +214,75 @@ export default function PlayerCardModal({
                   </Text>
                 </View>
               )}
+            </View>
+
+            {/* 6-Axis Hexagonal Football Radar Chart */}
+            <View style={{ alignItems: "center", marginVertical: 2 }}>
+              {(() => {
+                const cx = 92;
+                const cy = 66;
+                const R = 44;
+                const angles = [-90, -30, 30, 90, 150, 210].map((deg) => (deg * Math.PI) / 180);
+                const ring = (scale: number) =>
+                  angles
+                    .map((a) => `${(cx + Math.cos(a) * R * scale).toFixed(1)},${(cy + Math.sin(a) * R * scale).toFixed(1)}`)
+                    .join(" ");
+                const dataPoly = attrs
+                  .map((at, i) => {
+                    const ratio = Math.max(0.25, Math.min(1, at.val / 99));
+                    const a = angles[i];
+                    return `${(cx + Math.cos(a) * R * ratio).toFixed(1)},${(cy + Math.sin(a) * R * ratio).toFixed(1)}`;
+                  })
+                  .join(" ");
+                return (
+                  <Svg width={184} height={132} viewBox="0 0 184 132">
+                    {[0.35, 0.68, 1].map((sc) => (
+                      <Polygon
+                        key={sc}
+                        points={ring(sc)}
+                        fill="none"
+                        stroke="rgba(255,255,255,0.14)"
+                        strokeWidth={1}
+                      />
+                    ))}
+                    {angles.map((a, i) => (
+                      <Line
+                        key={`ax_${i}`}
+                        x1={cx}
+                        y1={cy}
+                        x2={cx + Math.cos(a) * R}
+                        y2={cy + Math.sin(a) * R}
+                        stroke="rgba(255,255,255,0.12)"
+                        strokeWidth={0.9}
+                      />
+                    ))}
+                    <Polygon
+                      points={dataPoly}
+                      fill="rgba(245,196,81,0.32)"
+                      stroke={tier.border}
+                      strokeWidth={2}
+                    />
+                    {attrs.map((at, i) => {
+                      const a = angles[i];
+                      const lx = cx + Math.cos(a) * (R + 15);
+                      const ly = cy + Math.sin(a) * (R + 13) + 3;
+                      return (
+                        <SvgText
+                          key={at.key}
+                          x={lx}
+                          y={ly}
+                          fill="#E2E8F0"
+                          fontSize={8.5}
+                          fontWeight="900"
+                          textAnchor="middle"
+                        >
+                          {at.key} {at.val}
+                        </SvgText>
+                      );
+                    })}
+                  </Svg>
+                );
+              })()}
             </View>
 
             {/* 6 FUT Attributes Grid */}
