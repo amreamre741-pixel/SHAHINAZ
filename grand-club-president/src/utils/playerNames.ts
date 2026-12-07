@@ -1,6 +1,7 @@
 // Auto-generated English player display names & verified Wikipedia photo titles
 
 export const REAL_PLAYER_EN_NAMES: Record<string, string> = {
+  "ديفيد رايا": "David Raya",
   "آدم زرقان": "Adem Zorgane",
   "آرون رامسديل": "Aaron Ramsdale",
   "أحمد حسن كوكا": "Ahmed Hassan",
@@ -485,6 +486,7 @@ export const REAL_PLAYER_EN_NAMES: Record<string, string> = {
 };
 
 export const VERIFIED_PLAYER_WIKI: Record<string, string> = {
+  "ديفيد رايا": "David_Raya",
   "آدم زرقان": "Adem_Zorgane",
   "آرون رامسديل": "Aaron_Ramsdale",
   "أحمد حسن كوكا": "Ahmed_Hassan_(footballer,_born_1993)",
@@ -500,7 +502,7 @@ export const VERIFIED_PLAYER_WIKI: Record<string, string> = {
   "ألفونس أريولا": "Alphonse_Areola",
   "ألفونسو ديفيز": "Alphonso_Davies",
   "ألكسندر إيزاك": "Alexander_Isak",
-  "ألكسندر بافلوفيتش": "Aleksandar_Pavlović_(basketball)",
+  "ألكسندر بافلوفيتش": "Aleksandar_Pavlović_(footballer)",
   "ألكسندر سورلوث": "Alexander_Sørloth",
   "ألكسندر غولوفين": "Aleksandr_Golovin_(footballer)",
   "ألكسندر نوبل": "Alexander_Nübel",
@@ -510,7 +512,7 @@ export const VERIFIED_PLAYER_WIKI: Record<string, string> = {
   "أليسون بيكر": "Alisson_Becker",
   "أليكس باينا": "Álex_Baena",
   "أليكس ريميرو": "Álex_Remiro",
-  "أليكس غارسيا": "Alex_Garcia_(basketball)",
+  "أليكس غارسيا": "Aleix_García",
   "أماد ديالو": "Amad_Diallo",
   "أمين غويري": "Amine_Gouiri",
   "أناتولي تروبين": "Anatoliy_Trubin",
