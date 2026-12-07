@@ -3,6 +3,7 @@ import { Modal, ScrollView, StyleSheet, Text, TextInput, TouchableOpacity, View 
 import { getAllWorldClubsSnapshot } from "../data/leagues";
 import { formatMoneyM } from "../engine/gameEngine";
 import { t } from "../i18n";
+import { getExactRole, ROLE_COLORS } from "../utils/playerRoles";
 import type { CareerState, Player, PlayerPosition } from "../types/game";
 
 interface TransfersScreenProps {
@@ -161,9 +162,14 @@ export default function TransfersScreen({
               </View>
 
               <View style={styles.ovrCol}>
-                <View style={[styles.posBadge, { backgroundColor: POS_COLORS[item.player.position] }]}>
-                  <Text style={styles.posText}>{item.player.position}</Text>
-                </View>
+                {(() => {
+                  const role = getExactRole(item.player);
+                  return (
+                    <View style={[styles.posBadge, { backgroundColor: ROLE_COLORS[role] }]}>
+                      <Text style={styles.posText}>{role}</Text>
+                    </View>
+                  );
+                })()}
                 <Text style={styles.ovrNum}>{item.player.ovr}</Text>
               </View>
             </View>
@@ -176,6 +182,7 @@ export default function TransfersScreen({
         <View style={{ gap: 8 }}>
           {players.map((pl) => {
             const canAfford = club.budgetM >= pl.valueM;
+            const role = getExactRole(pl);
             return (
               <View key={pl.id} style={styles.rowCard}>
                 <TouchableOpacity disabled={!canAfford} onPress={() => onBuyPlayer(pl.id)} style={[styles.buyBtn, !canAfford && styles.buyBtnDisabled]}>
@@ -192,8 +199,8 @@ export default function TransfersScreen({
                 </View>
 
                 <View style={styles.ovrCol}>
-                  <View style={[styles.posBadge, { backgroundColor: POS_COLORS[pl.position] }]}>
-                    <Text style={styles.posText}>{pl.position}</Text>
+                  <View style={[styles.posBadge, { backgroundColor: ROLE_COLORS[role] }]}>
+                    <Text style={styles.posText}>{role}</Text>
                   </View>
                   <Text style={styles.ovrNum}>{pl.ovr}</Text>
                 </View>
@@ -211,27 +218,30 @@ export default function TransfersScreen({
               لا يوجد لاعبون أحرار بهذا المركز حالياً. سيتجدد السوق بداية الموسم القادم!
             </Text>
           ) : (
-            freeAgents.map((pl) => (
-              <View key={pl.id} style={[styles.rowCard, { borderColor: "rgba(52,211,153,0.35)" }]}>
-                <TouchableOpacity onPress={() => onSignFreeAgent(pl.id)} style={styles.buyBtn}>
-                  <Text style={styles.buyBtnText}>✅ توقيع مجاني (€0)</Text>
-                </TouchableOpacity>
+            freeAgents.map((pl) => {
+              const role = getExactRole(pl);
+              return (
+                <View key={pl.id} style={[styles.rowCard, { borderColor: "rgba(52,211,153,0.35)" }]}>
+                  <TouchableOpacity onPress={() => onSignFreeAgent(pl.id)} style={styles.buyBtn}>
+                    <Text style={styles.buyBtnText}>✅ توقيع مجاني (€0)</Text>
+                  </TouchableOpacity>
 
-                <View style={{ flex: 1, alignItems: "flex-end", marginHorizontal: 10 }}>
-                  <Text style={styles.nameText}>{pl.name}</Text>
-                  <Text style={styles.metaText}>
-                    🆓 انتقال حر · {pl.nationality} · {pl.age} سنة · راتب €{pl.wageK}K/أسبوع
-                  </Text>
-                </View>
-
-                <View style={styles.ovrCol}>
-                  <View style={[styles.posBadge, { backgroundColor: POS_COLORS[pl.position] }]}>
-                    <Text style={styles.posText}>{pl.position}</Text>
+                  <View style={{ flex: 1, alignItems: "flex-end", marginHorizontal: 10 }}>
+                    <Text style={styles.nameText}>{pl.name}</Text>
+                    <Text style={styles.metaText}>
+                      🆓 انتقال حر · {pl.nationality} · {pl.age} سنة · راتب €{pl.wageK}K/أسبوع
+                    </Text>
                   </View>
-                  <Text style={styles.ovrNum}>{pl.ovr}</Text>
+
+                  <View style={styles.ovrCol}>
+                    <View style={[styles.posBadge, { backgroundColor: ROLE_COLORS[role] }]}>
+                      <Text style={styles.posText}>{role}</Text>
+                    </View>
+                    <Text style={styles.ovrNum}>{pl.ovr}</Text>
+                  </View>
                 </View>
-              </View>
-            ))
+              );
+            })
           )}
         </View>
       )}

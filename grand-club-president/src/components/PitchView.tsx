@@ -2,7 +2,8 @@ import React, { useState } from "react";
 import { ScrollView, StyleSheet, Text, TouchableOpacity, View } from "react-native";
 import { LinearGradient } from "expo-linear-gradient";
 import { getFormationCounts } from "../engine/gameEngine";
-import type { Player, TacticalFormation } from "../types/game";
+import { getExactRole, getFormationRowRoles, ROLE_COLORS, sortRowForFormation } from "../utils/playerRoles";
+import type { Player, PlayerRole, TacticalFormation } from "../types/game";
 
 interface PitchViewProps {
   formation: TacticalFormation;
@@ -37,6 +38,7 @@ export default function PitchView({
     .sort((a, b) => b.ovr - a.ovr);
 
   const counts = getFormationCounts(formation);
+  const rowRoles = getFormationRowRoles(formation);
   const gks = starters.filter((p) => p.position === "GK").slice(0, 1);
   const defs = starters.filter((p) => p.position === "DEF").slice(0, counts.DEF);
   const mids = starters.filter((p) => p.position === "MID").slice(0, counts.MID);
@@ -52,8 +54,14 @@ export default function PitchView({
     else fwds.push(ex);
   }
 
-  const renderNode = (pl: Player) => {
+  const sortedFwds = sortRowForFormation(fwds, rowRoles.FWD);
+  const sortedMids = sortRowForFormation(mids, rowRoles.MID);
+  const sortedDefs = sortRowForFormation(defs, rowRoles.DEF);
+  const sortedGks = sortRowForFormation(gks, rowRoles.GK);
+
+  const renderNode = ({ player: pl, slotRole }: { player: Player; slotRole: PlayerRole }) => {
     const selected = selectedStarterId === pl.id;
+    const roleColor = ROLE_COLORS[slotRole];
     return (
       <TouchableOpacity
         key={pl.id}
@@ -63,6 +71,9 @@ export default function PitchView({
       >
         <View style={[styles.ovrCircle, selected && styles.ovrCircleSel]}>
           <Text style={[styles.ovrText, selected && { color: "#090B10" }]}>{pl.ovr}</Text>
+        </View>
+        <View style={{ backgroundColor: roleColor, borderRadius: 5, paddingHorizontal: 5, paddingVertical: 1 }}>
+          <Text style={{ color: "#090B10", fontWeight: "900", fontSize: 8.5 }}>{slotRole}</Text>
         </View>
         <Text style={styles.nodeName} numberOfLines={1}>
           {shortLabel(pl.name)}
@@ -88,13 +99,13 @@ export default function PitchView({
         <View style={styles.botBox} />
 
         {/* Attackers */}
-        <View style={styles.lineRow}>{fwds.map(renderNode)}</View>
+        <View style={styles.lineRow}>{sortedFwds.map(renderNode)}</View>
         {/* Midfielders */}
-        <View style={styles.lineRow}>{mids.map(renderNode)}</View>
+        <View style={styles.lineRow}>{sortedMids.map(renderNode)}</View>
         {/* Defenders */}
-        <View style={styles.lineRow}>{defs.map(renderNode)}</View>
+        <View style={styles.lineRow}>{sortedDefs.map(renderNode)}</View>
         {/* Goalkeeper */}
-        <View style={styles.lineRow}>{gks.map(renderNode)}</View>
+        <View style={styles.lineRow}>{sortedGks.map(renderNode)}</View>
       </LinearGradient>
 
       {selectedStarterId && (
@@ -103,21 +114,24 @@ export default function PitchView({
             🔄 اختر بديلاً مكان {playerMap.get(selectedStarterId)?.name}:
           </Text>
           <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ gap: 6 }}>
-            {bench.map((bp) => (
-              <TouchableOpacity
-                key={bp.id}
-                onPress={() => {
-                  onSwapStarter(selectedStarterId, bp.id);
-                  setSelectedStarterId(null);
-                }}
-                style={styles.benchChip}
-              >
-                <Text style={styles.benchName}>{shortLabel(bp.name)}</Text>
-                <Text style={styles.benchMeta}>
-                  {bp.position} · {bp.ovr}
-                </Text>
-              </TouchableOpacity>
-            ))}
+            {bench.map((bp) => {
+              const role = getExactRole(bp);
+              return (
+                <TouchableOpacity
+                  key={bp.id}
+                  onPress={() => {
+                    onSwapStarter(selectedStarterId, bp.id);
+                    setSelectedStarterId(null);
+                  }}
+                  style={styles.benchChip}
+                >
+                  <Text style={styles.benchName}>{shortLabel(bp.name)}</Text>
+                  <Text style={styles.benchMeta}>
+                    {role} · {bp.ovr}
+                  </Text>
+                </TouchableOpacity>
+              );
+            })}
           </ScrollView>
         </View>
       )}

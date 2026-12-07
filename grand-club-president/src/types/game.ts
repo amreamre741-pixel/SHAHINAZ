@@ -20,6 +20,7 @@ export interface LeagueMeta {
 }
 
 export type PlayerPosition = "GK" | "DEF" | "MID" | "FWD";
+export type PlayerRole = "GK" | "LB" | "CB" | "RB" | "CDM" | "CM" | "CAM" | "LW" | "CF" | "RW";
 
 export type CoachStyle = "هجومي" | "استحواذ" | "متوازن" | "مرتدات" | "دفاعي";
 
@@ -27,6 +28,7 @@ export interface Player {
   id: string;
   name: string;
   position: PlayerPosition;
+  role?: PlayerRole;
   age: number;
   ovr: number;
   valueM: number; // in millions EUR

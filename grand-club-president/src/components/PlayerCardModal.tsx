@@ -3,6 +3,7 @@ import { Modal, ScrollView, StyleSheet, Text, TouchableOpacity, View } from "rea
 import { LinearGradient } from "expo-linear-gradient";
 import PlayerAvatar from "./PlayerAvatar";
 import { formatMoneyM } from "../engine/gameEngine";
+import { getExactRole, ROLE_AR_LABELS } from "../utils/playerRoles";
 import type { Club, Player } from "../types/game";
 
 interface PlayerCardModalProps {
@@ -163,7 +164,10 @@ export default function PlayerCardModal({
             <View style={styles.heroRow}>
               <View style={styles.ovrStack}>
                 <Text style={[styles.bigOvr, { color: tier.text }]}>{player.ovr}</Text>
-                <Text style={styles.bigPos}>{player.position}</Text>
+                <Text style={styles.bigPos}>{getExactRole(player)}</Text>
+                <Text style={{ color: "#CBD5E1", fontSize: 10, fontWeight: "800" }}>
+                  {ROLE_AR_LABELS[getExactRole(player)]}
+                </Text>
                 {player.potential && player.potential > player.ovr && (
                   <View style={styles.potBadge}>
                     <Text style={styles.potText}>⭐ {player.potential}</Text>

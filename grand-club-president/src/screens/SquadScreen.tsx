@@ -6,6 +6,7 @@ import PlayerCardModal, { getMoraleInfo } from "../components/PlayerCardModal";
 import { getMaxScoutSlots, SCOUT_REGIONS } from "../data/scoutingRegions";
 import { autoPickStartingXI, formatMoneyM, getWeeklyWagesM } from "../engine/gameEngine";
 import { t } from "../i18n";
+import { getExactRole, ROLE_COLORS } from "../utils/playerRoles";
 import type {
   CareerState,
   ClubTactics,
@@ -307,9 +308,14 @@ export default function SquadScreen({
                         size={38}
                       />
                       <View style={{ flexDirection: "row", alignItems: "center", gap: 3 }}>
-                        <View style={[styles.posBadge, { backgroundColor: POS_COLORS[pl.position] }]}>
-                          <Text style={styles.posText}>{pl.position}</Text>
-                        </View>
+                        {(() => {
+                          const role = getExactRole(pl);
+                          return (
+                            <View style={[styles.posBadge, { backgroundColor: ROLE_COLORS[role] }]}>
+                              <Text style={styles.posText}>{role}</Text>
+                            </View>
+                          );
+                        })()}
                         <Text style={[styles.ovrNum, { fontSize: 13 }]}>{pl.ovr}</Text>
                       </View>
                     </View>
