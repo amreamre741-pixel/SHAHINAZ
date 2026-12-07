@@ -3,6 +3,7 @@ import { ScrollView, StyleSheet, Text, TouchableOpacity, View } from "react-nati
 import ClubCrest from "../components/ClubCrest";
 import { getLeagueMeta } from "../data/leagues";
 import { ACHIEVEMENT_CATALOG, formatMoneyM, getAllClubMap, getMergedClubLegends, getPresidentRank } from "../engine/gameEngine";
+import { getExactRole } from "../utils/playerRoles";
 import type { CareerState, MatchFixture } from "../types/game";
 
 interface LeagueScreenProps {
@@ -341,7 +342,7 @@ export default function LeagueScreen({ career }: LeagueScreenProps) {
                       {idx === 0 ? "👑 " : ""}{lg.playerName}
                     </Text>
                     <Text style={{ color: "#94A3B8", fontSize: 10, fontWeight: "700" }}>
-                      {lg.position} · {lg.nationality} · أعلى تقييم {lg.peakOvr} · {lg.seasonsPlayed} موسم
+                      {getExactRole({ name: lg.playerName, position: lg.position })} · {lg.nationality} · أعلى تقييم {lg.peakOvr} · {lg.seasonsPlayed} موسم
                     </Text>
                   </View>
                   <Text style={[styles.rankTxt, idx === 0 && { color: "#F5C451" }]}>{idx + 1}</Text>

@@ -403,9 +403,14 @@ export default function SquadScreen({
                           </View>
                         </View>
                         <View style={styles.ovrCol}>
-                          <View style={[styles.posBadge, { backgroundColor: POS_COLORS[yp.position] }]}>
-                            <Text style={styles.posText}>{yp.position}</Text>
-                          </View>
+                          {(() => {
+                            const role = getExactRole({ name: yp.name, position: yp.position });
+                            return (
+                              <View style={[styles.posBadge, { backgroundColor: ROLE_COLORS[role] }]}>
+                                <Text style={styles.posText}>{role}</Text>
+                              </View>
+                            );
+                          })()}
                           <Text style={styles.ovrNum}>{yp.ovr}</Text>
                         </View>
                       </View>

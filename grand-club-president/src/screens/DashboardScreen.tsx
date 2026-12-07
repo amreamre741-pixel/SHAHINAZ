@@ -146,9 +146,14 @@ export default function DashboardScreen({
           </View>
           <View style={styles.statBox}>
             <Text style={styles.statLabel}>الجماهير / المجلس</Text>
-            <Text style={[styles.statVal, { color: board >= 70 ? "#34D399" : board >= 45 ? "#FACC15" : "#F87171" }]}>
-              ❤️{fans}% · 🏛️{board}%
-            </Text>
+            <View style={{ flexDirection: "row", alignItems: "center", gap: 4, marginTop: 2 }}>
+              <Text style={{ color: fans >= 70 ? "#34D399" : fans >= 45 ? "#FACC15" : "#F87171", fontSize: 10, fontWeight: "900" }}>
+                ❤️{fans}%
+              </Text>
+              <Text style={{ color: board >= 70 ? "#38BDF8" : board >= 45 ? "#FACC15" : "#F87171", fontSize: 10, fontWeight: "900" }}>
+                🏛️{board}%
+              </Text>
+            </View>
           </View>
           <View style={styles.statBox}>
             <Text style={styles.statLabel}>قوة / رواتب</Text>

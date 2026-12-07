@@ -389,12 +389,14 @@ export default function TransfersScreen({
                   >
                     <View style={{ flex: 1, alignItems: "flex-end", marginHorizontal: 8 }}>
                       <Text style={styles.nameText}>{item.player.name}</Text>
-                      <Text style={styles.metaText}>
-                        {item.flag} {item.clubName} · {item.player.age} سنة ·{" "}
-                        <Text style={{ color: affordable ? "#34D399" : "#F87171" }}>
+                      <View style={{ flexDirection: "row", alignItems: "center", gap: 6, marginTop: 2, flexWrap: "wrap", justifyContent: "flex-end" }}>
+                        <Text style={{ color: affordable ? "#34D399" : "#F87171", fontWeight: "900", fontSize: 10.5 }}>
                           {formatMoneyM(item.player.valueM)}
                         </Text>
-                      </Text>
+                        <Text style={styles.metaText}>
+                          {item.flag} {item.clubName} · {item.player.age} سنة
+                        </Text>
+                      </View>
                     </View>
 
                     <View style={styles.ovrCol}>
@@ -673,7 +675,7 @@ const styles = StyleSheet.create({
     marginRight: 6,
   },
   clearBtnTxt: { color: "#CBD5E1", fontWeight: "900", fontSize: 11 },
-  hChips: { flexDirection: "row-reverse", gap: 5 },
+  hChips: { flexDirection: "row", gap: 5 },
   roleChip: {
     paddingHorizontal: 10,
     paddingVertical: 5,
