@@ -1,8 +1,7 @@
 import React, { useState } from "react";
 import { ScrollView, StyleSheet, Text, TouchableOpacity, View } from "react-native";
 import { LinearGradient } from "expo-linear-gradient";
-import { getFormationCounts } from "../engine/gameEngine";
-import { getExactRole, getFormationRowRoles, ROLE_COLORS, sortRowForFormation } from "../utils/playerRoles";
+import { getExactRole, getFormationRowRoles, ROLE_COLORS } from "../utils/playerRoles";
 import type { Player, PlayerRole, TacticalFormation } from "../types/game";
 
 interface PitchViewProps {
@@ -37,31 +36,72 @@ export default function PitchView({
     .filter((p) => !starterSet.has(p.id) && !p.onLoanTo)
     .sort((a, b) => b.ovr - a.ovr);
 
-  const counts = getFormationCounts(formation);
   const rowRoles = getFormationRowRoles(formation);
-  const gks = starters.filter((p) => p.position === "GK").slice(0, 1);
-  const defs = starters.filter((p) => p.position === "DEF").slice(0, counts.DEF);
-  const mids = starters.filter((p) => p.position === "MID").slice(0, counts.MID);
-  const fwds = starters.filter((p) => p.position === "FWD").slice(0, counts.FWD);
 
-  // Fill any leftover starters into rows if user swapped out-of-position
-  const placed = new Set([...gks, ...defs, ...mids, ...fwds].map((p) => p.id));
-  const extras = starters.filter((p) => !placed.has(p.id));
-  for (const ex of extras) {
-    if (gks.length < 1) gks.push(ex);
-    else if (defs.length < counts.DEF) defs.push(ex);
-    else if (mids.length < counts.MID) mids.push(ex);
-    else fwds.push(ex);
+  // Assign starters into formation rows by exact role first, then coarse position fallback
+  const remainingStarters = [...starters];
+  const takeMatch = (pred: (p: Player) => boolean): Player | null => {
+    const idx = remainingStarters.findIndex(pred);
+    if (idx === -1) return null;
+    return remainingStarters.splice(idx, 1)[0];
+  };
+
+  const rowDefs: { key: "GK" | "DEF" | "MID" | "FWD"; roles: PlayerRole[] }[] = [
+    { key: "GK", roles: rowRoles.GK },
+    { key: "DEF", roles: rowRoles.DEF },
+    { key: "MID", roles: rowRoles.MID },
+    { key: "FWD", roles: rowRoles.FWD },
+  ];
+
+  const rowAssigned: Record<"GK" | "DEF" | "MID" | "FWD", (Player | null)[]> = {
+    GK: rowRoles.GK.map(() => null),
+    DEF: rowRoles.DEF.map(() => null),
+    MID: rowRoles.MID.map(() => null),
+    FWD: rowRoles.FWD.map(() => null),
+  };
+
+  // Pass 1: exact role match across all rows
+  for (const row of rowDefs) {
+    for (let i = 0; i < row.roles.length; i++) {
+      const target = row.roles[i];
+      const match = takeMatch((p) => getExactRole(p) === target);
+      if (match) rowAssigned[row.key][i] = match;
+    }
   }
 
-  const sortedFwds = sortRowForFormation(fwds, rowRoles.FWD);
-  const sortedMids = sortRowForFormation(mids, rowRoles.MID);
-  const sortedDefs = sortRowForFormation(defs, rowRoles.DEF);
-  const sortedGks = sortRowForFormation(gks, rowRoles.GK);
+  // Pass 2: coarse position fallback for any unfilled slot
+  for (const row of rowDefs) {
+    for (let i = 0; i < row.roles.length; i++) {
+      if (rowAssigned[row.key][i]) continue;
+      const match = takeMatch((p) => p.position === row.key);
+      if (match) rowAssigned[row.key][i] = match;
+    }
+  }
+
+  // Pass 3: fill any remaining open slot with leftover starters
+  for (const row of rowDefs) {
+    for (let i = 0; i < row.roles.length; i++) {
+      if (rowAssigned[row.key][i]) continue;
+      const next = remainingStarters.shift() || null;
+      if (next) rowAssigned[row.key][i] = next;
+    }
+  }
+
+  const toRowNodes = (key: "GK" | "DEF" | "MID" | "FWD") =>
+    rowAssigned[key]
+      .map((pl, i) => (pl ? { player: pl, slotRole: rowRoles[key][i] } : null))
+      .filter((x): x is { player: Player; slotRole: PlayerRole } => Boolean(x));
+
+  const sortedFwds = toRowNodes("FWD");
+  const sortedMids = toRowNodes("MID");
+  const sortedDefs = toRowNodes("DEF");
+  const sortedGks = toRowNodes("GK");
 
   const renderNode = ({ player: pl, slotRole }: { player: Player; slotRole: PlayerRole }) => {
     const selected = selectedStarterId === pl.id;
-    const roleColor = ROLE_COLORS[slotRole];
+    const actualRole = getExactRole(pl);
+    const outOfPos = actualRole !== slotRole;
+    const roleColor = ROLE_COLORS[actualRole];
     return (
       <TouchableOpacity
         key={pl.id}
@@ -72,8 +112,19 @@ export default function PitchView({
         <View style={[styles.ovrCircle, selected && styles.ovrCircleSel]}>
           <Text style={[styles.ovrText, selected && { color: "#090B10" }]}>{pl.ovr}</Text>
         </View>
-        <View style={{ backgroundColor: roleColor, borderRadius: 5, paddingHorizontal: 5, paddingVertical: 1 }}>
-          <Text style={{ color: "#090B10", fontWeight: "900", fontSize: 8.5 }}>{slotRole}</Text>
+        <View
+          style={{
+            backgroundColor: roleColor,
+            borderRadius: 5,
+            paddingHorizontal: 5,
+            paddingVertical: 1,
+            borderWidth: outOfPos ? 1 : 0,
+            borderColor: "#F5C451",
+          }}
+        >
+          <Text style={{ color: "#090B10", fontWeight: "900", fontSize: 8.5 }}>
+            {outOfPos ? `${actualRole}·${slotRole}` : actualRole}
+          </Text>
         </View>
         <Text style={styles.nodeName} numberOfLines={1}>
           {shortLabel(pl.name)}

@@ -12,6 +12,7 @@ import {
   getScoutRegion,
   SCOUT_REGIONS,
 } from "../data/scoutingRegions";
+import { getExactRole, getFormationRowRoles } from "../utils/playerRoles";
 import type {
   BallonDorRecord,
   BigMatchGoalEvent,
@@ -95,46 +96,64 @@ export function getFormationCounts(formation: TacticalFormation): {
 
 export function autoPickStartingXI(club: Club, formation: TacticalFormation): string[] {
   const available = club.players.filter((p) => !p.onLoanTo);
-  const counts = getFormationCounts(formation);
+  const rowRoles = getFormationRowRoles(formation);
   const picked = new Set<string>();
-  const result: string[] = [];
 
-  const pickByPos = (pos: Player["position"], count: number) => {
-    const candidates = available
-      .filter((p) => p.position === pos && !picked.has(p.id))
-      .sort((a, b) => {
-        const fitA = a.injuredDays <= 0 ? 1 : 0;
-        const fitB = b.injuredDays <= 0 ? 1 : 0;
-        if (fitB !== fitA) return fitB - fitA;
-        return b.ovr - a.ovr;
-      });
-    for (let i = 0; i < Math.min(count, candidates.length); i++) {
-      picked.add(candidates[i].id);
-      result.push(candidates[i].id);
-    }
-  };
+  const sortBest = (list: Player[]) =>
+    [...list].sort((a, b) => {
+      const fitA = a.injuredDays <= 0 ? 1 : 0;
+      const fitB = b.injuredDays <= 0 ? 1 : 0;
+      if (fitB !== fitA) return fitB - fitA;
+      return b.ovr - a.ovr;
+    });
 
-  pickByPos("GK", 1);
-  pickByPos("DEF", counts.DEF);
-  pickByPos("MID", counts.MID);
-  pickByPos("FWD", counts.FWD);
+  // Build ordered slots with their expected exact role and fallback coarse position
+  const slots: { role: ReturnType<typeof getExactRole>; fallbackPos: Player["position"] }[] = [
+    ...rowRoles.GK.map((role) => ({ role, fallbackPos: "GK" as const })),
+    ...rowRoles.DEF.map((role) => ({ role, fallbackPos: "DEF" as const })),
+    ...rowRoles.MID.map((role) => ({ role, fallbackPos: "MID" as const })),
+    ...rowRoles.FWD.map((role) => ({ role, fallbackPos: "FWD" as const })),
+  ];
 
-  if (result.length < 11) {
-    const rest = available
-      .filter((p) => !picked.has(p.id))
-      .sort((a, b) => {
-        const fitA = a.injuredDays <= 0 ? 1 : 0;
-        const fitB = b.injuredDays <= 0 ? 1 : 0;
-        if (fitB !== fitA) return fitB - fitA;
-        return b.ovr - a.ovr;
-      });
-    for (const p of rest) {
-      if (result.length >= 11) break;
-      picked.add(p.id);
-      result.push(p.id);
+  const assigned: (string | null)[] = slots.map(() => null);
+
+  // Pass 1: Strict exact role match (e.g. CF gets best CF, LW gets best LW, RW gets best RW)
+  for (let i = 0; i < slots.length; i++) {
+    const targetRole = slots[i].role;
+    const candidates = sortBest(
+      available.filter((p) => !picked.has(p.id) && getExactRole(p) === targetRole)
+    );
+    if (candidates.length > 0) {
+      assigned[i] = candidates[0].id;
+      picked.add(candidates[0].id);
     }
   }
-  return result;
+
+  // Pass 2: Fallback to same coarse line only if no exact-role player exists for that slot
+  for (let i = 0; i < slots.length; i++) {
+    if (assigned[i]) continue;
+    const fallbackPos = slots[i].fallbackPos;
+    const candidates = sortBest(
+      available.filter((p) => !picked.has(p.id) && p.position === fallbackPos)
+    );
+    if (candidates.length > 0) {
+      assigned[i] = candidates[0].id;
+      picked.add(candidates[0].id);
+    }
+  }
+
+  // Pass 3: Emergency fill any remaining empty slot with best available player
+  const rest = sortBest(available.filter((p) => !picked.has(p.id)));
+  let restIdx = 0;
+  for (let i = 0; i < slots.length; i++) {
+    if (!assigned[i] && restIdx < rest.length) {
+      assigned[i] = rest[restIdx].id;
+      picked.add(rest[restIdx].id);
+      restIdx++;
+    }
+  }
+
+  return assigned.filter((id): id is string => Boolean(id));
 }
 
 export function getClubOvr(club: Club, startingXIIds?: string[]): number {
