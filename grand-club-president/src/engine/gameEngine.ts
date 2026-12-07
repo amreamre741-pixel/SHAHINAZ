@@ -13,6 +13,7 @@ import {
   SCOUT_REGIONS,
 } from "../data/scoutingRegions";
 import { getExactRole, getFormationRowRoles, ROLE_AR_LABELS } from "../utils/playerRoles";
+import { computeSquadChemistry, getTeamPlayStyleBonus } from "../utils/playStyles";
 import type {
   BallonDorRecord,
   BigMatchGoalEvent,
@@ -173,7 +174,9 @@ export function getClubOvr(club: Club, startingXIIds?: string[]): number {
   if (!fit.length) return 70;
   const avg = fit.reduce((s, p) => s + p.ovr, 0) / fit.length;
   const coachBonus = (club.coach.ovr - 78) * 0.14;
-  return Math.round(avg + coachBonus);
+  const psBonus = getTeamPlayStyleBonus(fit).totalOvrBonus;
+  const chemBonus = computeSquadChemistry(fit).ovrBonus * 0.5;
+  return Math.round(avg + coachBonus + psBonus * 0.55 + chemBonus);
 }
 
 export function getWeeklyWagesM(club: Club): number {

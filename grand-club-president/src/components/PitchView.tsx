@@ -2,6 +2,12 @@ import React, { useState } from "react";
 import { ScrollView, StyleSheet, Text, TouchableOpacity, View } from "react-native";
 import Svg, { Circle, Defs, Line, Path, RadialGradient, Rect, Stop } from "react-native-svg";
 import { formatPlayerName, formatShortPlayerName } from "../utils/playerNames";
+import {
+  computeSquadChemistry,
+  getPairChemistry,
+  getPlayerPlayStyles,
+  getTeamPlayStyleBonus,
+} from "../utils/playStyles";
 import { getExactRole, getFormationRowRoles, ROLE_COLORS } from "../utils/playerRoles";
 import type { Player, PlayerRole, TacticalFormation } from "../types/game";
 
@@ -123,6 +129,54 @@ export default function PitchView({
   const sortedDefs = toRowNodes("DEF");
   const sortedGks = toRowNodes("GK");
 
+  const chem = computeSquadChemistry(starters);
+  const psBonus = getTeamPlayStyleBonus(starters);
+
+  // Compute SVG anchor coordinates for Chemistry Link Lines between starters
+  const rowArrays = [sortedFwds, sortedMids, sortedDefs, sortedGks];
+  const rowYs = [52, 142, 232, 326];
+  const positionedRows = rowArrays.map((arr, rIdx) => {
+    const n = arr.length;
+    return arr.map((item, i) => ({
+      player: item.player,
+      x: n === 1 ? 160 : (320 / (n + 1)) * (i + 1),
+      y: rowYs[rIdx],
+    }));
+  });
+
+  const chemLines: { x1: number; y1: number; x2: number; y2: number; strength: "gold" | "green" }[] = [];
+  // Horizontal links within each row
+  for (const row of positionedRows) {
+    for (let i = 0; i < row.length - 1; i++) {
+      const st = getPairChemistry(row[i].player, row[i + 1].player);
+      if (st !== "none") {
+        chemLines.push({ x1: row[i].x, y1: row[i].y, x2: row[i + 1].x, y2: row[i + 1].y, strength: st });
+      }
+    }
+  }
+  // Vertical links between neighboring rows (closest horizontal match)
+  for (let r = 0; r < positionedRows.length - 1; r++) {
+    const upper = positionedRows[r];
+    const lower = positionedRows[r + 1];
+    for (const u of upper) {
+      let best = lower[0];
+      let bestDist = Infinity;
+      for (const l of lower) {
+        const d = Math.abs(l.x - u.x);
+        if (d < bestDist) {
+          bestDist = d;
+          best = l;
+        }
+      }
+      if (best) {
+        const st = getPairChemistry(u.player, best.player);
+        if (st !== "none") {
+          chemLines.push({ x1: u.x, y1: u.y, x2: best.x, y2: best.y, strength: st });
+        }
+      }
+    }
+  }
+
   const renderNode = ({ player: pl, slotRole }: { player: Player; slotRole: PlayerRole }) => {
     const selected = selectedStarterId === pl.id;
     const actualRole = getExactRole(pl);
@@ -131,6 +185,7 @@ export default function PitchView({
     const isGk = pl.position === "GK";
     const fit = typeof pl.fitness === "number" ? pl.fitness : 96;
     const fitColor = fit >= 82 ? "#34D399" : fit >= 68 ? "#F59E0B" : "#F43F5E";
+    const topStyle = getPlayerPlayStyles(pl)[0];
 
     return (
       <TouchableOpacity
@@ -159,6 +214,25 @@ export default function PitchView({
           >
             {pl.ovr}
           </Text>
+          {topStyle && (
+            <View
+              style={{
+                position: "absolute",
+                top: -3,
+                right: -5,
+                width: 18,
+                height: 18,
+                borderRadius: 9,
+                backgroundColor: topStyle.tier === "gold" ? "#F5C451" : "#1E293B",
+                borderWidth: 1.2,
+                borderColor: topStyle.tier === "gold" ? "#FEF08A" : "#94A3B8",
+                alignItems: "center",
+                justifyContent: "center",
+              }}
+            >
+              <Text style={{ fontSize: 9.5 }}>{topStyle.meta.emoji}</Text>
+            </View>
+          )}
         </View>
         <View
           style={{
@@ -191,11 +265,33 @@ export default function PitchView({
         <TouchableOpacity onPress={onAutoPick} style={styles.autoBtn}>
           <Text style={styles.autoBtnText}>⚡ تلقائي</Text>
         </TouchableOpacity>
-        <Text style={styles.title}>🟩 التشكيلة الأساسية ({formation}) · اضغط على لاعب لتبديله</Text>
+        <Text style={styles.title}>🟩 التشكيلة ({formation}) · اضغط للتبديل</Text>
+      </View>
+
+      {/* Chemistry & PlayStyles+ Live Strip */}
+      <View
+        style={{
+          flexDirection: "row",
+          justifyContent: "space-between",
+          alignItems: "center",
+          backgroundColor: "rgba(15,23,42,0.85)",
+          borderRadius: 10,
+          paddingHorizontal: 10,
+          paddingVertical: 6,
+          borderWidth: 1,
+          borderColor: chem.score >= 85 ? "rgba(245,196,81,0.45)" : "rgba(52,211,153,0.3)",
+        }}
+      >
+        <Text style={{ color: "#FDE68A", fontWeight: "900", fontSize: 10.5 }}>
+          🏅 {psBonus.goldCount} PlayStyle+ ({psBonus.totalOvrBonus > 0 ? `+${psBonus.totalOvrBonus}` : "0"} OVR)
+        </Text>
+        <Text style={{ color: chem.score >= 85 ? "#F5C451" : "#34D399", fontWeight: "900", fontSize: 10.5 }}>
+          ⚡ التناغم {chem.score}/100 {chem.ovrBonus > 0 ? `(+${chem.ovrBonus} OVR)` : ""}
+        </Text>
       </View>
 
       <View style={styles.pitch}>
-        {/* EA FC Style Striped SVG Stadium Pitch */}
+        {/* EA FC Style Striped SVG Stadium Pitch + Chemistry Links */}
         <Svg width="100%" height="100%" viewBox="0 0 320 380" preserveAspectRatio="none" style={StyleSheet.absoluteFill}>
           <Defs>
             <RadialGradient id="pitchGlow" cx="50%" cy="45%" r="65%">
@@ -222,6 +318,21 @@ export default function PitchView({
           <Rect x={118} y={10} width={84} height={20} fill="none" stroke="rgba(255,255,255,0.28)" strokeWidth={1.1} />
           <Rect x={78} y={316} width={164} height={54} fill="none" stroke="rgba(255,255,255,0.34)" strokeWidth={1.3} />
           <Rect x={118} y={350} width={84} height={20} fill="none" stroke="rgba(255,255,255,0.28)" strokeWidth={1.1} />
+
+          {/* Glowing Tactical Chemistry Links */}
+          {chemLines.map((ln, idx) => (
+            <Line
+              key={`chem_${idx}`}
+              x1={ln.x1}
+              y1={ln.y1}
+              x2={ln.x2}
+              y2={ln.y2}
+              stroke={ln.strength === "gold" ? "#F5C451" : "#34D399"}
+              strokeWidth={ln.strength === "gold" ? 2.6 : 1.8}
+              strokeOpacity={ln.strength === "gold" ? 0.72 : 0.48}
+              strokeDasharray={ln.strength === "gold" ? undefined : "5,3"}
+            />
+          ))}
         </Svg>
 
         {/* Attackers */}

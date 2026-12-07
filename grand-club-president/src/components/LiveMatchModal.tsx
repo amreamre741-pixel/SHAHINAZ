@@ -15,6 +15,7 @@ import Svg, { Circle, Defs, Line, Path, RadialGradient, Rect, Stop } from "react
 import ClubCrest from "./ClubCrest";
 import { getClubOvr } from "../engine/gameEngine";
 import { formatPlayerName } from "../utils/playerNames";
+import { getPlayerPlayStyles } from "../utils/playStyles";
 import { getExactRole } from "../utils/playerRoles";
 import type {
   BigMatchGoalEvent,
@@ -402,14 +403,16 @@ export default function LiveMatchModal({
       });
       setAttackSide("home");
       moveBall(0.04, 0.5, 190);
-      setGoalBanner(`⚽ هدف! ${formatPlayerName(scorer.name)} (${homeClub.shortName})`);
+      const topPs = getPlayerPlayStyles(scorer)[0];
+      const psTag = topPs ? ` [${topPs.meta.emoji} ${topPs.meta.nameEn}${topPs.tier === "gold" ? "+" : ""}]` : "";
+      setGoalBanner(`⚽ هدف! ${formatPlayerName(scorer.name)}${topPs ? ` ${topPs.meta.emoji}` : ""} (${homeClub.shortName})`);
       setTimeout(() => setGoalBanner(null), 1300);
       triggerVibe([0, 70, 45, 130]);
       newEvents.push({
         minute: nextMin,
         type: "goal",
         isUser: isUserHome,
-        text: `⚽ هدف لـ ${homeClub.nameAr}! ${formatPlayerName(scorer.name)} يهز الشباك (${xgVal.toFixed(2)} xG) في الدقيقة ${nextMin}'!`,
+        text: `⚽ هدف لـ ${homeClub.nameAr}! ${formatPlayerName(scorer.name)}${psTag} يهز الشباك (${xgVal.toFixed(2)} xG) في الدقيقة ${nextMin}'!`,
       });
     } else if (roll < homeGoalProb + awayGoalProb) {
       const scorer = pickScorer(awayClub, !isUserHome ? boostedSet : new Set());
@@ -427,14 +430,16 @@ export default function LiveMatchModal({
       });
       setAttackSide("away");
       moveBall(0.96, 0.5, 190);
-      setGoalBanner(`⚽ هدف! ${formatPlayerName(scorer.name)} (${awayClub.shortName})`);
+      const topPs = getPlayerPlayStyles(scorer)[0];
+      const psTag = topPs ? ` [${topPs.meta.emoji} ${topPs.meta.nameEn}${topPs.tier === "gold" ? "+" : ""}]` : "";
+      setGoalBanner(`⚽ هدف! ${formatPlayerName(scorer.name)}${topPs ? ` ${topPs.meta.emoji}` : ""} (${awayClub.shortName})`);
       setTimeout(() => setGoalBanner(null), 1300);
       triggerVibe([0, 70, 45, 130]);
       newEvents.push({
         minute: nextMin,
         type: "goal",
         isUser: !isUserHome,
-        text: `⚽ هدف لـ ${awayClub.nameAr}! ${formatPlayerName(scorer.name)} يسجل (${xgVal.toFixed(2)} xG) في الدقيقة ${nextMin}'!`,
+        text: `⚽ هدف لـ ${awayClub.nameAr}! ${formatPlayerName(scorer.name)}${psTag} يسجل (${xgVal.toFixed(2)} xG) في الدقيقة ${nextMin}'!`,
       });
     } else if (roll < homeGoalProb + awayGoalProb + 0.062) {
       const homeChance = Math.random() < cur.homePoss / 100;
@@ -457,11 +462,13 @@ export default function LiveMatchModal({
       moveBall(sx / 100, sy / 100, 190);
       triggerVibe(25);
       const isSave = Math.random() < 0.55;
+      const gkPs = gk ? getPlayerPlayStyles(gk)[0] : undefined;
+      const gkTag = gkPs ? ` [${gkPs.meta.emoji} ${gkPs.meta.nameEn}]` : "";
       newEvents.push({
         minute: nextMin,
         type: isSave ? "save" : "chance",
         text: isSave
-          ? `🧤 تصدي عالمي من ${gk ? formatPlayerName(gk.name) : "الحارس"} لتسديدة ${formatPlayerName(shooter.name)} (${xgVal.toFixed(2)} xG)!`
+          ? `🧤 تصدي عالمي من ${gk ? formatPlayerName(gk.name) : "الحارس"}${gkTag} لتسديدة ${formatPlayerName(shooter.name)} (${xgVal.toFixed(2)} xG)!`
           : `😱 تسديدة خطيرة من ${formatPlayerName(shooter.name)} (${atkClub.nameAr}) تمر بمحاذاة القائم!`,
       });
     } else if (roll < homeGoalProb + awayGoalProb + 0.076) {

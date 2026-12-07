@@ -6,6 +6,7 @@ import PlayerCompareModal from "../components/PlayerCompareModal";
 import { getAllWorldClubsSnapshot, LEAGUES } from "../data/leagues";
 import { ageForeignClubForSeason, formatMoneyM } from "../engine/gameEngine";
 import { formatPlayerName } from "../utils/playerNames";
+import { getPlayerPlayStyles } from "../utils/playStyles";
 import { getExactRole, ROLE_COLORS } from "../utils/playerRoles";
 import type { CareerState, Club, LeagueId, Player, PlayerRole } from "../types/game";
 
@@ -424,7 +425,34 @@ export default function TransfersScreen({
                     style={{ flex: 1, flexDirection: "row", alignItems: "center" }}
                   >
                     <View style={{ flex: 1, alignItems: "flex-end", marginHorizontal: 8 }}>
-                      <Text style={styles.nameText}>{formatPlayerName(item.player.name)}</Text>
+                      <View style={{ flexDirection: "row", alignItems: "center", gap: 4, flexWrap: "wrap", justifyContent: "flex-end" }}>
+                        {getPlayerPlayStyles(item.player).map((ps) => (
+                          <View
+                            key={ps.meta.id}
+                            style={{
+                              backgroundColor:
+                                ps.tier === "gold" ? "rgba(245,196,81,0.22)" : "rgba(148,163,184,0.16)",
+                              borderColor: ps.tier === "gold" ? "#F5C451" : "rgba(148,163,184,0.45)",
+                              borderWidth: 1,
+                              borderRadius: 6,
+                              paddingHorizontal: 4,
+                              paddingVertical: 1,
+                            }}
+                          >
+                            <Text
+                              style={{
+                                color: ps.tier === "gold" ? "#FDE68A" : "#E2E8F0",
+                                fontSize: 9,
+                                fontWeight: "900",
+                              }}
+                            >
+                              {ps.meta.emoji}
+                              {ps.tier === "gold" ? "+" : ""}
+                            </Text>
+                          </View>
+                        ))}
+                        <Text style={styles.nameText}>{formatPlayerName(item.player.name)}</Text>
+                      </View>
                       <View style={{ flexDirection: "row", alignItems: "center", gap: 6, marginTop: 2, flexWrap: "wrap", justifyContent: "flex-end" }}>
                         <Text style={{ color: affordable ? "#34D399" : "#F87171", fontWeight: "900", fontSize: 10.5 }}>
                           {formatMoneyM(item.player.valueM)}

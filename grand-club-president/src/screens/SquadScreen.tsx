@@ -7,6 +7,7 @@ import { getMaxScoutSlots, SCOUT_REGIONS } from "../data/scoutingRegions";
 import { autoPickStartingXI, formatMoneyM, getWeeklyWagesM } from "../engine/gameEngine";
 import { t } from "../i18n";
 import { formatPlayerName } from "../utils/playerNames";
+import { getPlayerPlayStyles } from "../utils/playStyles";
 import { getExactRole, ROLE_AR_LABELS, ROLE_COLORS } from "../utils/playerRoles";
 import type {
   CareerState,
@@ -323,6 +324,31 @@ export default function SquadScreen({
                                 <Text style={styles.potMiniText}>🌱⭐{pl.potential}</Text>
                               </View>
                             )}
+                            {getPlayerPlayStyles(pl).map((ps) => (
+                              <View
+                                key={ps.meta.id}
+                                style={{
+                                  backgroundColor:
+                                    ps.tier === "gold" ? "rgba(245,196,81,0.22)" : "rgba(148,163,184,0.16)",
+                                  borderColor: ps.tier === "gold" ? "#F5C451" : "rgba(148,163,184,0.45)",
+                                  borderWidth: 1,
+                                  borderRadius: 6,
+                                  paddingHorizontal: 4,
+                                  paddingVertical: 1,
+                                }}
+                              >
+                                <Text
+                                  style={{
+                                    color: ps.tier === "gold" ? "#FDE68A" : "#E2E8F0",
+                                    fontSize: 9,
+                                    fontWeight: "900",
+                                  }}
+                                >
+                                  {ps.meta.emoji}
+                                  {ps.tier === "gold" ? "+" : ""}
+                                </Text>
+                              </View>
+                            ))}
                             <Text style={styles.playerName}>{formatPlayerName(pl.name)}</Text>
                           </View>
                           <View style={styles.metaRow}>

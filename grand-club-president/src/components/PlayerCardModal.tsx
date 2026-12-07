@@ -5,6 +5,7 @@ import Svg, { Line, Polygon, Text as SvgText } from "react-native-svg";
 import PlayerAvatar from "./PlayerAvatar";
 import { formatMoneyM } from "../engine/gameEngine";
 import { formatPlayerName } from "../utils/playerNames";
+import { getPlayerPlayStyles } from "../utils/playStyles";
 import { getExactRole, ROLE_AR_LABELS } from "../utils/playerRoles";
 import type { Club, Player } from "../types/game";
 
@@ -216,6 +217,68 @@ export default function PlayerCardModal({
                 </View>
               )}
             </View>
+
+            {/* PlayStyles+ Special Skills Showcase */}
+            {(() => {
+              const stylesList = getPlayerPlayStyles(player);
+              if (stylesList.length === 0) return null;
+              return (
+                <View style={{ gap: 5, marginTop: 2 }}>
+                  <Text style={{ color: "#FDE68A", fontWeight: "900", fontSize: 10.5, textAlign: "right" }}>
+                    ✨ المهارات الخاصة (PlayStyles)
+                  </Text>
+                  <View style={{ gap: 5 }}>
+                    {stylesList.map((ps) => {
+                      const isGold = ps.tier === "gold";
+                      return (
+                        <View
+                          key={ps.meta.id}
+                          style={{
+                            flexDirection: "row-reverse",
+                            alignItems: "center",
+                            gap: 8,
+                            backgroundColor: isGold ? "rgba(245,196,81,0.16)" : "rgba(148,163,184,0.12)",
+                            borderRadius: 11,
+                            paddingHorizontal: 9,
+                            paddingVertical: 6,
+                            borderWidth: 1.2,
+                            borderColor: isGold ? "#F5C451" : "rgba(148,163,184,0.45)",
+                          }}
+                        >
+                          <View
+                            style={{
+                              width: 28,
+                              height: 28,
+                              borderRadius: 14,
+                              backgroundColor: isGold ? "#F5C451" : "#334155",
+                              alignItems: "center",
+                              justifyContent: "center",
+                            }}
+                          >
+                            <Text style={{ fontSize: 14 }}>{ps.meta.emoji}</Text>
+                          </View>
+                          <View style={{ flex: 1, alignItems: "flex-end" }}>
+                            <Text
+                              style={{
+                                color: isGold ? "#FDE68A" : "#E2E8F0",
+                                fontWeight: "900",
+                                fontSize: 11.5,
+                              }}
+                            >
+                              {ps.meta.nameAr} · {ps.meta.nameEn}
+                              {isGold ? " +" : ""}
+                            </Text>
+                            <Text style={{ color: "#CBD5E1", fontWeight: "700", fontSize: 9.5, textAlign: "right" }}>
+                              {ps.meta.effectAr}
+                            </Text>
+                          </View>
+                        </View>
+                      );
+                    })}
+                  </View>
+                </View>
+              );
+            })()}
 
             {/* 6-Axis Hexagonal Football Radar Chart */}
             <View style={{ alignItems: "center", marginVertical: 2 }}>
