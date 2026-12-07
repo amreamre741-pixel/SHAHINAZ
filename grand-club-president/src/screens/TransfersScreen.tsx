@@ -5,6 +5,7 @@ import PlayerCardModal from "../components/PlayerCardModal";
 import PlayerCompareModal from "../components/PlayerCompareModal";
 import { getAllWorldClubsSnapshot, LEAGUES } from "../data/leagues";
 import { ageForeignClubForSeason, formatMoneyM } from "../engine/gameEngine";
+import { formatPlayerName } from "../utils/playerNames";
 import { getExactRole, ROLE_COLORS } from "../utils/playerRoles";
 import type { CareerState, Club, LeagueId, Player, PlayerRole } from "../types/game";
 
@@ -147,7 +148,7 @@ export default function TransfersScreen({
     if (youngOnly && pl.age > 23) return false;
     if (starsOnly && pl.ovr < 85) return false;
     if (normQ) {
-      const hay = normalizeText(`${pl.name} ${pl.nationality} ${role} ${extraText}`);
+      const hay = normalizeText(`${pl.name} ${formatPlayerName(pl.name)} ${pl.nationality} ${role} ${extraText}`);
       if (!hay.includes(normQ)) return false;
     }
     return true;
@@ -423,7 +424,7 @@ export default function TransfersScreen({
                     style={{ flex: 1, flexDirection: "row", alignItems: "center" }}
                   >
                     <View style={{ flex: 1, alignItems: "flex-end", marginHorizontal: 8 }}>
-                      <Text style={styles.nameText}>{item.player.name}</Text>
+                      <Text style={styles.nameText}>{formatPlayerName(item.player.name)}</Text>
                       <View style={{ flexDirection: "row", alignItems: "center", gap: 6, marginTop: 2, flexWrap: "wrap", justifyContent: "flex-end" }}>
                         <Text style={{ color: affordable ? "#34D399" : "#F87171", fontWeight: "900", fontSize: 10.5 }}>
                           {formatMoneyM(item.player.valueM)}
@@ -483,7 +484,7 @@ export default function TransfersScreen({
                     style={{ flex: 1, flexDirection: "row", alignItems: "center" }}
                   >
                     <View style={{ flex: 1, alignItems: "flex-end", marginHorizontal: 8 }}>
-                      <Text style={styles.nameText}>{pl.name}</Text>
+                      <Text style={styles.nameText}>{formatPlayerName(pl.name)}</Text>
                       <Text style={styles.metaText}>
                         {pl.nationality} · {pl.age} سنة · راتب €{pl.wageK}K/أسبوع
                       </Text>
@@ -528,7 +529,7 @@ export default function TransfersScreen({
                     style={{ flex: 1, flexDirection: "row", alignItems: "center" }}
                   >
                     <View style={{ flex: 1, alignItems: "flex-end", marginHorizontal: 8 }}>
-                      <Text style={styles.nameText}>{pl.name}</Text>
+                      <Text style={styles.nameText}>{formatPlayerName(pl.name)}</Text>
                       <Text style={styles.metaText}>
                         🆓 حر · {pl.nationality} · {pl.age} سنة · راتب €{pl.wageK}K
                       </Text>
@@ -591,7 +592,7 @@ export default function TransfersScreen({
         <View style={styles.modalOverlay}>
           {negTarget && (
             <View style={styles.modalCard}>
-              <Text style={styles.modalTitle}>🤝 مفاوضات ضم {negTarget.player.name}</Text>
+              <Text style={styles.modalTitle}>🤝 مفاوضات ضم {formatPlayerName(negTarget.player.name)}</Text>
               <Text style={styles.modalSub}>
                 {negTarget.flag} {negTarget.clubName} · {getExactRole(negTarget.player)} · {negTarget.player.ovr} OVR · القيمة {formatMoneyM(negTarget.player.valueM)}
               </Text>

@@ -6,6 +6,7 @@ import PlayerCardModal, { getMoraleInfo } from "../components/PlayerCardModal";
 import { getMaxScoutSlots, SCOUT_REGIONS } from "../data/scoutingRegions";
 import { autoPickStartingXI, formatMoneyM, getWeeklyWagesM } from "../engine/gameEngine";
 import { t } from "../i18n";
+import { formatPlayerName } from "../utils/playerNames";
 import { getExactRole, ROLE_AR_LABELS, ROLE_COLORS } from "../utils/playerRoles";
 import type {
   CareerState,
@@ -322,7 +323,7 @@ export default function SquadScreen({
                                 <Text style={styles.potMiniText}>🌱⭐{pl.potential}</Text>
                               </View>
                             )}
-                            <Text style={styles.playerName}>{pl.name}</Text>
+                            <Text style={styles.playerName}>{formatPlayerName(pl.name)}</Text>
                           </View>
                           <View style={styles.metaRow}>
                             <Text style={styles.statChip}>🎯 {pl.assists}</Text>
@@ -427,7 +428,7 @@ export default function SquadScreen({
                         </View>
                         <View style={{ flex: 1, alignItems: "flex-end", marginHorizontal: 10 }}>
                           <Text style={styles.prospectName}>
-                            {yp.flag} {yp.name}
+                            {yp.flag} {formatPlayerName(yp.name)}
                           </Text>
                           <Text style={styles.prospectMeta}>
                             {yp.age} سنة · {yp.nationality} · قيمة {formatMoneyM(yp.valueM)} · راتب €{yp.wageK}K

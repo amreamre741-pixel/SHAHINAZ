@@ -14,6 +14,7 @@ import { LinearGradient } from "expo-linear-gradient";
 import Svg, { Circle, Defs, Line, Path, RadialGradient, Rect, Stop } from "react-native-svg";
 import ClubCrest from "./ClubCrest";
 import { getClubOvr } from "../engine/gameEngine";
+import { formatPlayerName } from "../utils/playerNames";
 import { getExactRole } from "../utils/playerRoles";
 import type {
   BigMatchGoalEvent,
@@ -401,14 +402,14 @@ export default function LiveMatchModal({
       });
       setAttackSide("home");
       moveBall(0.04, 0.5, 190);
-      setGoalBanner(`⚽ هدف! ${scorer.name} (${homeClub.shortName})`);
+      setGoalBanner(`⚽ هدف! ${formatPlayerName(scorer.name)} (${homeClub.shortName})`);
       setTimeout(() => setGoalBanner(null), 1300);
       triggerVibe([0, 70, 45, 130]);
       newEvents.push({
         minute: nextMin,
         type: "goal",
         isUser: isUserHome,
-        text: `⚽ هدف لـ ${homeClub.nameAr}! ${scorer.name} يهز الشباك (${xgVal.toFixed(2)} xG) في الدقيقة ${nextMin}'!`,
+        text: `⚽ هدف لـ ${homeClub.nameAr}! ${formatPlayerName(scorer.name)} يهز الشباك (${xgVal.toFixed(2)} xG) في الدقيقة ${nextMin}'!`,
       });
     } else if (roll < homeGoalProb + awayGoalProb) {
       const scorer = pickScorer(awayClub, !isUserHome ? boostedSet : new Set());
@@ -426,14 +427,14 @@ export default function LiveMatchModal({
       });
       setAttackSide("away");
       moveBall(0.96, 0.5, 190);
-      setGoalBanner(`⚽ هدف! ${scorer.name} (${awayClub.shortName})`);
+      setGoalBanner(`⚽ هدف! ${formatPlayerName(scorer.name)} (${awayClub.shortName})`);
       setTimeout(() => setGoalBanner(null), 1300);
       triggerVibe([0, 70, 45, 130]);
       newEvents.push({
         minute: nextMin,
         type: "goal",
         isUser: !isUserHome,
-        text: `⚽ هدف لـ ${awayClub.nameAr}! ${scorer.name} يسجل (${xgVal.toFixed(2)} xG) في الدقيقة ${nextMin}'!`,
+        text: `⚽ هدف لـ ${awayClub.nameAr}! ${formatPlayerName(scorer.name)} يسجل (${xgVal.toFixed(2)} xG) في الدقيقة ${nextMin}'!`,
       });
     } else if (roll < homeGoalProb + awayGoalProb + 0.062) {
       const homeChance = Math.random() < cur.homePoss / 100;
@@ -460,8 +461,8 @@ export default function LiveMatchModal({
         minute: nextMin,
         type: isSave ? "save" : "chance",
         text: isSave
-          ? `🧤 تصدي عالمي من ${gk?.name || "الحارس"} لتسديدة ${shooter.name} (${xgVal.toFixed(2)} xG)!`
-          : `😱 تسديدة خطيرة من ${shooter.name} (${atkClub.nameAr}) تمر بمحاذاة القائم!`,
+          ? `🧤 تصدي عالمي من ${gk ? formatPlayerName(gk.name) : "الحارس"} لتسديدة ${formatPlayerName(shooter.name)} (${xgVal.toFixed(2)} xG)!`
+          : `😱 تسديدة خطيرة من ${formatPlayerName(shooter.name)} (${atkClub.nameAr}) تمر بمحاذاة القائم!`,
       });
     } else if (roll < homeGoalProb + awayGoalProb + 0.076) {
       const cardHome = Math.random() < 0.5;
@@ -478,14 +479,14 @@ export default function LiveMatchModal({
           newEvents.push({
             minute: nextMin,
             type: "card",
-            text: `🟥 طرد مباشر! بطاقة حمراء على ${p.name} (${cClub.nameAr}) — فريقه يكمل المباراة منقوصاً!`,
+            text: `🟥 طرد مباشر! بطاقة حمراء على ${formatPlayerName(p.name)} (${cClub.nameAr}) — فريقه يكمل المباراة منقوصاً!`,
           });
         } else {
           cur.yellowIds.add(p.id);
           newEvents.push({
             minute: nextMin,
             type: "card",
-            text: `🟨 بطاقة صفراء على ${p.name} (${cClub.nameAr})`,
+            text: `🟨 بطاقة صفراء على ${formatPlayerName(p.name)} (${cClub.nameAr})`,
           });
         }
       }
@@ -567,7 +568,7 @@ export default function LiveMatchModal({
         minute: stateRef.current.minute,
         type: "sub",
         isUser: true,
-        text: `🔄 تبديل تكتيكي: دخول ${player.name} (${getExactRole(player)} · ${player.ovr} OVR) لتنشيط الفريق!`,
+        text: `🔄 تبديل تكتيكي: دخول ${formatPlayerName(player.name)} (${getExactRole(player)} · ${player.ovr} OVR) لتنشيط الفريق!`,
       },
       ...prev,
     ]);
@@ -854,7 +855,7 @@ export default function LiveMatchModal({
                   <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ gap: 6 }}>
                     {benchCandidates.map((pl) => (
                       <TouchableOpacity key={pl.id} onPress={() => handleMakeSub(pl)} style={styles.subChip}>
-                        <Text style={styles.subChipName}>{pl.name}</Text>
+                        <Text style={styles.subChipName}>{formatPlayerName(pl.name)}</Text>
                         <Text style={styles.subChipMeta}>
                           {getExactRole(pl)} · {pl.ovr}
                         </Text>
@@ -907,7 +908,7 @@ export default function LiveMatchModal({
                     <View style={{ flex: 1, alignItems: "flex-end", marginHorizontal: 8 }}>
                       <Text style={styles.ratingName}>
                         {isMotm ? "👑 " : ""}
-                        {item.player.name}
+                        {formatPlayerName(item.player.name)}
                         {item.goals > 0 ? ` ${"⚽".repeat(item.goals)}` : ""}
                         {item.card === "red" ? " 🟥" : item.card === "yellow" ? " 🟨" : ""}
                       </Text>

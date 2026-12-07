@@ -4,6 +4,7 @@ import { LinearGradient } from "expo-linear-gradient";
 import Svg, { Line, Polygon, Text as SvgText } from "react-native-svg";
 import PlayerAvatar from "./PlayerAvatar";
 import { formatMoneyM } from "../engine/gameEngine";
+import { formatPlayerName } from "../utils/playerNames";
 import { getExactRole, ROLE_AR_LABELS } from "../utils/playerRoles";
 import type { Club, Player } from "../types/game";
 
@@ -188,7 +189,7 @@ export default function PlayerCardModal({
             </View>
 
             {/* Name & Bio */}
-            <Text style={styles.playerName}>{player.name}</Text>
+            <Text style={styles.playerName}>{formatPlayerName(player.name)}</Text>
             <Text style={styles.playerBio}>
               {club ? `${club.nameAr} · ` : ""}
               {player.nationality} · {player.age} سنة

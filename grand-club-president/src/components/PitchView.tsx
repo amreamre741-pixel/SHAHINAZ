@@ -1,6 +1,7 @@
 import React, { useState } from "react";
 import { ScrollView, StyleSheet, Text, TouchableOpacity, View } from "react-native";
 import Svg, { Circle, Defs, Line, Path, RadialGradient, Rect, Stop } from "react-native-svg";
+import { formatPlayerName, formatShortPlayerName } from "../utils/playerNames";
 import { getExactRole, getFormationRowRoles, ROLE_COLORS } from "../utils/playerRoles";
 import type { Player, PlayerRole, TacticalFormation } from "../types/game";
 
@@ -15,8 +16,7 @@ interface PitchViewProps {
 }
 
 function shortLabel(name: string): string {
-  const parts = name.trim().split(/\s+/);
-  return parts.length > 1 ? parts[parts.length - 1] : parts[0];
+  return formatShortPlayerName(name);
 }
 
 function JerseyIcon({
@@ -237,7 +237,7 @@ export default function PitchView({
       {selectedStarterId && (
         <View style={styles.swapTray}>
           <Text style={styles.swapTitle}>
-            🔄 اختر بديلاً مكان {playerMap.get(selectedStarterId)?.name}:
+            🔄 اختر بديلاً مكان {formatPlayerName(playerMap.get(selectedStarterId)?.name || "")}:
           </Text>
           <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ gap: 6 }}>
             {bench.map((bp) => {

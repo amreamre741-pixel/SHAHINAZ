@@ -6,6 +6,7 @@ import CreateClubModal from "../components/CreateClubModal";
 import { createClubsForLeague, getLeagueMeta, LEAGUES } from "../data/leagues";
 import { type CustomClubOptions, formatMoneyM, getClubOvr } from "../engine/gameEngine";
 import { t } from "../i18n";
+import { formatPlayerName } from "../utils/playerNames";
 import type { Club, LeagueId, PlayerPosition } from "../types/game";
 
 interface ClubSelectScreenProps {
@@ -56,7 +57,7 @@ export default function ClubSelectScreen({
       .slice()
       .sort((a, b) => b.ovr - a.ovr)
       .slice(0, 3)
-      .map((p) => p.name)
+      .map((p) => formatPlayerName(p.name))
       .join(" · ");
 
     return (

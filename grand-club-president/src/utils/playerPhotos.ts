@@ -1,10 +1,11 @@
 import AsyncStorage from "@react-native-async-storage/async-storage";
+import { formatPlayerName, VERIFIED_PLAYER_WIKI } from "./playerNames";
 
-const PHOTO_CACHE_KEY = "GCP_PHOTO_URL_CACHE_V3";
+const PHOTO_CACHE_KEY = "GCP_PHOTO_URL_CACHE_V4";
 const PHOTO_PREF_KEY = "GCP_REAL_PHOTOS_ENABLED_V1";
 
 export const WIKI_HEADERS: Record<string, string> = {
-  "User-Agent": "GrandClubPresident/10.2 (https://github.com/amreamre741-pixel/SHAHINAZ)",
+  "User-Agent": "GrandClubPresident/10.3 (https://github.com/amreamre741-pixel/SHAHINAZ)",
   Accept: "application/json",
 };
 
@@ -329,20 +330,28 @@ export async function fetchRealPlayerPhoto(name: string): Promise<string | null>
 
   const task = (async (): Promise<string | null> => {
     try {
-      const enTitle = REAL_PLAYER_WIKI[key];
+      const enTitle = VERIFIED_PLAYER_WIKI[key] || REAL_PLAYER_WIKI[key];
       let thumb: string | null = null;
 
-      // 1. Curated English Wikipedia title (fastest & most accurate for top stars)
+      // 1. Verified English Wikipedia title (470+ real stars across all 9 leagues)
       if (enTitle) {
         thumb = await fetchWikiSummaryThumb("en", enTitle, false);
       }
 
-      // 2. Arabic Wikipedia exact Arabic name (covers 1,000+ real footballers across all 9 leagues!)
+      // 2. English Wikipedia using English display name (with footballer verification)
+      if (!thumb) {
+        const enName = formatPlayerName(key);
+        if (enName && enName !== enTitle?.replace(/_/g, " ")) {
+          thumb = await fetchWikiSummaryThumb("en", enName.replace(/\s+/g, "_"), true);
+        }
+      }
+
+      // 3. Arabic Wikipedia exact Arabic name (with footballer verification)
       if (!thumb) {
         thumb = await fetchWikiSummaryThumb("ar", key, true);
       }
 
-      // 3. Arabic Wikipedia footballer disambiguation fallback (e.g. "بيدرو (لاعب كرة قدم)")
+      // 4. Arabic Wikipedia footballer disambiguation fallback
       if (!thumb) {
         thumb = await fetchWikiSummaryThumb("ar", `${key}_(لاعب_كرة_قدم)`, true);
       }

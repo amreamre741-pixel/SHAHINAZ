@@ -3,6 +3,7 @@ import { Modal, ScrollView, StyleSheet, Text, TouchableOpacity, View } from "rea
 import { LinearGradient } from "expo-linear-gradient";
 import PlayerAvatar from "./PlayerAvatar";
 import { formatMoneyM } from "../engine/gameEngine";
+import { formatPlayerName, formatShortPlayerName } from "../utils/playerNames";
 import { getExactRole } from "../utils/playerRoles";
 import type { Club, Player } from "../types/game";
 
@@ -122,7 +123,7 @@ export default function PlayerCompareModal({
                   jerseyAccent={userClub.accentColor}
                   size={54}
                 />
-                <Text style={styles.pName} numberOfLines={1}>{playerB.name}</Text>
+                <Text style={styles.pName} numberOfLines={1}>{formatPlayerName(playerB.name)}</Text>
                 <Text style={styles.pSub}>
                   {getExactRole(playerB)} · {playerB.ovr} OVR · {playerB.age}س
                 </Text>
@@ -151,7 +152,7 @@ export default function PlayerCompareModal({
                   jerseyAccent={clubA?.accentColor || "#FFFFFF"}
                   size={54}
                 />
-                <Text style={styles.pName} numberOfLines={1}>{playerA.name}</Text>
+                <Text style={styles.pName} numberOfLines={1}>{formatPlayerName(playerA.name)}</Text>
                 <Text style={styles.pSub}>
                   {getExactRole(playerA)} · {playerA.ovr} OVR · {playerA.age}س
                 </Text>
@@ -207,7 +208,7 @@ export default function PlayerCompareModal({
                     style={[styles.pickChip, active && styles.pickChipActive]}
                   >
                     <Text style={[styles.pickName, active && { color: "#090B10" }]} numberOfLines={1}>
-                      {cp.name.split(" ").slice(-1)[0]}
+                      {formatShortPlayerName(cp.name)}
                     </Text>
                     <Text style={[styles.pickMeta, active && { color: "#1E293B" }]}>
                       {getExactRole(cp)} · {cp.ovr}

@@ -8,6 +8,7 @@ import {
   getAllClubMap,
   getClubMatchAnalytics,
 } from "../engine/gameEngine";
+import { formatPlayerName } from "../utils/playerNames";
 import type { CareerState, MatchCompetition, MatchFixture } from "../types/game";
 
 interface ClubAnalyticsModalProps {
@@ -269,7 +270,7 @@ export default function ClubAnalyticsModal({
                       <View key={item.title} style={styles.leaderRow}>
                         <Text style={styles.leaderStat}>{item.stat}</Text>
                         <View style={{ flex: 1, alignItems: "flex-end", marginHorizontal: 10 }}>
-                          <Text style={styles.leaderName}>{item.pl.name}</Text>
+                          <Text style={styles.leaderName}>{formatPlayerName(item.pl.name)}</Text>
                           <Text style={styles.leaderTitle}>{item.title}</Text>
                         </View>
                         <PlayerAvatar

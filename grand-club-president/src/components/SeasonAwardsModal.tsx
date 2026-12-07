@@ -1,6 +1,7 @@
 import React from "react";
 import { Modal, ScrollView, StyleSheet, Text, TouchableOpacity, View } from "react-native";
 import { LinearGradient } from "expo-linear-gradient";
+import { formatPlayerName, formatShortPlayerName } from "../utils/playerNames";
 import type { SeasonAwardsRecord, TeamOfSeasonSlot, WorldCupRecord } from "../types/game";
 
 interface SeasonAwardsModalProps {
@@ -11,8 +12,7 @@ interface SeasonAwardsModalProps {
 }
 
 function shortLastName(name: string): string {
-  const parts = name.trim().split(/\s+/);
-  return parts.length > 1 ? parts[parts.length - 1] : parts[0];
+  return formatShortPlayerName(name);
 }
 
 export default function SeasonAwardsModal({
@@ -69,7 +69,7 @@ export default function SeasonAwardsModal({
               <LinearGradient colors={["#78350F", "#451A03"]} style={styles.awardCard}>
                 <Text style={styles.awardEmoji}>🏅</Text>
                 <Text style={styles.awardLabel}>الكرة الذهبية</Text>
-                <Text style={styles.awardWinner} numberOfLines={1}>{awards.ballonDor.playerName}</Text>
+                <Text style={styles.awardWinner} numberOfLines={1}>{formatPlayerName(awards.ballonDor.playerName)}</Text>
                 <Text style={styles.awardMeta} numberOfLines={1}>
                   {awards.ballonDor.clubName} · {awards.ballonDor.ovr} OVR
                 </Text>
@@ -78,7 +78,7 @@ export default function SeasonAwardsModal({
               <LinearGradient colors={["#7F1D1D", "#450A0A"]} style={styles.awardCard}>
                 <Text style={styles.awardEmoji}>👟</Text>
                 <Text style={styles.awardLabel}>الحذاء الذهبي</Text>
-                <Text style={styles.awardWinner} numberOfLines={1}>{awards.goldenBoot.playerName}</Text>
+                <Text style={styles.awardWinner} numberOfLines={1}>{formatPlayerName(awards.goldenBoot.playerName)}</Text>
                 <Text style={styles.awardMeta} numberOfLines={1}>
                   {awards.goldenBoot.clubName} · ⚽ {awards.goldenBoot.goals}
                 </Text>
@@ -87,7 +87,7 @@ export default function SeasonAwardsModal({
               <LinearGradient colors={["#064E3B", "#022C22"]} style={styles.awardCard}>
                 <Text style={styles.awardEmoji}>🎯</Text>
                 <Text style={styles.awardLabel}>أفضل صانع ألعاب</Text>
-                <Text style={styles.awardWinner} numberOfLines={1}>{awards.playmaker.playerName}</Text>
+                <Text style={styles.awardWinner} numberOfLines={1}>{formatPlayerName(awards.playmaker.playerName)}</Text>
                 <Text style={styles.awardMeta} numberOfLines={1}>
                   {awards.playmaker.clubName} · 🎯 {awards.playmaker.assists}
                 </Text>
@@ -96,7 +96,7 @@ export default function SeasonAwardsModal({
               <LinearGradient colors={["#1E3A8A", "#172554"]} style={styles.awardCard}>
                 <Text style={styles.awardEmoji}>🌟</Text>
                 <Text style={styles.awardLabel}>الفتى الذهبي (U21)</Text>
-                <Text style={styles.awardWinner} numberOfLines={1}>{awards.goldenBoy.playerName}</Text>
+                <Text style={styles.awardWinner} numberOfLines={1}>{formatPlayerName(awards.goldenBoy.playerName)}</Text>
                 <Text style={styles.awardMeta} numberOfLines={1}>
                   {awards.goldenBoy.clubName} · {awards.goldenBoy.ovr} OVR
                 </Text>
@@ -113,11 +113,11 @@ export default function SeasonAwardsModal({
                   🏆 البطل: {worldCup.winnerFlag} {worldCup.winnerAr} ({worldCup.finalScore} ضد {worldCup.runnerUpFlag} {worldCup.runnerUpAr})
                 </Text>
                 <Text style={styles.wcMeta}>
-                  ⭐ أفضل لاعب في المونديال: {worldCup.mvpName} ({worldCup.mvpCountryAr})
+                  ⭐ أفضل لاعب في المونديال: {formatPlayerName(worldCup.mvpName)} ({worldCup.mvpCountryAr})
                 </Text>
                 {worldCup.userClubStarsBoosted.length > 0 && (
                   <Text style={styles.wcBoost}>
-                    🚀 تطور نجومك بعد المونديال (+2 OVR): {worldCup.userClubStarsBoosted.join(" · ")}
+                    🚀 تطور نجومك بعد المونديال (+2 OVR): {worldCup.userClubStarsBoosted.map(formatPlayerName).join(" · ")}
                   </Text>
                 )}
               </LinearGradient>

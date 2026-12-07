@@ -17,6 +17,7 @@ import {
   getWeeklyWagesM,
 } from "../engine/gameEngine";
 import { t } from "../i18n";
+import { formatPlayerName } from "../utils/playerNames";
 import type { CareerState } from "../types/game";
 
 interface DashboardScreenProps {
@@ -314,7 +315,7 @@ export default function DashboardScreen({
           {career.incomingOffers.map((off) => (
             <View key={off.id} style={styles.offerItem}>
               <Text style={styles.offerHeadline}>
-                {off.buyerClubName} يعرض {formatMoneyM(off.offerM)} لضم {off.playerName} ({off.playerOvr} OVR)
+                {off.buyerClubName} يعرض {formatMoneyM(off.offerM)} لضم {formatPlayerName(off.playerName)} ({off.playerOvr} OVR)
               </Text>
               <View style={styles.offerBtns}>
                 <TouchableOpacity onPress={() => onRespondOffer(off.id, "reject")} style={[styles.offActBtn, { backgroundColor: "rgba(239,68,68,0.22)" }]}>
@@ -346,7 +347,7 @@ export default function DashboardScreen({
             <Text style={styles.bmScore}>{bm.awayGoals} - {bm.homeGoals}</Text>
             <Text style={styles.bmTeam} numberOfLines={1}>{bmHome.nameAr}</Text>
           </View>
-          <Text style={styles.bmMotm}>🏅 نجم المباراة: {bm.manOfTheMatch}</Text>
+          <Text style={styles.bmMotm}>🏅 نجم المباراة: {formatPlayerName(bm.manOfTheMatch)}</Text>
         </TouchableOpacity>
       )}
 
@@ -492,7 +493,7 @@ export default function DashboardScreen({
               <View style={styles.statBarBox}>
                 <Text style={styles.statLine}>الاستحواذ: {bm.homePossession}% — {100 - bm.homePossession}%</Text>
                 <Text style={styles.statLine}>التسديدات: {bm.homeShots} — {bm.awayShots}</Text>
-                <Text style={[styles.statLine, { color: "#FDE68A" }]}>🏅 نجم المباراة: {bm.manOfTheMatch}</Text>
+                <Text style={[styles.statLine, { color: "#FDE68A" }]}>🏅 نجم المباراة: {formatPlayerName(bm.manOfTheMatch)}</Text>
               </View>
 
               {bm.goals.length > 0 && (
@@ -500,7 +501,7 @@ export default function DashboardScreen({
                   <Text style={styles.sectionTitle}>⚽ مسجلو الأهداف</Text>
                   {bm.goals.map((g, idx) => (
                     <Text key={idx} style={styles.goalLine}>
-                      {g.minute}&apos; · {g.playerName} ({g.isHome ? bmHome.shortName : bmAway.shortName})
+                      {g.minute}&apos; · {formatPlayerName(g.playerName)} ({g.isHome ? bmHome.shortName : bmAway.shortName})
                     </Text>
                   ))}
                 </View>

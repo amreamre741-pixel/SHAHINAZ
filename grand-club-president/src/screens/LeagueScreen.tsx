@@ -3,6 +3,7 @@ import { ScrollView, StyleSheet, Text, TouchableOpacity, View } from "react-nati
 import ClubCrest from "../components/ClubCrest";
 import { getLeagueMeta } from "../data/leagues";
 import { ACHIEVEMENT_CATALOG, formatMoneyM, getAllClubMap, getMergedClubLegends, getPresidentRank } from "../engine/gameEngine";
+import { formatPlayerName } from "../utils/playerNames";
 import { getExactRole } from "../utils/playerRoles";
 import type { CareerState, CompScorerEntry, MatchCompetition, MatchFixture } from "../types/game";
 
@@ -92,7 +93,7 @@ export default function LeagueScreen({ career }: LeagueScreenProps) {
             <Text style={[styles.tdPts, { width: 46, color: "#34D399" }]}>{entry.goals} ⚽</Text>
             <View style={{ flex: 1, alignItems: "flex-end", marginRight: 8 }}>
               <Text style={styles.clubTxt}>
-                {idx === 0 ? "🥇 " : ""}{entry.playerName}
+                {idx === 0 ? "🥇 " : ""}{formatPlayerName(entry.playerName)}
               </Text>
               <Text style={{ color: "#94A3B8", fontSize: 10, fontWeight: "700" }}>{entry.clubName}</Text>
             </View>
@@ -513,7 +514,7 @@ export default function LeagueScreen({ career }: LeagueScreenProps) {
                             isDeparted && { color: "#FDBA74" },
                           ]}
                         >
-                          {idx === 0 ? "👑 " : ""}{lg.playerName}
+                          {idx === 0 ? "👑 " : ""}{formatPlayerName(lg.playerName)}
                         </Text>
                       </View>
                       <Text style={{ color: "#94A3B8", fontSize: 10, fontWeight: "700" }}>
@@ -546,7 +547,7 @@ export default function LeagueScreen({ career }: LeagueScreenProps) {
                     </Text>
                   </View>
                   <Text style={styles.histMeta}>
-                    فوز {sh.won} · تعادل {sh.drawn} · خسارة {sh.lost} · أهداف {sh.gf}:{sh.ga} · هدّاف الفريق: {sh.topScorerName} ({sh.topScorerGoals})
+                    فوز {sh.won} · تعادل {sh.drawn} · خسارة {sh.lost} · أهداف {sh.gf}:{sh.ga} · هدّاف الفريق: {formatPlayerName(sh.topScorerName)} ({sh.topScorerGoals})
                   </Text>
                   {sh.trophiesWon.length > 0 && (
                     <Text style={styles.histTrophies}>
@@ -604,7 +605,7 @@ export default function LeagueScreen({ career }: LeagueScreenProps) {
             career.ballonDorHistory.map((b) => (
               <View key={b.season} style={styles.champBanner}>
                 <Text style={styles.champText}>
-                  🏅 {b.season}/{b.season + 1}: {b.playerName} ({b.clubName}) · {b.goals} هدفاً
+                  🏅 {b.season}/{b.season + 1}: {formatPlayerName(b.playerName)} ({b.clubName}) · {b.goals} هدفاً
                 </Text>
               </View>
             ))
@@ -620,7 +621,7 @@ export default function LeagueScreen({ career }: LeagueScreenProps) {
             career.worldCupHistory.map((wc) => (
               <View key={wc.year} style={[styles.champBanner, { borderColor: "#38BDF8" }]}>
                 <Text style={styles.champText}>
-                  🌍 مونديال {wc.year}: {wc.winnerFlag} {wc.winnerAr} ({wc.finalScore} ضد {wc.runnerUpFlag} {wc.runnerUpAr}) · ⭐ {wc.mvpName}
+                  🌍 مونديال {wc.year}: {wc.winnerFlag} {wc.winnerAr} ({wc.finalScore} ضد {wc.runnerUpFlag} {wc.runnerUpAr}) · ⭐ {formatPlayerName(wc.mvpName)}
                 </Text>
               </View>
             ))
