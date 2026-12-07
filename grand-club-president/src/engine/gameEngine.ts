@@ -34,8 +34,11 @@ import type {
   PressConference,
   ScoutMission,
   ScoutRegionId,
+  SeasonAwardsRecord,
   SeasonHistoryRecord,
   TacticalFormation,
+  TeamOfSeasonSlot,
+  WorldCupRecord,
   YouthProspect,
 } from "../types/game";
 
@@ -722,6 +725,233 @@ function generateFreeAgents(
   return result.sort((a, b) => b.ovr - a.ovr);
 }
 
+export interface AchievementDef {
+  id: string;
+  icon: string;
+  titleAr: string;
+  descAr: string;
+}
+
+export const ACHIEVEMENT_CATALOG: AchievementDef[] = [
+  { id: "first_trophy", icon: "🏆", titleAr: "أول بطولة", descAr: "التتويج بأول لقب في مسيرتك" },
+  { id: "league_champ", icon: "👑", titleAr: "بطل الدوري", descAr: "الفوز بلقب الدوري المحلي" },
+  { id: "ucl_king", icon: "🌟", titleAr: "ملك أوروبا", descAr: "التتويج بدوري أبطال أوروبا" },
+  { id: "treble", icon: "🔥", titleAr: "الثلاثية التاريخية", descAr: "الدوري + الكأس + دوري الأبطال في موسم واحد" },
+  { id: "invincibles", icon: "🛡️", titleAr: "موسم اللاهزيمة", descAr: "إنهاء الدوري بدون أي خسارة" },
+  { id: "cwc_champ", icon: "🌍", titleAr: "بطل العالم للأندية", descAr: "التتويج بكأس العالم للأندية" },
+  { id: "academy_star", icon: "🌱", titleAr: "صانع النجوم", descAr: "وصول موهبة أكاديمية إلى 88+ OVR" },
+  { id: "galactico", icon: "💎", titleAr: "غالاكتيكوس", descAr: "امتلاك لاعب بتقييم 92+ OVR في فريقك" },
+  { id: "billionaire", icon: "💰", titleAr: "إمبراطورية مالية", descAr: "وصول ميزانية النادي إلى €500M+" },
+  { id: "century_wins", icon: "⚡", titleAr: "نادي المئة", descAr: "تحقيق 100 انتصار في مسيرتك" },
+  { id: "journeyman", icon: "✈️", titleAr: "الرئيس المتنقل", descAr: "قبول عرض رئاسة نادٍ عملاق آخر" },
+  { id: "world_cup_star", icon: "🌐", titleAr: "بطل المونديال", descAr: "تتويج نجم من ناديك بكأس العالم للمنتخبات" },
+];
+
+const NATIONAL_TEAMS: { nameAr: string; flag: string; str: number }[] = [
+  { nameAr: "الأرجنتين", flag: "🇦🇷", str: 90 },
+  { nameAr: "فرنسا", flag: "🇫🇷", str: 91 },
+  { nameAr: "إسبانيا", flag: "🇪🇸", str: 90 },
+  { nameAr: "البرازيل", flag: "🇧🇷", str: 88 },
+  { nameAr: "إنجلترا", flag: "🏴󠁧󠁢󠁥󠁮󠁧󠁿", str: 89 },
+  { nameAr: "ألمانيا", flag: "🇩🇪", str: 87 },
+  { nameAr: "البرتغال", flag: "🇵🇹", str: 87 },
+  { nameAr: "هولندا", flag: "🇳🇱", str: 85 },
+  { nameAr: "إيطاليا", flag: "🇮🇹", str: 85 },
+  { nameAr: "المغرب", flag: "🇲🇦", str: 83 },
+  { nameAr: "كرواتيا", flag: "🇭🇷", str: 82 },
+  { nameAr: "بلجيكا", flag: "🇧🇪", str: 83 },
+  { nameAr: "الأوروغواي", flag: "🇺🇾", str: 84 },
+  { nameAr: "كولومبيا", flag: "🇨🇴", str: 82 },
+  { nameAr: "اليابان", flag: "🇯🇵", str: 81 },
+  { nameAr: "مصر", flag: "🇪🇬", str: 80 },
+];
+
+function evaluateAchievements(
+  state: CareerState,
+  userClub: Club,
+  opts?: { invincible?: boolean; treble?: boolean; wcBoosted?: boolean; journeyman?: boolean }
+) {
+  if (!Array.isArray(state.unlockedAchievements)) state.unlockedAchievements = [];
+  const set = new Set(state.unlockedAchievements);
+  const newlyUnlocked: AchievementDef[] = [];
+
+  const grant = (id: string) => {
+    if (set.has(id)) return;
+    const def = ACHIEVEMENT_CATALOG.find((a) => a.id === id);
+    if (!def) return;
+    set.add(id);
+    state.unlockedAchievements.push(id);
+    newlyUnlocked.push(def);
+  };
+
+  const totalTrophies =
+    (state.trophiesLeague || 0) +
+    (state.trophiesCup || 0) +
+    (state.trophiesUcl || 0) +
+    (state.trophiesUel || 0) +
+    (state.trophiesSuperCup || 0) +
+    (state.trophiesEuroSuper || 0) +
+    (state.trophiesCwc || 0);
+
+  if (totalTrophies >= 1) grant("first_trophy");
+  if ((state.trophiesLeague || 0) >= 1) grant("league_champ");
+  if ((state.trophiesUcl || 0) >= 1) grant("ucl_king");
+  if (opts?.treble) grant("treble");
+  if (opts?.invincible) grant("invincibles");
+  if ((state.trophiesCwc || 0) >= 1) grant("cwc_champ");
+  if (userClub.players.some((p) => p.isYouthProduct && p.ovr >= 88)) grant("academy_star");
+  if (userClub.players.some((p) => p.ovr >= 92)) grant("galactico");
+  if (userClub.budgetM >= 500) grant("billionaire");
+  if ((state.careerWins || 0) >= 100) grant("century_wins");
+  if (opts?.journeyman) grant("journeyman");
+  if (opts?.wcBoosted) grant("world_cup_star");
+
+  for (const def of newlyUnlocked) {
+    state.news.unshift({
+      id: `ach_${def.id}_${Date.now()}`,
+      day: state.dayOfSeason,
+      dateLabel: formatSeasonDate(state.season, state.dayOfSeason),
+      title: `🏅 وسام إنجاز جديد: ${def.icon} ${def.titleAr}!`,
+      body: def.descAr,
+      type: "season",
+    });
+  }
+}
+
+function buildSeasonAwards(
+  state: CareerState,
+  bdRecord: BallonDorRecord | null
+): SeasonAwardsRecord {
+  const leagueEntries: { pl: Player; club: Club; score: number }[] = [];
+  for (const c of state.clubs) {
+    for (const pl of c.players) {
+      if (pl.onLoanTo) continue;
+      const sc = pl.goals * 2.5 + pl.assists * 1.6 + pl.ovr * 1.1;
+      leagueEntries.push({ pl, club: c, score: sc });
+    }
+  }
+
+  const topBoot = leagueEntries
+    .slice()
+    .sort((a, b) => b.pl.goals - a.pl.goals || b.pl.ovr - a.pl.ovr)[0];
+  const topPlaymaker = leagueEntries
+    .slice()
+    .sort((a, b) => b.pl.assists - a.pl.assists || b.pl.ovr - a.pl.ovr)[0];
+  const youngPool = leagueEntries.filter((x) => x.pl.age <= 21);
+  const topYoung = (youngPool.length ? youngPool : leagueEntries)
+    .slice()
+    .sort((a, b) => b.pl.ovr * 2 + b.pl.goals + b.pl.assists - (a.pl.ovr * 2 + a.pl.goals + a.pl.assists))[0];
+
+  const pickBestByPos = (pos: Player["position"], count: number): TeamOfSeasonSlot[] =>
+    leagueEntries
+      .filter((x) => x.pl.position === pos)
+      .sort((a, b) => b.score - a.score)
+      .slice(0, count)
+      .map((x) => ({
+        playerName: x.pl.name,
+        clubName: x.club.shortName || x.club.nameAr,
+        position: pos,
+        ovr: x.pl.ovr,
+        goals: x.pl.goals,
+        assists: x.pl.assists,
+        isUserClub: x.club.id === state.userClubId,
+      }));
+
+  const teamOfTheSeason: TeamOfSeasonSlot[] = [
+    ...pickBestByPos("GK", 1),
+    ...pickBestByPos("DEF", 4),
+    ...pickBestByPos("MID", 3),
+    ...pickBestByPos("FWD", 3),
+  ];
+
+  return {
+    season: state.season,
+    ballonDor: bdRecord
+      ? {
+          playerName: bdRecord.playerName,
+          clubName: bdRecord.clubName,
+          ovr: bdRecord.ovr,
+          goals: bdRecord.goals,
+        }
+      : {
+          playerName: topBoot?.pl.name || "-",
+          clubName: topBoot?.club.nameAr || "-",
+          ovr: topBoot?.pl.ovr || 85,
+          goals: topBoot?.pl.goals || 0,
+        },
+    goldenBoot: {
+      playerName: topBoot?.pl.name || "-",
+      clubName: topBoot?.club.nameAr || "-",
+      goals: topBoot?.pl.goals || 0,
+    },
+    playmaker: {
+      playerName: topPlaymaker?.pl.name || "-",
+      clubName: topPlaymaker?.club.nameAr || "-",
+      assists: topPlaymaker?.pl.assists || 0,
+    },
+    goldenBoy: {
+      playerName: topYoung?.pl.name || "-",
+      clubName: topYoung?.club.nameAr || "-",
+      age: topYoung?.pl.age || 20,
+      ovr: topYoung?.pl.ovr || 82,
+    },
+    teamOfTheSeason,
+  };
+}
+
+function simulateNationalWorldCup(state: CareerState, userClub: Club): WorldCupRecord {
+  const pool = [...NATIONAL_TEAMS].sort(() => Math.random() - 0.5);
+  const playKnockout = (a: (typeof NATIONAL_TEAMS)[0], b: (typeof NATIONAL_TEAMS)[0]) => {
+    const scoreA = a.str + (Math.random() * 14 - 7);
+    const scoreB = b.str + (Math.random() * 14 - 7);
+    return scoreA >= scoreB ? a : b;
+  };
+  // R16 -> QF -> SF -> Final
+  let round = pool;
+  while (round.length > 2) {
+    const next: typeof round = [];
+    for (let i = 0; i < round.length; i += 2) {
+      next.push(playKnockout(round[i], round[i + 1]));
+    }
+    round = next;
+  }
+  const winner = playKnockout(round[0], round[1]);
+  const runnerUp = winner.nameAr === round[0].nameAr ? round[1] : round[0];
+  const g1 = 1 + Math.floor(Math.random() * 3);
+  const g2 = Math.floor(Math.random() * g1);
+  const finalScore = `${g1}-${g2}`;
+
+  // Pick tournament MVP from players of winner country across all clubs
+  const allPlayers = [...state.clubs, ...(state.europeClubs || [])].flatMap((c) => c.players);
+  const nationStars = allPlayers
+    .filter((p) => p.nationality === winner.nameAr)
+    .sort((a, b) => b.ovr - a.ovr);
+  const mvpName = nationStars[0]?.name || `نجم ${winner.nameAr}`;
+
+  // Boost user players who won the World Cup (+2 OVR, +18% value, 100 morale)
+  const boosted: string[] = [];
+  for (const pl of userClub.players) {
+    if (pl.nationality === winner.nameAr) {
+      pl.ovr = Math.min(96, pl.ovr + 2);
+      pl.valueM = Math.round(pl.valueM * 1.18 * 10) / 10;
+      pl.morale = 100;
+      boosted.push(`${pl.name} (${pl.ovr})`);
+    }
+  }
+
+  return {
+    year: state.season,
+    winnerAr: winner.nameAr,
+    winnerFlag: winner.flag,
+    runnerUpAr: runnerUp.nameAr,
+    runnerUpFlag: runnerUp.flag,
+    finalScore,
+    mvpName,
+    mvpCountryAr: winner.nameAr,
+    userClubStarsBoosted: boosted,
+  };
+}
+
 export function createNewCareer(
   leagueId: LeagueId,
   userClubId: string,
@@ -791,6 +1021,10 @@ export function createNewCareer(
     pendingPressConference: null,
     pendingJobOffer: null,
     lastBigMatch: null,
+    lastSeasonAwards: null,
+    lastWorldCup: null,
+    worldCupHistory: [],
+    unlockedAchievements: [],
     sponsor: {
       id: "sp_main",
       name: getSponsorName(userClub.id, leagueId),
@@ -1556,6 +1790,7 @@ export function advanceCareerDays(
           }
         }
       }
+      let bdRecord: BallonDorRecord | null = null;
       if (bestPlayer) {
         const rec: BallonDorRecord = {
           season: state.season,
@@ -1564,10 +1799,31 @@ export function advanceCareerDays(
           ovr: bestPlayer.pl.ovr,
           goals: bestPlayer.displayGoals,
         };
+        bdRecord = rec;
         state.ballonDorHistory = [rec, ...(state.ballonDorHistory || [])].slice(0, 10);
         pushNews(
           `🏅 الكرة الذهبية: ${rec.playerName}`,
           `تُوّج نجم ${rec.clubName} (${rec.ovr} OVR) بجائزة أفضل لاعب في العالم (${rec.goals} هدفاً)!`,
+          "season",
+          d
+        );
+      }
+
+      // Build Season Awards Ceremony (Golden Boot, Playmaker, Golden Boy, Team of the Season 11)
+      state.lastSeasonAwards = buildSeasonAwards(state, bdRecord);
+
+      // Every 4 years (2026, 2030, 2034...), host the National Teams World Cup!
+      let wcBoosted = false;
+      if (state.season % 4 === 2) {
+        const wc = simulateNationalWorldCup(state, userClub);
+        state.lastWorldCup = wc;
+        state.worldCupHistory = [wc, ...(state.worldCupHistory || [])].slice(0, 15);
+        wcBoosted = wc.userClubStarsBoosted.length > 0;
+        pushNews(
+          `🌍 كأس العالم ${wc.year}: ${wc.winnerFlag} ${wc.winnerAr} بطل العالم!`,
+          `فاز ${wc.winnerAr} على ${wc.runnerUpAr} (${wc.finalScore}) — أفضل لاعب: ${wc.mvpName}${
+            wcBoosted ? ` · تطور نجومك (+2 OVR): ${wc.userClubStarsBoosted.join("، ")}` : ""
+          }`,
           "season",
           d
         );
@@ -1583,6 +1839,15 @@ export function advanceCareerDays(
       if (state.superCupWinnerId === userClub.id) trophiesWon.push("⚡ السوبر");
       if (state.euroSuperWinnerId === userClub.id) trophiesWon.push("⚡ السوبر الأوروبي");
       if (state.cwcWinnerId === userClub.id) trophiesWon.push("🌍 المونديال");
+
+      const seasonTreble =
+        pos === 1 && state.cupWinnerId === userClub.id && state.uclWinnerId === userClub.id;
+      const seasonInvincible = Boolean(userRow && userRow.played >= 30 && userRow.lost === 0);
+      evaluateAchievements(state, userClub, {
+        invincible: seasonInvincible,
+        treble: seasonTreble,
+        wcBoosted,
+      });
 
       const topClubScorer = userClub.players.slice().sort((a, b) => b.goals - a.goals || b.ovr - a.ovr)[0];
       const histRec: SeasonHistoryRecord = {
@@ -2747,6 +3012,10 @@ export function acceptJobOffer(prev: CareerState): { state: CareerState; message
   fresh.ballonDorHistory = [...(prev.ballonDorHistory || [])];
   fresh.seasonHistory = [...(prev.seasonHistory || [])];
   fresh.clubLegends = [...(prev.clubLegends || [])];
+  fresh.worldCupHistory = [...(prev.worldCupHistory || [])];
+  fresh.lastWorldCup = prev.lastWorldCup ?? null;
+  fresh.lastSeasonAwards = prev.lastSeasonAwards ?? null;
+  fresh.unlockedAchievements = [...(prev.unlockedAchievements || [])];
   fresh.biggestWin = prev.biggestWin;
   fresh.careerWins = prev.careerWins;
   fresh.careerDraws = prev.careerDraws;
@@ -2754,6 +3023,10 @@ export function acceptJobOffer(prev: CareerState): { state: CareerState; message
   fresh.careerGoalsFor = prev.careerGoalsFor;
   fresh.boardConfidence = 84;
   fresh.fanHappiness = 85;
+  const newClubObj = fresh.clubs.find((c) => c.id === fresh.userClubId);
+  if (newClubObj) {
+    evaluateAchievements(fresh, newClubObj, { journeyman: true });
+  }
   fresh.news.unshift({
     id: `job_acc_${Date.now()}`,
     day: 1,
@@ -2893,6 +3166,10 @@ export async function loadCareerFromStorage(): Promise<CareerState | null> {
       if (parsed.pendingPressConference === undefined) parsed.pendingPressConference = null;
       if (parsed.pendingJobOffer === undefined) parsed.pendingJobOffer = null;
       if (parsed.lastBigMatch === undefined) parsed.lastBigMatch = null;
+      if (parsed.lastSeasonAwards === undefined) parsed.lastSeasonAwards = null;
+      if (parsed.lastWorldCup === undefined) parsed.lastWorldCup = null;
+      if (!Array.isArray(parsed.worldCupHistory)) parsed.worldCupHistory = [];
+      if (!Array.isArray(parsed.unlockedAchievements)) parsed.unlockedAchievements = [];
       if (typeof parsed.trophiesUcl !== "number") parsed.trophiesUcl = 0;
       if (typeof parsed.trophiesUel !== "number") parsed.trophiesUel = 0;
       if (typeof parsed.trophiesSuperCup !== "number") parsed.trophiesSuperCup = 0;

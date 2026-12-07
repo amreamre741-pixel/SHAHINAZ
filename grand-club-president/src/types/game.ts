@@ -309,6 +309,37 @@ export interface JobOffer {
   messageAr: string;
 }
 
+export interface TeamOfSeasonSlot {
+  playerName: string;
+  clubName: string;
+  position: PlayerPosition;
+  ovr: number;
+  goals: number;
+  assists: number;
+  isUserClub: boolean;
+}
+
+export interface SeasonAwardsRecord {
+  season: number;
+  ballonDor: { playerName: string; clubName: string; ovr: number; goals: number };
+  goldenBoot: { playerName: string; clubName: string; goals: number };
+  playmaker: { playerName: string; clubName: string; assists: number };
+  goldenBoy: { playerName: string; clubName: string; age: number; ovr: number };
+  teamOfTheSeason: TeamOfSeasonSlot[];
+}
+
+export interface WorldCupRecord {
+  year: number;
+  winnerAr: string;
+  winnerFlag: string;
+  runnerUpAr: string;
+  runnerUpFlag: string;
+  finalScore: string;
+  mvpName: string;
+  mvpCountryAr: string;
+  userClubStarsBoosted: string[];
+}
+
 export interface CareerState {
   version: number;
   leagueId: LeagueId;
@@ -344,6 +375,10 @@ export interface CareerState {
   pendingPressConference: PressConference | null;
   pendingJobOffer: JobOffer | null;
   lastBigMatch: BigMatchReport | null;
+  lastSeasonAwards: SeasonAwardsRecord | null;
+  lastWorldCup: WorldCupRecord | null;
+  worldCupHistory: WorldCupRecord[];
+  unlockedAchievements: string[];
   sponsor: SponsorContract;
   news: NewsItem[];
   totalIncomeM: number;

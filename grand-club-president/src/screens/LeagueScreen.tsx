@@ -2,7 +2,7 @@ import React, { useState } from "react";
 import { ScrollView, StyleSheet, Text, TouchableOpacity, View } from "react-native";
 import ClubCrest from "../components/ClubCrest";
 import { getLeagueMeta } from "../data/leagues";
-import { formatMoneyM, getAllClubMap, getMergedClubLegends, getPresidentRank } from "../engine/gameEngine";
+import { ACHIEVEMENT_CATALOG, formatMoneyM, getAllClubMap, getMergedClubLegends, getPresidentRank } from "../engine/gameEngine";
 import type { CareerState, MatchFixture } from "../types/game";
 
 interface LeagueScreenProps {
@@ -409,6 +409,56 @@ export default function LeagueScreen({ career }: LeagueScreenProps) {
               </View>
             ))
           )}
+
+          {/* World Cup History (Every 4 Years) */}
+          <Text style={styles.secTitle}>🌍 سجل كأس العالم للمنتخبات (كل 4 مواسم)</Text>
+          {(!career.worldCupHistory || career.worldCupHistory.length === 0) ? (
+            <View style={styles.tableCard}>
+              <Text style={styles.emptyTxt}>تُقام بطولة كأس العالم للمنتخبات في نهاية مواسم 2026، 2030، 2034...</Text>
+            </View>
+          ) : (
+            career.worldCupHistory.map((wc) => (
+              <View key={wc.year} style={[styles.champBanner, { borderColor: "#38BDF8" }]}>
+                <Text style={styles.champText}>
+                  🌍 مونديال {wc.year}: {wc.winnerFlag} {wc.winnerAr} ({wc.finalScore} ضد {wc.runnerUpFlag} {wc.runnerUpAr}) · ⭐ {wc.mvpName}
+                </Text>
+              </View>
+            ))
+          )}
+
+          {/* Golden Achievements Catalog */}
+          <Text style={styles.secTitle}>
+            🎖️ أوسمة الإنجازات ({(career.unlockedAchievements || []).length} / {ACHIEVEMENT_CATALOG.length})
+          </Text>
+          <View style={{ flexDirection: "row-reverse", flexWrap: "wrap", justifyContent: "space-between", rowGap: 8 }}>
+            {ACHIEVEMENT_CATALOG.map((ach) => {
+              const unlocked = (career.unlockedAchievements || []).includes(ach.id);
+              return (
+                <View
+                  key={ach.id}
+                  style={{
+                    width: "48.8%",
+                    backgroundColor: unlocked ? "rgba(245,196,81,0.16)" : "rgba(15,23,42,0.8)",
+                    borderWidth: 1,
+                    borderColor: unlocked ? "#F5C451" : "rgba(255,255,255,0.08)",
+                    borderRadius: 12,
+                    padding: 9,
+                    alignItems: "center",
+                    gap: 3,
+                    opacity: unlocked ? 1 : 0.55,
+                  }}
+                >
+                  <Text style={{ fontSize: 20 }}>{unlocked ? ach.icon : "🔒"}</Text>
+                  <Text style={{ color: unlocked ? "#FDE68A" : "#94A3B8", fontWeight: "900", fontSize: 11.5, textAlign: "center" }}>
+                    {ach.titleAr}
+                  </Text>
+                  <Text style={{ color: "#94A3B8", fontWeight: "700", fontSize: 9.5, textAlign: "center" }}>
+                    {ach.descAr}
+                  </Text>
+                </View>
+              );
+            })}
+          </View>
         </View>
       )}
     </ScrollView>

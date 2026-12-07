@@ -3,6 +3,7 @@ import { Modal, ScrollView, StyleSheet, Text, TouchableOpacity, View } from "rea
 import { LinearGradient } from "expo-linear-gradient";
 import ClubCrest from "../components/ClubCrest";
 import LiveMatchModal, { type LiveMatchResultPayload } from "../components/LiveMatchModal";
+import SeasonAwardsModal from "../components/SeasonAwardsModal";
 import { getLeagueMeta } from "../data/leagues";
 import {
   formatMoneyM,
@@ -45,6 +46,7 @@ export default function DashboardScreen({
 }: DashboardScreenProps) {
   const [bigMatchOpen, setBigMatchOpen] = useState(false);
   const [liveOpen, setLiveOpen] = useState(false);
+  const [awardsOpen, setAwardsOpen] = useState(false);
   const meta = getLeagueMeta(career.leagueId || "la_liga");
   const club = career.clubs.find((c) => c.id === career.userClubId)!;
   const clubMap = getAllClubMap(career);
@@ -193,6 +195,22 @@ export default function DashboardScreen({
               </LinearGradient>
             </TouchableOpacity>
           </View>
+        )}
+        {career.lastSeasonAwards && (
+          <TouchableOpacity
+            activeOpacity={0.88}
+            onPress={() => setAwardsOpen(true)}
+            style={{ marginTop: 4 }}
+          >
+            <LinearGradient
+              colors={["#F5C451", "#D97706"]}
+              style={{ borderRadius: 12, paddingVertical: 10, alignItems: "center" }}
+            >
+              <Text style={{ color: "#090B10", fontWeight: "900", fontSize: 12.5 }}>
+                🏆 حفل جوائز موسم {career.lastSeasonAwards.season}/{career.lastSeasonAwards.season + 1} وتشكيلة الدوري
+              </Text>
+            </LinearGradient>
+          </TouchableOpacity>
         )}
       </View>
 
@@ -434,6 +452,12 @@ export default function DashboardScreen({
           )}
         </View>
       </Modal>
+      <SeasonAwardsModal
+        visible={awardsOpen}
+        awards={career.lastSeasonAwards ?? null}
+        worldCup={career.lastWorldCup ?? null}
+        onClose={() => setAwardsOpen(false)}
+      />
     </ScrollView>
   );
 }
