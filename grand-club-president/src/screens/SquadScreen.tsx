@@ -6,11 +6,12 @@ import PlayerCardModal, { getMoraleInfo } from "../components/PlayerCardModal";
 import { getMaxScoutSlots, SCOUT_REGIONS } from "../data/scoutingRegions";
 import { autoPickStartingXI, formatMoneyM, getWeeklyWagesM } from "../engine/gameEngine";
 import { t } from "../i18n";
-import { getExactRole, ROLE_COLORS } from "../utils/playerRoles";
+import { getExactRole, ROLE_AR_LABELS, ROLE_COLORS } from "../utils/playerRoles";
 import type {
   CareerState,
   ClubTactics,
   PlayerPosition,
+  PlayerRole,
   ScoutRegionId,
   TacticalFormation,
   TacticalMentality,
@@ -90,9 +91,29 @@ export default function SquadScreen({
   const maxSlots = getMaxScoutSlots(club.facilities.youth);
   const wonderkidPct = Math.round((0.16 + Math.min(10, club.facilities.youth) * 0.032) * 100);
 
-  const list = club.players
-    .filter((p) => (filter === "ALL" ? true : p.position === filter))
-    .sort((a, b) => b.ovr - a.ovr);
+  const ROLE_DISPLAY_ORDER: PlayerRole[] = [
+    "CF",
+    "LW",
+    "RW",
+    "CAM",
+    "CM",
+    "CDM",
+    "LB",
+    "CB",
+    "RB",
+    "GK",
+  ];
+
+  const filteredPlayers = club.players.filter((p) =>
+    filter === "ALL" ? true : p.position === filter
+  );
+
+  const groupedByRole = ROLE_DISPLAY_ORDER.map((role) => ({
+    role,
+    players: filteredPlayers
+      .filter((p) => getExactRole(p) === role)
+      .sort((a, b) => b.ovr - a.ovr || (b.potential || b.ovr) - (a.potential || a.ovr)),
+  })).filter((g) => g.players.length > 0);
 
   return (
     <>
@@ -223,103 +244,115 @@ export default function SquadScreen({
             ))}
           </View>
 
-          {/* Players List */}
-          <View style={{ gap: 8 }}>
-            {list.map((pl) => {
-              const sellVal = Math.round(pl.valueM * 0.92 * 10) / 10;
-              const yearsLeft = typeof pl.contractYears === "number" ? pl.contractYears : 2;
-              const isExpiring = !pl.onLoanTo && yearsLeft <= 1;
-              const canLoan = !pl.onLoanTo && pl.age <= 23;
-              const morale = getMoraleInfo(pl.morale);
-              return (
-                <View
-                  key={pl.id}
-                  style={[
-                    styles.playerRow,
-                    isExpiring && styles.playerRowExpiring,
-                    pl.onLoanTo ? styles.playerRowLoaned : null,
-                  ]}
-                >
-                  <View style={styles.actionCol}>
-                    {!pl.onLoanTo && (
-                      <TouchableOpacity onPress={() => onSellPlayer(pl.id)} style={styles.sellBtn}>
-                        <Text style={styles.sellBtnText}>بيع {formatMoneyM(sellVal)}</Text>
-                      </TouchableOpacity>
-                    )}
-                    {isExpiring && (
-                      <TouchableOpacity onPress={() => onRenewContract(pl.id)} style={styles.renewBtn}>
-                        <Text style={styles.renewBtnText}>📝 تجديد</Text>
-                      </TouchableOpacity>
-                    )}
-                    {canLoan && (
-                      <TouchableOpacity onPress={() => onLoanPlayer(pl.id)} style={styles.loanBtn}>
-                        <Text style={styles.loanBtnText}>✈️ إعارة</Text>
-                      </TouchableOpacity>
-                    )}
+          {/* Players List Grouped by Exact Role (CF -> LW -> RW -> CAM -> CM -> CDM -> LB -> CB -> RB -> GK) */}
+          <View style={{ gap: 14 }}>
+            {groupedByRole.map(({ role, players }) => (
+              <View key={role} style={{ gap: 8 }}>
+                <View style={styles.roleSectionHeader}>
+                  <Text style={styles.roleSectionCount}>
+                    {players.length} {players.length === 1 ? "لاعب" : "لاعبين"}
+                  </Text>
+                  <View style={styles.roleSectionLine} />
+                  <View style={styles.roleSectionTitleWrap}>
+                    <Text style={styles.roleSectionTitle}>{ROLE_AR_LABELS[role]}</Text>
+                    <View style={[styles.roleSectionPill, { backgroundColor: ROLE_COLORS[role] }]}>
+                      <Text style={styles.roleSectionPillText}>{role}</Text>
+                    </View>
                   </View>
+                </View>
 
-                  <TouchableOpacity
-                    activeOpacity={0.8}
-                    onPress={() => setSelectedPlayerId(pl.id)}
-                    style={{ flex: 1, flexDirection: "row", alignItems: "center" }}
-                  >
-                    <View style={{ flex: 1, alignItems: "flex-end", marginHorizontal: 8 }}>
-                      <View style={styles.nameLine}>
-                        <Text style={{ fontSize: 11 }}>{morale.emoji}</Text>
-                        {pl.injuredDays > 0 && <Text style={styles.injTag}>🏥 {pl.injuredDays}ي</Text>}
-                        {pl.onLoanTo ? (
-                          <View style={styles.loanBadge}>
-                            <Text style={styles.loanBadgeText}>✈️ معار: {pl.onLoanTo}</Text>
+                {players.map((pl) => {
+                  const sellVal = Math.round(pl.valueM * 0.92 * 10) / 10;
+                  const yearsLeft = typeof pl.contractYears === "number" ? pl.contractYears : 2;
+                  const isExpiring = !pl.onLoanTo && yearsLeft <= 1;
+                  const canLoan = !pl.onLoanTo && pl.age <= 23;
+                  const morale = getMoraleInfo(pl.morale);
+                  return (
+                    <View
+                      key={pl.id}
+                      style={[
+                        styles.playerRow,
+                        isExpiring && styles.playerRowExpiring,
+                        pl.onLoanTo ? styles.playerRowLoaned : null,
+                      ]}
+                    >
+                      <View style={styles.actionCol}>
+                        {!pl.onLoanTo && (
+                          <TouchableOpacity onPress={() => onSellPlayer(pl.id)} style={styles.sellBtn}>
+                            <Text style={styles.sellBtnText}>بيع {formatMoneyM(sellVal)}</Text>
+                          </TouchableOpacity>
+                        )}
+                        {isExpiring && (
+                          <TouchableOpacity onPress={() => onRenewContract(pl.id)} style={styles.renewBtn}>
+                            <Text style={styles.renewBtnText}>📝 تجديد</Text>
+                          </TouchableOpacity>
+                        )}
+                        {canLoan && (
+                          <TouchableOpacity onPress={() => onLoanPlayer(pl.id)} style={styles.loanBtn}>
+                            <Text style={styles.loanBtnText}>✈️ إعارة</Text>
+                          </TouchableOpacity>
+                        )}
+                      </View>
+
+                      <TouchableOpacity
+                        activeOpacity={0.8}
+                        onPress={() => setSelectedPlayerId(pl.id)}
+                        style={{ flex: 1, flexDirection: "row", alignItems: "center" }}
+                      >
+                        <View style={{ flex: 1, alignItems: "flex-end", marginHorizontal: 8 }}>
+                          <View style={styles.nameLine}>
+                            <Text style={{ fontSize: 11 }}>{morale.emoji}</Text>
+                            {pl.injuredDays > 0 && <Text style={styles.injTag}>🏥 {pl.injuredDays}ي</Text>}
+                            {pl.onLoanTo ? (
+                              <View style={styles.loanBadge}>
+                                <Text style={styles.loanBadgeText}>✈️ معار: {pl.onLoanTo}</Text>
+                              </View>
+                            ) : (
+                              <View style={[styles.contractPill, isExpiring && styles.contractPillWarn]}>
+                                <Text style={[styles.contractPillText, isExpiring && styles.contractPillWarnText]}>
+                                  📝 {yearsLeft} {yearsLeft === 1 ? "سنة" : "سنوات"}
+                                </Text>
+                              </View>
+                            )}
+                            {pl.potential && pl.potential > pl.ovr && (
+                              <View style={styles.potMiniBadge}>
+                                <Text style={styles.potMiniText}>🌱⭐{pl.potential}</Text>
+                              </View>
+                            )}
+                            <Text style={styles.playerName}>{pl.name}</Text>
                           </View>
-                        ) : (
-                          <View style={[styles.contractPill, isExpiring && styles.contractPillWarn]}>
-                            <Text style={[styles.contractPillText, isExpiring && styles.contractPillWarnText]}>
-                              📝 {yearsLeft} {yearsLeft === 1 ? "سنة" : "سنوات"}
+                          <View style={styles.metaRow}>
+                            <Text style={styles.statChip}>🎯 {pl.assists}</Text>
+                            <Text style={styles.statChip}>⚽ {pl.goals}</Text>
+                            <Text style={styles.wageChip}>€{pl.wageK}K</Text>
+                            <Text style={styles.playerMeta}>
+                              {pl.nationality} · {pl.age} سنة
                             </Text>
                           </View>
-                        )}
-                        {pl.potential && pl.potential > pl.ovr && (
-                          <View style={styles.potMiniBadge}>
-                            <Text style={styles.potMiniText}>🌱⭐{pl.potential}</Text>
-                          </View>
-                        )}
-                        <Text style={styles.playerName}>{pl.name}</Text>
-                      </View>
-                      <View style={styles.metaRow}>
-                        <Text style={styles.statChip}>🎯 {pl.assists}</Text>
-                        <Text style={styles.statChip}>⚽ {pl.goals}</Text>
-                        <Text style={styles.wageChip}>€{pl.wageK}K</Text>
-                        <Text style={styles.playerMeta}>
-                          {pl.nationality} · {pl.age} سنة
-                        </Text>
-                      </View>
-                    </View>
+                        </View>
 
-                    <View style={styles.ovrCol}>
-                      <PlayerAvatar
-                        name={pl.name}
-                        nationality={pl.nationality}
-                        ovr={pl.ovr}
-                        jerseyColor={club.primaryColor}
-                        jerseyAccent={club.accentColor}
-                        size={38}
-                      />
-                      <View style={{ flexDirection: "row", alignItems: "center", gap: 3 }}>
-                        {(() => {
-                          const role = getExactRole(pl);
-                          return (
+                        <View style={styles.ovrCol}>
+                          <PlayerAvatar
+                            name={pl.name}
+                            nationality={pl.nationality}
+                            ovr={pl.ovr}
+                            jerseyColor={club.primaryColor}
+                            jerseyAccent={club.accentColor}
+                            size={38}
+                          />
+                          <View style={{ flexDirection: "row", alignItems: "center", gap: 3 }}>
                             <View style={[styles.posBadge, { backgroundColor: ROLE_COLORS[role] }]}>
                               <Text style={styles.posText}>{role}</Text>
                             </View>
-                          );
-                        })()}
-                        <Text style={[styles.ovrNum, { fontSize: 13 }]}>{pl.ovr}</Text>
-                      </View>
+                            <Text style={[styles.ovrNum, { fontSize: 13 }]}>{pl.ovr}</Text>
+                          </View>
+                        </View>
+                      </TouchableOpacity>
                     </View>
-                  </TouchableOpacity>
-                </View>
-              );
-            })}
+                  );
+                })}
+              </View>
+            ))}
           </View>
         </>
       ) : (
@@ -779,4 +812,43 @@ const styles = StyleSheet.create({
     paddingVertical: 1.5,
   },
   loanBadgeText: { color: "#7DD3FC", fontWeight: "900", fontSize: 9 },
+  roleSectionHeader: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 8,
+    paddingHorizontal: 2,
+    marginTop: 2,
+  },
+  roleSectionCount: {
+    color: "#64748B",
+    fontSize: 10.5,
+    fontWeight: "800",
+  },
+  roleSectionLine: {
+    flex: 1,
+    height: 1,
+    backgroundColor: "rgba(148,163,184,0.16)",
+  },
+  roleSectionTitleWrap: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 6,
+  },
+  roleSectionTitle: {
+    color: "#E2E8F0",
+    fontSize: 12,
+    fontWeight: "900",
+  },
+  roleSectionPill: {
+    borderRadius: 6,
+    paddingHorizontal: 7,
+    paddingVertical: 2,
+    minWidth: 34,
+    alignItems: "center",
+  },
+  roleSectionPillText: {
+    color: "#090B10",
+    fontSize: 10,
+    fontWeight: "900",
+  },
 });
