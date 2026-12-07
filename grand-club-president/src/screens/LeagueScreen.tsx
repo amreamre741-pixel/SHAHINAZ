@@ -16,10 +16,12 @@ type LeagueSubTab = "league" | "cups" | "europe" | "trophies";
 export default function LeagueScreen({ career }: LeagueScreenProps) {
   const [subTab, setSubTab] = useState<LeagueSubTab>("league");
   const [scorerComp, setScorerComp] = useState<MatchCompetition>("league");
+  const [statMode, setStatMode] = useState<"goals" | "assists">("goals");
+  const [legendMode, setLegendMode] = useState<"goals" | "assists" | "ga">("goals");
   const meta = getLeagueMeta(career.leagueId || "la_liga");
   const clubMap = getAllClubMap(career);
   const presRank = getPresidentRank(career);
-  const clubLegends = getMergedClubLegends(career);
+  const clubLegends = getMergedClubLegends(career, legendMode);
   const totalGames = (career.careerWins || 0) + (career.careerDraws || 0) + (career.careerLosses || 0);
   const winRate = totalGames > 0 ? Math.round(((career.careerWins || 0) / totalGames) * 100) : 0;
 
@@ -54,27 +56,41 @@ export default function LeagueScreen({ career }: LeagueScreenProps) {
     .filter((f) => f.competition === "cwc")
     .sort((a, b) => b.round - a.round);
 
-  const getCompScorers = (comp: MatchCompetition, limit = 10): CompScorerEntry[] => {
+  const getCompScorers = (
+    comp: MatchCompetition,
+    limit = 10,
+    mode: "goals" | "assists" = statMode
+  ): CompScorerEntry[] => {
     const bucket = career.compScorers?.[comp];
     if (bucket && Object.keys(bucket).length > 0) {
-      return Object.values(bucket)
-        .filter((e) => e.goals > 0)
-        .sort((a, b) => b.goals - a.goals)
+      const list = Object.values(bucket)
+        .filter((e) => (mode === "assists" ? (e.assists || 0) > 0 : e.goals > 0))
+        .sort((a, b) =>
+          mode === "assists"
+            ? (b.assists || 0) - (a.assists || 0) || b.goals - a.goals
+            : b.goals - a.goals || (b.assists || 0) - (a.assists || 0)
+        )
         .slice(0, limit);
+      if (list.length > 0 || comp !== "league") return list;
     }
     if (comp === "league") {
       return career.clubs
         .flatMap((c) =>
           c.players
-            .filter((p) => p.goals > 0)
+            .filter((p) => (mode === "assists" ? p.assists > 0 : p.goals > 0))
             .map((p) => ({
               playerName: p.name,
               clubId: c.id,
               clubName: c.nameAr,
               goals: p.goals,
+              assists: p.assists,
             }))
         )
-        .sort((a, b) => b.goals - a.goals)
+        .sort((a, b) =>
+          mode === "assists"
+            ? (b.assists || 0) - (a.assists || 0) || b.goals - a.goals
+            : b.goals - a.goals || (b.assists || 0) - (a.assists || 0)
+        )
         .slice(0, limit);
     }
     return [];
@@ -82,15 +98,52 @@ export default function LeagueScreen({ career }: LeagueScreenProps) {
 
   const renderScorersTable = (entries: CompScorerEntry[], emptyMsg: string) => (
     <View style={styles.tableCard}>
+      <View style={{ flexDirection: "row", gap: 6, marginBottom: 8 }}>
+        <TouchableOpacity
+          onPress={() => setStatMode("assists")}
+          style={[
+            styles.segBtn,
+            { paddingVertical: 5 },
+            statMode === "assists" && styles.segBtnActive,
+          ]}
+        >
+          <Text style={[styles.segText, statMode === "assists" && styles.segTextActive]}>
+            🎯 أفضل الممررين
+          </Text>
+        </TouchableOpacity>
+        <TouchableOpacity
+          onPress={() => setStatMode("goals")}
+          style={[
+            styles.segBtn,
+            { paddingVertical: 5 },
+            statMode === "goals" && styles.segBtnActive,
+          ]}
+        >
+          <Text style={[styles.segText, statMode === "goals" && styles.segTextActive]}>
+            ⚽ الهدافون
+          </Text>
+        </TouchableOpacity>
+      </View>
       {entries.length === 0 ? (
-        <Text style={styles.emptyTxt}>{emptyMsg}</Text>
+        <Text style={styles.emptyTxt}>
+          {statMode === "assists"
+            ? "تظهر قائمة أفضل الممررين مع تسجيل التمريرات الحاسمة في هذه البطولة 🎯"
+            : emptyMsg}
+        </Text>
       ) : (
         entries.map((entry, idx) => (
           <View
             key={`${entry.clubId}_${entry.playerName}`}
             style={[styles.tr, entry.clubId === career.userClubId && styles.trUser]}
           >
-            <Text style={[styles.tdPts, { width: 46, color: "#34D399" }]}>{entry.goals} ⚽</Text>
+            <Text
+              style={[
+                styles.tdPts,
+                { width: 52, color: statMode === "assists" ? "#38BDF8" : "#34D399" },
+              ]}
+            >
+              {statMode === "assists" ? `${entry.assists || 0} 🎯` : `${entry.goals} ⚽`}
+            </Text>
             <View style={{ flex: 1, alignItems: "flex-end", marginRight: 8 }}>
               <Text style={styles.clubTxt}>
                 {idx === 0 ? "🥇 " : ""}{formatPlayerName(entry.playerName)}
@@ -452,9 +505,29 @@ export default function LeagueScreen({ career }: LeagueScreenProps) {
             ))}
           </View>
 
-          {/* All-Time Club Legends with Active / Departed / Retired Color Coding */}
-          <Text style={styles.secTitle}>🐐 الهدافون التاريخيون وأساطير النادي</Text>
+          {/* All-Time Club Legends with Active / Departed / Retired Color Coding + Goals / Assists / G+A */}
+          <Text style={styles.secTitle}>🐐 أساطير النادي (الهدافون والممررون التاريخيون)</Text>
           <View style={styles.tableCard}>
+            <View style={{ flexDirection: "row", gap: 6, marginBottom: 8 }}>
+              <TouchableOpacity
+                onPress={() => setLegendMode("ga")}
+                style={[styles.segBtn, { paddingVertical: 5 }, legendMode === "ga" && styles.segBtnActive]}
+              >
+                <Text style={[styles.segText, legendMode === "ga" && styles.segTextActive]}>🔥 مساهمات (G+A)</Text>
+              </TouchableOpacity>
+              <TouchableOpacity
+                onPress={() => setLegendMode("assists")}
+                style={[styles.segBtn, { paddingVertical: 5 }, legendMode === "assists" && styles.segBtnActive]}
+              >
+                <Text style={[styles.segText, legendMode === "assists" && styles.segTextActive]}>🎯 الممررون</Text>
+              </TouchableOpacity>
+              <TouchableOpacity
+                onPress={() => setLegendMode("goals")}
+                style={[styles.segBtn, { paddingVertical: 5 }, legendMode === "goals" && styles.segBtnActive]}
+              >
+                <Text style={[styles.segText, legendMode === "goals" && styles.segTextActive]}>⚽ الهدافون</Text>
+              </TouchableOpacity>
+            </View>
             <View style={styles.legendRow}>
               <Text style={[styles.legendTxt, { color: "#F87171" }]}>● معتزل</Text>
               <Text style={[styles.legendTxt, { color: "#FB923C" }]}>● غادر الفريق</Text>
@@ -474,6 +547,18 @@ export default function LeagueScreen({ career }: LeagueScreenProps) {
                   : isDeparted
                   ? "rgba(251,146,60,0.16)"
                   : "rgba(248,113,113,0.16)";
+                const primaryStat =
+                  legendMode === "assists"
+                    ? `${lg.careerAssists} 🎯`
+                    : legendMode === "ga"
+                    ? `${lg.careerGoals + lg.careerAssists} 🔥`
+                    : `${lg.careerGoals} ⚽`;
+                const primaryColor =
+                  legendMode === "assists"
+                    ? "#38BDF8"
+                    : legendMode === "ga"
+                    ? "#FB923C"
+                    : "#F5C451";
                 return (
                   <View
                     key={lg.playerName}
@@ -490,7 +575,14 @@ export default function LeagueScreen({ career }: LeagueScreenProps) {
                       },
                     ]}
                   >
-                    <Text style={[styles.tdPts, { width: 50, color: "#F5C451" }]}>{lg.careerGoals} ⚽</Text>
+                    <View style={{ width: 64, alignItems: "flex-start" }}>
+                      <Text style={[styles.tdPts, { width: 64, color: primaryColor, textAlign: "left" }]}>
+                        {primaryStat}
+                      </Text>
+                      <Text style={{ color: "#94A3B8", fontSize: 9, fontWeight: "800" }}>
+                        {lg.careerGoals}⚽ · {lg.careerAssists}🎯
+                      </Text>
+                    </View>
                     <View style={{ flex: 1, alignItems: "flex-end", marginRight: 8 }}>
                       <View style={{ flexDirection: "row", alignItems: "center", gap: 6 }}>
                         <View
@@ -559,8 +651,8 @@ export default function LeagueScreen({ career }: LeagueScreenProps) {
             </View>
           )}
 
-          {/* Multi-Competition Top Scorers (League / UCL / Cup / CWC / UEL) */}
-          <Text style={styles.secTitle}>⚽ هدّافو البطولات (الموسم الحالي)</Text>
+          {/* Multi-Competition Top Scorers & Top Playmakers (League / UCL / Cup / CWC / UEL) */}
+          <Text style={styles.secTitle}>⚽🎯 هدّافو وممررو البطولات (الموسم الحالي)</Text>
           <ScrollView
             horizontal
             showsHorizontalScrollIndicator={false}

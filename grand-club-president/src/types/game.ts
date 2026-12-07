@@ -170,6 +170,7 @@ export interface CompScorerEntry {
   clubId: string;
   clubName: string;
   goals: number;
+  assists?: number;
 }
 
 export interface BallonDorRecord {
@@ -213,6 +214,7 @@ export interface PresidentDecision {
 export interface BigMatchGoalEvent {
   minute: number;
   playerName: string;
+  assisterName?: string;
   isHome: boolean;
 }
 

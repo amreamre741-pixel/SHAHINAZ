@@ -1289,13 +1289,18 @@ function simulateSingleMatch(
       const scorer = pickWeighted(pool, goalWeights) || club.players[0];
       if (scorer) {
         scorer.goals += 1;
+        let assisterName: string | undefined;
         if (Math.random() < 0.78 && pool.length > 1) {
           const assister = pickWeighted(pool, assistWeights);
-          if (assister && assister.id !== scorer.id) assister.assists += 1;
+          if (assister && assister.id !== scorer.id) {
+            assister.assists += 1;
+            assisterName = assister.name;
+          }
         }
         goals.push({
           minute: 4 + Math.floor(Math.random() * 86),
           playerName: scorer.name,
+          assisterName,
           isHome,
         });
       }
@@ -1578,7 +1583,7 @@ export function advanceCareerDays(
       fx.awayGoals = res.awayGoals;
       fx.penaltiesWinnerId = res.penaltiesWinnerId;
 
-      // Track per-competition top scorers (League, UCL, Cup, UEL, CWC, Super Cups)
+      // Track per-competition top scorers & top playmakers (League, UCL, Cup, UEL, CWC, Super Cups)
       if (!state.compScorers) state.compScorers = {};
       if (!state.compScorers[fx.competition]) state.compScorers[fx.competition] = {};
       const compBucket = state.compScorers[fx.competition]!;
@@ -1591,9 +1596,23 @@ export function advanceCareerDays(
             clubId: scorerClub.id,
             clubName: scorerClub.nameAr,
             goals: 0,
+            assists: 0,
           };
         }
         compBucket[key].goals += 1;
+        if (g.assisterName) {
+          const aKey = `${scorerClub.id}__${g.assisterName}`;
+          if (!compBucket[aKey]) {
+            compBucket[aKey] = {
+              playerName: g.assisterName,
+              clubId: scorerClub.id,
+              clubName: scorerClub.nameAr,
+              goals: 0,
+              assists: 0,
+            };
+          }
+          compBucket[aKey].assists = (compBucket[aKey].assists || 0) + 1;
+        }
       }
 
       const winnerId =
@@ -2096,8 +2115,8 @@ export function advanceCareerDays(
         }
       }
       state.clubLegends = Array.from(legMap.values())
-        .sort((a, b) => b.careerGoals - a.careerGoals || b.peakOvr - a.peakOvr)
-        .slice(0, 15);
+        .sort((a, b) => (b.careerGoals + b.careerAssists) - (a.careerGoals + a.careerAssists) || b.peakOvr - a.peakOvr)
+        .slice(0, 30);
 
       pushNews(
         pos === 1 ? `👑 ${userClub.nameAr} بطل ${meta.nameAr}!` : `🏁 نهاية موسم ${state.season}/${state.season + 1}`,
@@ -3049,7 +3068,10 @@ export function getPresidentRank(state: CareerState): PresidentRankInfo {
   };
 }
 
-export function getMergedClubLegends(state: CareerState): ClubLegendRecord[] {
+export function getMergedClubLegends(
+  state: CareerState,
+  sortBy: "goals" | "assists" | "ga" = "goals"
+): ClubLegendRecord[] {
   const userClub = state.clubs.find((c) => c.id === state.userClubId);
   const legMap = new Map<string, ClubLegendRecord>();
   for (const l of state.clubLegends || []) legMap.set(l.playerName, { ...l });
@@ -3078,8 +3100,21 @@ export function getMergedClubLegends(state: CareerState): ClubLegendRecord[] {
   }
 
   return Array.from(legMap.values())
-    .sort((a, b) => b.careerGoals - a.careerGoals || b.peakOvr - a.peakOvr)
-    .slice(0, 10);
+    .filter((l) => (sortBy === "assists" ? l.careerAssists > 0 : sortBy === "goals" ? l.careerGoals > 0 : l.careerGoals + l.careerAssists > 0))
+    .sort((a, b) => {
+      if (sortBy === "assists") {
+        return b.careerAssists - a.careerAssists || b.careerGoals - a.careerGoals || b.peakOvr - a.peakOvr;
+      }
+      if (sortBy === "ga") {
+        return (
+          b.careerGoals + b.careerAssists - (a.careerGoals + a.careerAssists) ||
+          b.careerGoals - a.careerGoals ||
+          b.peakOvr - a.peakOvr
+        );
+      }
+      return b.careerGoals - a.careerGoals || b.careerAssists - a.careerAssists || b.peakOvr - a.peakOvr;
+    })
+    .slice(0, 12);
 }
 
 export function updateClubTactics(prev: CareerState, tactics: ClubTactics): CareerState {
