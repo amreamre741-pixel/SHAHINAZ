@@ -3,13 +3,13 @@ import {
   Alert,
   Modal,
   Platform,
-  SafeAreaView,
   StatusBar,
   StyleSheet,
   Text,
   TouchableOpacity,
   View,
 } from "react-native";
+import { SafeAreaProvider, useSafeAreaInsets } from "react-native-safe-area-context";
 import { StatusBar as ExpoStatusBar } from "expo-status-bar";
 import * as Updates from "expo-updates";
 import MainMenuScreen from "./src/screens/MainMenuScreen";
@@ -59,6 +59,21 @@ import type { CareerState, ClubTactics, FacilityLevels, LeagueId, MainTab, Playe
 type AppRoute = "menu" | "selectClub" | "game";
 
 export default function App() {
+  return (
+    <SafeAreaProvider>
+      <AppContent />
+    </SafeAreaProvider>
+  );
+}
+
+function AppContent() {
+  const insets = useSafeAreaInsets();
+  const topInset =
+    Platform.OS === "android"
+      ? Math.max(insets.top, StatusBar.currentHeight ?? 0, 34)
+      : insets.top;
+  const bottomInset = Platform.OS === "android" ? Math.max(insets.bottom, 6) : insets.bottom;
+
   const [route, setRoute] = useState<AppRoute>("menu");
   const [career, setCareer] = useState<CareerState | null>(null);
   const [activeTab, setActiveTab] = useState<MainTab>("dashboard");
@@ -312,8 +327,8 @@ export default function App() {
   ];
 
   return (
-    <SafeAreaView style={styles.safe} key={locale}>
-      <ExpoStatusBar style="light" />
+    <View style={[styles.safe, { paddingTop: topInset, paddingBottom: bottomInset }]} key={locale}>
+      <ExpoStatusBar style="light" backgroundColor="#070B14" />
       {route === "menu" && (
         <MainMenuScreen
           savedCareer={career}
@@ -483,7 +498,7 @@ export default function App() {
           </View>
         </View>
       </Modal>
-    </SafeAreaView>
+    </View>
   );
 }
 
@@ -491,10 +506,9 @@ const styles = StyleSheet.create({
   safe: {
     flex: 1,
     backgroundColor: "#070B14",
-    paddingTop: Platform.OS === "android" ? (StatusBar.currentHeight ?? 28) : 0,
   },
   gameShell: { flex: 1, backgroundColor: "#070B14" },
-  screenArea: { flex: 1 },
+  screenArea: { flex: 1, overflow: "hidden" },
   tabBarWrap: {
     paddingHorizontal: 10,
     paddingTop: 5,
