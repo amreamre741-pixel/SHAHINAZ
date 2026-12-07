@@ -13,6 +13,7 @@ import {
 import { LinearGradient } from "expo-linear-gradient";
 import Svg, { Circle, Defs, Line, Path, RadialGradient, Rect, Stop } from "react-native-svg";
 import ClubCrest from "./ClubCrest";
+import PlayerAvatar from "./PlayerAvatar";
 import { getClubOvr } from "../engine/gameEngine";
 import { formatPlayerName } from "../utils/playerNames";
 import { getPlayerPlayStyles } from "../utils/playStyles";
@@ -36,6 +37,19 @@ export interface LiveMatchResultPayload {
   homePossession: number;
   homeShots: number;
   awayShots: number;
+}
+
+type TouchlineShoutId = "demand" | "calm" | "counter" | "tighten";
+
+interface GoalBannerPayload {
+  scorer: Player;
+  assisterName?: string;
+  clubShort: string;
+  clubColor: string;
+  clubAccent: string;
+  minute: number;
+  xg: number;
+  playStyleTag?: string;
 }
 
 interface ShotPoint {
@@ -73,6 +87,13 @@ const MENTALITIES: { id: TacticalMentality; label: string; emoji: string; color:
   { id: "defensive", label: "دفاعي", emoji: "🛡️", color: "#38BDF8" },
 ];
 
+const TOUCHLINE_SHOUTS: { id: TouchlineShoutId; label: string; emoji: string; color: string; msg: string }[] = [
+  { id: "demand", label: "اضغطوا!", emoji: "🔥", color: "#F43F5E", msg: "صيحة من خط التماس: «اضغطوا أكثر يا أبطال!» — ارتفاع فوري في الحماس والهجوم!" },
+  { id: "calm", label: "هدّئوا", emoji: "🧊", color: "#38BDF8", msg: "صيحة من خط التماس: «هدّئوا الإيقاع وسيطروا على الكرة!» — ارتفاع الاستحواذ." },
+  { id: "counter", label: "مرتدات", emoji: "⚡", color: "#F5C451", msg: "صيحة من خط التماس: «انطلقوا بالمرتدات السريعة!» — خطورة مضاعفة في التحولات." },
+  { id: "tighten", label: "تكتل", emoji: "🛡️", color: "#34D399", msg: "صيحة من خط التماس: «أغلقوا المساحات ودافعوا ككتلة واحدة!» — صلابة دفاعية عالية." },
+];
+
 // 11-man base coordinates (normalized 0..1 on left side attacking right)
 const BASE_XI_COORDS: { x: number; y: number; num: number }[] = [
   { x: 0.06, y: 0.5, num: 1 }, // GK
@@ -106,6 +127,26 @@ function pickScorer(club: Club, boostedIds: Set<string>): Player {
   return list[0];
 }
 
+function pickAssister(club: Club, scorerId: string): Player | undefined {
+  if (Math.random() > 0.78) return undefined;
+  const pool = club.players.filter(
+    (p) => p.id !== scorerId && p.position !== "GK" && p.injuredDays === 0 && !p.onLoanTo
+  );
+  if (pool.length === 0) return undefined;
+  const weights = pool.map((p) => {
+    const base = Math.pow(Math.max(8, p.ovr - 56), 1.3);
+    const posMult = p.position === "MID" ? 3.5 : p.position === "FWD" ? 2.4 : 0.9;
+    return base * posMult;
+  });
+  const total = weights.reduce((a, b) => a + b, 0);
+  let r = Math.random() * total;
+  for (let i = 0; i < pool.length; i++) {
+    r -= weights[i];
+    if (r <= 0) return pool[i];
+  }
+  return pool[0];
+}
+
 export default function LiveMatchModal({
   visible,
   fixture,
@@ -131,6 +172,12 @@ export default function LiveMatchModal({
   const [shotPoints, setShotPoints] = useState<ShotPoint[]>([]);
   const [events, setEvents] = useState<LiveMatchEvent[]>([]);
   const [mentality, setMentality] = useState<TacticalMentality>(initialTactics.mentality);
+  const [passingStyle, setPassingStyle] = useState<"short" | "mixed" | "direct">(initialTactics.passingStyle || "mixed");
+  const [defensiveLine, setDefensiveLine] = useState<"high" | "balanced" | "deep">(initialTactics.defensiveLine || "balanced");
+  const [tempo, setTempo] = useState<"fast" | "normal" | "slow">(initialTactics.tempo || "normal");
+  const [tacticsDrawerOpen, setTacticsDrawerOpen] = useState(false);
+  const [activeShout, setActiveShout] = useState<{ id: TouchlineShoutId; untilMin: number } | null>(null);
+  const [lastShoutMin, setLastShoutMin] = useState<number>(-20);
   const [speed, setSpeed] = useState<0 | 1 | 2>(1);
   const [subsUsed, setSubsUsed] = useState(0);
   const [subPickerOpen, setSubPickerOpen] = useState(false);
@@ -138,7 +185,7 @@ export default function LiveMatchModal({
   const [penaltiesWinnerId, setPenaltiesWinnerId] = useState<string | undefined>(undefined);
   const [finished, setFinished] = useState(false);
   const [postTab, setPostTab] = useState<"events" | "ratings">("events");
-  const [goalBanner, setGoalBanner] = useState<string | null>(null);
+  const [goalBanner, setGoalBanner] = useState<GoalBannerPayload | null>(null);
   const [attackSide, setAttackSide] = useState<"home" | "away" | "mid">("mid");
   const [pitchSize, setPitchSize] = useState({ w: 300, h: 146 });
   const ballPos = useRef(new Animated.ValueXY({ x: 142, y: 65 })).current;
@@ -172,6 +219,10 @@ export default function LiveMatchModal({
     awayReds: 0,
     homePoss: 50,
     mentality: initialTactics.mentality,
+    passingStyle: (initialTactics.passingStyle || "mixed") as "short" | "mixed" | "direct",
+    defensiveLine: (initialTactics.defensiveLine || "balanced") as "high" | "balanced" | "deep",
+    tempo: (initialTactics.tempo || "normal") as "fast" | "normal" | "slow",
+    activeShout: null as { id: TouchlineShoutId; untilMin: number } | null,
     subsUsed: 0,
     subbedInIds: [] as string[],
     goals: [] as BigMatchGoalEvent[],
@@ -207,6 +258,12 @@ export default function LiveMatchModal({
     setGoals([]);
     setShotPoints([]);
     setMentality(initialTactics.mentality);
+    setPassingStyle(initialTactics.passingStyle || "mixed");
+    setDefensiveLine(initialTactics.defensiveLine || "balanced");
+    setTempo(initialTactics.tempo || "normal");
+    setTacticsDrawerOpen(false);
+    setActiveShout(null);
+    setLastShoutMin(-20);
     setSpeed(1);
     setSubsUsed(0);
     setSubPickerOpen(false);
@@ -236,6 +293,10 @@ export default function LiveMatchModal({
       awayReds: 0,
       homePoss: 50,
       mentality: initialTactics.mentality,
+      passingStyle: initialTactics.passingStyle || "mixed",
+      defensiveLine: initialTactics.defensiveLine || "balanced",
+      tempo: initialTactics.tempo || "normal",
+      activeShout: null,
       subsUsed: 0,
       subbedInIds: [],
       goals: [],
@@ -249,6 +310,22 @@ export default function LiveMatchModal({
   useEffect(() => {
     stateRef.current.mentality = mentality;
   }, [mentality]);
+
+  useEffect(() => {
+    stateRef.current.passingStyle = passingStyle;
+  }, [passingStyle]);
+
+  useEffect(() => {
+    stateRef.current.defensiveLine = defensiveLine;
+  }, [defensiveLine]);
+
+  useEffect(() => {
+    stateRef.current.tempo = tempo;
+  }, [tempo]);
+
+  useEffect(() => {
+    stateRef.current.activeShout = activeShout;
+  }, [activeShout]);
 
   const benchCandidates = useMemo(() => {
     if (!userClub) return [];
@@ -349,15 +426,50 @@ export default function LiveMatchModal({
       }
     }
 
+    // SM27 Deep Tactical Instructions (Passing / Defense Line / Tempo)
+    let possMod = 0;
+    const applyUser = (uAtk: number, oAtk: number, uPoss: number) => {
+      if (isUserHome) {
+        homeAtk += uAtk;
+        awayAtk += oAtk;
+        possMod += uPoss;
+      } else {
+        awayAtk += uAtk;
+        homeAtk += oAtk;
+        possMod -= uPoss;
+      }
+    };
+
+    if (cur.passingStyle === "short") applyUser(0.05, -0.04, 5);
+    else if (cur.passingStyle === "direct") applyUser(0.11, 0.05, -4);
+
+    if (cur.defensiveLine === "high") applyUser(0.1, 0.09, 3);
+    else if (cur.defensiveLine === "deep") applyUser(-0.08, -0.14, -4);
+
+    if (cur.tempo === "fast") applyUser(0.12, 0.08, 0);
+    else if (cur.tempo === "slow") applyUser(-0.05, -0.09, 4);
+
+    // Active Touchline Shout (12-minute tactical burst)
+    if (cur.activeShout && nextMin <= cur.activeShout.untilMin) {
+      if (cur.activeShout.id === "demand") applyUser(0.16, 0.04, 4);
+      else if (cur.activeShout.id === "calm") applyUser(-0.04, -0.14, 7);
+      else if (cur.activeShout.id === "counter") applyUser(0.18, 0.02, -3);
+      else if (cur.activeShout.id === "tighten") applyUser(-0.14, -0.32, -5);
+    } else if (cur.activeShout && nextMin > cur.activeShout.untilMin) {
+      cur.activeShout = null;
+      setActiveShout(null);
+    }
+
     const diff =
       (baseHomeStr + (isUserHome ? subBoost : 0) - (baseAwayStr + (!isUserHome ? subBoost : 0))) / 15;
     const targetPoss = Math.max(
-      30,
+      28,
       Math.min(
-        70,
+        72,
         Math.round(
           50 +
             diff * 6 +
+            possMod +
             (m === "attacking" || m === "gegenpress"
               ? isUserHome
                 ? 4
@@ -372,8 +484,8 @@ export default function LiveMatchModal({
     );
     cur.homePoss = Math.round(cur.homePoss * 0.85 + targetPoss * 0.15);
 
-    const homeGoalProb = Math.max(0.005, Math.min(0.042, (0.0155 + diff * 0.009) * homeAtk));
-    const awayGoalProb = Math.max(0.004, Math.min(0.038, (0.0125 - diff * 0.008) * awayAtk));
+    const homeGoalProb = Math.max(0.004, Math.min(0.045, (0.0155 + diff * 0.009) * Math.max(0.45, homeAtk)));
+    const awayGoalProb = Math.max(0.003, Math.min(0.04, (0.0125 - diff * 0.008) * Math.max(0.45, awayAtk)));
 
     const newEvents: LiveMatchEvent[] = [];
     const boostedSet = new Set(cur.subbedInIds);
@@ -389,11 +501,12 @@ export default function LiveMatchModal({
     const roll = Math.random();
     if (roll < homeGoalProb) {
       const scorer = pickScorer(homeClub, isUserHome ? boostedSet : new Set());
+      const assister = pickAssister(homeClub, scorer.id);
       const xgVal = Math.round((0.26 + Math.random() * 0.34) * 100) / 100;
       cur.homeGoals += 1;
       cur.homeShots += 1;
       cur.homeXG = Math.round((cur.homeXG + xgVal) * 100) / 100;
-      cur.goals.push({ minute: nextMin, playerName: scorer.name, isHome: true });
+      cur.goals.push({ minute: nextMin, playerName: scorer.name, assisterName: assister?.name, isHome: true });
       cur.shotPoints.push({
         x: 6 + Math.random() * 11,
         y: 32 + Math.random() * 36,
@@ -404,23 +517,33 @@ export default function LiveMatchModal({
       setAttackSide("home");
       moveBall(0.04, 0.5, 190);
       const topPs = getPlayerPlayStyles(scorer)[0];
-      const psTag = topPs ? ` [${topPs.meta.emoji} ${topPs.meta.nameEn}${topPs.tier === "gold" ? "+" : ""}]` : "";
-      setGoalBanner(`⚽ هدف! ${formatPlayerName(scorer.name)}${topPs ? ` ${topPs.meta.emoji}` : ""} (${homeClub.shortName})`);
-      setTimeout(() => setGoalBanner(null), 1300);
+      const psTag = topPs ? `${topPs.meta.emoji} ${topPs.meta.nameEn}${topPs.tier === "gold" ? "+" : ""}` : undefined;
+      setGoalBanner({
+        scorer,
+        assisterName: assister?.name,
+        clubShort: homeClub.shortName,
+        clubColor: homeClub.primaryColor,
+        clubAccent: homeClub.accentColor,
+        minute: nextMin,
+        xg: xgVal,
+        playStyleTag: psTag,
+      });
+      setTimeout(() => setGoalBanner(null), 1850);
       triggerVibe([0, 70, 45, 130]);
       newEvents.push({
         minute: nextMin,
         type: "goal",
         isUser: isUserHome,
-        text: `⚽ هدف لـ ${homeClub.nameAr}! ${formatPlayerName(scorer.name)}${psTag} يهز الشباك (${xgVal.toFixed(2)} xG) في الدقيقة ${nextMin}'!`,
+        text: `⚽ هدف لـ ${homeClub.nameAr}! ${formatPlayerName(scorer.name)}${psTag ? ` [${psTag}]` : ""}${assister ? ` (صناعة ${formatPlayerName(assister.name)} 🎯)` : ""} يهز الشباك (${xgVal.toFixed(2)} xG) في الدقيقة ${nextMin}'!`,
       });
     } else if (roll < homeGoalProb + awayGoalProb) {
       const scorer = pickScorer(awayClub, !isUserHome ? boostedSet : new Set());
+      const assister = pickAssister(awayClub, scorer.id);
       const xgVal = Math.round((0.24 + Math.random() * 0.34) * 100) / 100;
       cur.awayGoals += 1;
       cur.awayShots += 1;
       cur.awayXG = Math.round((cur.awayXG + xgVal) * 100) / 100;
-      cur.goals.push({ minute: nextMin, playerName: scorer.name, isHome: false });
+      cur.goals.push({ minute: nextMin, playerName: scorer.name, assisterName: assister?.name, isHome: false });
       cur.shotPoints.push({
         x: 83 + Math.random() * 11,
         y: 32 + Math.random() * 36,
@@ -431,15 +554,24 @@ export default function LiveMatchModal({
       setAttackSide("away");
       moveBall(0.96, 0.5, 190);
       const topPs = getPlayerPlayStyles(scorer)[0];
-      const psTag = topPs ? ` [${topPs.meta.emoji} ${topPs.meta.nameEn}${topPs.tier === "gold" ? "+" : ""}]` : "";
-      setGoalBanner(`⚽ هدف! ${formatPlayerName(scorer.name)}${topPs ? ` ${topPs.meta.emoji}` : ""} (${awayClub.shortName})`);
-      setTimeout(() => setGoalBanner(null), 1300);
+      const psTag = topPs ? `${topPs.meta.emoji} ${topPs.meta.nameEn}${topPs.tier === "gold" ? "+" : ""}` : undefined;
+      setGoalBanner({
+        scorer,
+        assisterName: assister?.name,
+        clubShort: awayClub.shortName,
+        clubColor: awayClub.primaryColor,
+        clubAccent: awayClub.accentColor,
+        minute: nextMin,
+        xg: xgVal,
+        playStyleTag: psTag,
+      });
+      setTimeout(() => setGoalBanner(null), 1850);
       triggerVibe([0, 70, 45, 130]);
       newEvents.push({
         minute: nextMin,
         type: "goal",
         isUser: !isUserHome,
-        text: `⚽ هدف لـ ${awayClub.nameAr}! ${formatPlayerName(scorer.name)}${psTag} يسجل (${xgVal.toFixed(2)} xG) في الدقيقة ${nextMin}'!`,
+        text: `⚽ هدف لـ ${awayClub.nameAr}! ${formatPlayerName(scorer.name)}${psTag ? ` [${psTag}]` : ""}${assister ? ` (صناعة ${formatPlayerName(assister.name)} 🎯)` : ""} يسجل (${xgVal.toFixed(2)} xG) في الدقيقة ${nextMin}'!`,
       });
     } else if (roll < homeGoalProb + awayGoalProb + 0.062) {
       const homeChance = Math.random() < cur.homePoss / 100;
@@ -790,18 +922,50 @@ export default function LiveMatchModal({
               <Text style={styles.radarBallEmoji}>⚽</Text>
             </Animated.View>
 
-            {/* Cinematic Goal Celebration Overlay */}
+            {/* SM27 Cinematic Goal Celebration Overlay with Real Player Photo */}
             {goalBanner && (
               <LinearGradient
-                colors={["rgba(245,196,81,0.94)", "rgba(217,119,6,0.94)"]}
-                style={styles.goalFlashOverlay}
+                colors={["rgba(15,23,42,0.96)", "rgba(30,41,59,0.95)"]}
+                style={[
+                  styles.goalFlashOverlay,
+                  {
+                    flexDirection: "row-reverse",
+                    alignItems: "center",
+                    justifyContent: "center",
+                    gap: 10,
+                    paddingHorizontal: 14,
+                    paddingVertical: 10,
+                    borderWidth: 2,
+                    borderColor: "#F5C451",
+                  },
+                ]}
               >
-                <Text style={styles.goalFlashText}>{goalBanner}</Text>
+                <PlayerAvatar
+                  name={goalBanner.scorer.name}
+                  nationality={goalBanner.scorer.nationality}
+                  ovr={goalBanner.scorer.ovr}
+                  jerseyColor={goalBanner.clubColor}
+                  jerseyAccent={goalBanner.clubAccent}
+                  size={48}
+                />
+                <View style={{ flex: 1, alignItems: "flex-end" }}>
+                  <Text style={{ color: "#F5C451", fontWeight: "900", fontSize: 11.5 }}>
+                    ⚽ هدف! ({goalBanner.clubShort}) · {goalBanner.minute}&apos; · {goalBanner.xg.toFixed(2)} xG
+                  </Text>
+                  <Text style={{ color: "#FFFFFF", fontWeight: "900", fontSize: 15 }} numberOfLines={1}>
+                    {formatPlayerName(goalBanner.scorer.name)}
+                  </Text>
+                  <Text style={{ color: "#94A3B8", fontWeight: "800", fontSize: 10 }} numberOfLines={1}>
+                    {goalBanner.playStyleTag ? `${goalBanner.playStyleTag}` : ""}
+                    {goalBanner.playStyleTag && goalBanner.assisterName ? " · " : ""}
+                    {goalBanner.assisterName ? `🎯 صناعة: ${formatPlayerName(goalBanner.assisterName)}` : ""}
+                  </Text>
+                </View>
               </LinearGradient>
             )}
           </View>
 
-          {/* Live Mentality & Sub Controls */}
+          {/* Live Mentality, Touchline Shouts & Tactical Controls (SM27 Style) */}
           {!finished ? (
             <View style={styles.controlsBox}>
               <View style={styles.mentalityRow}>
@@ -832,9 +996,64 @@ export default function LiveMatchModal({
                 })}
               </View>
 
+              {/* Touchline Shouts Bar (SM27) */}
+              <View style={{ gap: 4 }}>
+                <View style={{ flexDirection: "row", justifyContent: "space-between", alignItems: "center" }}>
+                  {activeShout && minute <= activeShout.untilMin ? (
+                    <Text style={{ color: "#F5C451", fontWeight: "900", fontSize: 9.5 }}>
+                      📣 صيحة نشطة ({Math.max(1, activeShout.untilMin - minute)} د)
+                    </Text>
+                  ) : (
+                    <Text style={{ color: "#64748B", fontWeight: "800", fontSize: 9.5 }}>
+                      {minute - lastShoutMin < 15
+                        ? `⏳ التهدئة (${15 - (minute - lastShoutMin)} د)`
+                        : "جاهز للإلقاء"}
+                    </Text>
+                  )}
+                  <Text style={{ color: "#94A3B8", fontWeight: "900", fontSize: 9.5 }}>📣 صيحات خط التماس</Text>
+                </View>
+                <View style={styles.mentalityRow}>
+                  {TOUCHLINE_SHOUTS.map((sh) => {
+                    const isActive = activeShout?.id === sh.id && minute <= activeShout.untilMin;
+                    const onCooldown = minute - lastShoutMin < 15 && !isActive;
+                    return (
+                      <TouchableOpacity
+                        key={sh.id}
+                        disabled={onCooldown}
+                        onPress={() => {
+                          const until = Math.min(90, stateRef.current.minute + 12);
+                          setActiveShout({ id: sh.id, untilMin: until });
+                          setLastShoutMin(stateRef.current.minute);
+                          triggerVibe(35);
+                          setEvents((prev) => [
+                            {
+                              minute: stateRef.current.minute,
+                              type: "sub",
+                              isUser: true,
+                              text: `📣 ${sh.msg}`,
+                            },
+                            ...prev,
+                          ]);
+                        }}
+                        style={[
+                          styles.mentBtn,
+                          { paddingVertical: 5 },
+                          isActive && { backgroundColor: sh.color, borderColor: sh.color },
+                          onCooldown && { opacity: 0.4 },
+                        ]}
+                      >
+                        <Text style={[styles.mentText, { fontSize: 10 }, isActive && { color: "#090B10" }]}>
+                          {sh.emoji} {sh.label}
+                        </Text>
+                      </TouchableOpacity>
+                    );
+                  })}
+                </View>
+              </View>
+
               <View style={styles.speedRow}>
                 <TouchableOpacity onPress={() => setSpeed(speed === 0 ? 1 : 0)} style={styles.speedBtn}>
-                  <Text style={styles.speedText}>{speed === 0 ? "▶️ استئناف" : "⏸ إيقاف"}</Text>
+                  <Text style={styles.speedText}>{speed === 0 ? "▶️" : "⏸"}</Text>
                 </TouchableOpacity>
                 <TouchableOpacity
                   onPress={() => setSpeed(speed === 2 ? 1 : 2)}
@@ -845,16 +1064,108 @@ export default function LiveMatchModal({
                   </Text>
                 </TouchableOpacity>
                 <TouchableOpacity
+                  onPress={() => setTacticsDrawerOpen(!tacticsDrawerOpen)}
+                  style={[styles.speedBtn, tacticsDrawerOpen && styles.speedBtnActive]}
+                >
+                  <Text style={[styles.speedText, tacticsDrawerOpen && { color: "#090B10" }]}>🎛️ تكتيك</Text>
+                </TouchableOpacity>
+                <TouchableOpacity
                   disabled={subsUsed >= 3}
                   onPress={() => setSubPickerOpen(!subPickerOpen)}
                   style={[styles.speedBtn, subsUsed >= 3 && { opacity: 0.45 }]}
                 >
-                  <Text style={styles.speedText}>🔄 تبديل ({3 - subsUsed})</Text>
+                  <Text style={styles.speedText}>🔄 ({3 - subsUsed})</Text>
                 </TouchableOpacity>
                 <TouchableOpacity onPress={handleInstantFinish} style={styles.skipBtn}>
                   <Text style={styles.skipText}>⏭️ إنهاء</Text>
                 </TouchableOpacity>
               </View>
+
+              {/* Collapsible SM27 Deep Tactical Instructions Drawer */}
+              {tacticsDrawerOpen && (
+                <View style={[styles.subDrawer, { gap: 6 }]}>
+                  <View style={{ flexDirection: "row", alignItems: "center", justifyContent: "space-between", gap: 4 }}>
+                    <View style={{ flexDirection: "row", gap: 4 }}>
+                      {(
+                        [
+                          { id: "short" as const, lbl: "قصير" },
+                          { id: "mixed" as const, lbl: "متوازن" },
+                          { id: "direct" as const, lbl: "مباشر" },
+                        ] as const
+                      ).map((opt) => (
+                        <TouchableOpacity
+                          key={opt.id}
+                          onPress={() => setPassingStyle(opt.id)}
+                          style={[
+                            styles.subChip,
+                            { paddingVertical: 4, paddingHorizontal: 8 },
+                            passingStyle === opt.id && { backgroundColor: "#F5C451", borderColor: "#F5C451" },
+                          ]}
+                        >
+                          <Text style={[styles.subChipName, { fontSize: 10 }, passingStyle === opt.id && { color: "#090B10" }]}>
+                            {opt.lbl}
+                          </Text>
+                        </TouchableOpacity>
+                      ))}
+                    </View>
+                    <Text style={styles.subTitle}>🎯 التمرير:</Text>
+                  </View>
+
+                  <View style={{ flexDirection: "row", alignItems: "center", justifyContent: "space-between", gap: 4 }}>
+                    <View style={{ flexDirection: "row", gap: 4 }}>
+                      {(
+                        [
+                          { id: "high" as const, lbl: "متقدم" },
+                          { id: "balanced" as const, lbl: "متوازن" },
+                          { id: "deep" as const, lbl: "متأخر" },
+                        ] as const
+                      ).map((opt) => (
+                        <TouchableOpacity
+                          key={opt.id}
+                          onPress={() => setDefensiveLine(opt.id)}
+                          style={[
+                            styles.subChip,
+                            { paddingVertical: 4, paddingHorizontal: 8 },
+                            defensiveLine === opt.id && { backgroundColor: "#38BDF8", borderColor: "#38BDF8" },
+                          ]}
+                        >
+                          <Text style={[styles.subChipName, { fontSize: 10 }, defensiveLine === opt.id && { color: "#090B10" }]}>
+                            {opt.lbl}
+                          </Text>
+                        </TouchableOpacity>
+                      ))}
+                    </View>
+                    <Text style={styles.subTitle}>🛡️ خط الدفاع:</Text>
+                  </View>
+
+                  <View style={{ flexDirection: "row", alignItems: "center", justifyContent: "space-between", gap: 4 }}>
+                    <View style={{ flexDirection: "row", gap: 4 }}>
+                      {(
+                        [
+                          { id: "fast" as const, lbl: "سريع ⚡" },
+                          { id: "normal" as const, lbl: "عادي" },
+                          { id: "slow" as const, lbl: "بطيء 🧊" },
+                        ] as const
+                      ).map((opt) => (
+                        <TouchableOpacity
+                          key={opt.id}
+                          onPress={() => setTempo(opt.id)}
+                          style={[
+                            styles.subChip,
+                            { paddingVertical: 4, paddingHorizontal: 8 },
+                            tempo === opt.id && { backgroundColor: "#34D399", borderColor: "#34D399" },
+                          ]}
+                        >
+                          <Text style={[styles.subChipName, { fontSize: 10 }, tempo === opt.id && { color: "#090B10" }]}>
+                            {opt.lbl}
+                          </Text>
+                        </TouchableOpacity>
+                      ))}
+                    </View>
+                    <Text style={styles.subTitle}>⏱️ الإيقاع:</Text>
+                  </View>
+                </View>
+              )}
 
               {subPickerOpen && (
                 <View style={styles.subDrawer}>

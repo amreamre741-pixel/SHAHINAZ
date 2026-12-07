@@ -288,6 +288,9 @@ export type TacticalMentality = "attacking" | "balanced" | "defensive" | "gegenp
 export interface ClubTactics {
   formation: TacticalFormation;
   mentality: TacticalMentality;
+  passingStyle?: "short" | "mixed" | "direct";
+  defensiveLine?: "high" | "balanced" | "deep";
+  tempo?: "fast" | "normal" | "slow";
 }
 
 export interface LiveMatchEvent {

@@ -203,6 +203,89 @@ export default function SquadScreen({
                 );
               })}
             </View>
+
+            {/* SM27 Deep Tactical Instructions (Passing / Defense Line / Tempo) */}
+            <View style={{ gap: 6, marginTop: 4, paddingTop: 6, borderTopWidth: 1, borderTopColor: "rgba(255,255,255,0.08)" }}>
+              <View style={{ flexDirection: "row", justifyContent: "space-between", alignItems: "center" }}>
+                <View style={{ flexDirection: "row", gap: 5 }}>
+                  {(
+                    [
+                      { id: "short" as const, lbl: "قصير" },
+                      { id: "mixed" as const, lbl: "متوازن" },
+                      { id: "direct" as const, lbl: "مباشر" },
+                    ] as const
+                  ).map((opt) => {
+                    const active = (tactics.passingStyle || "mixed") === opt.id;
+                    return (
+                      <TouchableOpacity
+                        key={opt.id}
+                        onPress={() => onUpdateTactics({ ...tactics, passingStyle: opt.id })}
+                        style={[styles.filterChip, { paddingHorizontal: 9, paddingVertical: 4 }, active && styles.filterChipActive]}
+                      >
+                        <Text style={[styles.filterText, { fontSize: 10 }, active && styles.filterTextActive]}>{opt.lbl}</Text>
+                      </TouchableOpacity>
+                    );
+                  })}
+                </View>
+                <Text style={{ color: "#94A3B8", fontWeight: "900", fontSize: 10.5 }}>🎯 أسلوب التمرير</Text>
+              </View>
+
+              <View style={{ flexDirection: "row", justifyContent: "space-between", alignItems: "center" }}>
+                <View style={{ flexDirection: "row", gap: 5 }}>
+                  {(
+                    [
+                      { id: "high" as const, lbl: "متقدم" },
+                      { id: "balanced" as const, lbl: "متوازن" },
+                      { id: "deep" as const, lbl: "متأخر" },
+                    ] as const
+                  ).map((opt) => {
+                    const active = (tactics.defensiveLine || "balanced") === opt.id;
+                    return (
+                      <TouchableOpacity
+                        key={opt.id}
+                        onPress={() => onUpdateTactics({ ...tactics, defensiveLine: opt.id })}
+                        style={[
+                          styles.filterChip,
+                          { paddingHorizontal: 9, paddingVertical: 4 },
+                          active && { backgroundColor: "#38BDF8", borderColor: "#38BDF8" },
+                        ]}
+                      >
+                        <Text style={[styles.filterText, { fontSize: 10 }, active && { color: "#090B10" }]}>{opt.lbl}</Text>
+                      </TouchableOpacity>
+                    );
+                  })}
+                </View>
+                <Text style={{ color: "#94A3B8", fontWeight: "900", fontSize: 10.5 }}>🛡️ خط الدفاع</Text>
+              </View>
+
+              <View style={{ flexDirection: "row", justifyContent: "space-between", alignItems: "center" }}>
+                <View style={{ flexDirection: "row", gap: 5 }}>
+                  {(
+                    [
+                      { id: "fast" as const, lbl: "سريع ⚡" },
+                      { id: "normal" as const, lbl: "عادي" },
+                      { id: "slow" as const, lbl: "بطيء 🧊" },
+                    ] as const
+                  ).map((opt) => {
+                    const active = (tactics.tempo || "normal") === opt.id;
+                    return (
+                      <TouchableOpacity
+                        key={opt.id}
+                        onPress={() => onUpdateTactics({ ...tactics, tempo: opt.id })}
+                        style={[
+                          styles.filterChip,
+                          { paddingHorizontal: 9, paddingVertical: 4 },
+                          active && { backgroundColor: "#34D399", borderColor: "#34D399" },
+                        ]}
+                      >
+                        <Text style={[styles.filterText, { fontSize: 10 }, active && { color: "#090B10" }]}>{opt.lbl}</Text>
+                      </TouchableOpacity>
+                    );
+                  })}
+                </View>
+                <Text style={{ color: "#94A3B8", fontWeight: "900", fontSize: 10.5 }}>⏱️ إيقاع اللعب</Text>
+              </View>
+            </View>
           </View>
 
           {/* Interactive Starting XI Pitch View */}
