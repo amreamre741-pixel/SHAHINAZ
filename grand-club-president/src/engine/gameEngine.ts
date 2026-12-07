@@ -3240,3 +3240,123 @@ export async function loadCareerFromStorage(): Promise<CareerState | null> {
     return null;
   }
 }
+
+export interface ClubMatchAnalytics {
+  recentForm: ("W" | "D" | "L")[];
+  winStreak: number;
+  unbeatenStreak: number;
+  bestWinStreak: number;
+  playedCount: number;
+  wins: number;
+  draws: number;
+  losses: number;
+  winRatePct: number;
+  goalsFor: number;
+  goalsAgainst: number;
+  cleanSheets: number;
+  upcomingFixtures: MatchFixture[];
+  pastFixtures: MatchFixture[];
+  lineRatings: { atk: number; mid: number; def: number; gk: number };
+}
+
+export function getClubMatchAnalytics(career: CareerState): ClubMatchAnalytics {
+  const club = career.clubs.find((c) => c.id === career.userClubId);
+  const myFixtures = (career.fixtures || []).filter(
+    (f) => f.homeId === career.userClubId || f.awayId === career.userClubId
+  );
+
+  const playedChrono = myFixtures
+    .filter((f) => f.played)
+    .sort((a, b) => a.dayOfSeason - b.dayOfSeason);
+
+  const upcomingFixtures = myFixtures
+    .filter((f) => !f.played)
+    .sort((a, b) => a.dayOfSeason - b.dayOfSeason);
+
+  const pastFixtures = playedChrono.slice().reverse();
+
+  const results: ("W" | "D" | "L")[] = [];
+  let wins = 0;
+  let draws = 0;
+  let losses = 0;
+  let goalsFor = 0;
+  let goalsAgainst = 0;
+  let cleanSheets = 0;
+  let bestWinStreak = 0;
+  let curBest = 0;
+
+  for (const fx of playedChrono) {
+    const isHome = fx.homeId === career.userClubId;
+    const myG = isHome ? (fx.homeGoals ?? 0) : (fx.awayGoals ?? 0);
+    const oppG = isHome ? (fx.awayGoals ?? 0) : (fx.homeGoals ?? 0);
+    goalsFor += myG;
+    goalsAgainst += oppG;
+    if (oppG === 0) cleanSheets += 1;
+
+    let res: "W" | "D" | "L" = "D";
+    if (myG > oppG) res = "W";
+    else if (myG < oppG) res = "L";
+    else if (fx.penaltiesWinnerId) {
+      res = fx.penaltiesWinnerId === career.userClubId ? "W" : "L";
+    }
+
+    results.push(res);
+    if (res === "W") {
+      wins += 1;
+      curBest += 1;
+      if (curBest > bestWinStreak) bestWinStreak = curBest;
+    } else {
+      curBest = 0;
+      if (res === "D") draws += 1;
+      else losses += 1;
+    }
+  }
+
+  let winStreak = 0;
+  for (let i = results.length - 1; i >= 0; i--) {
+    if (results[i] === "W") winStreak += 1;
+    else break;
+  }
+
+  let unbeatenStreak = 0;
+  for (let i = results.length - 1; i >= 0; i--) {
+    if (results[i] !== "L") unbeatenStreak += 1;
+    else break;
+  }
+
+  const playedCount = playedChrono.length;
+  const winRatePct = playedCount > 0 ? Math.round((wins / playedCount) * 100) : 0;
+
+  const avgTop = (pos: Player["position"], count: number): number => {
+    if (!club) return 75;
+    const list = club.players
+      .filter((p) => !p.onLoanTo && p.position === pos)
+      .sort((a, b) => b.ovr - a.ovr)
+      .slice(0, count);
+    if (!list.length) return 70;
+    return Math.round(list.reduce((s, p) => s + p.ovr, 0) / list.length);
+  };
+
+  return {
+    recentForm: results.slice(-5),
+    winStreak,
+    unbeatenStreak,
+    bestWinStreak,
+    playedCount,
+    wins,
+    draws,
+    losses,
+    winRatePct,
+    goalsFor,
+    goalsAgainst,
+    cleanSheets,
+    upcomingFixtures,
+    pastFixtures,
+    lineRatings: {
+      atk: avgTop("FWD", 3),
+      mid: avgTop("MID", 3),
+      def: avgTop("DEF", 4),
+      gk: avgTop("GK", 1),
+    },
+  };
+}

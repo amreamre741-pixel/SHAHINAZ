@@ -2,6 +2,7 @@ import React, { useState } from "react";
 import { Modal, ScrollView, StyleSheet, Text, TouchableOpacity, View } from "react-native";
 import { LinearGradient } from "expo-linear-gradient";
 import ClubCrest from "../components/ClubCrest";
+import ClubAnalyticsModal from "../components/ClubAnalyticsModal";
 import LiveMatchModal, { type LiveMatchResultPayload } from "../components/LiveMatchModal";
 import SeasonAwardsModal from "../components/SeasonAwardsModal";
 import { getLeagueMeta } from "../data/leagues";
@@ -9,6 +10,7 @@ import {
   formatMoneyM,
   formatSeasonDate,
   getAllClubMap,
+  getClubMatchAnalytics,
   getClubOvr,
   getPresidentRank,
   getSquadMorale,
@@ -47,6 +49,7 @@ export default function DashboardScreen({
   const [bigMatchOpen, setBigMatchOpen] = useState(false);
   const [liveOpen, setLiveOpen] = useState(false);
   const [awardsOpen, setAwardsOpen] = useState(false);
+  const [analyticsOpen, setAnalyticsOpen] = useState(false);
   const meta = getLeagueMeta(career.leagueId || "la_liga");
   const club = career.clubs.find((c) => c.id === career.userClubId)!;
   const clubMap = getAllClubMap(career);
@@ -58,6 +61,7 @@ export default function DashboardScreen({
   const board = career.boardConfidence ?? 78;
   const morale = getSquadMorale(club);
   const presRank = getPresidentRank(career);
+  const analytics = getClubMatchAnalytics(career);
 
   const nextMatch = career.fixtures
     .filter((f) => !f.played && (f.homeId === club.id || f.awayId === club.id))
@@ -163,6 +167,45 @@ export default function DashboardScreen({
             </Text>
           </Text>
         </View>
+
+        {/* Form, Win Streak & Fixtures/Analytics Shortcut */}
+        <TouchableOpacity
+          activeOpacity={0.86}
+          onPress={() => setAnalyticsOpen(true)}
+          style={styles.dressingBar}
+        >
+          <View style={{ flexDirection: "row", alignItems: "center", gap: 4 }}>
+            {analytics.recentForm.length === 0 ? (
+              <Text style={{ color: "#94A3B8", fontWeight: "800", fontSize: 10 }}>بداية الموسم</Text>
+            ) : (
+              analytics.recentForm.map((r, i) => (
+                <View
+                  key={i}
+                  style={{
+                    width: 19,
+                    height: 19,
+                    borderRadius: 5,
+                    backgroundColor: r === "W" ? "#34D399" : r === "D" ? "#F59E0B" : "#F43F5E",
+                    alignItems: "center",
+                    justifyContent: "center",
+                  }}
+                >
+                  <Text style={{ color: "#090B10", fontWeight: "900", fontSize: 9.5 }}>{r}</Text>
+                </View>
+              ))
+            )}
+          </View>
+          <View style={{ flexDirection: "row", alignItems: "center", gap: 6 }}>
+            {analytics.winStreak >= 2 && (
+              <Text style={{ color: "#F5C451", fontWeight: "900", fontSize: 10.5 }}>
+                🔥 {analytics.winStreak} متتالية
+              </Text>
+            )}
+            <Text style={{ color: "#7DD3FC", fontWeight: "900", fontSize: 11 }}>
+              📅 المباريات والإحصائيات ◀
+            </Text>
+          </View>
+        </TouchableOpacity>
       </LinearGradient>
 
       {/* Fast Simulation Controls: Daily / Weekly / Monthly */}
@@ -457,6 +500,11 @@ export default function DashboardScreen({
         awards={career.lastSeasonAwards ?? null}
         worldCup={career.lastWorldCup ?? null}
         onClose={() => setAwardsOpen(false)}
+      />
+      <ClubAnalyticsModal
+        visible={analyticsOpen}
+        career={career}
+        onClose={() => setAnalyticsOpen(false)}
       />
     </ScrollView>
   );
