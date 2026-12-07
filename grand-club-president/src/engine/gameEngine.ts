@@ -1388,6 +1388,14 @@ export function advanceCareerDays(
       }
     }
 
+    // Daily fitness recovery scaled by Medical Center level
+    const dailyRec = Math.round(4 + userClub.facilities.medical * 0.45);
+    for (const pl of userClub.players) {
+      if (pl.injuredDays <= 0 && !pl.onLoanTo) {
+        pl.fitness = Math.min(100, (typeof pl.fitness === "number" ? pl.fitness : 96) + dailyRec);
+      }
+    }
+
     // Expire old incoming offers
     state.incomingOffers = (state.incomingOffers || []).filter((o) => o.expiresDay >= d);
 
@@ -1682,6 +1690,16 @@ export function advanceCareerDays(
           }
         }
         state.careerGoalsFor = (state.careerGoalsFor || 0) + myG;
+
+        // Post-match fatigue for starters (high-press drains slightly more; medical center reduces fatigue)
+        const baseDrain = state.tactics?.mentality === "gegenpress" ? 11 : 8;
+        const netDrain = Math.max(4, Math.round(baseDrain - userClub.facilities.medical * 0.25));
+        for (const pl of userClub.players) {
+          if (pl.onLoanTo || pl.injuredDays > 0) continue;
+          if (xiSet.has(pl.id)) {
+            pl.fitness = Math.max(54, (typeof pl.fitness === "number" ? pl.fitness : 96) - netDrain);
+          }
+        }
 
         if (isHome) {
           const attendanceRate = Math.min(0.99, 0.65 + (state.fanHappiness / 100) * 0.34);

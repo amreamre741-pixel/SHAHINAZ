@@ -1,8 +1,20 @@
 import React, { useEffect, useMemo, useRef, useState } from "react";
-import { Animated, Modal, Platform, ScrollView, StyleSheet, Text, TouchableOpacity, Vibration, View } from "react-native";
+import {
+  Animated,
+  Modal,
+  Platform,
+  ScrollView,
+  StyleSheet,
+  Text,
+  TouchableOpacity,
+  Vibration,
+  View,
+} from "react-native";
 import { LinearGradient } from "expo-linear-gradient";
+import Svg, { Circle, Defs, Line, Path, RadialGradient, Rect, Stop } from "react-native-svg";
 import ClubCrest from "./ClubCrest";
 import { getClubOvr } from "../engine/gameEngine";
+import { getExactRole } from "../utils/playerRoles";
 import type {
   BigMatchGoalEvent,
   Club,
@@ -24,6 +36,22 @@ export interface LiveMatchResultPayload {
   awayShots: number;
 }
 
+interface ShotPoint {
+  x: number; // 0..100
+  y: number; // 0..100
+  isHome: boolean;
+  isGoal: boolean;
+  xg: number;
+}
+
+interface PlayerMatchRating {
+  player: Player;
+  rating: number;
+  goals: number;
+  card?: "yellow" | "red";
+  isSub?: boolean;
+}
+
 interface LiveMatchModalProps {
   visible: boolean;
   fixture: MatchFixture | null;
@@ -43,8 +71,23 @@ const MENTALITIES: { id: TacticalMentality; label: string; emoji: string; color:
   { id: "defensive", label: "دفاعي", emoji: "🛡️", color: "#38BDF8" },
 ];
 
+// 11-man base coordinates (normalized 0..1 on left side attacking right)
+const BASE_XI_COORDS: { x: number; y: number; num: number }[] = [
+  { x: 0.06, y: 0.5, num: 1 }, // GK
+  { x: 0.2, y: 0.16, num: 3 }, // LB
+  { x: 0.18, y: 0.39, num: 4 }, // CB
+  { x: 0.18, y: 0.61, num: 5 }, // CB
+  { x: 0.2, y: 0.84, num: 2 }, // RB
+  { x: 0.35, y: 0.26, num: 8 }, // CM
+  { x: 0.32, y: 0.5, num: 6 }, // CDM
+  { x: 0.35, y: 0.74, num: 10 }, // CM
+  { x: 0.47, y: 0.18, num: 11 }, // LW
+  { x: 0.49, y: 0.5, num: 9 }, // CF
+  { x: 0.47, y: 0.82, num: 7 }, // RW
+];
+
 function pickScorer(club: Club, boostedIds: Set<string>): Player {
-  const pool = club.players.filter((p) => p.position !== "GK" && p.injuredDays === 0);
+  const pool = club.players.filter((p) => p.position !== "GK" && p.injuredDays === 0 && !p.onLoanTo);
   const list = pool.length > 0 ? pool : club.players;
   const weights = list.map((p) => {
     const base = Math.pow(Math.max(8, p.ovr - 56), 1.35);
@@ -77,8 +120,13 @@ export default function LiveMatchModal({
   const [awayGoals, setAwayGoals] = useState(0);
   const [homeShots, setHomeShots] = useState(0);
   const [awayShots, setAwayShots] = useState(0);
+  const [homeXG, setHomeXG] = useState(0);
+  const [awayXG, setAwayXG] = useState(0);
+  const [homeReds, setHomeReds] = useState(0);
+  const [awayReds, setAwayReds] = useState(0);
   const [homePoss, setHomePoss] = useState(50);
   const [goals, setGoals] = useState<BigMatchGoalEvent[]>([]);
+  const [shotPoints, setShotPoints] = useState<ShotPoint[]>([]);
   const [events, setEvents] = useState<LiveMatchEvent[]>([]);
   const [mentality, setMentality] = useState<TacticalMentality>(initialTactics.mentality);
   const [speed, setSpeed] = useState<0 | 1 | 2>(1);
@@ -87,14 +135,15 @@ export default function LiveMatchModal({
   const [subbedInIds, setSubbedInIds] = useState<string[]>([]);
   const [penaltiesWinnerId, setPenaltiesWinnerId] = useState<string | undefined>(undefined);
   const [finished, setFinished] = useState(false);
+  const [postTab, setPostTab] = useState<"events" | "ratings">("events");
   const [goalBanner, setGoalBanner] = useState<string | null>(null);
   const [attackSide, setAttackSide] = useState<"home" | "away" | "mid">("mid");
-  const [radarWidth, setRadarWidth] = useState(280);
-  const ballPos = useRef(new Animated.ValueXY({ x: 132, y: 48 })).current;
+  const [pitchSize, setPitchSize] = useState({ w: 300, h: 146 });
+  const ballPos = useRef(new Animated.ValueXY({ x: 142, y: 65 })).current;
 
-  const moveBall = (xRatio: number, yRatio: number, duration = 240) => {
-    const px = Math.max(8, Math.min(radarWidth - 20, xRatio * radarWidth - 7));
-    const py = Math.max(8, Math.min(92, yRatio * 106 - 7));
+  const moveBall = (xRatio: number, yRatio: number, duration = 220) => {
+    const px = Math.max(8, Math.min(pitchSize.w - 20, xRatio * pitchSize.w - 7));
+    const py = Math.max(8, Math.min(pitchSize.h - 20, yRatio * pitchSize.h - 7));
     Animated.timing(ballPos, {
       toValue: { x: px, y: py },
       duration,
@@ -115,11 +164,18 @@ export default function LiveMatchModal({
     awayGoals: 0,
     homeShots: 0,
     awayShots: 0,
+    homeXG: 0,
+    awayXG: 0,
+    homeReds: 0,
+    awayReds: 0,
     homePoss: 50,
     mentality: initialTactics.mentality,
     subsUsed: 0,
     subbedInIds: [] as string[],
     goals: [] as BigMatchGoalEvent[],
+    shotPoints: [] as ShotPoint[],
+    yellowIds: new Set<string>(),
+    redIds: new Set<string>(),
     finished: false,
   });
 
@@ -134,7 +190,6 @@ export default function LiveMatchModal({
       (fixture.competition === "ucl" && !fixture.groupName)
     : false;
 
-  // Reset state whenever a new match opens
   useEffect(() => {
     if (!visible || !fixture || !homeClub || !awayClub) return;
     setMinute(0);
@@ -142,8 +197,13 @@ export default function LiveMatchModal({
     setAwayGoals(0);
     setHomeShots(0);
     setAwayShots(0);
+    setHomeXG(0);
+    setAwayXG(0);
+    setHomeReds(0);
+    setAwayReds(0);
     setHomePoss(50);
     setGoals([]);
+    setShotPoints([]);
     setMentality(initialTactics.mentality);
     setSpeed(1);
     setSubsUsed(0);
@@ -151,6 +211,7 @@ export default function LiveMatchModal({
     setSubbedInIds([]);
     setPenaltiesWinnerId(undefined);
     setFinished(false);
+    setPostTab("events");
     setGoalBanner(null);
     setAttackSide("mid");
     moveBall(0.5, 0.5, 100);
@@ -167,11 +228,18 @@ export default function LiveMatchModal({
       awayGoals: 0,
       homeShots: 0,
       awayShots: 0,
+      homeXG: 0,
+      awayXG: 0,
+      homeReds: 0,
+      awayReds: 0,
       homePoss: 50,
       mentality: initialTactics.mentality,
       subsUsed: 0,
       subbedInIds: [],
       goals: [],
+      shotPoints: [],
+      yellowIds: new Set<string>(),
+      redIds: new Set<string>(),
       finished: false,
     };
   }, [visible, fixture?.id]);
@@ -188,14 +256,66 @@ export default function LiveMatchModal({
     return sorted.slice(Math.min(6, Math.max(0, sorted.length - 6)));
   }, [userClub, subbedInIds]);
 
+  // Compute realistic 1.0 - 10.0 post-match player ratings for the user's squad
+  const playerRatings: PlayerMatchRating[] = useMemo(() => {
+    if (!finished || !userClub) return [];
+    const userGoalsCount = isUserHome ? homeGoals : awayGoals;
+    const oppGoalsCount = isUserHome ? awayGoals : homeGoals;
+    const resultBonus = userGoalsCount > oppGoalsCount ? 0.6 : userGoalsCount === oppGoalsCount ? 0.15 : -0.45;
+    const cleanSheet = oppGoalsCount === 0;
+
+    const activePool = userClub.players
+      .filter((p) => !p.onLoanTo && p.injuredDays === 0)
+      .sort((a, b) => b.ovr - a.ovr);
+    const gk = activePool.find((p) => p.position === "GK");
+    const outfield = activePool.filter((p) => p.id !== gk?.id).slice(0, 10);
+    const xi = gk ? [gk, ...outfield] : activePool.slice(0, 11);
+    const xiSet = new Set(xi.map((p) => p.id));
+    const subPlayers = userClub.players.filter((p) => subbedInIds.includes(p.id) && !xiSet.has(p.id));
+    const participants = [...xi, ...subPlayers];
+
+    const goalCounts = new Map<string, number>();
+    for (const g of goals) {
+      if (g.isHome === isUserHome) {
+        goalCounts.set(g.playerName, (goalCounts.get(g.playerName) || 0) + 1);
+      }
+    }
+
+    return participants
+      .map((pl) => {
+        const gCount = goalCounts.get(pl.name) || 0;
+        const isRed = stateRef.current.redIds.has(pl.id);
+        const isYellow = stateRef.current.yellowIds.has(pl.id);
+        const isSub = !xiSet.has(pl.id);
+        let r = 6.5 + ((pl.ovr - 75) * 0.03) + resultBonus;
+        r += gCount * 1.15;
+        if ((pl.position === "GK" || pl.position === "DEF") && cleanSheet) r += 0.65;
+        if (pl.position === "GK" && oppGoalsCount >= 3) r -= 0.7;
+        if (isYellow) r -= 0.25;
+        if (isRed) r -= 1.4;
+        if (isSub) r += 0.2;
+        // Slight deterministic variance by name hash
+        const v = ((pl.name.charCodeAt(0) + minute) % 7) * 0.08 - 0.24;
+        const finalRating = Math.max(4.5, Math.min(9.9, Math.round((r + v) * 10) / 10));
+        return {
+          player: pl,
+          rating: finalRating,
+          goals: gCount,
+          card: isRed ? ("red" as const) : isYellow ? ("yellow" as const) : undefined,
+          isSub,
+        };
+      })
+      .sort((a, b) => b.rating - a.rating);
+  }, [finished, userClub, isUserHome, homeGoals, awayGoals, goals, subbedInIds, minute]);
+
   const simulateOneMinute = () => {
     if (!homeClub || !awayClub || stateRef.current.finished) return;
     const cur = stateRef.current;
     const nextMin = cur.minute + 1;
     cur.minute = nextMin;
 
-    const baseHomeStr = getClubOvr(homeClub) + 2.2 + homeClub.facilities.stadium * 0.14;
-    const baseAwayStr = getClubOvr(awayClub);
+    const baseHomeStr = getClubOvr(homeClub) + 2.2 + homeClub.facilities.stadium * 0.14 - cur.homeReds * 3.8;
+    const baseAwayStr = getClubOvr(awayClub) - cur.awayReds * 3.8;
     const subBoost = cur.subsUsed * 0.65;
 
     let homeAtk = 1.0;
@@ -227,10 +347,26 @@ export default function LiveMatchModal({
       }
     }
 
-    const diff = ((baseHomeStr + (isUserHome ? subBoost : 0)) - (baseAwayStr + (!isUserHome ? subBoost : 0))) / 15;
+    const diff =
+      (baseHomeStr + (isUserHome ? subBoost : 0) - (baseAwayStr + (!isUserHome ? subBoost : 0))) / 15;
     const targetPoss = Math.max(
-      32,
-      Math.min(68, Math.round(50 + diff * 6 + (m === "attacking" || m === "gegenpress" ? (isUserHome ? 4 : -4) : m === "defensive" ? (isUserHome ? -6 : 6) : 0)))
+      30,
+      Math.min(
+        70,
+        Math.round(
+          50 +
+            diff * 6 +
+            (m === "attacking" || m === "gegenpress"
+              ? isUserHome
+                ? 4
+                : -4
+              : m === "defensive"
+              ? isUserHome
+                ? -6
+                : 6
+              : 0)
+        )
+      )
     );
     cur.homePoss = Math.round(cur.homePoss * 0.85 + targetPoss * 0.15);
 
@@ -251,11 +387,20 @@ export default function LiveMatchModal({
     const roll = Math.random();
     if (roll < homeGoalProb) {
       const scorer = pickScorer(homeClub, isUserHome ? boostedSet : new Set());
+      const xgVal = Math.round((0.26 + Math.random() * 0.34) * 100) / 100;
       cur.homeGoals += 1;
       cur.homeShots += 1;
+      cur.homeXG = Math.round((cur.homeXG + xgVal) * 100) / 100;
       cur.goals.push({ minute: nextMin, playerName: scorer.name, isHome: true });
+      cur.shotPoints.push({
+        x: 6 + Math.random() * 11,
+        y: 32 + Math.random() * 36,
+        isHome: true,
+        isGoal: true,
+        xg: xgVal,
+      });
       setAttackSide("home");
-      moveBall(0.05, 0.5, 200);
+      moveBall(0.04, 0.5, 190);
       setGoalBanner(`⚽ هدف! ${scorer.name} (${homeClub.shortName})`);
       setTimeout(() => setGoalBanner(null), 1300);
       triggerVibe([0, 70, 45, 130]);
@@ -263,15 +408,24 @@ export default function LiveMatchModal({
         minute: nextMin,
         type: "goal",
         isUser: isUserHome,
-        text: `⚽ هدف لـ ${homeClub.nameAr}! ${scorer.name} يهز الشباك في الدقيقة ${nextMin}'!`,
+        text: `⚽ هدف لـ ${homeClub.nameAr}! ${scorer.name} يهز الشباك (${xgVal.toFixed(2)} xG) في الدقيقة ${nextMin}'!`,
       });
     } else if (roll < homeGoalProb + awayGoalProb) {
       const scorer = pickScorer(awayClub, !isUserHome ? boostedSet : new Set());
+      const xgVal = Math.round((0.24 + Math.random() * 0.34) * 100) / 100;
       cur.awayGoals += 1;
       cur.awayShots += 1;
+      cur.awayXG = Math.round((cur.awayXG + xgVal) * 100) / 100;
       cur.goals.push({ minute: nextMin, playerName: scorer.name, isHome: false });
+      cur.shotPoints.push({
+        x: 83 + Math.random() * 11,
+        y: 32 + Math.random() * 36,
+        isHome: false,
+        isGoal: true,
+        xg: xgVal,
+      });
       setAttackSide("away");
-      moveBall(0.95, 0.5, 200);
+      moveBall(0.96, 0.5, 190);
       setGoalBanner(`⚽ هدف! ${scorer.name} (${awayClub.shortName})`);
       setTimeout(() => setGoalBanner(null), 1300);
       triggerVibe([0, 70, 45, 130]);
@@ -279,43 +433,69 @@ export default function LiveMatchModal({
         minute: nextMin,
         type: "goal",
         isUser: !isUserHome,
-        text: `⚽ هدف لـ ${awayClub.nameAr}! ${scorer.name} يسجل في الدقيقة ${nextMin}'!`,
+        text: `⚽ هدف لـ ${awayClub.nameAr}! ${scorer.name} يسجل (${xgVal.toFixed(2)} xG) في الدقيقة ${nextMin}'!`,
       });
-    } else if (roll < homeGoalProb + awayGoalProb + 0.055) {
+    } else if (roll < homeGoalProb + awayGoalProb + 0.062) {
       const homeChance = Math.random() < cur.homePoss / 100;
       const atkClub = homeChance ? homeClub : awayClub;
       const defClub = homeChance ? awayClub : homeClub;
       const shooter = pickScorer(atkClub, new Set());
       const gk = defClub.players.find((p) => p.position === "GK");
-      if (homeChance) cur.homeShots += 1;
-      else cur.awayShots += 1;
+      const xgVal = Math.round((0.06 + Math.random() * 0.22) * 100) / 100;
+      if (homeChance) {
+        cur.homeShots += 1;
+        cur.homeXG = Math.round((cur.homeXG + xgVal) * 100) / 100;
+      } else {
+        cur.awayShots += 1;
+        cur.awayXG = Math.round((cur.awayXG + xgVal) * 100) / 100;
+      }
+      const sx = homeChance ? 8 + Math.random() * 16 : 76 + Math.random() * 16;
+      const sy = 20 + Math.random() * 60;
+      cur.shotPoints.push({ x: sx, y: sy, isHome: homeChance, isGoal: false, xg: xgVal });
       setAttackSide(homeChance ? "home" : "away");
-      moveBall(homeChance ? 0.14 : 0.86, 0.25 + Math.random() * 0.5, 200);
-      triggerVibe(28);
+      moveBall(sx / 100, sy / 100, 190);
+      triggerVibe(25);
+      const isSave = Math.random() < 0.55;
       newEvents.push({
         minute: nextMin,
-        type: Math.random() < 0.5 ? "save" : "chance",
-        text:
-          Math.random() < 0.5
-            ? `🧤 تصدي رائع من ${gk?.name || "الحارس"} لتسديدة ${shooter.name}!`
-            : `😱 فرصة خطيرة لـ ${atkClub.nameAr} عبر ${shooter.name} تمر بجوار القائم!`,
+        type: isSave ? "save" : "chance",
+        text: isSave
+          ? `🧤 تصدي عالمي من ${gk?.name || "الحارس"} لتسديدة ${shooter.name} (${xgVal.toFixed(2)} xG)!`
+          : `😱 تسديدة خطيرة من ${shooter.name} (${atkClub.nameAr}) تمر بمحاذاة القائم!`,
       });
-    } else if (roll < homeGoalProb + awayGoalProb + 0.068) {
+    } else if (roll < homeGoalProb + awayGoalProb + 0.076) {
       const cardHome = Math.random() < 0.5;
       const cClub = cardHome ? homeClub : awayClub;
       const p = cClub.players[Math.floor(Math.random() * cClub.players.length)];
-      newEvents.push({
-        minute: nextMin,
-        type: "card",
-        text: `🟨 بطاقة صفراء على ${p?.name || "لاعب"} (${cClub.nameAr})`,
-      });
+      if (p) {
+        const isSecondYellow = cur.yellowIds.has(p.id);
+        const directRed = !isSecondYellow && Math.random() < 0.08;
+        if ((isSecondYellow || directRed) && !cur.redIds.has(p.id)) {
+          cur.redIds.add(p.id);
+          if (cardHome) cur.homeReds += 1;
+          else cur.awayReds += 1;
+          triggerVibe([0, 90, 40, 90]);
+          newEvents.push({
+            minute: nextMin,
+            type: "card",
+            text: `🟥 طرد مباشر! بطاقة حمراء على ${p.name} (${cClub.nameAr}) — فريقه يكمل المباراة منقوصاً!`,
+          });
+        } else {
+          cur.yellowIds.add(p.id);
+          newEvents.push({
+            minute: nextMin,
+            type: "card",
+            text: `🟨 بطاقة صفراء على ${p.name} (${cClub.nameAr})`,
+          });
+        }
+      }
     } else if (nextMin % 2 === 0) {
       const homePush = Math.random() < cur.homePoss / 100;
       setAttackSide(homePush ? "home" : "away");
       moveBall(
-        homePush ? 0.25 + Math.random() * 0.3 : 0.45 + Math.random() * 0.3,
-        0.18 + Math.random() * 0.64,
-        240
+        homePush ? 0.22 + Math.random() * 0.34 : 0.44 + Math.random() * 0.34,
+        0.16 + Math.random() * 0.68,
+        220
       );
     }
 
@@ -346,8 +526,13 @@ export default function LiveMatchModal({
     setAwayGoals(cur.awayGoals);
     setHomeShots(cur.homeShots);
     setAwayShots(cur.awayShots);
+    setHomeXG(cur.homeXG);
+    setAwayXG(cur.awayXG);
+    setHomeReds(cur.homeReds);
+    setAwayReds(cur.awayReds);
     setHomePoss(cur.homePoss);
     setGoals([...cur.goals]);
+    setShotPoints([...cur.shotPoints]);
     if (newEvents.length > 0) {
       setEvents((prev) => [...newEvents.reverse(), ...prev]);
     }
@@ -355,7 +540,7 @@ export default function LiveMatchModal({
 
   useEffect(() => {
     if (!visible || finished || speed === 0) return;
-    const ms = speed === 2 ? 90 : 220;
+    const ms = speed === 2 ? 90 : 210;
     const timer = setInterval(() => {
       simulateOneMinute();
     }, ms);
@@ -382,7 +567,7 @@ export default function LiveMatchModal({
         minute: stateRef.current.minute,
         type: "sub",
         isUser: true,
-        text: `🔄 تبديل تكتيكي: دخول ${player.name} (${player.ovr} OVR) لتنشيط الفريق!`,
+        text: `🔄 تبديل تكتيكي: دخول ${player.name} (${getExactRole(player)} · ${player.ovr} OVR) لتنشيط الفريق!`,
       },
       ...prev,
     ]);
@@ -390,18 +575,24 @@ export default function LiveMatchModal({
 
   if (!visible || !fixture || !homeClub || !awayClub) return null;
 
+  const awayPoss = 100 - homePoss;
+  const totalXG = Math.max(0.1, homeXG + awayXG);
+  const homeXGPct = Math.round((homeXG / totalXG) * 100);
+
   return (
     <Modal visible={visible} transparent animationType="slide" onRequestClose={finished ? undefined : onCancel}>
       <View style={styles.overlay}>
-        <LinearGradient colors={["#071412", "#0B1626", "#070B14"]} style={styles.sheet}>
-          {/* Header */}
+        <LinearGradient colors={["#061311", "#0A1526", "#070B14"]} style={styles.sheet}>
+          {/* TV Broadcast Top Bar */}
           <View style={styles.topBar}>
-            <View style={styles.livePill}>
-              <Text style={styles.livePillText}>
-                {finished ? "🏁 انتهت" : `🔴 مباشر ${minute}'`}
+            <View style={[styles.livePill, finished && { backgroundColor: "rgba(52,211,153,0.18)", borderColor: "#34D399" }]}>
+              <Text style={[styles.livePillText, finished && { color: "#6EE7B7" }]}>
+                {finished ? "🏁 النهاية" : `🔴 مباشر ${minute}'`}
               </Text>
             </View>
-            <Text style={styles.compTitle}>{competitionLabel}</Text>
+            <Text style={styles.compTitle} numberOfLines={1}>
+              {competitionLabel}
+            </Text>
           </View>
 
           {/* Scoreboard */}
@@ -413,10 +604,10 @@ export default function LiveMatchModal({
                 primaryColor={awayClub.primaryColor}
                 secondaryColor={awayClub.secondaryColor}
                 accentColor={awayClub.accentColor}
-                size={46}
+                size={42}
               />
               <Text style={styles.teamName} numberOfLines={1}>
-                {awayClub.nameAr}
+                {awayClub.nameAr} {awayReds > 0 ? "🟥".repeat(awayReds) : ""}
               </Text>
             </View>
 
@@ -429,7 +620,7 @@ export default function LiveMatchModal({
                   ? penaltiesWinnerId
                     ? `ترجيح: ${penaltiesWinnerId === homeClub.id ? homeClub.shortName : awayClub.shortName}`
                     : "نهاية المباراة"
-                  : `${minute} / 90 دقيقة`}
+                  : `${minute} / 90'`}
               </Text>
             </View>
 
@@ -440,100 +631,171 @@ export default function LiveMatchModal({
                 primaryColor={homeClub.primaryColor}
                 secondaryColor={homeClub.secondaryColor}
                 accentColor={homeClub.accentColor}
-                size={46}
+                size={42}
               />
               <Text style={styles.teamName} numberOfLines={1}>
-                {homeClub.nameAr}
+                {homeClub.nameAr} {homeReds > 0 ? "🟥".repeat(homeReds) : ""}
               </Text>
             </View>
           </View>
 
-          {/* Live Stats Bar */}
-          <View style={styles.statsBar}>
-            <Text style={styles.statTxt}>تسديدات: {awayShots} - {homeShots}</Text>
-            <Text style={styles.statTxt}>استحواذ: {100 - homePoss}% - {homePoss}%</Text>
+          {/* TV Analytics Bars: xG | Possession | Shots */}
+          <View style={styles.analyticsCard}>
+            <View style={styles.statLine}>
+              <Text style={styles.statNumL}>{awayXG.toFixed(2)}</Text>
+              <View style={styles.barWrap}>
+                <Text style={styles.barLbl}>الأهداف المتوقعة (xG)</Text>
+                <View style={styles.barTrack}>
+                  <View style={[styles.barAway, { width: `${100 - homeXGPct}%`, backgroundColor: awayClub.primaryColor }]} />
+                  <View style={[styles.barHome, { width: `${homeXGPct}%`, backgroundColor: homeClub.primaryColor }]} />
+                </View>
+              </View>
+              <Text style={styles.statNumR}>{homeXG.toFixed(2)}</Text>
+            </View>
+
+            <View style={styles.statLine}>
+              <Text style={styles.statNumL}>{awayPoss}% · {awayShots}🎯</Text>
+              <View style={styles.barWrap}>
+                <Text style={styles.barLbl}>الاستحواذ والتسديدات</Text>
+                <View style={styles.barTrack}>
+                  <View style={[styles.barAway, { width: `${awayPoss}%`, backgroundColor: awayClub.primaryColor }]} />
+                  <View style={[styles.barHome, { width: `${homePoss}%`, backgroundColor: homeClub.primaryColor }]} />
+                </View>
+              </View>
+              <Text style={styles.statNumR}>{homeShots}🎯 · {homePoss}%</Text>
+            </View>
           </View>
 
-          {/* 2D Live Animated Pitch Radar */}
-          <LinearGradient
-            colors={["#0F5132", "#157347", "#0F5132"]}
-            start={{ x: 0, y: 0 }}
-            end={{ x: 1, y: 0 }}
-            style={styles.radarPitch}
-            onLayout={(e) => setRadarWidth(e.nativeEvent.layout.width)}
+          {/* Next-Gen 2.5D SVG Stadium Pitch (22 Moving Players + Live Shot Map) */}
+          <View
+            style={styles.pitchFrame}
+            onLayout={(e) =>
+              setPitchSize({
+                w: e.nativeEvent.layout.width,
+                h: e.nativeEvent.layout.height,
+              })
+            }
           >
-            {/* Pitch markings */}
-            <View style={styles.radarCenterLine} />
-            <View style={styles.radarCenterCircle} />
-            <View style={styles.radarBoxLeft} />
-            <View style={styles.radarBoxRight} />
+            <Svg width="100%" height="100%" viewBox="0 0 320 156" preserveAspectRatio="none" style={StyleSheet.absoluteFill}>
+              <Defs>
+                <RadialGradient id="flood" cx="50%" cy="50%" r="65%">
+                  <Stop offset="0%" stopColor="#34D399" stopOpacity="0.18" />
+                  <Stop offset="100%" stopColor="#021A10" stopOpacity="0.45" />
+                </RadialGradient>
+              </Defs>
+              {/* 10 alternating mowed grass stripes */}
+              {[0, 1, 2, 3, 4, 5, 6, 7, 8, 9].map((s) => (
+                <Rect
+                  key={s}
+                  x={s * 32}
+                  y={0}
+                  width={32}
+                  height={156}
+                  fill={s % 2 === 0 ? "#0D5C38" : "#116E43"}
+                />
+              ))}
+              {/* Stadium floodlight vignette */}
+              <Rect x={0} y={0} width={320} height={156} fill="url(#flood)" />
+              {/* Outer pitch boundary */}
+              <Rect x={8} y={6} width={304} height={144} fill="none" stroke="rgba(255,255,255,0.42)" strokeWidth={1.3} />
+              {/* Halfway line & center circle */}
+              <Line x1={160} y1={6} x2={160} y2={150} stroke="rgba(255,255,255,0.42)" strokeWidth={1.2} />
+              <Circle cx={160} cy={78} r={22} fill="none" stroke="rgba(255,255,255,0.42)" strokeWidth={1.2} />
+              <Circle cx={160} cy={78} r={2.2} fill="rgba(255,255,255,0.75)" />
+              {/* Left & Right Penalty Boxes + 6-yard boxes + Goal Nets */}
+              <Rect x={8} y={36} width={44} height={84} fill="none" stroke="rgba(255,255,255,0.4)" strokeWidth={1.2} />
+              <Rect x={8} y={56} width={15} height={44} fill="none" stroke="rgba(255,255,255,0.35)" strokeWidth={1} />
+              <Rect x={2} y={62} width={6} height={32} fill="rgba(255,255,255,0.18)" stroke="rgba(255,255,255,0.75)" strokeWidth={1.2} />
+              <Circle cx={38} cy={78} r={1.8} fill="rgba(255,255,255,0.7)" />
+              <Path d="M 52 63 A 18 18 0 0 1 52 93" fill="none" stroke="rgba(255,255,255,0.35)" strokeWidth={1.1} />
 
-            {/* Away dots (left side attacking right) */}
-            {[
-              { x: attackSide === "away" ? 0.14 : 0.08, y: 0.5 },
-              { x: attackSide === "away" ? 0.34 : 0.22, y: 0.24 },
-              { x: attackSide === "away" ? 0.34 : 0.22, y: 0.76 },
-              { x: attackSide === "away" ? 0.62 : 0.44, y: 0.34 },
-              { x: attackSide === "away" ? 0.78 : 0.56, y: 0.64 },
-            ].map((pt, i) => (
-              <View
-                key={`a_${i}`}
-                style={[
-                  styles.radarDot,
-                  {
-                    left: `${pt.x * 100}%`,
-                    top: `${pt.y * 100}%`,
-                    backgroundColor: awayClub.primaryColor,
-                    borderColor: "#FFFFFF",
-                  },
-                ]}
-              />
-            ))}
+              <Rect x={268} y={36} width={44} height={84} fill="none" stroke="rgba(255,255,255,0.4)" strokeWidth={1.2} />
+              <Rect x={297} y={56} width={15} height={44} fill="none" stroke="rgba(255,255,255,0.35)" strokeWidth={1} />
+              <Rect x={312} y={62} width={6} height={32} fill="rgba(255,255,255,0.18)" stroke="rgba(255,255,255,0.75)" strokeWidth={1.2} />
+              <Circle cx={282} cy={78} r={1.8} fill="rgba(255,255,255,0.7)" />
+              <Path d="M 268 63 A 18 18 0 0 0 268 93" fill="none" stroke="rgba(255,255,255,0.35)" strokeWidth={1.1} />
 
-            {/* Home dots (right side attacking left) */}
-            {[
-              { x: attackSide === "home" ? 0.86 : 0.92, y: 0.5 },
-              { x: attackSide === "home" ? 0.66 : 0.78, y: 0.24 },
-              { x: attackSide === "home" ? 0.66 : 0.78, y: 0.76 },
-              { x: attackSide === "home" ? 0.38 : 0.56, y: 0.34 },
-              { x: attackSide === "home" ? 0.22 : 0.44, y: 0.64 },
-            ].map((pt, i) => (
-              <View
-                key={`h_${i}`}
-                style={[
-                  styles.radarDot,
-                  {
-                    left: `${pt.x * 100}%`,
-                    top: `${pt.y * 100}%`,
-                    backgroundColor: homeClub.primaryColor,
-                    borderColor: "#F5C451",
-                  },
-                ]}
-              />
-            ))}
+              {/* Live Shot Map dots (Goals = Gold star circle, Shots = Cyan ring) */}
+              {shotPoints.map((sp, idx) => (
+                <Circle
+                  key={`sp_${idx}`}
+                  cx={8 + (sp.x / 100) * 304}
+                  cy={6 + (sp.y / 100) * 144}
+                  r={sp.isGoal ? 4.2 : 2.6}
+                  fill={sp.isGoal ? "#F5C451" : "rgba(56,189,248,0.35)"}
+                  stroke={sp.isGoal ? "#FFFFFF" : "#7DD3FC"}
+                  strokeWidth={sp.isGoal ? 1.4 : 0.9}
+                />
+              ))}
+            </Svg>
+
+            {/* 11 Away Players (left side attacking right) */}
+            {BASE_XI_COORDS.slice(0, Math.max(8, 11 - awayReds)).map((pt, i) => {
+              const push = i === 0 ? 0 : attackSide === "away" ? 0.24 : attackSide === "home" ? -0.06 : 0.06;
+              const sway = i === 0 ? 0 : (((minute + i * 3) % 5) - 2) * 0.015;
+              const x = Math.max(0.05, Math.min(0.91, pt.x + push + sway));
+              const y = Math.max(0.09, Math.min(0.89, pt.y + sway));
+              return (
+                <View
+                  key={`a_${i}`}
+                  style={[
+                    styles.playerToken,
+                    {
+                      left: `${x * 100}%`,
+                      top: `${y * 100}%`,
+                      backgroundColor: awayClub.primaryColor,
+                      borderColor: "#FFFFFF",
+                    },
+                  ]}
+                >
+                  <Text style={styles.tokenNum}>{pt.num}</Text>
+                </View>
+              );
+            })}
+
+            {/* 11 Home Players (right side attacking left) */}
+            {BASE_XI_COORDS.slice(0, Math.max(8, 11 - homeReds)).map((pt, i) => {
+              const push = i === 0 ? 0 : attackSide === "home" ? -0.24 : attackSide === "away" ? 0.06 : -0.06;
+              const sway = i === 0 ? 0 : (((minute + i * 5) % 5) - 2) * 0.015;
+              const x = Math.max(0.07, Math.min(0.93, 1 - pt.x + push + sway));
+              const y = Math.max(0.09, Math.min(0.89, pt.y - sway));
+              return (
+                <View
+                  key={`h_${i}`}
+                  style={[
+                    styles.playerToken,
+                    {
+                      left: `${x * 100}%`,
+                      top: `${y * 100}%`,
+                      backgroundColor: homeClub.primaryColor,
+                      borderColor: "#F5C451",
+                    },
+                  ]}
+                >
+                  <Text style={styles.tokenNum}>{pt.num}</Text>
+                </View>
+              );
+            })}
 
             {/* Animated Ball */}
-            <Animated.View
-              style={[
-                styles.radarBall,
-                { transform: ballPos.getTranslateTransform() },
-              ]}
-            >
+            <Animated.View style={[styles.radarBall, { transform: ballPos.getTranslateTransform() }]}>
               <Text style={styles.radarBallEmoji}>⚽</Text>
             </Animated.View>
 
-            {/* Goal Celebration Flash */}
+            {/* Cinematic Goal Celebration Overlay */}
             {goalBanner && (
-              <View style={styles.goalFlashOverlay}>
+              <LinearGradient
+                colors={["rgba(245,196,81,0.94)", "rgba(217,119,6,0.94)"]}
+                style={styles.goalFlashOverlay}
+              >
                 <Text style={styles.goalFlashText}>{goalBanner}</Text>
-              </View>
+              </LinearGradient>
             )}
-          </LinearGradient>
+          </View>
 
-          {/* Live Mentality Controls */}
-          {!finished && (
+          {/* Live Mentality & Sub Controls */}
+          {!finished ? (
             <View style={styles.controlsBox}>
-              <Text style={styles.ctrlTitle}>🎯 تكتيكك المباشر أثناء المباراة:</Text>
               <View style={styles.mentalityRow}>
                 {MENTALITIES.map((m) => {
                   const active = mentality === m.id;
@@ -552,10 +814,7 @@ export default function LiveMatchModal({
                           ...prev,
                         ]);
                       }}
-                      style={[
-                        styles.mentBtn,
-                        active && { backgroundColor: m.color, borderColor: m.color },
-                      ]}
+                      style={[styles.mentBtn, active && { backgroundColor: m.color, borderColor: m.color }]}
                     >
                       <Text style={[styles.mentText, active && { color: "#090B10" }]}>
                         {m.emoji} {m.label}
@@ -566,10 +825,7 @@ export default function LiveMatchModal({
               </View>
 
               <View style={styles.speedRow}>
-                <TouchableOpacity
-                  onPress={() => setSpeed(speed === 0 ? 1 : 0)}
-                  style={styles.speedBtn}
-                >
+                <TouchableOpacity onPress={() => setSpeed(speed === 0 ? 1 : 0)} style={styles.speedBtn}>
                   <Text style={styles.speedText}>{speed === 0 ? "▶️ استئناف" : "⏸ إيقاف"}</Text>
                 </TouchableOpacity>
                 <TouchableOpacity
@@ -577,7 +833,7 @@ export default function LiveMatchModal({
                   style={[styles.speedBtn, speed === 2 && styles.speedBtnActive]}
                 >
                   <Text style={[styles.speedText, speed === 2 && { color: "#090B10" }]}>
-                    ⏩ سرعة {speed === 2 ? "2x" : "1x"}
+                    ⏩ {speed === 2 ? "2x" : "1x"}
                   </Text>
                 </TouchableOpacity>
                 <TouchableOpacity
@@ -597,37 +853,91 @@ export default function LiveMatchModal({
                   <Text style={styles.subTitle}>اختر بديلاً لتنشيط الفريق:</Text>
                   <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ gap: 6 }}>
                     {benchCandidates.map((pl) => (
-                      <TouchableOpacity
-                        key={pl.id}
-                        onPress={() => handleMakeSub(pl)}
-                        style={styles.subChip}
-                      >
+                      <TouchableOpacity key={pl.id} onPress={() => handleMakeSub(pl)} style={styles.subChip}>
                         <Text style={styles.subChipName}>{pl.name}</Text>
-                        <Text style={styles.subChipMeta}>{pl.position} · {pl.ovr}</Text>
+                        <Text style={styles.subChipMeta}>
+                          {getExactRole(pl)} · {pl.ovr}
+                        </Text>
                       </TouchableOpacity>
                     ))}
                   </ScrollView>
                 </View>
               )}
             </View>
+          ) : (
+            /* Post-Match Switcher: Events vs 1-10 Player Ratings */
+            <View style={styles.postTabs}>
+              <TouchableOpacity
+                onPress={() => setPostTab("ratings")}
+                style={[styles.postTabBtn, postTab === "ratings" && styles.postTabActive]}
+              >
+                <Text style={[styles.postTabTxt, postTab === "ratings" && styles.postTabTxtActive]}>
+                  ⭐ تقييمات الفريق (1-10)
+                </Text>
+              </TouchableOpacity>
+              <TouchableOpacity
+                onPress={() => setPostTab("events")}
+                style={[styles.postTabBtn, postTab === "events" && styles.postTabActive]}
+              >
+                <Text style={[styles.postTabTxt, postTab === "events" && styles.postTabTxtActive]}>
+                  📝 أحداث المباراة ({events.length})
+                </Text>
+              </TouchableOpacity>
+            </View>
           )}
 
-          {/* Live Commentary Feed */}
-          <ScrollView style={styles.feed} contentContainerStyle={{ gap: 6, paddingBottom: 8 }}>
-            {events.map((ev, idx) => (
-              <View
-                key={`${ev.minute}_${idx}`}
-                style={[
-                  styles.evRow,
-                  ev.type === "goal" && styles.evGoal,
-                  ev.type === "sub" && styles.evSub,
-                ]}
-              >
-                <Text style={styles.evText}>{ev.text}</Text>
-                <Text style={styles.evMin}>{ev.minute}'</Text>
-              </View>
-            ))}
-          </ScrollView>
+          {/* Commentary Feed OR Post-Match 1-10 Ratings */}
+          {finished && postTab === "ratings" ? (
+            <ScrollView style={styles.feed} contentContainerStyle={{ gap: 5, paddingBottom: 8 }}>
+              {playerRatings.map((item, idx) => {
+                const isMotm = idx === 0;
+                const badgeBg =
+                  item.rating >= 8.5
+                    ? "#F5C451"
+                    : item.rating >= 7.5
+                    ? "#34D399"
+                    : item.rating >= 6.5
+                    ? "#38BDF8"
+                    : "#94A3B8";
+                return (
+                  <View key={item.player.id} style={[styles.ratingRow, isMotm && styles.ratingRowMotm]}>
+                    <View style={[styles.ratingBadge, { backgroundColor: badgeBg }]}>
+                      <Text style={styles.ratingBadgeTxt}>{item.rating.toFixed(1)}</Text>
+                    </View>
+                    <View style={{ flex: 1, alignItems: "flex-end", marginHorizontal: 8 }}>
+                      <Text style={styles.ratingName}>
+                        {isMotm ? "👑 " : ""}
+                        {item.player.name}
+                        {item.goals > 0 ? ` ${"⚽".repeat(item.goals)}` : ""}
+                        {item.card === "red" ? " 🟥" : item.card === "yellow" ? " 🟨" : ""}
+                      </Text>
+                      <Text style={styles.ratingMeta}>
+                        {getExactRole(item.player)} · OVR {item.player.ovr}
+                        {item.isSub ? " · 🔄 بديل" : ""}
+                        {isMotm ? " · رجل المباراة" : ""}
+                      </Text>
+                    </View>
+                  </View>
+                );
+              })}
+            </ScrollView>
+          ) : (
+            <ScrollView style={styles.feed} contentContainerStyle={{ gap: 5, paddingBottom: 8 }}>
+              {events.map((ev, idx) => (
+                <View
+                  key={`${ev.minute}_${idx}`}
+                  style={[
+                    styles.evRow,
+                    ev.type === "goal" && styles.evGoal,
+                    ev.type === "sub" && styles.evSub,
+                  ]}
+                >
+                  <Text style={styles.evText}>{ev.text}</Text>
+                  <Text style={styles.evMin}>{ev.minute}'</Text>
+                </View>
+              ))}
+            </ScrollView>
+          )}
 
           {/* Footer Action */}
           {finished ? (
@@ -640,17 +950,19 @@ export default function LiveMatchModal({
                   goals,
                   penaltiesWinnerId,
                   homePossession: homePoss,
-                  homeShots: Math.max(homeShots, homeGoals + 2),
-                  awayShots: Math.max(awayShots, awayGoals + 2),
+                  homeShots,
+                  awayShots,
                 })
               }
-              style={styles.doneBtn}
+              activeOpacity={0.9}
             >
-              <Text style={styles.doneBtnText}>✅ اعتماد النتيجة والعودة للمكتب</Text>
+              <LinearGradient colors={["#34D399", "#059669"]} style={styles.finishBtn}>
+                <Text style={styles.finishText}>✅ اعتماد النتيجة ومتابعة الموسم</Text>
+              </LinearGradient>
             </TouchableOpacity>
           ) : (
             <TouchableOpacity onPress={onCancel} style={styles.cancelBtn}>
-              <Text style={styles.cancelText}>إلغاء والعودة (بدون حفظ)</Text>
+              <Text style={styles.cancelText}>العودة (إلغاء البث المباشر)</Text>
             </TouchableOpacity>
           )}
         </LinearGradient>
@@ -662,225 +974,229 @@ export default function LiveMatchModal({
 const styles = StyleSheet.create({
   overlay: {
     flex: 1,
-    backgroundColor: "rgba(0,0,0,0.86)",
+    backgroundColor: "rgba(3,6,14,0.9)",
     justifyContent: "center",
-    padding: 12,
+    padding: 10,
   },
   sheet: {
-    borderRadius: 20,
-    padding: 14,
+    borderRadius: 22,
     borderWidth: 1.5,
-    borderColor: "rgba(52,211,153,0.45)",
-    maxHeight: "92%",
-    gap: 10,
+    borderColor: "rgba(245,196,81,0.42)",
+    padding: 12,
+    gap: 8,
+    maxHeight: "94%",
   },
-  topBar: { flexDirection: "row", alignItems: "center", justifyContent: "space-between" },
+  topBar: {
+    flexDirection: "row",
+    justifyContent: "space-between",
+    alignItems: "center",
+    gap: 8,
+  },
   livePill: {
-    backgroundColor: "rgba(239,68,68,0.22)",
+    backgroundColor: "rgba(244,63,94,0.22)",
     borderWidth: 1,
-    borderColor: "#F87171",
+    borderColor: "rgba(244,63,94,0.65)",
     borderRadius: 999,
     paddingHorizontal: 10,
-    paddingVertical: 4,
+    paddingVertical: 3,
   },
-  livePillText: { color: "#FCA5A5", fontWeight: "900", fontSize: 11 },
-  compTitle: { color: "#FDE68A", fontWeight: "900", fontSize: 13 },
+  livePillText: { color: "#FDA4AF", fontWeight: "900", fontSize: 11 },
+  compTitle: { color: "#FDE68A", fontWeight: "900", fontSize: 12.5, flex: 1, textAlign: "right" },
   scoreboard: {
     flexDirection: "row",
     alignItems: "center",
     justifyContent: "space-between",
-    backgroundColor: "rgba(15,23,42,0.92)",
+    backgroundColor: "rgba(15,23,42,0.85)",
     borderRadius: 16,
-    padding: 12,
+    paddingVertical: 8,
+    paddingHorizontal: 10,
     borderWidth: 1,
-    borderColor: "rgba(245,196,81,0.3)",
+    borderColor: "rgba(255,255,255,0.08)",
   },
-  teamCol: { alignItems: "center", width: "33%", gap: 4 },
-  teamName: { color: "#FFFFFF", fontWeight: "900", fontSize: 11.5, textAlign: "center" },
-  scoreCenter: { alignItems: "center", width: "34%" },
-  bigScore: { color: "#F5C451", fontWeight: "900", fontSize: 30 },
-  minSub: { color: "#34D399", fontWeight: "800", fontSize: 10.5, marginTop: 2 },
-  statsBar: {
-    flexDirection: "row",
-    justifyContent: "space-around",
-    backgroundColor: "rgba(30,41,59,0.65)",
-    borderRadius: 10,
+  teamCol: { alignItems: "center", flex: 1, gap: 3 },
+  teamName: { color: "#F8FAFC", fontWeight: "900", fontSize: 11.5, textAlign: "center" },
+  scoreCenter: { alignItems: "center", minWidth: 88 },
+  bigScore: { color: "#F5C451", fontWeight: "900", fontSize: 28 },
+  minSub: { color: "#94A3B8", fontWeight: "800", fontSize: 10.5 },
+  analyticsCard: {
+    backgroundColor: "rgba(15,23,42,0.75)",
+    borderRadius: 12,
+    paddingHorizontal: 10,
     paddingVertical: 6,
-  },
-  statTxt: { color: "#CBD5E1", fontWeight: "800", fontSize: 11 },
-  controlsBox: {
-    backgroundColor: "rgba(15,23,42,0.9)",
-    borderRadius: 14,
-    padding: 10,
+    gap: 5,
     borderWidth: 1,
-    borderColor: "rgba(255,255,255,0.1)",
-    gap: 8,
+    borderColor: "rgba(255,255,255,0.06)",
   },
-  ctrlTitle: { color: "#FDE68A", fontWeight: "900", fontSize: 11.5, textAlign: "right" },
+  statLine: { flexDirection: "row", alignItems: "center", gap: 8 },
+  statNumL: { color: "#E2E8F0", fontSize: 10, fontWeight: "900", width: 58, textAlign: "left" },
+  statNumR: { color: "#E2E8F0", fontSize: 10, fontWeight: "900", width: 58, textAlign: "right" },
+  barWrap: { flex: 1, gap: 2 },
+  barLbl: { color: "#94A3B8", fontSize: 9, fontWeight: "800", textAlign: "center" },
+  barTrack: {
+    height: 6,
+    borderRadius: 999,
+    overflow: "hidden",
+    flexDirection: "row",
+    backgroundColor: "rgba(30,41,59,0.9)",
+  },
+  barAway: { height: "100%" },
+  barHome: { height: "100%" },
+  pitchFrame: {
+    height: 146,
+    borderRadius: 14,
+    overflow: "hidden",
+    borderWidth: 1.5,
+    borderColor: "rgba(255,255,255,0.22)",
+    position: "relative",
+  },
+  playerToken: {
+    position: "absolute",
+    width: 15,
+    height: 15,
+    borderRadius: 8,
+    borderWidth: 1.3,
+    marginLeft: -7.5,
+    marginTop: -7.5,
+    alignItems: "center",
+    justifyContent: "center",
+  },
+  tokenNum: { color: "#FFFFFF", fontSize: 7.5, fontWeight: "900" },
+  radarBall: {
+    position: "absolute",
+    width: 16,
+    height: 16,
+    alignItems: "center",
+    justifyContent: "center",
+  },
+  radarBallEmoji: { fontSize: 12.5 },
+  goalFlashOverlay: {
+    position: "absolute",
+    left: 16,
+    right: 16,
+    top: "35%",
+    borderRadius: 12,
+    paddingVertical: 8,
+    paddingHorizontal: 12,
+    alignItems: "center",
+    borderWidth: 1.5,
+    borderColor: "#FFFFFF",
+  },
+  goalFlashText: { color: "#090B10", fontWeight: "900", fontSize: 13.5, textAlign: "center" },
+  controlsBox: { gap: 6 },
   mentalityRow: { flexDirection: "row-reverse", gap: 5 },
   mentBtn: {
     flex: 1,
-    paddingVertical: 7,
+    paddingVertical: 6,
     borderRadius: 9,
-    borderWidth: 1,
-    borderColor: "rgba(255,255,255,0.14)",
-    backgroundColor: "rgba(30,41,59,0.8)",
     alignItems: "center",
+    backgroundColor: "rgba(15,23,42,0.85)",
+    borderWidth: 1,
+    borderColor: "rgba(255,255,255,0.12)",
   },
   mentText: { color: "#E2E8F0", fontWeight: "900", fontSize: 10 },
-  speedRow: { flexDirection: "row-reverse", gap: 6 },
+  speedRow: { flexDirection: "row-reverse", gap: 5 },
   speedBtn: {
     flex: 1,
+    paddingVertical: 7,
+    borderRadius: 9,
+    alignItems: "center",
     backgroundColor: "rgba(30,41,59,0.9)",
     borderWidth: 1,
-    borderColor: "rgba(148,163,184,0.3)",
-    borderRadius: 9,
-    paddingVertical: 7,
-    alignItems: "center",
+    borderColor: "rgba(255,255,255,0.12)",
   },
   speedBtnActive: { backgroundColor: "#F5C451", borderColor: "#F5C451" },
-  speedText: { color: "#E2E8F0", fontWeight: "900", fontSize: 10.5 },
+  speedText: { color: "#F1F5F9", fontWeight: "900", fontSize: 10 },
   skipBtn: {
-    backgroundColor: "rgba(56,189,248,0.2)",
+    paddingVertical: 7,
+    paddingHorizontal: 10,
+    borderRadius: 9,
+    alignItems: "center",
+    backgroundColor: "rgba(244,63,94,0.22)",
     borderWidth: 1,
-    borderColor: "#38BDF8",
+    borderColor: "rgba(244,63,94,0.55)",
+  },
+  skipText: { color: "#FDA4AF", fontWeight: "900", fontSize: 10 },
+  subDrawer: {
+    backgroundColor: "rgba(15,23,42,0.92)",
+    borderRadius: 12,
+    padding: 8,
+    gap: 5,
+    borderWidth: 1,
+    borderColor: "rgba(56,189,248,0.4)",
+  },
+  subTitle: { color: "#7DD3FC", fontWeight: "900", fontSize: 10.5, textAlign: "right" },
+  subChip: {
+    backgroundColor: "rgba(30,41,59,0.95)",
     borderRadius: 9,
     paddingHorizontal: 10,
-    paddingVertical: 7,
-    alignItems: "center",
-  },
-  skipText: { color: "#7DD3FC", fontWeight: "900", fontSize: 10.5 },
-  subDrawer: {
-    backgroundColor: "rgba(6,78,59,0.35)",
-    borderRadius: 10,
-    padding: 8,
-    gap: 6,
-  },
-  subTitle: { color: "#A7F3D0", fontWeight: "800", fontSize: 10.5, textAlign: "right" },
-  subChip: {
-    backgroundColor: "rgba(15,23,42,0.95)",
-    borderWidth: 1,
-    borderColor: "#34D399",
-    borderRadius: 10,
-    paddingHorizontal: 10,
     paddingVertical: 6,
+    borderWidth: 1,
+    borderColor: "rgba(52,211,153,0.45)",
     alignItems: "center",
   },
-  subChipName: { color: "#FFFFFF", fontWeight: "900", fontSize: 11 },
+  subChipName: { color: "#FFFFFF", fontWeight: "900", fontSize: 10.5 },
   subChipMeta: { color: "#34D399", fontWeight: "800", fontSize: 9.5 },
-  feed: { maxHeight: 190 },
+  postTabs: { flexDirection: "row", gap: 6 },
+  postTabBtn: {
+    flex: 1,
+    paddingVertical: 8,
+    borderRadius: 10,
+    alignItems: "center",
+    backgroundColor: "rgba(15,23,42,0.85)",
+    borderWidth: 1,
+    borderColor: "rgba(255,255,255,0.1)",
+  },
+  postTabActive: { backgroundColor: "#F5C451", borderColor: "#F5C451" },
+  postTabTxt: { color: "#CBD5E1", fontWeight: "900", fontSize: 11 },
+  postTabTxtActive: { color: "#090B10" },
+  feed: { maxHeight: 155 },
   evRow: {
     flexDirection: "row",
     alignItems: "center",
     justifyContent: "flex-end",
     gap: 8,
-    backgroundColor: "rgba(15,23,42,0.85)",
+    backgroundColor: "rgba(15,23,42,0.7)",
     borderRadius: 10,
     paddingHorizontal: 10,
-    paddingVertical: 7,
-    borderWidth: 1,
-    borderColor: "rgba(255,255,255,0.06)",
+    paddingVertical: 6,
   },
   evGoal: {
     backgroundColor: "rgba(245,196,81,0.16)",
+    borderWidth: 1,
     borderColor: "rgba(245,196,81,0.5)",
   },
   evSub: {
-    backgroundColor: "rgba(52,211,153,0.14)",
-    borderColor: "rgba(52,211,153,0.45)",
+    backgroundColor: "rgba(56,189,248,0.14)",
+    borderWidth: 1,
+    borderColor: "rgba(56,189,248,0.4)",
   },
-  evText: { flex: 1, color: "#F8FAFC", fontWeight: "800", fontSize: 11.5, textAlign: "right" },
-  evMin: { color: "#F5C451", fontWeight: "900", fontSize: 11, width: 28, textAlign: "center" },
-  doneBtn: {
-    backgroundColor: "#34D399",
-    borderRadius: 13,
-    paddingVertical: 12,
+  evText: { color: "#F1F5F9", fontSize: 11, fontWeight: "700", flex: 1, textAlign: "right" },
+  evMin: { color: "#F5C451", fontSize: 10.5, fontWeight: "900", width: 28, textAlign: "center" },
+  ratingRow: {
+    flexDirection: "row",
     alignItems: "center",
-  },
-  doneBtnText: { color: "#052E16", fontWeight: "900", fontSize: 13.5 },
-  cancelBtn: {
-    backgroundColor: "rgba(30,41,59,0.85)",
-    borderRadius: 11,
-    paddingVertical: 9,
-    alignItems: "center",
-  },
-  cancelText: { color: "#94A3B8", fontWeight: "800", fontSize: 11.5 },
-  radarPitch: {
-    height: 106,
-    borderRadius: 14,
-    borderWidth: 1.5,
-    borderColor: "rgba(255,255,255,0.28)",
-    overflow: "hidden",
-    position: "relative",
-  },
-  radarCenterLine: {
-    position: "absolute",
-    top: 0,
-    bottom: 0,
-    left: "50%",
-    width: 1.2,
-    backgroundColor: "rgba(255,255,255,0.28)",
-  },
-  radarCenterCircle: {
-    position: "absolute",
-    top: "50%",
-    left: "50%",
-    width: 34,
-    height: 34,
-    marginLeft: -17,
-    marginTop: -17,
-    borderRadius: 17,
-    borderWidth: 1.2,
-    borderColor: "rgba(255,255,255,0.28)",
-  },
-  radarBoxLeft: {
-    position: "absolute",
-    left: 0,
-    top: "22%",
-    height: "56%",
-    width: 26,
-    borderWidth: 1.2,
-    borderLeftWidth: 0,
-    borderColor: "rgba(255,255,255,0.28)",
-  },
-  radarBoxRight: {
-    position: "absolute",
-    right: 0,
-    top: "22%",
-    height: "56%",
-    width: 26,
-    borderWidth: 1.2,
-    borderRightWidth: 0,
-    borderColor: "rgba(255,255,255,0.28)",
-  },
-  radarDot: {
-    position: "absolute",
-    width: 11,
-    height: 11,
-    marginLeft: -5.5,
-    marginTop: -5.5,
-    borderRadius: 6,
-    borderWidth: 1.4,
-  },
-  radarBall: {
-    position: "absolute",
-    width: 15,
-    height: 15,
-    alignItems: "center",
-    justifyContent: "center",
-  },
-  radarBallEmoji: { fontSize: 12 },
-  goalFlashOverlay: {
-    ...StyleSheet.absoluteFillObject,
-    backgroundColor: "rgba(245,196,81,0.88)",
-    alignItems: "center",
-    justifyContent: "center",
+    backgroundColor: "rgba(15,23,42,0.78)",
+    borderRadius: 10,
     paddingHorizontal: 10,
+    paddingVertical: 6,
+    borderWidth: 1,
+    borderColor: "rgba(255,255,255,0.06)",
   },
-  goalFlashText: {
-    color: "#090B10",
-    fontWeight: "900",
-    fontSize: 16,
-    textAlign: "center",
+  ratingRowMotm: {
+    backgroundColor: "rgba(245,196,81,0.14)",
+    borderColor: "rgba(245,196,81,0.55)",
   },
+  ratingBadge: {
+    width: 38,
+    paddingVertical: 4,
+    borderRadius: 8,
+    alignItems: "center",
+  },
+  ratingBadgeTxt: { color: "#090B10", fontWeight: "900", fontSize: 11.5 },
+  ratingName: { color: "#F8FAFC", fontWeight: "900", fontSize: 11.5 },
+  ratingMeta: { color: "#94A3B8", fontWeight: "700", fontSize: 9.5 },
+  finishBtn: { borderRadius: 14, paddingVertical: 12, alignItems: "center" },
+  finishText: { color: "#090B10", fontWeight: "900", fontSize: 14 },
+  cancelBtn: { alignItems: "center", paddingVertical: 8 },
+  cancelText: { color: "#94A3B8", fontWeight: "800", fontSize: 11.5 },
 });
