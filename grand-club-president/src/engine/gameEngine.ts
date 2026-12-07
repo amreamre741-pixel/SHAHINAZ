@@ -327,11 +327,120 @@ function generateKnockoutFixtures(
   }));
 }
 
+function deterministicHash(str: string): number {
+  let h = 2166136261;
+  for (let i = 0; i < str.length; i++) {
+    h ^= str.charCodeAt(i);
+    h = Math.imul(h, 16777619);
+  }
+  return Math.abs(h);
+}
+
+/**
+ * Deterministically ages a foreign club's roster to `season`, retiring old 2026 stars
+ * and replacing them with consistent world-class regens so UCL, CWC, Ballon d'Or,
+ * World Cup, and the Global Transfer Market ALWAYS share the exact same live players.
+ */
+export function ageForeignClubForSeason(club: Club, season: number): Club {
+  const yearsPassed = Math.max(0, (season || 2026) - 2026);
+  if (yearsPassed <= 0) return club;
+
+  const used = new Set<string>();
+  const nextPlayers: Player[] = club.players.map((pl, idx) => {
+    const maxAge = pl.position === "GK" ? 41 : 38;
+    const rawAge = pl.age + yearsPassed;
+    if (rawAge <= maxAge) {
+      const adjOvr =
+        rawAge >= 34
+          ? Math.max(66, pl.ovr - (rawAge - 33) * 2)
+          : rawAge <= 24
+          ? Math.min(93, pl.ovr + Math.min(5, yearsPassed))
+          : pl.ovr;
+      const adjVal = Math.max(
+        1.5,
+        Math.round(pl.valueM * (rawAge >= 34 ? Math.max(0.25, 1 - (rawAge - 33) * 0.16) : 1) * 10) / 10
+      );
+      used.add(pl.name);
+      return {
+        ...pl,
+        id: pl.id.startsWith("fag_") ? pl.id : `fag_${season}_${club.id}_${idx}`,
+        age: rawAge,
+        ovr: adjOvr,
+        valueM: adjVal,
+      };
+    }
+
+    // Player retired -> generate deterministic replacement for this club & era
+    const careerSpan = pl.position === "GK" ? 19 : 16;
+    const overflow = rawAge - maxAge;
+    const gen = Math.floor((overflow - 1) / careerSpan) + 1;
+    const regenAge = 19 + ((overflow - 1) % careerSpan);
+    const seedKey = `${club.id}_${pl.id}_gen${gen}`;
+    const h = deterministicHash(seedKey);
+
+    let name = pl.name;
+    let nationality = pl.nationality;
+    for (let attempt = 0; attempt < 20; attempt++) {
+      const ah = deterministicHash(`${seedKey}_${attempt}`);
+      const reg = SCOUT_REGIONS[ah % SCOUT_REGIONS.length];
+      const fn = reg.firstNames[Math.floor(ah / 13) % reg.firstNames.length];
+      const ln = reg.lastNames[Math.floor(ah / 31) % reg.lastNames.length];
+      const cand = `${fn} ${ln}`;
+      if (!used.has(cand)) {
+        name = cand;
+        nationality = reg.nationalityAr;
+        used.add(cand);
+        break;
+      }
+    }
+
+    // Preserve star slot quality scaled by club reputation & age curve
+    const starTier = Math.max(
+      70,
+      Math.min(92, Math.round(pl.ovr * 0.65 + club.reputation * 0.35 + ((h % 5) - 2)))
+    );
+    const ageFactor =
+      regenAge <= 21 ? -4 + (regenAge - 19) : regenAge >= 33 ? -(regenAge - 32) * 2 : 0;
+    const ovr = Math.max(68, Math.min(93, starTier + ageFactor));
+    const potential = Math.max(ovr, Math.min(94, starTier + (h % 3)));
+    const valueM = Math.max(
+      2,
+      Math.round(((ovr - 62) * 2.3 + Math.max(0, 28 - regenAge) * 1.4) * 10) / 10
+    );
+    const wageK = Math.max(20, Math.round(valueM * 2.5));
+
+    return {
+      ...pl,
+      id: `fag_${season}_${club.id}_${idx}_g${gen}`,
+      name,
+      nationality,
+      role: getExactRole(pl),
+      age: regenAge,
+      ovr,
+      potential,
+      valueM,
+      wageK,
+      goals: 0,
+      assists: 0,
+      fitness: 98,
+      injuredDays: 0,
+      contractYears: 3,
+      onLoanTo: undefined,
+    };
+  });
+
+  return {
+    ...club,
+    players: nextPlayers,
+  };
+}
+
 function buildSeasonCompetitions(
   leagueId: LeagueId,
   domesticClubs: Club[],
   prevTableIds?: string[],
-  prevCupWinnerId?: string | null
+  prevCupWinnerId?: string | null,
+  season = 2026
 ) {
   const meta = getLeagueMeta(leagueId);
   const orderedDomestic =
@@ -344,14 +453,16 @@ function buildSeasonCompetitions(
   const domesticUclIds = orderedDomestic.slice(0, 4).map((c) => c.id);
   const domesticUelIds = orderedDomestic.slice(4, 6).map((c) => c.id);
 
-  // Pull top clubs from the other 4 European leagues (3 each for UCL = 12 + 4 domestic = 16!)
-  const europeClubs: Club[] = [...createWorldCupGuestClubs()];
+  // Pull top clubs from the other 4 European leagues (aged deterministically to `season`!)
+  const europeClubs: Club[] = createWorldCupGuestClubs().map((c) => ageForeignClubForSeason(c, season));
   const foreignUclIds: string[] = [];
   const foreignUelIds: string[] = [];
 
   for (const lg of LEAGUES) {
     if (lg.id === leagueId) continue;
-    const fClubs = createClubsForLeague(lg.id).sort((a, b) => b.reputation - a.reputation);
+    const fClubs = createClubsForLeague(lg.id)
+      .map((c) => ageForeignClubForSeason(c, season))
+      .sort((a, b) => b.reputation - a.reputation);
     const top3 = fClubs.slice(0, 3);
     const next2 = fClubs.slice(3, 5);
     europeClubs.push(...top3, ...next2);
@@ -1806,11 +1917,12 @@ export function advanceCareerDays(
           (c.id === state.cwcWinnerId ? 14 : 0) +
           (c.id === state.cupWinnerId ? 7 : 0);
         for (const pl of c.players) {
+          if (pl.onLoanTo) continue;
           if (pl.position === "GK" && pl.ovr < 88) continue;
           const estGoals = isForeign
-            ? Math.round(pl.goals * 2.2 + Math.max(0, pl.ovr - 76) * (pl.position === "FWD" ? 1.55 : pl.position === "MID" ? 0.75 : 0.2))
+            ? Math.round(pl.goals * 1.6 + Math.max(0, pl.ovr - 78) * (pl.position === "FWD" ? 1.15 : pl.position === "MID" ? 0.55 : 0.15))
             : pl.goals;
-          const estAssists = isForeign ? Math.round(pl.assists * 2 + (pl.position === "MID" ? 8 : 5)) : pl.assists;
+          const estAssists = isForeign ? Math.round(pl.assists * 1.6 + (pl.position === "MID" ? 6 : 4)) : pl.assists;
           const sc = estGoals * 2.7 + estAssists * 1.3 + pl.ovr * 1.35 + trophyBonus;
           if (!bestPlayer || sc > bestPlayer.score) {
             bestPlayer = { pl, clubName: c.nameAr, score: sc, displayGoals: estGoals };
@@ -2058,10 +2170,17 @@ export function negotiateGlobalPlayer(
     };
     club.players.unshift(signed);
     state.fanHappiness = clampFans((state.fanHappiness ?? 78) + (player.ovr >= 86 ? 6 : 2));
-    // Remove from domestic rival if in same league
+    // Remove from domestic rival or European/CWC club so player isn't duplicated
     for (const c of state.clubs) {
       if (c.id !== club.id) {
         c.players = c.players.filter((p) => p.name !== player.name);
+      }
+    }
+    if (Array.isArray(state.europeClubs)) {
+      for (const ec of state.europeClubs) {
+        if (ec.id !== club.id) {
+          ec.players = ec.players.filter((p) => p.name !== player.name);
+        }
       }
     }
     state.news.unshift({
@@ -2484,7 +2603,8 @@ export function startNextSeason(prev: CareerState): CareerState {
     state.leagueId || "la_liga",
     state.clubs,
     prevTableIds,
-    prevCupWinner
+    prevCupWinner,
+    state.season
   );
 
   state.europeClubs = europeClubs;
@@ -3048,6 +3168,15 @@ export function acceptJobOffer(prev: CareerState): { state: CareerState; message
   const fresh = createNewCareer(offer.leagueId, offer.clubId, prev.presidentName);
   // Carry over president's legacy, trophies, and history!
   fresh.season = prev.season;
+  if (prev.season > 2026) {
+    fresh.clubs = fresh.clubs.map((c) => ageForeignClubForSeason(c, prev.season));
+    fresh.europeClubs = (fresh.europeClubs || []).map((c) => ageForeignClubForSeason(c, prev.season));
+    const agedUserClub = fresh.clubs.find((c) => c.id === fresh.userClubId);
+    if (agedUserClub) {
+      assignInitialContracts(agedUserClub.players);
+      fresh.startingXIIds = autoPickStartingXI(agedUserClub, fresh.tactics.formation);
+    }
+  }
   fresh.trophiesLeague = prev.trophiesLeague;
   fresh.trophiesCup = prev.trophiesCup;
   fresh.trophiesUcl = prev.trophiesUcl;
@@ -3273,6 +3402,22 @@ export async function loadCareerFromStorage(): Promise<CareerState | null> {
         if (uClub) {
           assignInitialContracts(uClub.players);
           parsed.startingXIIds = autoPickStartingXI(uClub, parsed.tactics.formation);
+        }
+      }
+
+      // Auto-heal un-aged 2026 foreign clubs in saves past season 2026
+      if (
+        (parsed.season || 2026) > 2026 &&
+        Array.isArray(parsed.europeClubs) &&
+        parsed.europeClubs.length > 0
+      ) {
+        const needsEuropeAge = parsed.europeClubs.some(
+          (ec) => ec.players.length > 0 && !ec.players[0].id.startsWith("fag_")
+        );
+        if (needsEuropeAge) {
+          parsed.europeClubs = parsed.europeClubs.map((ec) =>
+            ageForeignClubForSeason(ec, parsed.season)
+          );
         }
       }
 

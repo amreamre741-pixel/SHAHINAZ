@@ -4,7 +4,7 @@ import PlayerAvatar from "../components/PlayerAvatar";
 import PlayerCardModal from "../components/PlayerCardModal";
 import PlayerCompareModal from "../components/PlayerCompareModal";
 import { getAllWorldClubsSnapshot, LEAGUES } from "../data/leagues";
-import { formatMoneyM } from "../engine/gameEngine";
+import { ageForeignClubForSeason, formatMoneyM } from "../engine/gameEngine";
 import { getExactRole, ROLE_COLORS } from "../utils/playerRoles";
 import type { CareerState, Club, LeagueId, Player, PlayerRole } from "../types/game";
 
@@ -73,13 +73,18 @@ export default function TransfersScreen({
 
   const worldPlayers = useMemo(() => {
     const snap = getAllWorldClubsSnapshot();
-    const yearsPassed = Math.max(0, (career.season || 2026) - 2026);
+    const leagueByClubId = new Map<string, { leagueId: LeagueId; flag: string }>();
+    for (const item of snap) {
+      leagueByClubId.set(item.club.id, { leagueId: item.league.id, flag: item.league.flag });
+    }
     const currentLeagueMeta = LEAGUES.find((l) => l.id === career.leagueId) || LEAGUES[0];
     const list: { player: Player; club: Club; clubName: string; flag: string; leagueId: LeagueId }[] = [];
+    const seenClubIds = new Set<string>([club.id]);
 
-    // 1. Use LIVE domestic clubs from career.clubs (reflects AI transfers, regens, retirements!)
+    // 1. Live domestic clubs from career.clubs (reflects AI transfers, regens, retirements!)
     for (const liveClub of career.clubs) {
       if (liveClub.id === club.id) continue;
+      seenClubIds.add(liveClub.id);
       for (const pl of liveClub.players) {
         if (pl.ovr >= 70 && !pl.onLoanTo) {
           list.push({
@@ -93,24 +98,37 @@ export default function TransfersScreen({
       }
     }
 
-    // 2. Other 4 leagues: adjust player ages by yearsPassed and exclude retired legends
-    for (const item of snap) {
-      if (item.league.id === career.leagueId || item.club.id === club.id) continue;
-      for (const pl of item.club.players) {
-        const adjAge = pl.age + yearsPassed;
-        const maxAge = pl.position === "GK" ? 42 : 39;
-        if (adjAge > maxAge) continue;
-        const adjOvr =
-          adjAge >= 34
-            ? Math.max(66, pl.ovr - (adjAge - 33) * 2)
-            : adjAge <= 24 && yearsPassed > 0
-            ? Math.min(93, pl.ovr + Math.min(5, yearsPassed))
-            : pl.ovr;
-        if (adjOvr >= 70) {
+    // 2. Live European & CWC clubs from career.europeClubs (guarantees EVERY Ballon d'Or / UCL star is searchable & buyable!)
+    for (const ec of career.europeClubs || []) {
+      if (seenClubIds.has(ec.id)) continue;
+      seenClubIds.add(ec.id);
+      const info = leagueByClubId.get(ec.id);
+      const flag = info?.flag || "🌍";
+      const lgId = info?.leagueId || career.leagueId;
+      for (const pl of ec.players) {
+        if (pl.ovr >= 70 && !pl.onLoanTo) {
           list.push({
-            player: { ...pl, age: adjAge, ovr: adjOvr },
-            club: item.club,
-            clubName: item.club.nameAr,
+            player: pl,
+            club: ec,
+            clubName: ec.nameAr,
+            flag,
+            leagueId: lgId,
+          });
+        }
+      }
+    }
+
+    // 3. Remaining clubs from the other 4 leagues: deterministically aged & regenerated for career.season
+    for (const item of snap) {
+      if (item.league.id === career.leagueId || seenClubIds.has(item.club.id)) continue;
+      seenClubIds.add(item.club.id);
+      const agedClub = ageForeignClubForSeason(item.club, career.season || 2026);
+      for (const pl of agedClub.players) {
+        if (pl.ovr >= 70 && !pl.onLoanTo) {
+          list.push({
+            player: pl,
+            club: agedClub,
+            clubName: agedClub.nameAr,
             flag: item.league.flag,
             leagueId: item.league.id,
           });
@@ -118,7 +136,7 @@ export default function TransfersScreen({
       }
     }
     return list;
-  }, [club.id, career.leagueId, career.clubs, career.season]);
+  }, [club.id, career.leagueId, career.clubs, career.europeClubs, career.season]);
 
   const normQ = useMemo(() => normalizeText(query), [query]);
 
