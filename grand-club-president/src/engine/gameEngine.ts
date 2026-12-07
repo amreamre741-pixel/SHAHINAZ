@@ -464,11 +464,13 @@ function buildSeasonCompetitions(
     const fClubs = createClubsForLeague(lg.id)
       .map((c) => ageForeignClubForSeason(c, season))
       .sort((a, b) => b.reputation - a.reputation);
-    const top3 = fClubs.slice(0, 3);
-    const next2 = fClubs.slice(3, 5);
-    europeClubs.push(...top3, ...next2);
-    foreignUclIds.push(...top3.map((c) => c.id));
-    foreignUelIds.push(...next2.map((c) => c.id));
+    const uclQuota =
+      lg.id === "liga_portugal" || lg.id === "eredivisie" || lg.id === "super_lig" ? 2 : 3;
+    const topUcl = fClubs.slice(0, uclQuota);
+    const nextUel = fClubs.slice(uclQuota, uclQuota + 2);
+    europeClubs.push(...topUcl, ...nextUel);
+    foreignUclIds.push(...topUcl.map((c) => c.id));
+    foreignUelIds.push(...nextUel.map((c) => c.id));
   }
 
   // Modern UEFA Champions League Format: Unified 16-club League Phase (8 matchdays, 4H + 4A)
@@ -558,12 +560,22 @@ function getSponsorName(clubId: string, leagueId: LeagueId): string {
     dortmund: "فودافون دورتموند",
     inter: "بيتسون إيطاليا",
     juventus: "جيب تورينو",
+    benfica: "طيران الإمارات لشبونة",
+    sporting_cp: "بيتانو البرتغال",
+    fc_porto: "بيتانو بورتو",
+    ajax: "زيغو أمستردام",
+    psv: "برينبورت آيندهوفن",
+    galatasaray: "سيكست إسطنبول",
+    fenerbahce: "أوتوكوتش تركيا",
   };
   if (map[clubId]) return map[clubId];
   if (leagueId === "premier_league") return "بنك لندن الرياضي";
   if (leagueId === "serie_a") return "مجموعة إيطاليا للاتصالات";
   if (leagueId === "ligue_1") return "مجموعة باريس للاستثمار";
   if (leagueId === "bundesliga") return "أليانز ألمانيا الرياضي";
+  if (leagueId === "liga_portugal") return "مجموعة لشبونة المالية";
+  if (leagueId === "eredivisie") return "فيليبس هولندا الرياضي";
+  if (leagueId === "super_lig") return "الخطوط التركية الرياضية";
   return "بنك إسبانيا الرياضي";
 }
 

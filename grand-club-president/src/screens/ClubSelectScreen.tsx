@@ -128,24 +128,30 @@ export default function ClubSelectScreen({
         </View>
       </View>
 
-      {/* 5-League Switcher Bar */}
-      <View style={styles.leagueBar}>
-        {LEAGUES.map((lg) => {
-          const active = lg.id === leagueId;
-          return (
-            <TouchableOpacity
-              key={lg.id}
-              activeOpacity={0.85}
-              onPress={() => handleChangeLeague(lg.id)}
-              style={[styles.leagueTab, active && styles.leagueTabActive]}
-            >
-              <Text style={styles.leagueFlag}>{lg.flag}</Text>
-              <Text style={[styles.leagueName, active && styles.leagueNameActive]}>
-                {lg.shortAr}
-              </Text>
-            </TouchableOpacity>
-          );
-        })}
+      {/* 8-League European Switcher Bar */}
+      <View style={styles.leagueBarWrap}>
+        <ScrollView
+          horizontal
+          showsHorizontalScrollIndicator={false}
+          contentContainerStyle={styles.leagueBar}
+        >
+          {LEAGUES.map((lg) => {
+            const active = lg.id === leagueId;
+            return (
+              <TouchableOpacity
+                key={lg.id}
+                activeOpacity={0.85}
+                onPress={() => handleChangeLeague(lg.id)}
+                style={[styles.leagueTab, active && styles.leagueTabActive]}
+              >
+                <Text style={styles.leagueFlag}>{lg.flag}</Text>
+                <Text style={[styles.leagueName, active && styles.leagueNameActive]}>
+                  {lg.shortAr}
+                </Text>
+              </TouchableOpacity>
+            );
+          })}
+        </ScrollView>
       </View>
 
       <ScrollView contentContainerStyle={styles.scroll} showsVerticalScrollIndicator={false}>
@@ -239,21 +245,23 @@ const styles = StyleSheet.create({
   backText: { color: "#CBD5E1", fontWeight: "800", fontSize: 12 },
   headerTitle: { color: "#FFFFFF", fontWeight: "900", fontSize: 16 },
   headerSub: { color: "#FDE68A", fontWeight: "700", fontSize: 11.5 },
-  leagueBar: {
-    flexDirection: "row-reverse",
-    paddingHorizontal: 8,
-    paddingVertical: 8,
-    gap: 5,
+  leagueBarWrap: {
     backgroundColor: "rgba(9,14,26,0.95)",
     borderBottomWidth: 1,
     borderBottomColor: "rgba(245,196,81,0.18)",
   },
+  leagueBar: {
+    flexDirection: "row",
+    paddingHorizontal: 10,
+    paddingVertical: 8,
+    gap: 6,
+  },
   leagueTab: {
-    flex: 1,
+    minWidth: 74,
+    paddingHorizontal: 10,
     alignItems: "center",
     justifyContent: "center",
     paddingVertical: 6,
-    paddingHorizontal: 2,
     borderRadius: 11,
     backgroundColor: "rgba(15,23,42,0.9)",
     borderWidth: 1,

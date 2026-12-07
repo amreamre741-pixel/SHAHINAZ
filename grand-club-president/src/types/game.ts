@@ -3,7 +3,10 @@ export type LeagueId =
   | "premier_league"
   | "serie_a"
   | "ligue_1"
-  | "bundesliga";
+  | "bundesliga"
+  | "liga_portugal"
+  | "eredivisie"
+  | "super_lig";
 
 export type SupportedLocale = "ar" | "en" | "fr";
 

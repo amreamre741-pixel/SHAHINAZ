@@ -3,6 +3,11 @@ import { createPremierLeagueClubs } from "./premierLeagueClubs";
 import { createSerieAClubs } from "./serieAClubs";
 import { createLigue1Clubs } from "./ligue1Clubs";
 import { createBundesligaClubs } from "./bundesligaClubs";
+import {
+  createEredivisieClubs,
+  createLigaPortugalClubs,
+  createSuperLigClubs,
+} from "./extraEuropeLeagues";
 import type { Club, LeagueId, LeagueMeta } from "../types/game";
 
 export const LEAGUES: LeagueMeta[] = [
@@ -61,6 +66,39 @@ export const LEAGUES: LeagueMeta[] = [
     clubCount: 18,
     featuredIds: ["bayern", "leverkusen", "dortmund"],
   },
+  {
+    id: "liga_portugal",
+    nameAr: "الدوري البرتغالي الممتاز",
+    shortAr: "البرتغالي",
+    cupNameAr: "كأس البرتغال",
+    superCupNameAr: "كأس السوبر البرتغالي",
+    countryAr: "البرتغال",
+    flag: "🇵🇹",
+    clubCount: 18,
+    featuredIds: ["sporting_cp", "benfica", "fc_porto"],
+  },
+  {
+    id: "eredivisie",
+    nameAr: "الدوري الهولندي الممتاز",
+    shortAr: "الهولندي",
+    cupNameAr: "كأس هولندا",
+    superCupNameAr: "درع يوهان كرويف",
+    countryAr: "هولندا",
+    flag: "🇳🇱",
+    clubCount: 18,
+    featuredIds: ["psv", "ajax", "feyenoord"],
+  },
+  {
+    id: "super_lig",
+    nameAr: "الدوري التركي الممتاز",
+    shortAr: "التركي",
+    cupNameAr: "كأس تركيا",
+    superCupNameAr: "كأس السوبر التركي",
+    countryAr: "تركيا",
+    flag: "🇹🇷",
+    clubCount: 18,
+    featuredIds: ["galatasaray", "fenerbahce", "besiktas"],
+  },
 ];
 
 export function getLeagueMeta(leagueId: LeagueId): LeagueMeta {
@@ -77,6 +115,12 @@ export function createClubsForLeague(leagueId: LeagueId): Club[] {
       return createLigue1Clubs();
     case "bundesliga":
       return createBundesligaClubs();
+    case "liga_portugal":
+      return createLigaPortugalClubs();
+    case "eredivisie":
+      return createEredivisieClubs();
+    case "super_lig":
+      return createSuperLigClubs();
     case "la_liga":
     default:
       return createInitialLaLigaClubs();
