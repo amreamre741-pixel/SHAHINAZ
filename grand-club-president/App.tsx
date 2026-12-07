@@ -54,6 +54,11 @@ import {
 } from "./src/engine/gameEngine";
 import type { LiveMatchResultPayload } from "./src/components/LiveMatchModal";
 import { getLocale, loadSavedLocale, setLocale, t } from "./src/i18n";
+import {
+  isRealPhotosEnabled,
+  loadPhotoPreferences,
+  setRealPhotosEnabled,
+} from "./src/utils/playerPhotos";
 import type { CareerState, ClubTactics, FacilityLevels, LeagueId, MainTab, Player, PlayerRole, ScoutRegionId, SupportedLocale } from "./src/types/game";
 
 type AppRoute = "menu" | "selectClub" | "game";
@@ -80,9 +85,11 @@ function AppContent() {
   const [transferSubTab, setTransferSubTab] = useState<"global" | "players" | "free" | "coaches">("global");
   const [settingsOpen, setSettingsOpen] = useState(false);
   const [locale, setLocaleState] = useState<SupportedLocale>(getLocale());
+  const [realPhotosOn, setRealPhotosOn] = useState<boolean>(isRealPhotosEnabled());
 
   useEffect(() => {
     loadSavedLocale().then((loc) => setLocaleState(loc));
+    loadPhotoPreferences().then((enabled) => setRealPhotosOn(enabled));
     loadCareerFromStorage().then((saved) => {
       if (saved) setCareer(saved);
     });
@@ -492,6 +499,31 @@ function AppContent() {
                 );
               })}
             </View>
+            <TouchableOpacity
+              onPress={() => {
+                const next = !realPhotosOn;
+                setRealPhotosOn(next);
+                setRealPhotosEnabled(next);
+              }}
+              style={{
+                paddingVertical: 11,
+                paddingHorizontal: 14,
+                borderRadius: 12,
+                borderWidth: 1,
+                borderColor: realPhotosOn ? "#34D399" : "rgba(255,255,255,0.14)",
+                backgroundColor: realPhotosOn ? "rgba(52,211,153,0.16)" : "rgba(7,11,20,0.7)",
+              }}
+            >
+              <Text
+                style={{
+                  color: realPhotosOn ? "#6EE7B7" : "#94A3B8",
+                  fontWeight: "900",
+                  textAlign: "center",
+                }}
+              >
+                📸 صور اللاعبين الحقيقيين: {realPhotosOn ? "مفعّل ✅" : "وجوه اللعبة فقط"}
+              </Text>
+            </TouchableOpacity>
             <TouchableOpacity onPress={() => setSettingsOpen(false)} style={styles.modalCloseBtn}>
               <Text style={styles.modalCloseText}>OK / إغلاق</Text>
             </TouchableOpacity>
