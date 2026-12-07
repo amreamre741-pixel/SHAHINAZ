@@ -471,50 +471,45 @@ function buildSeasonCompetitions(
     foreignUelIds.push(...next2.map((c) => c.id));
   }
 
-  // 16 UCL teams -> 4 groups of 4
+  // Modern UEFA Champions League Format: Unified 16-club League Phase (8 matchdays, 4H + 4A)
   const uclPool = [
     ...domesticUclIds,
     ...foreignUclIds.sort(() => Math.random() - 0.5).slice(0, 12),
-  ];
-  const groupNames: ("A" | "B" | "C" | "D")[] = ["A", "B", "C", "D"];
-  const uclGroups: EuropeGroup[] = groupNames.map((gName, gIdx) => ({
-    name: gName,
-    rows: [
-      makeEmptyRow(uclPool[gIdx]),
-      makeEmptyRow(uclPool[4 + gIdx]),
-      makeEmptyRow(uclPool[8 + gIdx]),
-      makeEmptyRow(uclPool[12 + gIdx]),
-    ],
-  }));
+  ].sort(() => Math.random() - 0.5);
 
-  const uclDays = [30, 51, 79, 100, 121, 142];
+  const uclGroups: EuropeGroup[] = [
+    {
+      name: "LEAGUE",
+      rows: uclPool.map((id) => makeEmptyRow(id)),
+    },
+  ];
+
+  // Circle-method pairing for 16 clubs across 8 distinct matchdays (every team plays 8 different opponents)
+  const uclDays = [23, 44, 65, 86, 100, 114, 128, 142];
   const uclGroupFixtures: MatchFixture[] = [];
   let uSeq = 1;
-  for (const grp of uclGroups) {
-    const ids = grp.rows.map((r) => r.clubId);
-    const schedule: [number, number][][] = [
-      [[0, 1], [2, 3]],
-      [[0, 2], [1, 3]],
-      [[0, 3], [1, 2]],
-      [[1, 0], [3, 2]],
-      [[2, 0], [3, 1]],
-      [[3, 0], [2, 1]],
-    ];
-    schedule.forEach((dayPairs, mdIdx) => {
-      for (const [hi, ai] of dayPairs) {
-        uclGroupFixtures.push({
-          id: `ucl_g_${grp.name}_${uSeq++}`,
-          competition: "ucl",
-          round: mdIdx + 1,
-          groupName: grp.name,
-          roundLabel: `دوري الأبطال · المجموعة ${grp.name} (ج${mdIdx + 1})`,
-          dayOfSeason: uclDays[mdIdx],
-          homeId: ids[hi],
-          awayId: ids[ai],
-          played: false,
-        });
-      }
-    });
+  const fixedTeam = uclPool[0];
+  const rotating = uclPool.slice(1); // 15 teams
+  for (let md = 0; md < 8; md++) {
+    const order = [fixedTeam, ...rotating];
+    for (let i = 0; i < 8; i++) {
+      const t1 = order[i];
+      const t2 = order[15 - i];
+      const flip = (md + i) % 2 === 1;
+      uclGroupFixtures.push({
+        id: `ucl_lp_${uSeq++}`,
+        competition: "ucl",
+        round: md + 1,
+        groupName: "LEAGUE",
+        roundLabel: `دوري الأبطال · دور الدوري (ج${md + 1})`,
+        dayOfSeason: uclDays[md],
+        homeId: flip ? t2 : t1,
+        awayId: flip ? t1 : t2,
+        played: false,
+      });
+    }
+    // Rotate clockwise
+    rotating.unshift(rotating.pop()!);
   }
 
   // 8-club UEL Quarter-Finals (day 107)
@@ -1552,6 +1547,24 @@ export function advanceCareerDays(
       fx.awayGoals = res.awayGoals;
       fx.penaltiesWinnerId = res.penaltiesWinnerId;
 
+      // Track per-competition top scorers (League, UCL, Cup, UEL, CWC, Super Cups)
+      if (!state.compScorers) state.compScorers = {};
+      if (!state.compScorers[fx.competition]) state.compScorers[fx.competition] = {};
+      const compBucket = state.compScorers[fx.competition]!;
+      for (const g of res.goals) {
+        const scorerClub = g.isHome ? home : away;
+        const key = `${scorerClub.id}__${g.playerName}`;
+        if (!compBucket[key]) {
+          compBucket[key] = {
+            playerName: g.playerName,
+            clubId: scorerClub.id,
+            clubName: scorerClub.nameAr,
+            goals: 0,
+          };
+        }
+        compBucket[key].goals += 1;
+      }
+
       const winnerId =
         res.homeGoals > res.awayGoals
           ? home.id
@@ -1751,21 +1764,34 @@ export function advanceCareerDays(
       }
     }
 
-    // Advance UCL Groups -> QF
+    // Advance UCL League Phase (or legacy Groups) -> QF
     if (uclGroupPlayedToday && state.uclRound === 0) {
       const remainingUclGroups = state.fixtures.some((f) => f.competition === "ucl" && f.groupName && !f.played);
       if (!remainingUclGroups) {
         state.uclRound = 1;
-        const gA = sortLeagueTable(state.uclGroups[0].rows);
-        const gB = sortLeagueTable(state.uclGroups[1].rows);
-        const gC = sortLeagueTable(state.uclGroups[2].rows);
-        const gD = sortLeagueTable(state.uclGroups[3].rows);
-        const qfPairs: [string, string][] = [
-          [gA[0].clubId, gB[1].clubId],
-          [gB[0].clubId, gA[1].clubId],
-          [gC[0].clubId, gD[1].clubId],
-          [gD[0].clubId, gC[1].clubId],
-        ];
+        let qfPairs: [string, string][] = [];
+        if (state.uclGroups.length === 1) {
+          // Modern UEFA League Phase: Top 8 qualify (#1 vs #8, #2 vs #7, #3 vs #6, #4 vs #5)
+          const ranked = sortLeagueTable(state.uclGroups[0].rows);
+          state.uclGroups[0].rows = ranked;
+          qfPairs = [
+            [ranked[0].clubId, ranked[7].clubId],
+            [ranked[1].clubId, ranked[6].clubId],
+            [ranked[2].clubId, ranked[5].clubId],
+            [ranked[3].clubId, ranked[4].clubId],
+          ];
+        } else {
+          const gA = sortLeagueTable(state.uclGroups[0].rows);
+          const gB = sortLeagueTable(state.uclGroups[1].rows);
+          const gC = sortLeagueTable(state.uclGroups[2].rows);
+          const gD = sortLeagueTable(state.uclGroups[3].rows);
+          qfPairs = [
+            [gA[0].clubId, gB[1].clubId],
+            [gB[0].clubId, gA[1].clubId],
+            [gC[0].clubId, gD[1].clubId],
+            [gD[0].clubId, gC[1].clubId],
+          ];
+        }
         state.fixtures.push(...generateKnockoutFixtures("ucl", qfPairs, 1, 177));
         if (qfPairs.flat().includes(userClub.id)) {
           awardUserMoney(12);
@@ -2385,6 +2411,7 @@ export function startNextSeason(prev: CareerState): CareerState {
   state.season += 1;
   state.dayOfSeason = 1;
   state.seasonFinished = false;
+  state.compScorers = {};
   state.cupRound = 1;
   state.cupWinnerId = null;
   state.uclRound = 0;

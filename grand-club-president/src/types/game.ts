@@ -146,7 +146,7 @@ export interface MatchFixture {
   competition: MatchCompetition;
   round: number;
   roundLabel?: string;
-  groupName?: "A" | "B" | "C" | "D";
+  groupName?: "LEAGUE" | "A" | "B" | "C" | "D";
   dayOfSeason: number;
   homeId: string;
   awayId: string;
@@ -157,8 +157,15 @@ export interface MatchFixture {
 }
 
 export interface EuropeGroup {
-  name: "A" | "B" | "C" | "D";
+  name: "LEAGUE" | "A" | "B" | "C" | "D";
   rows: LeagueRow[];
+}
+
+export interface CompScorerEntry {
+  playerName: string;
+  clubId: string;
+  clubName: string;
+  goals: number;
 }
 
 export interface BallonDorRecord {
@@ -404,6 +411,7 @@ export interface CareerState {
   careerDraws: number;
   careerLosses: number;
   careerGoalsFor: number;
+  compScorers?: Partial<Record<MatchCompetition, Record<string, CompScorerEntry>>>;
   seasonFinished: boolean;
 }
 

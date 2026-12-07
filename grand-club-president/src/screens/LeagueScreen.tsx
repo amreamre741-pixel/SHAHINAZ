@@ -4,7 +4,7 @@ import ClubCrest from "../components/ClubCrest";
 import { getLeagueMeta } from "../data/leagues";
 import { ACHIEVEMENT_CATALOG, formatMoneyM, getAllClubMap, getMergedClubLegends, getPresidentRank } from "../engine/gameEngine";
 import { getExactRole } from "../utils/playerRoles";
-import type { CareerState, MatchFixture } from "../types/game";
+import type { CareerState, CompScorerEntry, MatchCompetition, MatchFixture } from "../types/game";
 
 interface LeagueScreenProps {
   career: CareerState;
@@ -14,12 +14,28 @@ type LeagueSubTab = "league" | "cups" | "europe" | "trophies";
 
 export default function LeagueScreen({ career }: LeagueScreenProps) {
   const [subTab, setSubTab] = useState<LeagueSubTab>("league");
+  const [scorerComp, setScorerComp] = useState<MatchCompetition>("league");
   const meta = getLeagueMeta(career.leagueId || "la_liga");
   const clubMap = getAllClubMap(career);
   const presRank = getPresidentRank(career);
   const clubLegends = getMergedClubLegends(career);
   const totalGames = (career.careerWins || 0) + (career.careerDraws || 0) + (career.careerLosses || 0);
   const winRate = totalGames > 0 ? Math.round(((career.careerWins || 0) / totalGames) * 100) : 0;
+
+  // Legend status detection: Active in user club | Departed (active elsewhere) | Retired
+  const userClubObj = career.clubs.find((c) => c.id === career.userClubId);
+  const userActiveNames = new Set((userClubObj?.players || []).map((p) => p.name));
+  const otherActiveNames = new Set<string>();
+  for (const c of career.clubs) {
+    if (c.id === career.userClubId) continue;
+    for (const p of c.players) otherActiveNames.add(p.name);
+  }
+  for (const ec of career.europeClubs || []) {
+    if (ec.id === career.userClubId) continue;
+    for (const p of ec.players) otherActiveNames.add(p.name);
+  }
+  for (const fa of career.freeAgents || []) otherActiveNames.add(fa.name);
+  for (const tm of career.transferMarket || []) otherActiveNames.add(tm.name);
 
   const cupFixtures = career.fixtures
     .filter((f) => f.competition === "cup")
@@ -37,10 +53,55 @@ export default function LeagueScreen({ career }: LeagueScreenProps) {
     .filter((f) => f.competition === "cwc")
     .sort((a, b) => b.round - a.round);
 
-  const topScorers = career.clubs
-    .flatMap((c) => c.players.map((p) => ({ player: p, club: c })))
-    .sort((a, b) => b.player.goals - a.player.goals || b.player.ovr - a.player.ovr)
-    .slice(0, 12);
+  const getCompScorers = (comp: MatchCompetition, limit = 10): CompScorerEntry[] => {
+    const bucket = career.compScorers?.[comp];
+    if (bucket && Object.keys(bucket).length > 0) {
+      return Object.values(bucket)
+        .filter((e) => e.goals > 0)
+        .sort((a, b) => b.goals - a.goals)
+        .slice(0, limit);
+    }
+    if (comp === "league") {
+      return career.clubs
+        .flatMap((c) =>
+          c.players
+            .filter((p) => p.goals > 0)
+            .map((p) => ({
+              playerName: p.name,
+              clubId: c.id,
+              clubName: c.nameAr,
+              goals: p.goals,
+            }))
+        )
+        .sort((a, b) => b.goals - a.goals)
+        .slice(0, limit);
+    }
+    return [];
+  };
+
+  const renderScorersTable = (entries: CompScorerEntry[], emptyMsg: string) => (
+    <View style={styles.tableCard}>
+      {entries.length === 0 ? (
+        <Text style={styles.emptyTxt}>{emptyMsg}</Text>
+      ) : (
+        entries.map((entry, idx) => (
+          <View
+            key={`${entry.clubId}_${entry.playerName}`}
+            style={[styles.tr, entry.clubId === career.userClubId && styles.trUser]}
+          >
+            <Text style={[styles.tdPts, { width: 46, color: "#34D399" }]}>{entry.goals} ⚽</Text>
+            <View style={{ flex: 1, alignItems: "flex-end", marginRight: 8 }}>
+              <Text style={styles.clubTxt}>
+                {idx === 0 ? "🥇 " : ""}{entry.playerName}
+              </Text>
+              <Text style={{ color: "#94A3B8", fontSize: 10, fontWeight: "700" }}>{entry.clubName}</Text>
+            </View>
+            <Text style={[styles.rankTxt, idx === 0 && { color: "#F5C451" }]}>{idx + 1}</Text>
+          </View>
+        ))
+      )}
+    </View>
+  );
 
   const renderFixtureRow = (fx: MatchFixture) => {
     const h = clubMap.get(fx.homeId);
@@ -166,10 +227,16 @@ export default function LeagueScreen({ career }: LeagueScreenProps) {
             </View>
           )}
           {cupFixtures.map(renderFixtureRow)}
+
+          <Text style={[styles.secTitle, { marginTop: 6 }]}>⚽ هدّافو {meta.cupNameAr}</Text>
+          {renderScorersTable(
+            getCompScorers("cup", 8),
+            "تظهر قائمة هدّافي الكأس مع انطلاق المباريات ⚽"
+          )}
         </View>
       )}
 
-      {/* TAB 3: UEFA CHAMPIONS LEAGUE + EUROPA LEAGUE */}
+      {/* TAB 3: UEFA CHAMPIONS LEAGUE (LEAGUE PHASE) + EUROPA LEAGUE + CWC */}
       {subTab === "europe" && (
         <View style={{ gap: 10 }}>
           <Text style={styles.secTitle}>🌟 دوري أبطال أوروبا (16 عملاقاً · الجائزة €85M)</Text>
@@ -188,29 +255,73 @@ export default function LeagueScreen({ career }: LeagueScreenProps) {
             </View>
           )}
 
-          {(career.uclGroups || []).map((grp) => (
-            <View key={grp.name} style={styles.tableCard}>
-              <Text style={styles.groupTitle}>المجموعة {grp.name}</Text>
-              {grp.rows.map((r, i) => {
-                const c = clubMap.get(r.clubId);
-                if (!c) return null;
-                const isUser = c.id === career.userClubId;
-                return (
-                  <View key={r.clubId} style={[styles.tr, isUser && styles.trUser]}>
-                    <Text style={[styles.tdPts, { width: 30 }]}>{r.points}</Text>
-                    <Text style={[styles.td, { width: 26 }]}>{r.played}</Text>
-                    <View style={styles.clubCell}>
-                      <Text style={[styles.clubTxt, isUser && { color: "#FDE68A" }]} numberOfLines={1}>
-                        {c.nameAr}
-                      </Text>
-                      <ClubCrest clubId={c.id} shortName={c.shortName} primaryColor={c.primaryColor} secondaryColor={c.secondaryColor} accentColor={c.accentColor} size={20} />
-                    </View>
-                    <Text style={[styles.rankTxt, i < 2 && { color: "#34D399" }]}>{i + 1}</Text>
+          {(career.uclGroups || []).map((grp) => {
+            const isLeaguePhase = grp.name === "LEAGUE";
+            const qualCut = isLeaguePhase ? 8 : 2;
+            return (
+              <View key={grp.name} style={styles.tableCard}>
+                <Text style={styles.groupTitle}>
+                  {isLeaguePhase
+                    ? "🌟 جدول دوري الأبطال · نظام الدوري الموحّد (8 جولات)"
+                    : `المجموعة ${grp.name}`}
+                </Text>
+                {isLeaguePhase && (
+                  <View style={styles.legendRow}>
+                    <Text style={[styles.legendTxt, { color: "#F87171" }]}>● خروج (9-16)</Text>
+                    <Text style={[styles.legendTxt, { color: "#34D399" }]}>● تأهل لربع النهائي (1-8)</Text>
                   </View>
-                );
-              })}
-            </View>
-          ))}
+                )}
+                {isLeaguePhase && (
+                  <View style={styles.tableHeader}>
+                    <Text style={[styles.th, { width: 32 }]}>نقاط</Text>
+                    <Text style={[styles.th, { width: 34 }]}>فارق</Text>
+                    <Text style={[styles.th, { width: 26 }]}>ف</Text>
+                    <Text style={[styles.th, { width: 26 }]}>ل</Text>
+                    <Text style={[styles.th, { flex: 1, textAlign: "right" }]}>النادي</Text>
+                    <Text style={[styles.th, { width: 24 }]}>#</Text>
+                  </View>
+                )}
+                {grp.rows.map((r, i) => {
+                  const c = clubMap.get(r.clubId);
+                  if (!c) return null;
+                  const isUser = c.id === career.userClubId;
+                  const gd = r.gf - r.ga;
+                  return (
+                    <View key={r.clubId} style={[styles.tr, isUser && styles.trUser]}>
+                      <Text style={[styles.tdPts, { width: isLeaguePhase ? 32 : 30 }]}>{r.points}</Text>
+                      {isLeaguePhase && (
+                        <>
+                          <Text style={[styles.td, { width: 34 }]}>{gd > 0 ? `+${gd}` : gd}</Text>
+                          <Text style={[styles.td, { width: 26 }]}>{r.won}</Text>
+                        </>
+                      )}
+                      <Text style={[styles.td, { width: 26 }]}>{r.played}</Text>
+                      <View style={styles.clubCell}>
+                        <Text style={[styles.clubTxt, isUser && { color: "#FDE68A" }]} numberOfLines={1}>
+                          {c.nameAr}
+                        </Text>
+                        <ClubCrest clubId={c.id} shortName={c.shortName} primaryColor={c.primaryColor} secondaryColor={c.secondaryColor} accentColor={c.accentColor} size={20} />
+                      </View>
+                      <Text
+                        style={[
+                          styles.rankTxt,
+                          i < qualCut ? { color: "#34D399" } : isLeaguePhase ? { color: "#F87171" } : null,
+                        ]}
+                      >
+                        {i + 1}
+                      </Text>
+                    </View>
+                  );
+                })}
+              </View>
+            );
+          })}
+
+          <Text style={styles.secTitle}>⚽ هدّافو دوري أبطال أوروبا</Text>
+          {renderScorersTable(
+            getCompScorers("ucl", 8),
+            "تظهر قائمة هدّافي دوري الأبطال مع انطلاق المباريات 🌟"
+          )}
 
           <Text style={[styles.secTitle, { marginTop: 6 }]}>🔥 الدوري الأوروبي (الجائزة €35M)</Text>
           {career.uelWinnerId && (
@@ -221,6 +332,12 @@ export default function LeagueScreen({ career }: LeagueScreenProps) {
             </View>
           )}
           {uelFixtures.map(renderFixtureRow)}
+          {getCompScorers("uel", 5).length > 0 && (
+            <>
+              <Text style={styles.subSecTitle}>⚽ هدّافو الدوري الأوروبي</Text>
+              {renderScorersTable(getCompScorers("uel", 5), "")}
+            </>
+          )}
 
           <Text style={[styles.secTitle, { marginTop: 6 }]}>🌍 كأس العالم للأندية (الجائزة €50M)</Text>
           {career.cwcWinnerId && (
@@ -236,6 +353,12 @@ export default function LeagueScreen({ career }: LeagueScreenProps) {
             </View>
           ) : (
             cwcFixtures.map(renderFixtureRow)
+          )}
+          {getCompScorers("cwc", 5).length > 0 && (
+            <>
+              <Text style={styles.subSecTitle}>⚽ هدّافو كأس العالم للأندية</Text>
+              {renderScorersTable(getCompScorers("cwc", 5), "")}
+            </>
           )}
         </View>
       )}
@@ -328,26 +451,79 @@ export default function LeagueScreen({ career }: LeagueScreenProps) {
             ))}
           </View>
 
-          {/* All-Time Club Legends */}
+          {/* All-Time Club Legends with Active / Departed / Retired Color Coding */}
           <Text style={styles.secTitle}>🐐 الهدافون التاريخيون وأساطير النادي</Text>
           <View style={styles.tableCard}>
+            <View style={styles.legendRow}>
+              <Text style={[styles.legendTxt, { color: "#F87171" }]}>● معتزل</Text>
+              <Text style={[styles.legendTxt, { color: "#FB923C" }]}>● غادر الفريق</Text>
+              <Text style={[styles.legendTxt, { color: "#34D399" }]}>● في الفريق</Text>
+            </View>
             {clubLegends.length === 0 ? (
               <Text style={styles.emptyTxt}>ابدأ المباريات لتسجيل أسماء أساطير ناديك هنا ⚽</Text>
             ) : (
-              clubLegends.map((lg, idx) => (
-                <View key={lg.playerName} style={[styles.tr, idx === 0 && styles.trUser]}>
-                  <Text style={[styles.tdPts, { width: 50, color: "#F5C451" }]}>{lg.careerGoals} ⚽</Text>
-                  <View style={{ flex: 1, alignItems: "flex-end", marginRight: 8 }}>
-                    <Text style={styles.clubTxt}>
-                      {idx === 0 ? "👑 " : ""}{lg.playerName}
-                    </Text>
-                    <Text style={{ color: "#94A3B8", fontSize: 10, fontWeight: "700" }}>
-                      {getExactRole({ name: lg.playerName, position: lg.position })} · {lg.nationality} · أعلى تقييم {lg.peakOvr} · {lg.seasonsPlayed} موسم
-                    </Text>
+              clubLegends.map((lg, idx) => {
+                const isActive = userActiveNames.has(lg.playerName);
+                const isDeparted = !isActive && otherActiveNames.has(lg.playerName);
+                const isRetired = !isActive && !isDeparted;
+                const statusLabel = isActive ? "في الفريق" : isDeparted ? "غادر" : "معتزل";
+                const statusColor = isActive ? "#34D399" : isDeparted ? "#FB923C" : "#F87171";
+                const statusBg = isActive
+                  ? "rgba(52,211,153,0.14)"
+                  : isDeparted
+                  ? "rgba(251,146,60,0.16)"
+                  : "rgba(248,113,113,0.16)";
+                return (
+                  <View
+                    key={lg.playerName}
+                    style={[
+                      styles.tr,
+                      idx === 0 && styles.trUser,
+                      isRetired && {
+                        backgroundColor: "rgba(248,113,113,0.06)",
+                        borderBottomColor: "rgba(248,113,113,0.14)",
+                      },
+                      isDeparted && {
+                        backgroundColor: "rgba(251,146,60,0.06)",
+                        borderBottomColor: "rgba(251,146,60,0.14)",
+                      },
+                    ]}
+                  >
+                    <Text style={[styles.tdPts, { width: 50, color: "#F5C451" }]}>{lg.careerGoals} ⚽</Text>
+                    <View style={{ flex: 1, alignItems: "flex-end", marginRight: 8 }}>
+                      <View style={{ flexDirection: "row", alignItems: "center", gap: 6 }}>
+                        <View
+                          style={{
+                            backgroundColor: statusBg,
+                            borderWidth: 1,
+                            borderColor: `${statusColor}66`,
+                            borderRadius: 6,
+                            paddingHorizontal: 6,
+                            paddingVertical: 1,
+                          }}
+                        >
+                          <Text style={{ color: statusColor, fontSize: 9, fontWeight: "900" }}>
+                            {statusLabel}
+                          </Text>
+                        </View>
+                        <Text
+                          style={[
+                            styles.clubTxt,
+                            isRetired && { color: "#FCA5A5" },
+                            isDeparted && { color: "#FDBA74" },
+                          ]}
+                        >
+                          {idx === 0 ? "👑 " : ""}{lg.playerName}
+                        </Text>
+                      </View>
+                      <Text style={{ color: "#94A3B8", fontSize: 10, fontWeight: "700" }}>
+                        {getExactRole({ name: lg.playerName, position: lg.position })} · {lg.nationality} · أعلى تقييم {lg.peakOvr} · {lg.seasonsPlayed} موسم
+                      </Text>
+                    </View>
+                    <Text style={[styles.rankTxt, idx === 0 && { color: "#F5C451" }]}>{idx + 1}</Text>
                   </View>
-                  <Text style={[styles.rankTxt, idx === 0 && { color: "#F5C451" }]}>{idx + 1}</Text>
-                </View>
-              ))
+                );
+              })
             )}
           </View>
 
@@ -382,19 +558,42 @@ export default function LeagueScreen({ career }: LeagueScreenProps) {
             </View>
           )}
 
-          <Text style={styles.secTitle}>⚽ هدّافو {meta.nameAr} (الموسم الحالي)</Text>
-          <View style={styles.tableCard}>
-            {topScorers.map(({ player, club }, idx) => (
-              <View key={player.id} style={[styles.tr, club.id === career.userClubId && styles.trUser]}>
-                <Text style={[styles.tdPts, { width: 42, color: "#34D399" }]}>{player.goals} ⚽</Text>
-                <View style={{ flex: 1, alignItems: "flex-end", marginRight: 8 }}>
-                  <Text style={styles.clubTxt}>{player.name}</Text>
-                  <Text style={{ color: "#94A3B8", fontSize: 10, fontWeight: "700" }}>{club.nameAr}</Text>
-                </View>
-                <Text style={[styles.rankTxt, idx === 0 && { color: "#F5C451" }]}>{idx + 1}</Text>
-              </View>
-            ))}
-          </View>
+          {/* Multi-Competition Top Scorers (League / UCL / Cup / CWC / UEL) */}
+          <Text style={styles.secTitle}>⚽ هدّافو البطولات (الموسم الحالي)</Text>
+          <ScrollView
+            horizontal
+            showsHorizontalScrollIndicator={false}
+            contentContainerStyle={{ gap: 6, paddingVertical: 2 }}
+          >
+            {(
+              [
+                { id: "league" as const, label: `${meta.flag} الدوري` },
+                { id: "ucl" as const, label: "🌟 الأبطال" },
+                { id: "cup" as const, label: "🏅 الكأس" },
+                { id: "cwc" as const, label: "🌍 المونديال" },
+                { id: "uel" as const, label: "🔥 اليوروبا" },
+              ] as const
+            ).map((opt) => {
+              const active = scorerComp === opt.id;
+              return (
+                <TouchableOpacity
+                  key={opt.id}
+                  onPress={() => setScorerComp(opt.id)}
+                  style={[
+                    styles.segBtn,
+                    { flex: 0, paddingHorizontal: 11, paddingVertical: 6 },
+                    active && styles.segBtnActive,
+                  ]}
+                >
+                  <Text style={[styles.segText, active && styles.segTextActive]}>{opt.label}</Text>
+                </TouchableOpacity>
+              );
+            })}
+          </ScrollView>
+          {renderScorersTable(
+            getCompScorers(scorerComp, 12),
+            "لا توجد أهداف مسجلة في هذه البطولة بعد ⚽"
+          )}
 
           <Text style={styles.secTitle}>🏅 سجل الكرة الذهبية (Ballon d'Or)</Text>
           {(!career.ballonDorHistory || career.ballonDorHistory.length === 0) ? (
