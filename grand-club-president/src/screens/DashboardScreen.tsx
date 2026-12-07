@@ -74,10 +74,16 @@ export default function DashboardScreen({
   const bmHome = bm ? clubMap.get(bm.homeId) : null;
   const bmAway = bm ? clubMap.get(bm.awayId) : null;
 
+  const clubAccent = club.primaryColor === "#FFFFFF" ? "#F5C451" : club.primaryColor;
+
   return (
     <ScrollView contentContainerStyle={styles.scroll} showsVerticalScrollIndicator={false}>
-      {/* Club Executive Header Card */}
-      <LinearGradient colors={["#131E36", "#0B1222"]} style={styles.heroCard}>
+      {/* Club Executive Header Card (Dynamic Club Theme) */}
+      <LinearGradient
+        colors={["#142038", "#0B1222"]}
+        style={[styles.heroCard, { borderColor: clubAccent, overflow: "hidden" }]}
+      >
+        <View style={{ position: "absolute", top: 0, left: 0, right: 0, height: 4, backgroundColor: clubAccent }} />
         <View style={styles.topRow}>
           <TouchableOpacity onPress={onBackToMenu} style={styles.menuBtn}>
             <Text style={styles.menuBtnText}>القائمة</Text>
@@ -358,49 +364,75 @@ export default function DashboardScreen({
         </TouchableOpacity>
       )}
 
-      {/* Next Fixture Card */}
-      {nextMatch && homeClub && awayClub && (
-        <View style={styles.card}>
-          <View style={styles.cardHeader}>
-            <Text style={styles.fixtureMeta}>
-              بعد {Math.max(1, nextMatch.dayOfSeason - career.dayOfSeason)} أيام
-            </Text>
-            <Text style={styles.sectionTitle}>
-              ⚽ المباراة القادمة · {nextMatch.competition === "league" ? `${meta.shortAr} · الجولة ${nextMatch.round}` : (nextMatch.roundLabel || meta.cupNameAr)}
-            </Text>
-          </View>
-          <View style={styles.matchBox}>
-            <View style={styles.teamCol}>
-              <ClubCrest clubId={homeClub.id} shortName={homeClub.shortName} primaryColor={homeClub.primaryColor} secondaryColor={homeClub.secondaryColor} accentColor={homeClub.accentColor} size={46} />
-              <Text style={styles.teamName} numberOfLines={1}>{homeClub.nameAr}</Text>
-              <Text style={styles.teamOvr}>{getClubOvr(homeClub)} OVR</Text>
+      {/* Next Fixture TV Broadcast Card */}
+      {nextMatch && homeClub && awayClub && (() => {
+        const hOvr = getClubOvr(homeClub, homeClub.id === club.id ? career.startingXIIds : undefined);
+        const aOvr = getClubOvr(awayClub, awayClub.id === club.id ? career.startingXIIds : undefined);
+        const totalOvr = Math.max(1, hOvr + aOvr);
+        const hPct = Math.round((hOvr / totalOvr) * 100);
+        const hCol = homeClub.primaryColor === "#FFFFFF" ? "#F5C451" : homeClub.primaryColor;
+        const aCol = awayClub.primaryColor === "#FFFFFF" ? "#38BDF8" : awayClub.primaryColor;
+        return (
+          <LinearGradient colors={["#101B33", "#090F1E"]} style={[styles.card, { borderColor: "rgba(245,196,81,0.42)", overflow: "hidden" }]}>
+            <View style={{ position: "absolute", top: 0, left: 0, right: 0, height: 3, flexDirection: "row" }}>
+              <View style={{ flex: 1, backgroundColor: hCol }} />
+              <View style={{ flex: 1, backgroundColor: aCol }} />
             </View>
-            <Text style={styles.vsText}>VS</Text>
-            <View style={styles.teamCol}>
-              <ClubCrest clubId={awayClub.id} shortName={awayClub.shortName} primaryColor={awayClub.primaryColor} secondaryColor={awayClub.secondaryColor} accentColor={awayClub.accentColor} size={46} />
-              <Text style={styles.teamName} numberOfLines={1}>{awayClub.nameAr}</Text>
-              <Text style={styles.teamOvr}>{getClubOvr(awayClub)} OVR</Text>
+            <View style={styles.cardHeader}>
+              <View style={{ backgroundColor: "rgba(245,196,81,0.16)", borderRadius: 999, paddingHorizontal: 8, paddingVertical: 2 }}>
+                <Text style={styles.fixtureMeta}>
+                  بعد {Math.max(1, nextMatch.dayOfSeason - career.dayOfSeason)} أيام
+                </Text>
+              </View>
+              <Text style={styles.sectionTitle}>
+                📺 يوم المباراة · {nextMatch.competition === "league" ? `${meta.shortAr} · ج${nextMatch.round}` : (nextMatch.roundLabel || meta.cupNameAr)}
+              </Text>
             </View>
-          </View>
-          <TouchableOpacity
-            activeOpacity={0.88}
-            onPress={() => setLiveOpen(true)}
-            style={{
-              marginTop: 8,
-              backgroundColor: "rgba(52,211,153,0.18)",
-              borderWidth: 1.2,
-              borderColor: "#34D399",
-              borderRadius: 11,
-              paddingVertical: 9,
-              alignItems: "center",
-            }}
-          >
-            <Text style={{ color: "#34D399", fontWeight: "900", fontSize: 12.5 }}>
-              📺 مشاهدة المباراة مباشرة (0' ← 90' + تكتيك وتبديلات)
-            </Text>
-          </TouchableOpacity>
-        </View>
-      )}
+
+            <View style={styles.matchBox}>
+              <View style={styles.teamCol}>
+                <ClubCrest clubId={homeClub.id} shortName={homeClub.shortName} primaryColor={homeClub.primaryColor} secondaryColor={homeClub.secondaryColor} accentColor={homeClub.accentColor} size={52} />
+                <Text style={styles.teamName} numberOfLines={1}>{homeClub.nameAr}</Text>
+                <Text style={[styles.teamOvr, { color: "#FDE68A" }]}>{hOvr} OVR · 🏠</Text>
+              </View>
+              <View style={{ alignItems: "center", gap: 3 }}>
+                <View style={{ width: 38, height: 38, borderRadius: 19, backgroundColor: "rgba(245,196,81,0.18)", borderWidth: 1.5, borderColor: "#F5C451", alignItems: "center", justifyContent: "center" }}>
+                  <Text style={{ color: "#F5C451", fontWeight: "900", fontSize: 13 }}>VS</Text>
+                </View>
+                <Text style={{ color: "#64748B", fontWeight: "800", fontSize: 9 }}>
+                  {homeClub.stadiumNameAr.slice(0, 14)}
+                </Text>
+              </View>
+              <View style={styles.teamCol}>
+                <ClubCrest clubId={awayClub.id} shortName={awayClub.shortName} primaryColor={awayClub.primaryColor} secondaryColor={awayClub.secondaryColor} accentColor={awayClub.accentColor} size={52} />
+                <Text style={styles.teamName} numberOfLines={1}>{awayClub.nameAr}</Text>
+                <Text style={styles.teamOvr}>{aOvr} OVR · ✈️</Text>
+              </View>
+            </View>
+
+            {/* Power Comparison Bar */}
+            <View style={{ gap: 3, marginTop: 2 }}>
+              <View style={{ height: 6, borderRadius: 99, backgroundColor: "rgba(255,255,255,0.1)", overflow: "hidden", flexDirection: "row" }}>
+                <View style={{ width: `${hPct}%`, backgroundColor: hCol }} />
+                <View style={{ flex: 1, backgroundColor: aCol }} />
+              </View>
+              <View style={{ flexDirection: "row", justifyContent: "space-between" }}>
+                <Text style={{ color: "#94A3B8", fontWeight: "800", fontSize: 9.5 }}>{homeClub.shortName} ({hPct}%)</Text>
+                <Text style={{ color: "#64748B", fontWeight: "800", fontSize: 9.5 }}>مقارنة القوة</Text>
+                <Text style={{ color: "#94A3B8", fontWeight: "800", fontSize: 9.5 }}>{awayClub.shortName} ({100 - hPct}%)</Text>
+              </View>
+            </View>
+
+            <TouchableOpacity activeOpacity={0.9} onPress={() => setLiveOpen(true)} style={{ marginTop: 4 }}>
+              <LinearGradient colors={["#34D399", "#059669"]} style={{ borderRadius: 12, paddingVertical: 10, alignItems: "center" }}>
+                <Text style={{ color: "#052E16", fontWeight: "900", fontSize: 13 }}>
+                  📺 البث المباشر (رادار 2D + تكتيك وتبديلات)
+                </Text>
+              </LinearGradient>
+            </TouchableOpacity>
+          </LinearGradient>
+        );
+      })()}
 
       <LiveMatchModal
         visible={liveOpen && Boolean(nextMatch && homeClub && awayClub)}

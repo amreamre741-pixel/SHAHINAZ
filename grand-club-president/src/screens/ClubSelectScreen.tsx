@@ -5,11 +5,20 @@ import ClubCrest from "../components/ClubCrest";
 import { createClubsForLeague, getLeagueMeta, LEAGUES } from "../data/leagues";
 import { formatMoneyM, getClubOvr } from "../engine/gameEngine";
 import { t } from "../i18n";
-import type { Club, LeagueId } from "../types/game";
+import type { Club, LeagueId, PlayerPosition } from "../types/game";
 
 interface ClubSelectScreenProps {
   onBack: () => void;
   onSelectClub: (leagueId: LeagueId, clubId: string) => void;
+}
+
+function getLineAvg(club: Club, pos: PlayerPosition, count: number): number {
+  const arr = club.players
+    .filter((p) => p.position === pos)
+    .sort((a, b) => b.ovr - a.ovr)
+    .slice(0, count);
+  if (!arr.length) return 72;
+  return Math.round(arr.reduce((s, p) => s + p.ovr, 0) / arr.length);
 }
 
 export default function ClubSelectScreen({ onBack, onSelectClub }: ClubSelectScreenProps) {
@@ -32,6 +41,10 @@ export default function ClubSelectScreen({ onBack, onSelectClub }: ClubSelectScr
   const renderClubCard = (club: Club, isFeatured = false) => {
     const active = club.id === selectedClub.id;
     const ovr = getClubOvr(club);
+    const atk = getLineAvg(club, "FWD", 3);
+    const mid = getLineAvg(club, "MID", 3);
+    const def = getLineAvg(club, "DEF", 4);
+    const stripeColor = club.primaryColor === "#FFFFFF" ? "#F5C451" : club.primaryColor;
     const stars = club.players
       .slice()
       .sort((a, b) => b.ovr - a.ovr)
@@ -50,6 +63,9 @@ export default function ClubSelectScreen({ onBack, onSelectClub }: ClubSelectScr
           active && styles.clubCardActive,
         ]}
       >
+        {/* Club Color Accent Edge */}
+        <View style={[styles.clubEdge, { backgroundColor: stripeColor }]} />
+
         <View style={styles.rowRev}>
           <ClubCrest
             clubId={club.id}
@@ -57,7 +73,7 @@ export default function ClubSelectScreen({ onBack, onSelectClub }: ClubSelectScr
             primaryColor={club.primaryColor}
             secondaryColor={club.secondaryColor}
             accentColor={club.accentColor}
-            size={isFeatured ? 56 : 44}
+            size={isFeatured ? 58 : 46}
           />
           <View style={{ flex: 1, alignItems: "flex-end", marginRight: 10 }}>
             <View style={styles.nameRow}>
@@ -66,8 +82,16 @@ export default function ClubSelectScreen({ onBack, onSelectClub }: ClubSelectScr
               </View>
               <Text style={[styles.clubName, isFeatured && { fontSize: 16.5 }]}>{club.nameAr}</Text>
             </View>
+
+            {/* Line Ratings Mini Pills */}
+            <View style={styles.linePills}>
+              <Text style={[styles.linePill, { color: "#38BDF8" }]}>🛡️ {def}</Text>
+              <Text style={[styles.linePill, { color: "#34D399" }]}>🧠 {mid}</Text>
+              <Text style={[styles.linePill, { color: "#FB7185" }]}>⚔️ {atk}</Text>
+            </View>
+
             <Text style={styles.clubSub} numberOfLines={1}>
-              🏟️ {club.stadiumNameAr} ({club.stadiumCapacity.toLocaleString("en-US")}) · 👔 {club.coach.name}
+              🏟️ {club.stadiumNameAr} · 👔 {club.coach.name}
             </Text>
             <Text style={styles.starsLine} numberOfLines={1}>
               ⭐ {stars}
@@ -83,7 +107,7 @@ export default function ClubSelectScreen({ onBack, onSelectClub }: ClubSelectScr
   };
 
   return (
-    <LinearGradient colors={["#070B14", "#0B1626"]} style={styles.root}>
+    <LinearGradient colors={["#050811", "#0B1626"]} style={styles.root}>
       {/* Header */}
       <View style={styles.header}>
         <TouchableOpacity onPress={onBack} style={styles.backBtn}>
@@ -97,7 +121,7 @@ export default function ClubSelectScreen({ onBack, onSelectClub }: ClubSelectScr
         </View>
       </View>
 
-      {/* 4-League Switcher Bar */}
+      {/* 5-League Switcher Bar */}
       <View style={styles.leagueBar}>
         {LEAGUES.map((lg) => {
           const active = lg.id === leagueId;
@@ -127,13 +151,23 @@ export default function ClubSelectScreen({ onBack, onSelectClub }: ClubSelectScr
         {rest.map((c) => renderClubCard(c, false))}
       </ScrollView>
 
-      {/* Sticky Confirm Bar */}
+      {/* Sticky Luxury Confirm Bar */}
       <View style={styles.footer}>
         <TouchableOpacity activeOpacity={0.9} onPress={() => onSelectClub(leagueId, selectedClub.id)}>
-          <LinearGradient colors={["#F5C451", "#D97706"]} style={styles.confirmBtn}>
-            <Text style={styles.confirmBtnText}>
-              👑 {t.clubSelect.startBtn}: {selectedClub.nameAr}
-            </Text>
+          <LinearGradient colors={["#FDE047", "#F5C451", "#D97706"]} style={styles.confirmBtn}>
+            <View style={{ flexDirection: "row-reverse", alignItems: "center", gap: 10 }}>
+              <ClubCrest
+                clubId={selectedClub.id}
+                shortName={selectedClub.shortName}
+                primaryColor={selectedClub.primaryColor}
+                secondaryColor={selectedClub.secondaryColor}
+                accentColor={selectedClub.accentColor}
+                size={28}
+              />
+              <Text style={styles.confirmBtnText}>
+                👑 {t.clubSelect.startBtn}: {selectedClub.nameAr}
+              </Text>
+            </View>
           </LinearGradient>
         </TouchableOpacity>
       </View>
@@ -166,7 +200,7 @@ const styles = StyleSheet.create({
     paddingHorizontal: 8,
     paddingVertical: 8,
     gap: 5,
-    backgroundColor: "rgba(9,14,26,0.92)",
+    backgroundColor: "rgba(9,14,26,0.95)",
     borderBottomWidth: 1,
     borderBottomColor: "rgba(245,196,81,0.18)",
   },
@@ -183,7 +217,7 @@ const styles = StyleSheet.create({
     gap: 2,
   },
   leagueTabActive: {
-    backgroundColor: "rgba(245,196,81,0.18)",
+    backgroundColor: "rgba(245,196,81,0.2)",
     borderColor: "#F5C451",
   },
   leagueFlag: { fontSize: 16 },
@@ -192,21 +226,30 @@ const styles = StyleSheet.create({
   scroll: { padding: 14, gap: 10, paddingBottom: 24 },
   sectionTitle: { color: "#FDE68A", fontWeight: "900", fontSize: 13.5, textAlign: "right", marginBottom: 2 },
   clubCard: {
-    backgroundColor: "rgba(15,23,42,0.9)",
-    borderRadius: 16,
+    backgroundColor: "rgba(15,23,42,0.92)",
+    borderRadius: 17,
     padding: 12,
+    paddingRight: 15,
     borderWidth: 1.2,
-    borderColor: "rgba(148,163,184,0.22)",
+    borderColor: "rgba(148,163,184,0.2)",
+    overflow: "hidden",
+  },
+  clubEdge: {
+    position: "absolute",
+    top: 0,
+    bottom: 0,
+    right: 0,
+    width: 4,
   },
   featuredCard: {
     backgroundColor: "rgba(20,28,48,0.96)",
-    borderColor: "rgba(245,196,81,0.4)",
+    borderColor: "rgba(245,196,81,0.38)",
     paddingVertical: 13,
   },
   clubCardActive: {
     borderColor: "#F5C451",
     borderWidth: 2,
-    backgroundColor: "rgba(42,32,12,0.94)",
+    backgroundColor: "rgba(38,29,12,0.95)",
   },
   rowRev: { flexDirection: "row-reverse", alignItems: "center" },
   nameRow: { flexDirection: "row", alignItems: "center", gap: 6 },
@@ -220,21 +263,29 @@ const styles = StyleSheet.create({
     paddingVertical: 2,
   },
   ovrText: { color: "#34D399", fontWeight: "900", fontSize: 10 },
-  clubSub: { color: "#CBD5E1", fontSize: 11, fontWeight: "700", marginTop: 3, textAlign: "right" },
-  starsLine: { color: "#94A3B8", fontSize: 10.5, fontWeight: "700", marginTop: 3, textAlign: "right" },
-  budgetCol: { alignItems: "center", minWidth: 60 },
+  linePills: {
+    flexDirection: "row",
+    gap: 8,
+    marginTop: 3,
+  },
+  linePill: { fontWeight: "900", fontSize: 10 },
+  clubSub: { color: "#CBD5E1", fontSize: 10.5, fontWeight: "700", marginTop: 3, textAlign: "right" },
+  starsLine: { color: "#94A3B8", fontSize: 10, fontWeight: "700", marginTop: 2, textAlign: "right" },
+  budgetCol: { alignItems: "center", minWidth: 62 },
   budgetLabel: { color: "#94A3B8", fontSize: 9.5, fontWeight: "700" },
-  budgetVal: { color: "#F5C451", fontSize: 13, fontWeight: "900", marginTop: 2 },
+  budgetVal: { color: "#F5C451", fontSize: 13.5, fontWeight: "900", marginTop: 2 },
   footer: {
     padding: 12,
     borderTopWidth: 1,
-    borderTopColor: "rgba(255,255,255,0.08)",
+    borderTopColor: "rgba(245,196,81,0.22)",
     backgroundColor: "#070B14",
   },
   confirmBtn: {
     borderRadius: 15,
-    paddingVertical: 14,
+    paddingVertical: 12,
     alignItems: "center",
+    borderWidth: 1,
+    borderColor: "#FEF08A",
   },
   confirmBtnText: { color: "#090B10", fontWeight: "900", fontSize: 15 },
 });

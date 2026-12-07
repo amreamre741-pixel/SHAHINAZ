@@ -4,7 +4,12 @@ import { LinearGradient } from "expo-linear-gradient";
 import ClubCrest from "../components/ClubCrest";
 import { t } from "../i18n";
 import type { CareerState } from "../types/game";
-import { formatMoneyM, formatSeasonDate } from "../engine/gameEngine";
+import {
+  formatMoneyM,
+  formatSeasonDate,
+  getClubOvr,
+  getPresidentRank,
+} from "../engine/gameEngine";
 
 interface MainMenuScreenProps {
   savedCareer: CareerState | null;
@@ -22,31 +27,44 @@ export default function MainMenuScreen({
   const savedClub = savedCareer
     ? savedCareer.clubs.find((c) => c.id === savedCareer.userClubId)
     : null;
+  const savedRank = savedCareer ? getPresidentRank(savedCareer) : null;
+  const savedTrophies = savedCareer
+    ? (savedCareer.trophiesLeague || 0) +
+      (savedCareer.trophiesCup || 0) +
+      (savedCareer.trophiesUcl || 0) +
+      (savedCareer.trophiesUel || 0) +
+      (savedCareer.trophiesSuperCup || 0) +
+      (savedCareer.trophiesEuroSuper || 0) +
+      (savedCareer.trophiesCwc || 0)
+    : 0;
 
   return (
-    <LinearGradient colors={["#070B14", "#0C1829", "#071411"]} style={styles.root}>
+    <LinearGradient colors={["#050811", "#0C162A", "#071412"]} style={styles.root}>
+      {/* Subtle Stadium Spotlight Glow */}
+      <View style={styles.spotlightTop} pointerEvents="none" />
+
       <ScrollView contentContainerStyle={styles.scroll} showsVerticalScrollIndicator={false}>
         {/* Executive Emblem Hero */}
         <View style={styles.heroWrap}>
           <View style={styles.badge}>
-            <Text style={styles.badgeText}>{t.versionTag}</Text>
+            <Text style={styles.badgeText}>✨ v6.0 · {t.versionTag}</Text>
           </View>
 
           <View style={styles.crestShowcase}>
             <View style={styles.crestBubble}>
-              <ClubCrest clubId="real_madrid" shortName="RMA" primaryColor="#FFFFFF" secondaryColor="#F5C451" accentColor="#4F46E5" size={46} />
+              <ClubCrest clubId="real_madrid" shortName="RMA" primaryColor="#FFFFFF" secondaryColor="#F5C451" accentColor="#4F46E5" size={42} />
             </View>
             <View style={styles.crestBubble}>
-              <ClubCrest clubId="man_city" shortName="MCI" primaryColor="#6CABDD" secondaryColor="#FFFFFF" accentColor="#1C2C5B" size={46} />
+              <ClubCrest clubId="man_city" shortName="MCI" primaryColor="#6CABDD" secondaryColor="#FFFFFF" accentColor="#1C2C5B" size={42} />
             </View>
-            <View style={styles.crownCenter}>
+            <LinearGradient colors={["#F5C451", "#B45309"]} style={styles.crownCenter}>
               <Text style={{ fontSize: 28 }}>👑</Text>
+            </LinearGradient>
+            <View style={styles.crestBubble}>
+              <ClubCrest clubId="bayern" shortName="FCB" primaryColor="#DC052D" secondaryColor="#FFFFFF" accentColor="#0066B2" size={42} />
             </View>
             <View style={styles.crestBubble}>
-              <ClubCrest clubId="inter" shortName="INT" primaryColor="#010E80" secondaryColor="#111827" accentColor="#F5C451" size={46} />
-            </View>
-            <View style={styles.crestBubble}>
-              <ClubCrest clubId="psg" shortName="PSG" primaryColor="#004170" secondaryColor="#DA291C" accentColor="#FFFFFF" size={46} />
+              <ClubCrest clubId="psg" shortName="PSG" primaryColor="#004170" secondaryColor="#DA291C" accentColor="#FFFFFF" size={42} />
             </View>
           </View>
 
@@ -54,28 +72,58 @@ export default function MainMenuScreen({
           <Text style={styles.titleAr}>{t.appSubtitleAr}</Text>
         </View>
 
-        {/* Saved Career Card (if exists) */}
-        {savedCareer && savedClub && (
-          <TouchableOpacity activeOpacity={0.9} onPress={onContinue}>
-            <LinearGradient colors={["#1B2A1E", "#0E1C16"]} style={styles.continueCard}>
-              <View style={styles.rowRev}>
+        {/* Luxury Saved Career Executive Card */}
+        {savedCareer && savedClub && savedRank && (
+          <TouchableOpacity activeOpacity={0.92} onPress={onContinue}>
+            <LinearGradient colors={["#132820", "#0C1C28", "#0A1220"]} style={styles.continueCard}>
+              <View style={[styles.clubStripe, { backgroundColor: savedClub.primaryColor === "#FFFFFF" ? "#F5C451" : savedClub.primaryColor }]} />
+              <View style={styles.continueTop}>
+                <View style={styles.playBadge}>
+                  <Text style={styles.playBadgeText}>متابعة ▶</Text>
+                </View>
+                <View style={{ flex: 1, alignItems: "flex-end", marginHorizontal: 10 }}>
+                  <View style={{ flexDirection: "row", alignItems: "center", gap: 6 }}>
+                    <View style={[styles.rankMini, { borderColor: savedRank.badgeColor }]}>
+                      <Text style={[styles.rankMiniTxt, { color: savedRank.badgeColor }]}>
+                        {savedRank.titleAr}
+                      </Text>
+                    </View>
+                    <Text style={styles.continueLabel}>{t.mainMenu.continueCareer}</Text>
+                  </View>
+                  <Text style={styles.continueClub}>{savedClub.nameAr}</Text>
+                  <Text style={styles.continueMeta}>
+                    📅 {formatSeasonDate(savedCareer.season, savedCareer.dayOfSeason)} · {savedCareer.season}/{savedCareer.season + 1}
+                  </Text>
+                </View>
                 <ClubCrest
                   clubId={savedClub.id}
                   shortName={savedClub.shortName}
                   primaryColor={savedClub.primaryColor}
                   secondaryColor={savedClub.secondaryColor}
                   accentColor={savedClub.accentColor}
-                  size={50}
+                  size={56}
                 />
-                <View style={{ flex: 1, alignItems: "flex-end", marginRight: 10 }}>
-                  <Text style={styles.continueLabel}>{t.mainMenu.continueCareer}</Text>
-                  <Text style={styles.continueClub}>{savedClub.nameAr}</Text>
-                  <Text style={styles.continueMeta}>
-                    {formatSeasonDate(savedCareer.season, savedCareer.dayOfSeason)} · {formatMoneyM(savedClub.budgetM)}
-                  </Text>
+              </View>
+
+              {/* Quick Career Stats Strip */}
+              <View style={styles.careerMiniStats}>
+                <View style={styles.miniStat}>
+                  <Text style={[styles.miniStatVal, { color: "#34D399" }]}>{formatMoneyM(savedClub.budgetM)}</Text>
+                  <Text style={styles.miniStatLbl}>الميزانية</Text>
                 </View>
-                <View style={styles.playBadge}>
-                  <Text style={styles.playBadgeText}>متابعة ▶</Text>
+                <View style={styles.miniStat}>
+                  <Text style={[styles.miniStatVal, { color: "#F5C451" }]}>🏆 {savedTrophies}</Text>
+                  <Text style={styles.miniStatLbl}>الألقاب</Text>
+                </View>
+                <View style={styles.miniStat}>
+                  <Text style={styles.miniStatVal}>{getClubOvr(savedClub, savedCareer.startingXIIds)}</Text>
+                  <Text style={styles.miniStatLbl}>قوة الفريق</Text>
+                </View>
+                <View style={styles.miniStat}>
+                  <Text style={[styles.miniStatVal, { color: "#38BDF8" }]}>
+                    🎖️ {(savedCareer.unlockedAchievements || []).length}/12
+                  </Text>
+                  <Text style={styles.miniStatLbl}>الأوسمة</Text>
                 </View>
               </View>
             </LinearGradient>
@@ -84,8 +132,8 @@ export default function MainMenuScreen({
 
         {/* Primary Action Buttons */}
         <TouchableOpacity activeOpacity={0.9} onPress={onNewCareer}>
-          <LinearGradient colors={["#F5C451", "#D97706"]} style={styles.primaryBtn}>
-            <Text style={styles.primaryBtnText}>⚽ {t.mainMenu.newCareer}</Text>
+          <LinearGradient colors={["#FDE047", "#F5C451", "#D97706"]} style={styles.primaryBtn}>
+            <Text style={styles.primaryBtnText}>👑 {t.mainMenu.newCareer}</Text>
           </LinearGradient>
         </TouchableOpacity>
 
@@ -98,30 +146,24 @@ export default function MainMenuScreen({
         <View style={styles.featuresGrid}>
           <View style={styles.featCard}>
             <Text style={styles.featEmoji}>🌍</Text>
-            <Text style={styles.featTitle}>5 دوريات كبرى + المونديال</Text>
-            <Text style={styles.featSub}>96 نادياً ونجوم حقيقيون</Text>
+            <Text style={styles.featTitle}>96 نادياً + المونديال</Text>
+            <Text style={styles.featSub}>الدوريات الخمسة وكأس العالم</Text>
           </View>
           <View style={styles.featCard}>
-            <Text style={styles.featEmoji}>⚡</Text>
-            <Text style={styles.featTitle}>محاكاة سريعة</Text>
-            <Text style={styles.featSub}>يومي · أسبوعي · شهري</Text>
+            <Text style={styles.featEmoji}>📺</Text>
+            <Text style={styles.featTitle}>مباريات 2D مباشرة</Text>
+            <Text style={styles.featSub}>رادار حي وتكتيك وتبديلات</Text>
           </View>
           <View style={styles.featCard}>
-            <Text style={styles.featEmoji}>🏟️</Text>
-            <Text style={styles.featTitle}>الصطاد والمنشآت</Text>
-            <Text style={styles.featSub}>5 منشآت بـ 10 مستويات</Text>
+            <Text style={styles.featEmoji}>🃏</Text>
+            <Text style={styles.featTitle}>بطاقات FUT ومراكز دقيقة</Text>
+            <Text style={styles.featSub}>CF · LW · CAM · CB + أفاتار</Text>
           </View>
           <View style={styles.featCard}>
-            <Text style={styles.featEmoji}>💼</Text>
-            <Text style={styles.featTitle}>سوق الانتقالات</Text>
-            <Text style={styles.featSub}>بيع وشراء لاعبين ومدربين</Text>
+            <Text style={styles.featEmoji}>🎙️</Text>
+            <Text style={styles.featTitle}>مؤتمرات وعروض رئاسة</Text>
+            <Text style={styles.featSub}>غرفة ملابس وعقود وإعارات</Text>
           </View>
-        </View>
-
-        {/* Expansion Roadmap Banner */}
-        <View style={styles.roadmapCard}>
-          <Text style={styles.roadmapTitle}>🗺️ {t.mainMenu.roadmap}</Text>
-          <Text style={styles.roadmapDesc}>{t.mainMenu.roadmapDesc}</Text>
         </View>
       </ScrollView>
     </LinearGradient>
@@ -130,8 +172,17 @@ export default function MainMenuScreen({
 
 const styles = StyleSheet.create({
   root: { flex: 1 },
-  scroll: { padding: 18, paddingTop: 28, paddingBottom: 40, gap: 14 },
-  heroWrap: { alignItems: "center", marginBottom: 8 },
+  spotlightTop: {
+    position: "absolute",
+    top: -80,
+    left: "12%",
+    right: "12%",
+    height: 200,
+    borderRadius: 999,
+    backgroundColor: "rgba(245,196,81,0.12)",
+  },
+  scroll: { padding: 16, paddingTop: 24, paddingBottom: 36, gap: 13 },
+  heroWrap: { alignItems: "center", marginBottom: 4 },
   badge: {
     backgroundColor: "rgba(245,196,81,0.14)",
     borderColor: "rgba(245,196,81,0.45)",
@@ -139,118 +190,134 @@ const styles = StyleSheet.create({
     borderRadius: 999,
     paddingHorizontal: 14,
     paddingVertical: 5,
-    marginBottom: 18,
+    marginBottom: 14,
   },
-  badgeText: { color: "#FDE68A", fontSize: 11.5, fontWeight: "800" },
+  badgeText: { color: "#FDE68A", fontSize: 11, fontWeight: "900" },
   crestShowcase: {
     flexDirection: "row",
     alignItems: "center",
     justifyContent: "center",
-    gap: 8,
-    marginBottom: 14,
+    gap: 7,
+    marginBottom: 12,
   },
   crestBubble: {
-    width: 58,
-    height: 58,
-    borderRadius: 18,
-    backgroundColor: "rgba(15,23,42,0.88)",
-    borderWidth: 1.5,
-    borderColor: "rgba(245,196,81,0.45)",
+    width: 52,
+    height: 52,
+    borderRadius: 16,
+    backgroundColor: "rgba(15,23,42,0.92)",
+    borderWidth: 1.2,
+    borderColor: "rgba(245,196,81,0.38)",
     alignItems: "center",
     justifyContent: "center",
   },
   crownCenter: {
-    width: 48,
-    height: 48,
+    width: 54,
+    height: 54,
     borderRadius: 999,
-    backgroundColor: "rgba(245,196,81,0.16)",
-    borderWidth: 1.5,
-    borderColor: "#F5C451",
     alignItems: "center",
     justifyContent: "center",
+    borderWidth: 2,
+    borderColor: "#FEF08A",
   },
   titleEn: {
-    fontSize: 26,
+    fontSize: 25,
     fontWeight: "900",
     color: "#FFFFFF",
-    letterSpacing: 0.6,
+    letterSpacing: 0.7,
     textAlign: "center",
   },
   titleAr: {
-    fontSize: 14.5,
+    fontSize: 13.5,
     fontWeight: "800",
     color: "#94A3B8",
-    marginTop: 4,
+    marginTop: 3,
     textAlign: "center",
   },
   continueCard: {
-    borderRadius: 18,
-    padding: 14,
+    borderRadius: 20,
+    padding: 13,
     borderWidth: 1.5,
-    borderColor: "#34D399",
+    borderColor: "rgba(52,211,153,0.65)",
+    gap: 10,
+    overflow: "hidden",
   },
-  rowRev: { flexDirection: "row-reverse", alignItems: "center" },
-  continueLabel: { color: "#34D399", fontSize: 11, fontWeight: "900" },
-  continueClub: { color: "#FFFFFF", fontSize: 17, fontWeight: "900", marginTop: 1 },
-  continueMeta: { color: "#CBD5E1", fontSize: 11.5, fontWeight: "700", marginTop: 2 },
+  clubStripe: {
+    position: "absolute",
+    top: 0,
+    left: 0,
+    right: 0,
+    height: 3.5,
+  },
+  continueTop: { flexDirection: "row", alignItems: "center" },
+  rankMini: {
+    borderWidth: 1,
+    borderRadius: 999,
+    paddingHorizontal: 7,
+    paddingVertical: 1.5,
+    backgroundColor: "rgba(7,11,20,0.7)",
+  },
+  rankMiniTxt: { fontSize: 9, fontWeight: "900" },
+  continueLabel: { color: "#34D399", fontSize: 10.5, fontWeight: "900" },
+  continueClub: { color: "#FFFFFF", fontSize: 18, fontWeight: "900", marginTop: 1 },
+  continueMeta: { color: "#CBD5E1", fontSize: 11, fontWeight: "700", marginTop: 2 },
   playBadge: {
     backgroundColor: "#34D399",
-    paddingHorizontal: 12,
-    paddingVertical: 7,
-    borderRadius: 999,
+    paddingHorizontal: 13,
+    paddingVertical: 8,
+    borderRadius: 12,
   },
   playBadgeText: { color: "#052E16", fontWeight: "900", fontSize: 12 },
+  careerMiniStats: {
+    flexDirection: "row-reverse",
+    backgroundColor: "rgba(7,11,20,0.68)",
+    borderRadius: 12,
+    paddingVertical: 8,
+    paddingHorizontal: 6,
+    borderWidth: 1,
+    borderColor: "rgba(255,255,255,0.06)",
+  },
+  miniStat: { flex: 1, alignItems: "center", gap: 2 },
+  miniStatVal: { color: "#FFFFFF", fontWeight: "900", fontSize: 12 },
+  miniStatLbl: { color: "#94A3B8", fontWeight: "700", fontSize: 9 },
   primaryBtn: {
     borderRadius: 16,
-    paddingVertical: 16,
+    paddingVertical: 15,
     alignItems: "center",
     justifyContent: "center",
-    shadowColor: "#F5C451",
-    shadowOpacity: 0.3,
-    shadowRadius: 12,
+    borderWidth: 1,
+    borderColor: "#FEF08A",
   },
   primaryBtnText: { color: "#090B10", fontSize: 16, fontWeight: "900" },
   secondaryBtn: {
-    backgroundColor: "rgba(15,23,42,0.9)",
+    backgroundColor: "rgba(15,23,42,0.88)",
     borderWidth: 1,
-    borderColor: "rgba(148,163,184,0.28)",
-    borderRadius: 16,
-    paddingVertical: 13,
+    borderColor: "rgba(148,163,184,0.24)",
+    borderRadius: 15,
+    paddingVertical: 12,
     paddingHorizontal: 16,
     alignItems: "center",
-    gap: 3,
+    gap: 2,
   },
-  secondaryBtnText: { color: "#F8FAFC", fontSize: 14, fontWeight: "900" },
-  secondaryBtnSub: { color: "#94A3B8", fontSize: 11, fontWeight: "700" },
+  secondaryBtnText: { color: "#F8FAFC", fontSize: 13.5, fontWeight: "900" },
+  secondaryBtnSub: { color: "#94A3B8", fontSize: 10.5, fontWeight: "700" },
   featuresGrid: {
     flexDirection: "row-reverse",
     flexWrap: "wrap",
     justifyContent: "space-between",
-    rowGap: 10,
-    marginTop: 4,
+    rowGap: 9,
+    marginTop: 2,
   },
   featCard: {
-    width: "48.5%",
-    backgroundColor: "rgba(15,23,42,0.85)",
+    width: "48.6%",
+    backgroundColor: "rgba(15,23,42,0.84)",
     borderWidth: 1,
-    borderColor: "rgba(255,255,255,0.09)",
-    borderRadius: 16,
-    padding: 12,
-    alignItems: "center",
-    gap: 4,
-  },
-  featEmoji: { fontSize: 24 },
-  featTitle: { color: "#F8FAFC", fontWeight: "900", fontSize: 12.5, textAlign: "center" },
-  featSub: { color: "#94A3B8", fontWeight: "700", fontSize: 10.5, textAlign: "center" },
-  roadmapCard: {
-    backgroundColor: "rgba(30,41,59,0.55)",
-    borderWidth: 1,
-    borderColor: "rgba(245,196,81,0.22)",
+    borderColor: "rgba(255,255,255,0.08)",
     borderRadius: 15,
-    padding: 12,
-    alignItems: "flex-end",
+    padding: 11,
+    alignItems: "center",
     gap: 3,
   },
-  roadmapTitle: { color: "#FDE68A", fontWeight: "900", fontSize: 12.5 },
-  roadmapDesc: { color: "#CBD5E1", fontWeight: "700", fontSize: 11.5, textAlign: "right", lineHeight: 18 },
+  featEmoji: { fontSize: 22 },
+  featTitle: { color: "#F8FAFC", fontWeight: "900", fontSize: 12, textAlign: "center" },
+  featSub: { color: "#94A3B8", fontWeight: "700", fontSize: 10, textAlign: "center" },
 });

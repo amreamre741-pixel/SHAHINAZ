@@ -352,27 +352,57 @@ export default function App() {
             {activeTab === "league" && <LeagueScreen career={career} />}
           </View>
 
-          <View style={styles.tabBar}>
-            {TABS.map((tab) => {
-              const active = activeTab === tab.id;
-              return (
-                <TouchableOpacity
-                  key={tab.id}
-                  activeOpacity={0.8}
-                  onPress={() => {
-                    if (tab.id === "transfers") setTransferSubTab("global");
-                    setActiveTab(tab.id);
-                  }}
-                  style={[styles.tabItem, active && styles.tabItemActive]}
-                >
-                  <Text style={styles.tabEmoji}>{tab.emoji}</Text>
-                  <Text style={[styles.tabLabel, active && styles.tabLabelActive]}>
-                    {tab.label}
-                  </Text>
-                </TouchableOpacity>
-              );
-            })}
-          </View>
+          {(() => {
+            const uClub = career.clubs.find((c) => c.id === career.userClubId);
+            const accent = uClub && uClub.primaryColor !== "#FFFFFF" ? uClub.primaryColor : "#F5C451";
+            const officeAlerts =
+              (career.pendingDecision ? 1 : 0) +
+              (career.pendingPressConference ? 1 : 0) +
+              (career.pendingJobOffer ? 1 : 0) +
+              (career.incomingOffers || []).length;
+            const squadAlerts = (uClub?.players || []).filter(
+              (p) => !p.onLoanTo && (p.contractYears ?? 2) <= 1
+            ).length;
+            return (
+              <View style={styles.tabBarWrap}>
+                <View style={[styles.tabBar, { borderColor: `${accent}66` }]}>
+                  {TABS.map((tab) => {
+                    const active = activeTab === tab.id;
+                    const badgeCount =
+                      tab.id === "dashboard" ? officeAlerts : tab.id === "squad" ? squadAlerts : 0;
+                    return (
+                      <TouchableOpacity
+                        key={tab.id}
+                        activeOpacity={0.82}
+                        onPress={() => {
+                          if (tab.id === "transfers") setTransferSubTab("global");
+                          setActiveTab(tab.id);
+                        }}
+                        style={[
+                          styles.tabItem,
+                          active && [styles.tabItemActive, { borderColor: `${accent}99` }],
+                        ]}
+                      >
+                        <View style={{ position: "relative" }}>
+                          <Text style={styles.tabEmoji}>{tab.emoji}</Text>
+                          {badgeCount > 0 && (
+                            <View style={styles.navBadge}>
+                              <Text style={styles.navBadgeTxt}>
+                                {badgeCount > 9 ? "9+" : badgeCount}
+                              </Text>
+                            </View>
+                          )}
+                        </View>
+                        <Text style={[styles.tabLabel, active && styles.tabLabelActive]}>
+                          {tab.label}
+                        </Text>
+                      </TouchableOpacity>
+                    );
+                  })}
+                </View>
+              </View>
+            );
+          })()}
         </View>
       )}
 
@@ -428,25 +458,52 @@ const styles = StyleSheet.create({
   },
   gameShell: { flex: 1, backgroundColor: "#070B14" },
   screenArea: { flex: 1 },
+  tabBarWrap: {
+    paddingHorizontal: 10,
+    paddingTop: 5,
+    paddingBottom: 8,
+    backgroundColor: "#070B14",
+  },
   tabBar: {
     flexDirection: "row-reverse",
-    backgroundColor: "#0B1222",
-    borderTopWidth: 1,
-    borderTopColor: "rgba(245,196,81,0.25)",
-    paddingVertical: 7,
+    backgroundColor: "rgba(15,23,42,0.96)",
+    borderRadius: 20,
+    borderWidth: 1.2,
+    borderColor: "rgba(245,196,81,0.3)",
+    paddingVertical: 6,
     paddingHorizontal: 6,
+    gap: 3,
   },
   tabItem: {
     flex: 1,
     alignItems: "center",
     justifyContent: "center",
-    paddingVertical: 4,
-    borderRadius: 10,
+    paddingVertical: 5,
+    borderRadius: 14,
+    borderWidth: 1,
+    borderColor: "transparent",
   },
-  tabItemActive: { backgroundColor: "rgba(245,196,81,0.16)" },
+  tabItemActive: {
+    backgroundColor: "rgba(245,196,81,0.16)",
+  },
   tabEmoji: { fontSize: 18 },
-  tabLabel: { color: "#94A3B8", fontWeight: "800", fontSize: 10.5, marginTop: 2 },
+  tabLabel: { color: "#94A3B8", fontWeight: "800", fontSize: 10, marginTop: 2 },
   tabLabelActive: { color: "#FDE68A", fontWeight: "900" },
+  navBadge: {
+    position: "absolute",
+    top: -4,
+    right: -8,
+    minWidth: 16,
+    height: 16,
+    borderRadius: 8,
+    backgroundColor: "#F43F5E",
+    borderWidth: 1.5,
+    borderColor: "#0F172A",
+    alignItems: "center",
+    justifyContent: "center",
+    paddingHorizontal: 3,
+  },
+  navBadgeTxt: { color: "#FFFFFF", fontWeight: "900", fontSize: 8.5 },
   modalOverlay: {
     flex: 1,
     backgroundColor: "rgba(0,0,0,0.72)",
