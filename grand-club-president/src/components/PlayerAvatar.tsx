@@ -7,6 +7,7 @@ import {
   hasRealPhotoMapping,
   isRealPhotosEnabled,
   subscribePhotoSettings,
+  WIKI_HEADERS,
 } from "../utils/playerPhotos";
 
 interface PlayerAvatarProps {
@@ -82,7 +83,11 @@ export default function PlayerAvatar({
       ]}
     >
       <Image
-        source={showReal ? { uri: realUrl! } : fallbackPortrait}
+        source={
+          showReal
+            ? { uri: realUrl!, headers: { "User-Agent": WIKI_HEADERS["User-Agent"] } }
+            : fallbackPortrait
+        }
         onError={() => {
           if (showReal) setFailed(true);
         }}

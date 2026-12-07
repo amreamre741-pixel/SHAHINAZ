@@ -1,7 +1,12 @@
 import AsyncStorage from "@react-native-async-storage/async-storage";
 
-const PHOTO_CACHE_KEY = "GCP_PHOTO_URL_CACHE_V1";
+const PHOTO_CACHE_KEY = "GCP_PHOTO_URL_CACHE_V2";
 const PHOTO_PREF_KEY = "GCP_REAL_PHOTOS_ENABLED_V1";
+
+export const WIKI_HEADERS: Record<string, string> = {
+  "User-Agent": "GrandClubPresident/10.1 (https://github.com/amreamre741-pixel/SHAHINAZ)",
+  Accept: "application/json",
+};
 
 export const BUNDLED_FACES = {
   euro_young: require("../../assets/faces/euro_young.jpg") as number,
@@ -126,6 +131,7 @@ const REAL_PLAYER_WIKI: Record<string, string> = {
   "ويليام ساليبا": "William_Saliba",
   "غابرييل ماغالهايس": "Gabriel_Magalhães",
   "كاي هافيرتز": "Kai_Havertz",
+  "غابرييل جيسوس": "Gabriel_Jesus",
   "غابرييل مارتينيلي": "Gabriel_Martinelli",
   "كول بالمر": "Cole_Palmer",
   "مويسيس كايسيدو": "Moisés_Caicedo",
@@ -297,7 +303,7 @@ export async function fetchRealPlayerPhoto(name: string): Promise<string | null>
     try {
       const url = `https://en.wikipedia.org/api/rest_v1/page/summary/${encodeURIComponent(wikiTitle)}`;
       const res = await fetch(url, {
-        headers: { Accept: "application/json" },
+        headers: WIKI_HEADERS,
       });
       if (!res.ok) {
         urlCache.set(key, null);
