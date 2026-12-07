@@ -41,7 +41,7 @@ export default function PlayerAvatar({
 
   useEffect(() => {
     setFailed(false);
-    if (!enabled || !hasRealPhotoMapping(name)) {
+    if (!enabled) {
       setRealUrl(null);
       return;
     }

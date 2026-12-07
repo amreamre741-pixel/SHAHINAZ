@@ -1,10 +1,10 @@
 import AsyncStorage from "@react-native-async-storage/async-storage";
 
-const PHOTO_CACHE_KEY = "GCP_PHOTO_URL_CACHE_V2";
+const PHOTO_CACHE_KEY = "GCP_PHOTO_URL_CACHE_V3";
 const PHOTO_PREF_KEY = "GCP_REAL_PHOTOS_ENABLED_V1";
 
 export const WIKI_HEADERS: Record<string, string> = {
-  "User-Agent": "GrandClubPresident/10.1 (https://github.com/amreamre741-pixel/SHAHINAZ)",
+  "User-Agent": "GrandClubPresident/10.2 (https://github.com/amreamre741-pixel/SHAHINAZ)",
   Accept: "application/json",
 };
 
@@ -287,30 +287,66 @@ export function hasRealPhotoMapping(name: string): boolean {
   return Boolean(REAL_PLAYER_WIKI[name.trim()]);
 }
 
-export async function fetchRealPlayerPhoto(name: string): Promise<string | null> {
-  const key = name.trim();
-  if (!realPhotosEnabled) return null;
-  if (urlCache.has(key)) return urlCache.get(key) ?? null;
-  const wikiTitle = REAL_PLAYER_WIKI[key];
-  if (!wikiTitle) {
-    urlCache.set(key, null);
+async function fetchWikiSummaryThumb(
+  lang: "en" | "ar",
+  title: string,
+  verifyFootballer: boolean
+): Promise<string | null> {
+  try {
+    const url = `https://${lang}.wikipedia.org/api/rest_v1/page/summary/${encodeURIComponent(title)}`;
+    const res = await fetch(url, { headers: WIKI_HEADERS });
+    if (!res.ok) return null;
+    const data = (await res.json()) as {
+      type?: string;
+      description?: string;
+      extract?: string;
+      thumbnail?: { source?: string };
+    };
+    if (data?.type === "disambiguation") return null;
+    const thumb = data?.thumbnail?.source || null;
+    if (!thumb) return null;
+    if (verifyFootballer) {
+      const text = `${data.description || ""} ${data.extract || ""}`;
+      if (lang === "ar") {
+        if (!/(كرة قدم|لاعب|حارس|نادي|منتخب)/.test(text)) return null;
+      } else {
+        if (!/(footballer|soccer|goalkeeper|striker|midfielder|defender)/i.test(text)) return null;
+      }
+    }
+    return thumb;
+  } catch {
     return null;
   }
+}
+
+export async function fetchRealPlayerPhoto(name: string): Promise<string | null> {
+  const key = name.trim();
+  if (!realPhotosEnabled || !key) return null;
+  if (urlCache.has(key)) return urlCache.get(key) ?? null;
+
   const existing = inflight.get(key);
   if (existing) return existing;
 
   const task = (async (): Promise<string | null> => {
     try {
-      const url = `https://en.wikipedia.org/api/rest_v1/page/summary/${encodeURIComponent(wikiTitle)}`;
-      const res = await fetch(url, {
-        headers: WIKI_HEADERS,
-      });
-      if (!res.ok) {
-        urlCache.set(key, null);
-        return null;
+      const enTitle = REAL_PLAYER_WIKI[key];
+      let thumb: string | null = null;
+
+      // 1. Curated English Wikipedia title (fastest & most accurate for top stars)
+      if (enTitle) {
+        thumb = await fetchWikiSummaryThumb("en", enTitle, false);
       }
-      const data = (await res.json()) as { thumbnail?: { source?: string } };
-      const thumb = data?.thumbnail?.source || null;
+
+      // 2. Arabic Wikipedia exact Arabic name (covers 1,000+ real footballers across all 9 leagues!)
+      if (!thumb) {
+        thumb = await fetchWikiSummaryThumb("ar", key, true);
+      }
+
+      // 3. Arabic Wikipedia footballer disambiguation fallback (e.g. "بيدرو (لاعب كرة قدم)")
+      if (!thumb) {
+        thumb = await fetchWikiSummaryThumb("ar", `${key}_(لاعب_كرة_قدم)`, true);
+      }
+
       urlCache.set(key, thumb);
       if (thumb) schedulePersistCache();
       return thumb;
