@@ -4,6 +4,7 @@ import { createSerieAClubs } from "./serieAClubs";
 import { createLigue1Clubs } from "./ligue1Clubs";
 import { createBundesligaClubs } from "./bundesligaClubs";
 import {
+  createBelgianProLeagueClubs,
   createEredivisieClubs,
   createLigaPortugalClubs,
   createSuperLigClubs,
@@ -99,6 +100,17 @@ export const LEAGUES: LeagueMeta[] = [
     clubCount: 18,
     featuredIds: ["galatasaray", "fenerbahce", "besiktas"],
   },
+  {
+    id: "belgian_pro",
+    nameAr: "الدوري البلجيكي الممتاز",
+    shortAr: "البلجيكي",
+    cupNameAr: "كأس بلجيكا",
+    superCupNameAr: "كأس السوبر البلجيكي",
+    countryAr: "بلجيكا",
+    flag: "🇧🇪",
+    clubCount: 16,
+    featuredIds: ["club_brugge", "anderlecht", "union_sg"],
+  },
 ];
 
 export function getLeagueMeta(leagueId: LeagueId): LeagueMeta {
@@ -121,6 +133,8 @@ export function createClubsForLeague(leagueId: LeagueId): Club[] {
       return createEredivisieClubs();
     case "super_lig":
       return createSuperLigClubs();
+    case "belgian_pro":
+      return createBelgianProLeagueClubs();
     case "la_liga":
     default:
       return createInitialLaLigaClubs();

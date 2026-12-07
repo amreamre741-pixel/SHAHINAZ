@@ -465,7 +465,12 @@ function buildSeasonCompetitions(
       .map((c) => ageForeignClubForSeason(c, season))
       .sort((a, b) => b.reputation - a.reputation);
     const uclQuota =
-      lg.id === "liga_portugal" || lg.id === "eredivisie" || lg.id === "super_lig" ? 2 : 3;
+      lg.id === "liga_portugal" ||
+      lg.id === "eredivisie" ||
+      lg.id === "super_lig" ||
+      lg.id === "belgian_pro"
+        ? 2
+        : 3;
     const topUcl = fClubs.slice(0, uclQuota);
     const nextUel = fClubs.slice(uclQuota, uclQuota + 2);
     europeClubs.push(...topUcl, ...nextUel);
@@ -567,6 +572,8 @@ function getSponsorName(clubId: string, leagueId: LeagueId): string {
     psv: "برينبورت آيندهوفن",
     galatasaray: "سيكست إسطنبول",
     fenerbahce: "أوتوكوتش تركيا",
+    club_brugge: "يونيبت بلجيكا",
+    anderlecht: "نابوليون بروكسل",
   };
   if (map[clubId]) return map[clubId];
   if (leagueId === "premier_league") return "بنك لندن الرياضي";
@@ -576,6 +583,7 @@ function getSponsorName(clubId: string, leagueId: LeagueId): string {
   if (leagueId === "liga_portugal") return "مجموعة لشبونة المالية";
   if (leagueId === "eredivisie") return "فيليبس هولندا الرياضي";
   if (leagueId === "super_lig") return "الخطوط التركية الرياضية";
+  if (leagueId === "belgian_pro") return "بنك بروكسل الرياضي";
   return "بنك إسبانيا الرياضي";
 }
 
