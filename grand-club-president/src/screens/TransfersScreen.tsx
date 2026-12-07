@@ -1,10 +1,11 @@
 import React, { useMemo, useState } from "react";
 import { Modal, ScrollView, StyleSheet, Text, TextInput, TouchableOpacity, View } from "react-native";
-import { getAllWorldClubsSnapshot } from "../data/leagues";
+import PlayerAvatar from "../components/PlayerAvatar";
+import PlayerCardModal from "../components/PlayerCardModal";
+import { getAllWorldClubsSnapshot, LEAGUES } from "../data/leagues";
 import { formatMoneyM } from "../engine/gameEngine";
-import { t } from "../i18n";
 import { getExactRole, ROLE_COLORS } from "../utils/playerRoles";
-import type { CareerState, Player, PlayerPosition } from "../types/game";
+import type { CareerState, Club, LeagueId, Player, PlayerRole } from "../types/game";
 
 interface TransfersScreenProps {
   career: CareerState;
@@ -19,12 +20,28 @@ interface TransfersScreenProps {
   ) => { status: "accepted" | "counter" | "rejected"; counterM?: number; message: string };
 }
 
-const POS_COLORS: Record<PlayerPosition, string> = {
-  GK: "#F59E0B",
-  DEF: "#38BDF8",
-  MID: "#34D399",
-  FWD: "#F43F5E",
-};
+const ROLE_FILTERS: ("ALL" | PlayerRole)[] = [
+  "ALL",
+  "CF",
+  "LW",
+  "RW",
+  "CAM",
+  "CM",
+  "CDM",
+  "LB",
+  "CB",
+  "RB",
+  "GK",
+];
+
+function normalizeText(s: string): string {
+  return s
+    .trim()
+    .toLowerCase()
+    .replace(/[أإآ]/g, "ا")
+    .replace(/ة/g, "ه")
+    .replace(/ى/g, "ي");
+}
 
 export default function TransfersScreen({
   career,
@@ -35,8 +52,14 @@ export default function TransfersScreen({
   onNegotiateGlobal,
 }: TransfersScreenProps) {
   const [subTab, setSubTab] = useState<"global" | "players" | "free" | "coaches">(initialSubTab);
-  const [posFilter, setPosFilter] = useState<"ALL" | PlayerPosition>("ALL");
+  const [roleFilter, setRoleFilter] = useState<"ALL" | PlayerRole>("ALL");
+  const [leagueFilter, setLeagueFilter] = useState<"ALL" | LeagueId>("ALL");
+  const [withinBudgetOnly, setWithinBudgetOnly] = useState(false);
+  const [youngOnly, setYoungOnly] = useState(false);
+  const [starsOnly, setStarsOnly] = useState(false);
+  const [sortBy, setSortBy] = useState<"ovr" | "price" | "age">("ovr");
   const [query, setQuery] = useState("");
+  const [previewTarget, setPreviewTarget] = useState<{ player: Player; club?: Club } | null>(null);
   const [negTarget, setNegTarget] = useState<{ player: Player; clubName: string; flag: string } | null>(null);
   const [offerMult, setOfferMult] = useState<number>(1.0);
   const [negFeedback, setNegFeedback] = useState<string>("");
@@ -47,34 +70,88 @@ export default function TransfersScreen({
 
   const worldPlayers = useMemo(() => {
     const snap = getAllWorldClubsSnapshot();
-    const list: { player: Player; clubName: string; flag: string }[] = [];
+    const list: { player: Player; club: Club; clubName: string; flag: string; leagueId: LeagueId }[] = [];
     for (const item of snap) {
       if (item.club.id === club.id) continue;
       for (const pl of item.club.players) {
-        if (pl.ovr >= 78) {
-          list.push({ player: pl, clubName: item.club.nameAr, flag: item.league.flag });
+        if (pl.ovr >= 70) {
+          list.push({
+            player: pl,
+            club: item.club,
+            clubName: item.club.nameAr,
+            flag: item.league.flag,
+            leagueId: item.league.id,
+          });
         }
       }
     }
-    return list.sort((a, b) => b.player.ovr - a.player.ovr);
+    return list;
   }, [club.id]);
 
-  const filteredWorld = useMemo(() => {
-    const q = query.trim().toLowerCase();
-    return worldPlayers
-      .filter((x) => !myPlayerNames.has(x.player.name))
-      .filter((x) => (posFilter === "ALL" ? true : x.player.position === posFilter))
-      .filter((x) => !q || x.player.name.toLowerCase().includes(q) || x.clubName.toLowerCase().includes(q))
-      .slice(0, 45);
-  }, [worldPlayers, myPlayerNames, posFilter, query]);
+  const normQ = useMemo(() => normalizeText(query), [query]);
 
-  const players = career.transferMarket
-    .filter((p) => (posFilter === "ALL" ? true : p.position === posFilter))
-    .sort((a, b) => b.ovr - a.ovr);
+  const matchesCommon = (pl: Player, extraText = "", isFree = false) => {
+    const role = getExactRole(pl);
+    if (roleFilter !== "ALL" && role !== roleFilter) return false;
+    if (withinBudgetOnly && !isFree && pl.valueM > club.budgetM) return false;
+    if (youngOnly && pl.age > 23) return false;
+    if (starsOnly && pl.ovr < 85) return false;
+    if (normQ) {
+      const hay = normalizeText(`${pl.name} ${pl.nationality} ${role} ${extraText}`);
+      if (!hay.includes(normQ)) return false;
+    }
+    return true;
+  };
 
-  const freeAgents = (career.freeAgents || [])
-    .filter((p) => (posFilter === "ALL" ? true : p.position === posFilter))
-    .sort((a, b) => b.ovr - a.ovr);
+  const sortPlayers = <T extends { player: Player }>(arr: T[]): T[] => {
+    return arr.slice().sort((a, b) => {
+      if (sortBy === "price") return a.player.valueM - b.player.valueM || b.player.ovr - a.player.ovr;
+      if (sortBy === "age") return a.player.age - b.player.age || b.player.ovr - a.player.ovr;
+      return b.player.ovr - a.player.ovr || a.player.valueM - b.player.valueM;
+    });
+  };
+
+  const filteredWorldAll = useMemo(() => {
+    const res = worldPlayers.filter((x) => {
+      if (myPlayerNames.has(x.player.name)) return false;
+      if (leagueFilter !== "ALL" && x.leagueId !== leagueFilter) return false;
+      return matchesCommon(x.player, x.clubName, false);
+    });
+    return sortPlayers(res);
+  }, [worldPlayers, myPlayerNames, leagueFilter, roleFilter, withinBudgetOnly, youngOnly, starsOnly, normQ, sortBy, club.budgetM]);
+
+  const filteredWorld = filteredWorldAll.slice(0, 60);
+
+  const filteredMarket = useMemo(() => {
+    const res = career.transferMarket
+      .filter((p) => matchesCommon(p, "", false))
+      .map((player) => ({ player }));
+    return sortPlayers(res).map((x) => x.player);
+  }, [career.transferMarket, roleFilter, withinBudgetOnly, youngOnly, starsOnly, normQ, sortBy, club.budgetM]);
+
+  const filteredFree = useMemo(() => {
+    const res = (career.freeAgents || [])
+      .filter((p) => matchesCommon(p, "", true))
+      .map((player) => ({ player }));
+    return sortPlayers(res).map((x) => x.player);
+  }, [career.freeAgents, roleFilter, withinBudgetOnly, youngOnly, starsOnly, normQ, sortBy]);
+
+  const hasActiveFilters =
+    roleFilter !== "ALL" ||
+    leagueFilter !== "ALL" ||
+    withinBudgetOnly ||
+    youngOnly ||
+    starsOnly ||
+    query.trim().length > 0;
+
+  const resetFilters = () => {
+    setRoleFilter("ALL");
+    setLeagueFilter("ALL");
+    setWithinBudgetOnly(false);
+    setYoungOnly(false);
+    setStarsOnly(false);
+    setQuery("");
+  };
 
   const openNegotiation = (item: { player: Player; clubName: string; flag: string }) => {
     setNegTarget(item);
@@ -98,7 +175,17 @@ export default function TransfersScreen({
     }
   };
 
+  const activeCount =
+    subTab === "global"
+      ? filteredWorldAll.length
+      : subTab === "players"
+      ? filteredMarket.length
+      : subTab === "free"
+      ? filteredFree.length
+      : career.coachMarket.length;
+
   return (
+    <>
     <ScrollView contentContainerStyle={styles.scroll} showsVerticalScrollIndicator={false}>
       {/* Budget Strip */}
       <View style={styles.budgetBar}>
@@ -122,123 +209,182 @@ export default function TransfersScreen({
         </TouchableOpacity>
       </View>
 
+      {/* Pro Smart Search & Filters (for all player tabs) */}
       {subTab !== "coaches" && (
-        <View style={styles.filterRow}>
-          {(["ALL", "GK", "DEF", "MID", "FWD"] as const).map((pos) => (
+        <View style={styles.searchCard}>
+          {/* Search Input + Clear Button */}
+          <View style={styles.searchWrap}>
+            {query.length > 0 && (
+              <TouchableOpacity onPress={() => setQuery("")} style={styles.clearBtn}>
+                <Text style={styles.clearBtnTxt}>✕</Text>
+              </TouchableOpacity>
+            )}
+            <TextInput
+              value={query}
+              onChangeText={setQuery}
+              placeholder="🔍 ابحث بالاسم، النادي، الجنسية، أو المركز (CF، مبابي، البرازيل...)"
+              placeholderTextColor="#64748B"
+              style={styles.searchInput}
+            />
+          </View>
+
+          {/* Exact Role Horizontal Filter */}
+          <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.hChips}>
+            {ROLE_FILTERS.map((rf) => {
+              const active = roleFilter === rf;
+              const badgeCol = rf === "ALL" ? "#F5C451" : ROLE_COLORS[rf];
+              return (
+                <TouchableOpacity
+                  key={rf}
+                  onPress={() => setRoleFilter(rf)}
+                  style={[
+                    styles.roleChip,
+                    active && { backgroundColor: badgeCol, borderColor: badgeCol },
+                  ]}
+                >
+                  <Text style={[styles.roleChipTxt, active && { color: "#090B10" }]}>
+                    {rf === "ALL" ? "الكل" : rf}
+                  </Text>
+                </TouchableOpacity>
+              );
+            })}
+          </ScrollView>
+
+          {/* 1-Tap Quick Smart Toggles */}
+          <View style={styles.quickRow}>
             <TouchableOpacity
-              key={pos}
-              onPress={() => setPosFilter(pos)}
-              style={[styles.filterChip, posFilter === pos && styles.filterChipActive]}
+              onPress={() => setWithinBudgetOnly((v) => !v)}
+              style={[styles.quickChip, withinBudgetOnly && styles.quickChipGreen]}
             >
-              <Text style={[styles.filterText, posFilter === pos && styles.filterTextActive]}>
-                {t.positions[pos]}
+              <Text style={[styles.quickChipTxt, withinBudgetOnly && { color: "#052E16" }]}>
+                💰 ضمن ميزانيتي
               </Text>
             </TouchableOpacity>
-          ))}
+            <TouchableOpacity
+              onPress={() => setYoungOnly((v) => !v)}
+              style={[styles.quickChip, youngOnly && styles.quickChipSky]}
+            >
+              <Text style={[styles.quickChipTxt, youngOnly && { color: "#082F49" }]}>
+                🌱 مواهب ≤23
+              </Text>
+            </TouchableOpacity>
+            <TouchableOpacity
+              onPress={() => setStarsOnly((v) => !v)}
+              style={[styles.quickChip, starsOnly && styles.quickChipGold]}
+            >
+              <Text style={[styles.quickChipTxt, starsOnly && { color: "#090B10" }]}>
+                ⭐ نجوم 85+
+              </Text>
+            </TouchableOpacity>
+          </View>
+
+          {/* League Filter (Global tab only) */}
+          {subTab === "global" && (
+            <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.hChips}>
+              <TouchableOpacity
+                onPress={() => setLeagueFilter("ALL")}
+                style={[styles.leagueChip, leagueFilter === "ALL" && styles.leagueChipActive]}
+              >
+                <Text style={[styles.leagueChipTxt, leagueFilter === "ALL" && { color: "#FDE68A" }]}>
+                  🌍 كل الدوريات
+                </Text>
+              </TouchableOpacity>
+              {LEAGUES.map((lg) => {
+                const active = leagueFilter === lg.id;
+                return (
+                  <TouchableOpacity
+                    key={lg.id}
+                    onPress={() => setLeagueFilter(lg.id)}
+                    style={[styles.leagueChip, active && styles.leagueChipActive]}
+                  >
+                    <Text style={[styles.leagueChipTxt, active && { color: "#FDE68A" }]}>
+                      {lg.flag} {lg.shortAr}
+                    </Text>
+                  </TouchableOpacity>
+                );
+              })}
+            </ScrollView>
+          )}
+
+          {/* Sort Bar + Result Count + Reset */}
+          <View style={styles.sortRow}>
+            <View style={{ flexDirection: "row", gap: 5 }}>
+              {[
+                { id: "ovr" as const, label: "⭐ الأعلى" },
+                { id: "price" as const, label: "💰 الأرخص" },
+                { id: "age" as const, label: "🌱 الأصغر" },
+              ].map((s) => (
+                <TouchableOpacity
+                  key={s.id}
+                  onPress={() => setSortBy(s.id)}
+                  style={[styles.sortChip, sortBy === s.id && styles.sortChipActive]}
+                >
+                  <Text style={[styles.sortTxt, sortBy === s.id && { color: "#090B10" }]}>{s.label}</Text>
+                </TouchableOpacity>
+              ))}
+            </View>
+            <View style={{ flexDirection: "row", alignItems: "center", gap: 6 }}>
+              {hasActiveFilters && (
+                <TouchableOpacity onPress={resetFilters}>
+                  <Text style={styles.resetTxt}>مسح الفلاتر</Text>
+                </TouchableOpacity>
+              )}
+              <Text style={styles.countTxt}>{activeCount} لاعب</Text>
+            </View>
+          </View>
         </View>
       )}
 
       {/* TAB 1: GLOBAL 96-CLUB NEGOTIATION */}
       {subTab === "global" && (
         <View style={{ gap: 8 }}>
-          <TextInput
-            value={query}
-            onChangeText={setQuery}
-            placeholder="🔍 ابحث باسم اللاعب أو النادي (مبابي، صلاح، بايرن...)"
-            placeholderTextColor="#64748B"
-            style={styles.searchInput}
-          />
-          {filteredWorld.map((item) => (
-            <View key={`${item.clubName}_${item.player.id}`} style={styles.rowCard}>
-              <TouchableOpacity onPress={() => openNegotiation(item)} style={styles.negBtn}>
-                <Text style={styles.negBtnText}>🤝 تفاوض</Text>
-              </TouchableOpacity>
-
-              <View style={{ flex: 1, alignItems: "flex-end", marginHorizontal: 10 }}>
-                <Text style={styles.nameText}>{item.player.name}</Text>
-                <Text style={styles.metaText}>
-                  {item.flag} {item.clubName} · {item.player.age} سنة · القيمة {formatMoneyM(item.player.valueM)}
-                </Text>
-              </View>
-
-              <View style={styles.ovrCol}>
-                {(() => {
-                  const role = getExactRole(item.player);
-                  return (
-                    <View style={[styles.posBadge, { backgroundColor: ROLE_COLORS[role] }]}>
-                      <Text style={styles.posText}>{role}</Text>
-                    </View>
-                  );
-                })()}
-                <Text style={styles.ovrNum}>{item.player.ovr}</Text>
-              </View>
+          {filteredWorld.length === 0 ? (
+            <View style={styles.emptyBox}>
+              <Text style={styles.emptyTxt}>لا توجد نتائج مطابقة. جرّب إزالة أحد الفلاتر أو توسيع البحث 🔍</Text>
             </View>
-          ))}
-        </View>
-      )}
-
-      {/* TAB 2: INSTANT MARKET */}
-      {subTab === "players" && (
-        <View style={{ gap: 8 }}>
-          {players.map((pl) => {
-            const canAfford = club.budgetM >= pl.valueM;
-            const role = getExactRole(pl);
-            return (
-              <View key={pl.id} style={styles.rowCard}>
-                <TouchableOpacity disabled={!canAfford} onPress={() => onBuyPlayer(pl.id)} style={[styles.buyBtn, !canAfford && styles.buyBtnDisabled]}>
-                  <Text style={[styles.buyBtnText, !canAfford && { color: "#64748B" }]}>
-                    شراء {formatMoneyM(pl.valueM)}
-                  </Text>
-                </TouchableOpacity>
-
-                <View style={{ flex: 1, alignItems: "flex-end", marginHorizontal: 10 }}>
-                  <Text style={styles.nameText}>{pl.name}</Text>
-                  <Text style={styles.metaText}>
-                    {pl.nationality} · {pl.age} سنة · راتب €{pl.wageK}K/أسبوع
-                  </Text>
-                </View>
-
-                <View style={styles.ovrCol}>
-                  <View style={[styles.posBadge, { backgroundColor: ROLE_COLORS[role] }]}>
-                    <Text style={styles.posText}>{role}</Text>
-                  </View>
-                  <Text style={styles.ovrNum}>{pl.ovr}</Text>
-                </View>
-              </View>
-            );
-          })}
-        </View>
-      )}
-
-      {/* TAB 3: FREE AGENTS (€0 TRANSFER FEE) */}
-      {subTab === "free" && (
-        <View style={{ gap: 8 }}>
-          {freeAgents.length === 0 ? (
-            <Text style={[styles.metaText, { textAlign: "center", paddingVertical: 18 }]}>
-              لا يوجد لاعبون أحرار بهذا المركز حالياً. سيتجدد السوق بداية الموسم القادم!
-            </Text>
           ) : (
-            freeAgents.map((pl) => {
-              const role = getExactRole(pl);
+            filteredWorld.map((item) => {
+              const role = getExactRole(item.player);
+              const affordable = club.budgetM >= item.player.valueM;
               return (
-                <View key={pl.id} style={[styles.rowCard, { borderColor: "rgba(52,211,153,0.35)" }]}>
-                  <TouchableOpacity onPress={() => onSignFreeAgent(pl.id)} style={styles.buyBtn}>
-                    <Text style={styles.buyBtnText}>✅ توقيع مجاني (€0)</Text>
+                <View key={`${item.clubName}_${item.player.id}`} style={styles.rowCard}>
+                  <TouchableOpacity onPress={() => openNegotiation(item)} style={styles.negBtn}>
+                    <Text style={styles.negBtnText}>🤝 تفاوض</Text>
+                    <Text style={styles.negBtnPrice}>{formatMoneyM(item.player.valueM)}</Text>
                   </TouchableOpacity>
 
-                  <View style={{ flex: 1, alignItems: "flex-end", marginHorizontal: 10 }}>
-                    <Text style={styles.nameText}>{pl.name}</Text>
-                    <Text style={styles.metaText}>
-                      🆓 انتقال حر · {pl.nationality} · {pl.age} سنة · راتب €{pl.wageK}K/أسبوع
-                    </Text>
-                  </View>
-
-                  <View style={styles.ovrCol}>
-                    <View style={[styles.posBadge, { backgroundColor: ROLE_COLORS[role] }]}>
-                      <Text style={styles.posText}>{role}</Text>
+                  <TouchableOpacity
+                    activeOpacity={0.8}
+                    onPress={() => setPreviewTarget({ player: item.player, club: item.club })}
+                    style={{ flex: 1, flexDirection: "row", alignItems: "center" }}
+                  >
+                    <View style={{ flex: 1, alignItems: "flex-end", marginHorizontal: 8 }}>
+                      <Text style={styles.nameText}>{item.player.name}</Text>
+                      <Text style={styles.metaText}>
+                        {item.flag} {item.clubName} · {item.player.age} سنة ·{" "}
+                        <Text style={{ color: affordable ? "#34D399" : "#F87171" }}>
+                          {formatMoneyM(item.player.valueM)}
+                        </Text>
+                      </Text>
                     </View>
-                    <Text style={styles.ovrNum}>{pl.ovr}</Text>
-                  </View>
+
+                    <View style={styles.ovrCol}>
+                      <PlayerAvatar
+                        name={item.player.name}
+                        nationality={item.player.nationality}
+                        ovr={item.player.ovr}
+                        jerseyColor={item.club.primaryColor}
+                        jerseyAccent={item.club.accentColor}
+                        size={36}
+                      />
+                      <View style={{ flexDirection: "row", alignItems: "center", gap: 3 }}>
+                        <View style={[styles.posBadge, { backgroundColor: ROLE_COLORS[role] }]}>
+                          <Text style={styles.posText}>{role}</Text>
+                        </View>
+                        <Text style={[styles.ovrNum, { fontSize: 13 }]}>{item.player.ovr}</Text>
+                      </View>
+                    </View>
+                  </TouchableOpacity>
                 </View>
               );
             })
@@ -246,7 +392,100 @@ export default function TransfersScreen({
         </View>
       )}
 
-      {/* TAB 3: COACHES */}
+      {/* TAB 2: INSTANT MARKET */}
+      {subTab === "players" && (
+        <View style={{ gap: 8 }}>
+          {filteredMarket.length === 0 ? (
+            <View style={styles.emptyBox}>
+              <Text style={styles.emptyTxt}>لا يوجد لاعبون مطابقون في السوق الفوري حالياً.</Text>
+            </View>
+          ) : (
+            filteredMarket.map((pl) => {
+              const canAfford = club.budgetM >= pl.valueM;
+              const role = getExactRole(pl);
+              return (
+                <View key={pl.id} style={styles.rowCard}>
+                  <TouchableOpacity disabled={!canAfford} onPress={() => onBuyPlayer(pl.id)} style={[styles.buyBtn, !canAfford && styles.buyBtnDisabled]}>
+                    <Text style={[styles.buyBtnText, !canAfford && { color: "#64748B" }]}>
+                      شراء {formatMoneyM(pl.valueM)}
+                    </Text>
+                  </TouchableOpacity>
+
+                  <TouchableOpacity
+                    activeOpacity={0.8}
+                    onPress={() => setPreviewTarget({ player: pl })}
+                    style={{ flex: 1, flexDirection: "row", alignItems: "center" }}
+                  >
+                    <View style={{ flex: 1, alignItems: "flex-end", marginHorizontal: 8 }}>
+                      <Text style={styles.nameText}>{pl.name}</Text>
+                      <Text style={styles.metaText}>
+                        {pl.nationality} · {pl.age} سنة · راتب €{pl.wageK}K/أسبوع
+                      </Text>
+                    </View>
+
+                    <View style={styles.ovrCol}>
+                      <PlayerAvatar name={pl.name} nationality={pl.nationality} ovr={pl.ovr} size={36} />
+                      <View style={{ flexDirection: "row", alignItems: "center", gap: 3 }}>
+                        <View style={[styles.posBadge, { backgroundColor: ROLE_COLORS[role] }]}>
+                          <Text style={styles.posText}>{role}</Text>
+                        </View>
+                        <Text style={[styles.ovrNum, { fontSize: 13 }]}>{pl.ovr}</Text>
+                      </View>
+                    </View>
+                  </TouchableOpacity>
+                </View>
+              );
+            })
+          )}
+        </View>
+      )}
+
+      {/* TAB 3: FREE AGENTS (€0 TRANSFER FEE) */}
+      {subTab === "free" && (
+        <View style={{ gap: 8 }}>
+          {filteredFree.length === 0 ? (
+            <View style={styles.emptyBox}>
+              <Text style={styles.emptyTxt}>لا يوجد لاعبون أحرار مطابقون حالياً.</Text>
+            </View>
+          ) : (
+            filteredFree.map((pl) => {
+              const role = getExactRole(pl);
+              return (
+                <View key={pl.id} style={[styles.rowCard, { borderColor: "rgba(52,211,153,0.35)" }]}>
+                  <TouchableOpacity onPress={() => onSignFreeAgent(pl.id)} style={styles.buyBtn}>
+                    <Text style={styles.buyBtnText}>✅ توقيع (€0)</Text>
+                  </TouchableOpacity>
+
+                  <TouchableOpacity
+                    activeOpacity={0.8}
+                    onPress={() => setPreviewTarget({ player: pl })}
+                    style={{ flex: 1, flexDirection: "row", alignItems: "center" }}
+                  >
+                    <View style={{ flex: 1, alignItems: "flex-end", marginHorizontal: 8 }}>
+                      <Text style={styles.nameText}>{pl.name}</Text>
+                      <Text style={styles.metaText}>
+                        🆓 حر · {pl.nationality} · {pl.age} سنة · راتب €{pl.wageK}K
+                      </Text>
+                    </View>
+
+                    <View style={styles.ovrCol}>
+                      <PlayerAvatar name={pl.name} nationality={pl.nationality} ovr={pl.ovr} size={36} />
+                      <View style={{ flexDirection: "row", alignItems: "center", gap: 3 }}>
+                        <View style={[styles.posBadge, { backgroundColor: ROLE_COLORS[role] }]}>
+                          <Text style={styles.posText}>{role}</Text>
+                        </View>
+                        <Text style={[styles.ovrNum, { fontSize: 13 }]}>{pl.ovr}</Text>
+                      </View>
+                    </View>
+                  </TouchableOpacity>
+                </View>
+              );
+            })
+          )}
+        </View>
+      )}
+
+      {/* TAB 4: COACHES */}
       {subTab === "coaches" && (
         <View style={{ gap: 8 }}>
           {career.coachMarket
@@ -288,7 +527,7 @@ export default function TransfersScreen({
             <View style={styles.modalCard}>
               <Text style={styles.modalTitle}>🤝 مفاوضات ضم {negTarget.player.name}</Text>
               <Text style={styles.modalSub}>
-                {negTarget.flag} {negTarget.clubName} · {negTarget.player.ovr} OVR · القيمة السوقية {formatMoneyM(negTarget.player.valueM)}
+                {negTarget.flag} {negTarget.clubName} · {getExactRole(negTarget.player)} · {negTarget.player.ovr} OVR · القيمة {formatMoneyM(negTarget.player.valueM)}
               </Text>
 
               <Text style={styles.offerPreview}>
@@ -297,33 +536,33 @@ export default function TransfersScreen({
 
               <View style={styles.multRow}>
                 {[
-                  { label: "-10%", val: 0.9 },
-                  { label: "السوق", val: 1.0 },
-                  { label: "+10%", val: 1.1 },
-                  { label: "+20%", val: 1.2 },
-                  { label: "+30%", val: 1.3 },
-                ].map((m) => (
+                  { m: 0.9, lbl: "-10%" },
+                  { m: 1.0, lbl: "السعر" },
+                  { m: 1.1, lbl: "+10%" },
+                  { m: 1.25, lbl: "+25%" },
+                  { m: 1.4, lbl: "+40%" },
+                ].map((opt) => (
                   <TouchableOpacity
-                    key={m.label}
-                    onPress={() => setOfferMult(m.val)}
-                    style={[styles.multChip, offerMult === m.val && styles.multChipActive]}
+                    key={opt.lbl}
+                    onPress={() => setOfferMult(opt.m)}
+                    style={[styles.multChip, offerMult === opt.m && styles.multChipActive]}
                   >
-                    <Text style={[styles.multTxt, offerMult === m.val && { color: "#090B10" }]}>{m.label}</Text>
+                    <Text style={[styles.multTxt, offerMult === opt.m && { color: "#090B10" }]}>{opt.lbl}</Text>
                   </TouchableOpacity>
                 ))}
               </View>
 
-              {negFeedback !== "" && <Text style={styles.feedbackTxt}>{negFeedback}</Text>}
+              {negFeedback ? <Text style={styles.feedbackTxt}>{negFeedback}</Text> : null}
 
-              {counterOfferM !== null ? (
+              {counterOfferM !== null && (
                 <TouchableOpacity onPress={() => submitOffer(counterOfferM)} style={[styles.submitBtn, { backgroundColor: "#34D399" }]}>
-                  <Text style={styles.submitBtnTxt}>✅ قبول السعر المطلوب ({formatMoneyM(counterOfferM)})</Text>
-                </TouchableOpacity>
-              ) : (
-                <TouchableOpacity onPress={() => submitOffer()} style={styles.submitBtn}>
-                  <Text style={styles.submitBtnTxt}>📩 إرسال العرض الرسمي</Text>
+                  <Text style={styles.submitBtnTxt}>✅ قبول العرض المضاد ({formatMoneyM(counterOfferM)})</Text>
                 </TouchableOpacity>
               )}
+
+              <TouchableOpacity onPress={() => submitOffer()} style={styles.submitBtn}>
+                <Text style={styles.submitBtnTxt}>إرسال العرض الرسمي 💼</Text>
+              </TouchableOpacity>
 
               <TouchableOpacity onPress={() => setNegTarget(null)} style={styles.cancelBtn}>
                 <Text style={styles.cancelBtnTxt}>إغلاق</Text>
@@ -333,6 +572,14 @@ export default function TransfersScreen({
         </View>
       </Modal>
     </ScrollView>
+
+    {/* FUT Card Preview Modal */}
+    <PlayerCardModal
+      player={previewTarget?.player || null}
+      club={previewTarget?.club}
+      onClose={() => setPreviewTarget(null)}
+    />
+    </>
   );
 }
 
@@ -342,15 +589,14 @@ const styles = StyleSheet.create({
     flexDirection: "row",
     alignItems: "center",
     justifyContent: "space-between",
-    backgroundColor: "rgba(6,78,59,0.38)",
-    borderWidth: 1,
-    borderColor: "rgba(52,211,153,0.45)",
+    backgroundColor: "rgba(15,23,42,0.95)",
     borderRadius: 14,
-    paddingHorizontal: 14,
-    paddingVertical: 10,
+    padding: 12,
+    borderWidth: 1,
+    borderColor: "rgba(52,211,153,0.35)",
   },
-  budgetLabel: { color: "#A7F3D0", fontWeight: "900", fontSize: 12.5 },
-  budgetVal: { color: "#34D399", fontWeight: "900", fontSize: 16 },
+  budgetLabel: { color: "#CBD5E1", fontWeight: "800", fontSize: 12 },
+  budgetVal: { color: "#34D399", fontWeight: "900", fontSize: 18 },
   segRow: { flexDirection: "row", gap: 6 },
   segBtn: {
     flex: 1,
@@ -364,50 +610,126 @@ const styles = StyleSheet.create({
   segBtnActive: { backgroundColor: "rgba(245,196,81,0.18)", borderColor: "#F5C451" },
   segText: { color: "#94A3B8", fontWeight: "800", fontSize: 11 },
   segTextActive: { color: "#FDE68A", fontWeight: "900" },
-  filterRow: { flexDirection: "row-reverse", gap: 6 },
-  filterChip: {
+  searchCard: {
+    backgroundColor: "rgba(15,23,42,0.92)",
+    borderRadius: 15,
+    padding: 10,
+    borderWidth: 1,
+    borderColor: "rgba(245,196,81,0.28)",
+    gap: 8,
+  },
+  searchWrap: {
+    flexDirection: "row",
+    alignItems: "center",
+    backgroundColor: "rgba(7,11,20,0.85)",
+    borderWidth: 1,
+    borderColor: "rgba(245,196,81,0.35)",
+    borderRadius: 11,
+    paddingHorizontal: 10,
+  },
+  searchInput: {
     flex: 1,
-    paddingVertical: 7,
-    borderRadius: 10,
-    backgroundColor: "rgba(15,23,42,0.9)",
+    paddingVertical: 9,
+    color: "#FFFFFF",
+    fontSize: 12,
+    textAlign: "right",
+  },
+  clearBtn: {
+    width: 24,
+    height: 24,
+    borderRadius: 12,
+    backgroundColor: "rgba(148,163,184,0.2)",
+    alignItems: "center",
+    justifyContent: "center",
+    marginRight: 6,
+  },
+  clearBtnTxt: { color: "#CBD5E1", fontWeight: "900", fontSize: 11 },
+  hChips: { flexDirection: "row-reverse", gap: 5 },
+  roleChip: {
+    paddingHorizontal: 10,
+    paddingVertical: 5,
+    borderRadius: 9,
+    backgroundColor: "rgba(30,41,59,0.8)",
+    borderWidth: 1,
+    borderColor: "rgba(255,255,255,0.1)",
+  },
+  roleChipTxt: { color: "#CBD5E1", fontWeight: "900", fontSize: 10.5 },
+  quickRow: { flexDirection: "row-reverse", gap: 6 },
+  quickChip: {
+    flex: 1,
+    paddingVertical: 6,
+    borderRadius: 9,
+    backgroundColor: "rgba(30,41,59,0.75)",
     borderWidth: 1,
     borderColor: "rgba(255,255,255,0.1)",
     alignItems: "center",
   },
-  filterChipActive: { backgroundColor: "#F5C451", borderColor: "#F5C451" },
-  filterText: { color: "#CBD5E1", fontWeight: "800", fontSize: 11.5 },
-  filterTextActive: { color: "#090B10", fontWeight: "900" },
-  searchInput: {
-    backgroundColor: "rgba(15,23,42,0.95)",
+  quickChipGreen: { backgroundColor: "#34D399", borderColor: "#34D399" },
+  quickChipSky: { backgroundColor: "#38BDF8", borderColor: "#38BDF8" },
+  quickChipGold: { backgroundColor: "#F5C451", borderColor: "#F5C451" },
+  quickChipTxt: { color: "#E2E8F0", fontWeight: "900", fontSize: 10.5 },
+  leagueChip: {
+    paddingHorizontal: 9,
+    paddingVertical: 5,
+    borderRadius: 9,
+    backgroundColor: "rgba(7,11,20,0.7)",
     borderWidth: 1,
-    borderColor: "rgba(245,196,81,0.35)",
-    borderRadius: 12,
-    paddingHorizontal: 12,
-    paddingVertical: 10,
-    color: "#FFFFFF",
-    fontSize: 12.5,
-    textAlign: "right",
+    borderColor: "rgba(255,255,255,0.09)",
   },
+  leagueChipActive: { backgroundColor: "rgba(245,196,81,0.18)", borderColor: "#F5C451" },
+  leagueChipTxt: { color: "#94A3B8", fontWeight: "800", fontSize: 10.5 },
+  sortRow: {
+    flexDirection: "row",
+    alignItems: "center",
+    justifyContent: "space-between",
+    paddingTop: 2,
+  },
+  sortChip: {
+    paddingHorizontal: 8,
+    paddingVertical: 4,
+    borderRadius: 8,
+    backgroundColor: "rgba(30,41,59,0.8)",
+    borderWidth: 1,
+    borderColor: "rgba(255,255,255,0.08)",
+  },
+  sortChipActive: { backgroundColor: "#F5C451", borderColor: "#F5C451" },
+  sortTxt: { color: "#CBD5E1", fontWeight: "900", fontSize: 10 },
+  countTxt: { color: "#94A3B8", fontWeight: "800", fontSize: 10.5 },
+  resetTxt: { color: "#FB7185", fontWeight: "900", fontSize: 10.5 },
+  emptyBox: {
+    backgroundColor: "rgba(15,23,42,0.85)",
+    borderRadius: 14,
+    padding: 18,
+    alignItems: "center",
+  },
+  emptyTxt: { color: "#94A3B8", fontWeight: "800", fontSize: 12, textAlign: "center" },
   rowCard: {
     flexDirection: "row",
     alignItems: "center",
     backgroundColor: "rgba(15,23,42,0.92)",
     borderRadius: 14,
-    padding: 10,
+    padding: 9,
     borderWidth: 1,
     borderColor: "rgba(255,255,255,0.08)",
   },
-  ovrCol: { alignItems: "center", width: 42, gap: 3 },
-  posBadge: { borderRadius: 6, paddingHorizontal: 5, paddingVertical: 1.5 },
-  posText: { color: "#090B10", fontWeight: "900", fontSize: 9 },
+  ovrCol: { alignItems: "center", width: 48, gap: 3 },
+  posBadge: { borderRadius: 5, paddingHorizontal: 4.5, paddingVertical: 1 },
+  posText: { color: "#090B10", fontWeight: "900", fontSize: 8.5 },
   ovrNum: { color: "#FFFFFF", fontWeight: "900", fontSize: 16 },
   nameText: { color: "#FFFFFF", fontWeight: "900", fontSize: 13.5 },
   metaText: { color: "#94A3B8", fontWeight: "700", fontSize: 10.5, marginTop: 2 },
-  negBtn: { backgroundColor: "#F5C451", borderRadius: 10, paddingHorizontal: 10, paddingVertical: 8 },
+  negBtn: {
+    backgroundColor: "#F5C451",
+    borderRadius: 10,
+    paddingHorizontal: 9,
+    paddingVertical: 6,
+    alignItems: "center",
+  },
   negBtnText: { color: "#090B10", fontWeight: "900", fontSize: 11 },
-  buyBtn: { backgroundColor: "#34D399", borderRadius: 10, paddingHorizontal: 10, paddingVertical: 8 },
+  negBtnPrice: { color: "#1E293B", fontWeight: "900", fontSize: 9.5 },
+  buyBtn: { backgroundColor: "#34D399", borderRadius: 10, paddingHorizontal: 9, paddingVertical: 8 },
   buyBtnDisabled: { backgroundColor: "rgba(30,41,59,0.8)", borderWidth: 1, borderColor: "rgba(148,163,184,0.2)" },
-  buyBtnText: { color: "#052E16", fontWeight: "900", fontSize: 11 },
+  buyBtnText: { color: "#052E16", fontWeight: "900", fontSize: 10.5 },
   modalOverlay: { flex: 1, backgroundColor: "rgba(0,0,0,0.78)", alignItems: "center", justifyContent: "center", padding: 18 },
   modalCard: {
     width: "100%",
