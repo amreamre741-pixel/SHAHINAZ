@@ -2,14 +2,16 @@ import React, { useMemo, useState } from "react";
 import { ScrollView, StyleSheet, Text, TouchableOpacity, View } from "react-native";
 import { LinearGradient } from "expo-linear-gradient";
 import ClubCrest from "../components/ClubCrest";
+import CreateClubModal from "../components/CreateClubModal";
 import { createClubsForLeague, getLeagueMeta, LEAGUES } from "../data/leagues";
-import { formatMoneyM, getClubOvr } from "../engine/gameEngine";
+import { type CustomClubOptions, formatMoneyM, getClubOvr } from "../engine/gameEngine";
 import { t } from "../i18n";
 import type { Club, LeagueId, PlayerPosition } from "../types/game";
 
 interface ClubSelectScreenProps {
   onBack: () => void;
   onSelectClub: (leagueId: LeagueId, clubId: string) => void;
+  onCreateCustomClub: (opts: CustomClubOptions) => void;
 }
 
 function getLineAvg(club: Club, pos: PlayerPosition, count: number): number {
@@ -21,8 +23,13 @@ function getLineAvg(club: Club, pos: PlayerPosition, count: number): number {
   return Math.round(arr.reduce((s, p) => s + p.ovr, 0) / arr.length);
 }
 
-export default function ClubSelectScreen({ onBack, onSelectClub }: ClubSelectScreenProps) {
+export default function ClubSelectScreen({
+  onBack,
+  onSelectClub,
+  onCreateCustomClub,
+}: ClubSelectScreenProps) {
   const [leagueId, setLeagueId] = useState<LeagueId>("la_liga");
+  const [createOpen, setCreateOpen] = useState(false);
   const clubs = useMemo(() => createClubsForLeague(leagueId), [leagueId]);
   const meta = getLeagueMeta(leagueId);
   const [selectedId, setSelectedId] = useState<string>(clubs[0].id);
@@ -142,6 +149,34 @@ export default function ClubSelectScreen({ onBack, onSelectClub }: ClubSelectScr
       </View>
 
       <ScrollView contentContainerStyle={styles.scroll} showsVerticalScrollIndicator={false}>
+        {/* Create Your Own Club Studio Banner */}
+        <TouchableOpacity activeOpacity={0.9} onPress={() => setCreateOpen(true)}>
+          <LinearGradient
+            colors={["#1E1B4B", "#0F172A"]}
+            style={{
+              borderRadius: 16,
+              padding: 13,
+              borderWidth: 1.5,
+              borderColor: "#38BDF8",
+              flexDirection: "row",
+              alignItems: "center",
+              justifyContent: "space-between",
+            }}
+          >
+            <View style={{ backgroundColor: "#38BDF8", borderRadius: 10, paddingHorizontal: 10, paddingVertical: 6 }}>
+              <Text style={{ color: "#082F49", fontWeight: "900", fontSize: 11.5 }}>تأسيس ◀</Text>
+            </View>
+            <View style={{ flex: 1, alignItems: "flex-end", marginLeft: 10 }}>
+              <Text style={{ color: "#7DD3FC", fontWeight: "900", fontSize: 14 }}>
+                🏗️ أسّس ناديك الخاص (Create Your Club)
+              </Text>
+              <Text style={{ color: "#CBD5E1", fontWeight: "700", fontSize: 10.5, marginTop: 2 }}>
+                اختر الاسم، الألوان، الشعار، الملعب، وابدأ من الصفر!
+              </Text>
+            </View>
+          </LinearGradient>
+        </TouchableOpacity>
+
         <Text style={styles.sectionTitle}>👑 {t.clubSelect.featured} ({meta.shortAr})</Text>
         {featured.map((c) => renderClubCard(c, true))}
 
@@ -150,6 +185,15 @@ export default function ClubSelectScreen({ onBack, onSelectClub }: ClubSelectScr
         </Text>
         {rest.map((c) => renderClubCard(c, false))}
       </ScrollView>
+
+      <CreateClubModal
+        visible={createOpen}
+        onClose={() => setCreateOpen(false)}
+        onCreate={(opts) => {
+          setCreateOpen(false);
+          onCreateCustomClub(opts);
+        }}
+      />
 
       {/* Sticky Luxury Confirm Bar */}
       <View style={styles.footer}>

@@ -2,6 +2,7 @@ import React, { useMemo, useState } from "react";
 import { Modal, ScrollView, StyleSheet, Text, TextInput, TouchableOpacity, View } from "react-native";
 import PlayerAvatar from "../components/PlayerAvatar";
 import PlayerCardModal from "../components/PlayerCardModal";
+import PlayerCompareModal from "../components/PlayerCompareModal";
 import { getAllWorldClubsSnapshot, LEAGUES } from "../data/leagues";
 import { formatMoneyM } from "../engine/gameEngine";
 import { getExactRole, ROLE_COLORS } from "../utils/playerRoles";
@@ -60,6 +61,7 @@ export default function TransfersScreen({
   const [sortBy, setSortBy] = useState<"ovr" | "price" | "age">("ovr");
   const [query, setQuery] = useState("");
   const [previewTarget, setPreviewTarget] = useState<{ player: Player; club?: Club } | null>(null);
+  const [compareTarget, setCompareTarget] = useState<{ player: Player; club?: Club } | null>(null);
   const [negTarget, setNegTarget] = useState<{ player: Player; clubName: string; flag: string } | null>(null);
   const [offerMult, setOfferMult] = useState<number>(1.0);
   const [negFeedback, setNegFeedback] = useState<string>("");
@@ -609,6 +611,20 @@ export default function TransfersScreen({
       player={previewTarget?.player || null}
       club={previewTarget?.club}
       onClose={() => setPreviewTarget(null)}
+      onCompare={(pl) => {
+        const clubRef = previewTarget?.club;
+        setPreviewTarget(null);
+        setCompareTarget({ player: pl, club: clubRef });
+      }}
+    />
+
+    {/* Side-by-Side FUT Compare Modal */}
+    <PlayerCompareModal
+      visible={Boolean(compareTarget)}
+      playerA={compareTarget?.player || null}
+      clubA={compareTarget?.club}
+      userClub={club}
+      onClose={() => setCompareTarget(null)}
     />
     </>
   );

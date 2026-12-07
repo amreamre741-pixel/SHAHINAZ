@@ -14,6 +14,7 @@ interface PlayerCardModalProps {
   onPraise?: (playerId: string) => void;
   onRenew?: (playerId: string) => void;
   onLoan?: (playerId: string) => void;
+  onCompare?: (player: Player) => void;
 }
 
 function hashSeed(s: string): number {
@@ -134,6 +135,7 @@ export default function PlayerCardModal({
   onPraise,
   onRenew,
   onLoan,
+  onCompare,
 }: PlayerCardModalProps) {
   if (!player) return null;
   const tier = getCardTier(player.ovr);
@@ -282,6 +284,14 @@ export default function PlayerCardModal({
                   </TouchableOpacity>
                 )}
               </View>
+            )}
+            {onCompare && (
+              <TouchableOpacity
+                onPress={() => onCompare(player)}
+                style={[styles.actBtn, { backgroundColor: "rgba(56,189,248,0.2)", borderColor: "#38BDF8" }]}
+              >
+                <Text style={[styles.actTxt, { color: "#7DD3FC" }]}>⚖️ مقارنة مع لاعبي فريقي (FUT Compare)</Text>
+              </TouchableOpacity>
             )}
           </LinearGradient>
         </ScrollView>

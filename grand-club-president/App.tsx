@@ -25,7 +25,9 @@ import {
   autoPickUserStartingXI,
   buyPlayerFromMarket,
   commitLiveMatchResult,
+  createCustomClubCareer,
   createNewCareer,
+  type CustomClubOptions,
   declineJobOffer,
   hireCoachFromMarket,
   holdTeamTalk,
@@ -34,6 +36,7 @@ import {
   negotiateGlobalPlayer,
   praisePlayer,
   promoteYouthProspect,
+  renameUserStadium,
   renewPlayerContract,
   resolvePresidentDecision,
   resolvePressConference,
@@ -42,6 +45,7 @@ import {
   sellPlayerFromSquad,
   sellYouthProspect,
   signFreeAgent,
+  signSponsorOffer,
   startNextSeason,
   startScoutMission,
   swapStartingXIPlayer,
@@ -267,6 +271,33 @@ export default function App() {
     if (res.message) Alert.alert("💬 تحفيز اللاعب", res.message);
   };
 
+  const handleCreateCustomClub = (opts: CustomClubOptions) => {
+    const fresh = createCustomClubCareer(opts);
+    commitCareer(fresh);
+    setActiveTab("dashboard");
+    setRoute("game");
+  };
+
+  const handleRenameStadium = (newName: string) => {
+    if (!career) return;
+    const res = renameUserStadium(career, newName);
+    if (res.error) Alert.alert("تنبيه", res.error);
+    else {
+      commitCareer(res.state);
+      if (res.message) Alert.alert("🏟️ الملعب", res.message);
+    }
+  };
+
+  const handleSignSponsor = (offerId: string) => {
+    if (!career) return;
+    const res = signSponsorOffer(career, offerId);
+    if (res.error) Alert.alert("تنبيه", res.error);
+    else {
+      commitCareer(res.state);
+      if (res.message) Alert.alert("🤝 عقد رعاية", res.message);
+    }
+  };
+
   const handlePickLocale = (loc: SupportedLocale) => {
     setLocale(loc);
     setLocaleState(loc);
@@ -296,6 +327,7 @@ export default function App() {
         <ClubSelectScreen
           onBack={() => setRoute("menu")}
           onSelectClub={handleSelectClub}
+          onCreateCustomClub={handleCreateCustomClub}
         />
       )}
 
@@ -347,7 +379,12 @@ export default function App() {
               />
             )}
             {activeTab === "facilities" && (
-              <FacilitiesScreen career={career} onUpgrade={handleUpgradeFacility} />
+              <FacilitiesScreen
+                career={career}
+                onUpgrade={handleUpgradeFacility}
+                onRenameStadium={handleRenameStadium}
+                onSignSponsor={handleSignSponsor}
+              />
             )}
             {activeTab === "league" && <LeagueScreen career={career} />}
           </View>

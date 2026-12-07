@@ -164,6 +164,8 @@ export function getWeeklyWagesM(club: Club): number {
   return Math.round((totalK / 1000) * 100) / 100;
 }
 
+export const MAX_FACILITY_LEVEL = 15;
+
 export function getFacilityUpgradeCostM(key: keyof FacilityLevels, currentLevel: number): number {
   const baseMap: Record<keyof FacilityLevels, number> = {
     stadium: 18,
@@ -172,6 +174,12 @@ export function getFacilityUpgradeCostM(key: keyof FacilityLevels, currentLevel:
     medical: 8,
     marketing: 11,
   };
+  if (currentLevel >= 10) {
+    // Legendary Mega-Project tiers (11..15)
+    const legBase = key === "stadium" ? 75 : 52;
+    const step = currentLevel - 10; // 0..4
+    return Math.round(legBase * Math.pow(1.38, step) * 10) / 10;
+  }
   return Math.round(baseMap[key] * Math.pow(1.42, currentLevel - 1) * 10) / 10;
 }
 
@@ -2556,7 +2564,9 @@ export function upgradeFacility(
   const state: CareerState = JSON.parse(JSON.stringify(prev));
   const club = state.clubs.find((c) => c.id === state.userClubId)!;
   const lvl = club.facilities[key];
-  if (lvl >= 10) return { state: prev, error: "وصلت المنشأة للحد الأقصى (المستوى 10)!" };
+  if (lvl >= MAX_FACILITY_LEVEL) {
+    return { state: prev, error: `وصلت المنشأة للحد الأسطوري الأقصى (المستوى ${MAX_FACILITY_LEVEL})!` };
+  }
   const cost = getFacilityUpgradeCostM(key, lvl);
   if (club.budgetM < cost) {
     return { state: prev, error: `تحتاج ${formatMoneyM(cost)} لتطوير هذه المنشأة.` };
@@ -2564,16 +2574,22 @@ export function upgradeFacility(
   club.budgetM = Math.round((club.budgetM - cost) * 100) / 100;
   state.totalExpenseM = Math.round((state.totalExpenseM + cost) * 100) / 100;
   club.facilities[key] = lvl + 1;
-  state.fanHappiness = clampFans((state.fanHappiness ?? 78) + 3);
-  if (key === "stadium") club.stadiumCapacity += 5500;
+  state.fanHappiness = clampFans((state.fanHappiness ?? 78) + (lvl >= 10 ? 5 : 3));
+  if (key === "stadium") {
+    const addedSeats = lvl >= 10 ? 11500 : 5500;
+    club.stadiumCapacity = Math.min(120000, club.stadiumCapacity + addedSeats);
+  }
   if (key === "marketing") {
-    state.sponsor.weeklyIncomeM = Math.round((state.sponsor.weeklyIncomeM + 0.4) * 10) / 10;
+    state.sponsor.weeklyIncomeM = Math.round((state.sponsor.weeklyIncomeM + (lvl >= 10 ? 0.9 : 0.4)) * 10) / 10;
   }
   state.news.unshift({
     id: `fac_${Date.now()}`,
     day: state.dayOfSeason,
     dateLabel: formatSeasonDate(state.season, state.dayOfSeason),
-    title: `🏗️ تطوير منشأة النادي للمستوى ${lvl + 1}`,
+    title:
+      lvl >= 10
+        ? `👑 مشروع أسطوري! تطوير المنشأة للمستوى ${lvl + 1}`
+        : `🏗️ تطوير منشأة النادي للمستوى ${lvl + 1}`,
     body: `تم استثمار ${formatMoneyM(cost)} لتعزيز البنية التحتية لنادي ${club.nameAr}.`,
     type: "facility",
   });
@@ -3359,4 +3375,201 @@ export function getClubMatchAnalytics(career: CareerState): ClubMatchAnalytics {
       gk: avgTop("GK", 1),
     },
   };
+}
+
+export function renameUserStadium(
+  prev: CareerState,
+  newName: string
+): { state: CareerState; error?: string; message?: string } {
+  const clean = newName.trim();
+  if (clean.length < 3 || clean.length > 36) {
+    return { state: prev, error: "يرجى إدخال اسم ملعب بين 3 و 36 حرفاً." };
+  }
+  const state: CareerState = JSON.parse(JSON.stringify(prev));
+  const club = state.clubs.find((c) => c.id === state.userClubId);
+  if (!club) return { state: prev, error: "النادي غير موجود" };
+  club.stadiumNameAr = clean;
+  state.fanHappiness = clampFans((state.fanHappiness ?? 78) + 2);
+  state.news.unshift({
+    id: `stad_name_${Date.now()}`,
+    day: state.dayOfSeason,
+    dateLabel: formatSeasonDate(state.season, state.dayOfSeason),
+    title: `🏟️ افتتاح الاسم الجديد للملعب: ${clean}`,
+    body: `أعلن رئيس ${club.nameAr} اعتماد اسم "${clean}" رسمياً لمعقل النادي!`,
+    type: "facility",
+  });
+  return { state, message: `🏟️ تم تغيير اسم ملعبك إلى "${clean}" بنجاح!` };
+}
+
+export interface SponsorOfferOption {
+  id: string;
+  name: string;
+  tagAr: string;
+  weeklyIncomeM: number;
+  titleBonusM: number;
+  signingBonusM: number;
+}
+
+export function getAvailableSponsorOffers(career: CareerState): SponsorOfferOption[] {
+  const club = career.clubs.find((c) => c.id === career.userClubId);
+  const mkt = club?.facilities.marketing ?? 5;
+  const rep = club?.reputation ?? 80;
+  const baseWeekly = Math.round((0.8 + mkt * 0.38 + (rep - 70) * 0.04) * 10) / 10;
+
+  return [
+    {
+      id: "sp_steady",
+      name: "طيران الإمارات العالمي VIP",
+      tagAr: "💎 أعلى دخل أسبوعي ثابت",
+      weeklyIncomeM: Math.round(baseWeekly * 1.25 * 10) / 10,
+      titleBonusM: 22,
+      signingBonusM: 6,
+    },
+    {
+      id: "sp_champions",
+      name: "تكنولوجيا المستقبل AI",
+      tagAr: "🏆 مكافأة بطولات ضخمة",
+      weeklyIncomeM: Math.round(baseWeekly * 0.92 * 10) / 10,
+      titleBonusM: 65,
+      signingBonusM: 4,
+    },
+    {
+      id: "sp_balanced",
+      name: "بنك القمة الرياضي",
+      tagAr: "⚖️ عقد متوازن + مكافأة توقيع",
+      weeklyIncomeM: Math.round(baseWeekly * 1.08 * 10) / 10,
+      titleBonusM: 38,
+      signingBonusM: 12,
+    },
+  ];
+}
+
+export function signSponsorOffer(
+  prev: CareerState,
+  offerId: string
+): { state: CareerState; error?: string; message?: string } {
+  const offers = getAvailableSponsorOffers(prev);
+  const pick = offers.find((o) => o.id === offerId);
+  if (!pick) return { state: prev, error: "العرض غير متاح" };
+  if (prev.sponsor?.name === pick.name) {
+    return { state: prev, error: "أنت متعاقد مع هذا الراعي حالياً!" };
+  }
+  const state: CareerState = JSON.parse(JSON.stringify(prev));
+  const club = state.clubs.find((c) => c.id === state.userClubId)!;
+  club.budgetM = Math.round((club.budgetM + pick.signingBonusM) * 100) / 100;
+  state.totalIncomeM = Math.round((state.totalIncomeM + pick.signingBonusM) * 100) / 100;
+  state.sponsor = {
+    id: pick.id,
+    name: pick.name,
+    weeklyIncomeM: pick.weeklyIncomeM,
+    titleBonusM: pick.titleBonusM,
+    seasonsLeft: 2,
+  };
+  state.news.unshift({
+    id: `sp_new_${Date.now()}`,
+    day: state.dayOfSeason,
+    dateLabel: formatSeasonDate(state.season, state.dayOfSeason),
+    title: `🤝 عقد رعاية جديد: ${pick.name}`,
+    body: `دخل أسبوعي ${formatMoneyM(pick.weeklyIncomeM)} + مكافأة الدوري ${formatMoneyM(pick.titleBonusM)} + مكافأة توقيع ${formatMoneyM(pick.signingBonusM)}!`,
+    type: "finance",
+  });
+  return {
+    state,
+    message: `🤝 تم توقيع عقد الرعاية مع ${pick.name} وحصلت على مكافأة توقيع ${formatMoneyM(pick.signingBonusM)}!`,
+  };
+}
+
+export interface CustomClubOptions {
+  leagueId: LeagueId;
+  nameAr: string;
+  shortName: string;
+  stadiumNameAr: string;
+  primaryColor: string;
+  secondaryColor: string;
+  accentColor: string;
+  tier: "underdog" | "contender" | "billionaire";
+}
+
+export function createCustomClubCareer(opts: CustomClubOptions): CareerState {
+  const base = createNewCareer(opts.leagueId, createClubsForLeague(opts.leagueId)[0].id, "الرئيس");
+  // Replace the lowest-reputation club in the chosen league with the user's custom club
+  const sortedByRep = base.clubs.slice().sort((a, b) => a.reputation - b.reputation);
+  const replaceId = sortedByRep[0].id;
+  const targetClub = base.clubs.find((c) => c.id === replaceId)!;
+
+  const rep = opts.tier === "billionaire" ? 90 : opts.tier === "contender" ? 83 : 75;
+  const budgetM = opts.tier === "billionaire" ? 220 : opts.tier === "contender" ? 95 : 38;
+  const facLvl = opts.tier === "billionaire" ? 7 : opts.tier === "contender" ? 5 : 3;
+  const cap = opts.tier === "billionaire" ? 65000 : opts.tier === "contender" ? 45000 : 28000;
+
+  targetClub.nameAr = opts.nameAr.trim() || "نادي المجد";
+  targetClub.nameEn = targetClub.nameAr;
+  targetClub.shortName = (opts.shortName.trim().toUpperCase() || "MJD").slice(0, 3);
+  targetClub.stadiumNameAr = opts.stadiumNameAr.trim() || "أرينا المجد";
+  targetClub.stadiumCapacity = cap;
+  targetClub.primaryColor = opts.primaryColor;
+  targetClub.secondaryColor = opts.secondaryColor;
+  targetClub.accentColor = opts.accentColor;
+  targetClub.budgetM = budgetM;
+  targetClub.reputation = rep;
+  targetClub.facilities = {
+    stadium: facLvl,
+    training: facLvl,
+    youth: facLvl,
+    medical: facLvl,
+    marketing: facLvl,
+  };
+  targetClub.coach = {
+    id: `coach_custom_${Date.now()}`,
+    name: "مدرب المشروع الخاص",
+    nationality: "إسبانيا",
+    ovr: opts.tier === "billionaire" ? 87 : opts.tier === "contender" ? 81 : 76,
+    style: "هجومي",
+    formation: "4-3-3",
+    feeM: 0,
+    wageK: 90,
+  };
+
+  // Generate 18 unique custom club players matching the chosen tier
+  const usedNames = new Set(base.clubs.flatMap((c) => c.players.map((p) => p.name)));
+  const blueprint: Player["position"][] = [
+    "GK", "GK",
+    "DEF", "DEF", "DEF", "DEF", "DEF", "DEF",
+    "MID", "MID", "MID", "MID", "MID",
+    "FWD", "FWD", "FWD", "FWD", "FWD",
+  ];
+  targetClub.players = blueprint.map((pos, idx) => {
+    const p = createUniqueRegen(pos, rep + (idx % 3 === 0 ? 3 : 0), 2026, usedNames, true);
+    p.contractYears = (idx % 4) + 1;
+    p.morale = 84;
+    return p;
+  });
+
+  // Re-wire userClubId, startingXI, sponsor, youth academy & welcome news
+  base.userClubId = targetClub.id;
+  base.startingXIIds = autoPickStartingXI(targetClub, base.tactics.formation);
+  base.youthAcademy = generateInitialYouthAcademy(targetClub.facilities.youth);
+  base.sponsor.weeklyIncomeM =
+    Math.round((0.6 + targetClub.facilities.marketing * 0.25 + targetClub.reputation * 0.015) * 10) / 10;
+  base.news = [
+    {
+      id: "n_custom_init",
+      day: 1,
+      dateLabel: formatSeasonDate(2026, 1),
+      title: `🏗️ تأسيس ناديك الخاص: ${targetClub.nameAr}!`,
+      body: `انطلقت رحلتك في ملعب ${targetClub.stadiumNameAr} بميزانية ${formatMoneyM(budgetM)}. اصنع التاريخ من الصفر!`,
+      type: "season",
+    },
+  ];
+
+  // Ensure user's custom club is in cup round 1
+  const userInCup = base.fixtures.some(
+    (f) => f.competition === "cup" && (f.homeId === targetClub.id || f.awayId === targetClub.id)
+  );
+  if (!userInCup) {
+    const firstCup = base.fixtures.find((f) => f.competition === "cup");
+    if (firstCup) firstCup.homeId = targetClub.id;
+  }
+
+  return base;
 }

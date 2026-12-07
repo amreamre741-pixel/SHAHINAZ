@@ -1,12 +1,20 @@
-import React from "react";
-import { ScrollView, StyleSheet, Text, TouchableOpacity, View } from "react-native";
-import { formatMoneyM, getFacilityUpgradeCostM } from "../engine/gameEngine";
+import React, { useState } from "react";
+import { Modal, ScrollView, StyleSheet, Text, TextInput, TouchableOpacity, View } from "react-native";
+import { LinearGradient } from "expo-linear-gradient";
+import {
+  formatMoneyM,
+  getAvailableSponsorOffers,
+  getFacilityUpgradeCostM,
+  MAX_FACILITY_LEVEL,
+} from "../engine/gameEngine";
 import { t } from "../i18n";
 import type { CareerState, FacilityLevels } from "../types/game";
 
 interface FacilitiesScreenProps {
   career: CareerState;
   onUpgrade: (key: keyof FacilityLevels) => void;
+  onRenameStadium: (newName: string) => void;
+  onSignSponsor: (offerId: string) => void;
 }
 
 const ITEMS: { key: keyof FacilityLevels; emoji: string }[] = [
@@ -17,33 +25,60 @@ const ITEMS: { key: keyof FacilityLevels; emoji: string }[] = [
   { key: "marketing", emoji: "📣" },
 ];
 
-export default function FacilitiesScreen({ career, onUpgrade }: FacilitiesScreenProps) {
+export default function FacilitiesScreen({
+  career,
+  onUpgrade,
+  onRenameStadium,
+  onSignSponsor,
+}: FacilitiesScreenProps) {
   const club = career.clubs.find((c) => c.id === career.userClubId)!;
+  const [renameOpen, setRenameOpen] = useState(false);
+  const [draftName, setDraftName] = useState(club.stadiumNameAr);
+  const sponsorOffers = getAvailableSponsorOffers(career);
 
   return (
+    <>
     <ScrollView contentContainerStyle={styles.scroll} showsVerticalScrollIndicator={false}>
-      <View style={styles.headerCard}>
-        <Text style={styles.headerTitle}>🏟️ {club.stadiumNameAr}</Text>
-        <Text style={styles.headerSub}>
-          السعة الحالية: {club.stadiumCapacity.toLocaleString("en-US")} متفرج · الميزانية: {formatMoneyM(club.budgetM)}
-        </Text>
-      </View>
+      {/* Stadium Executive Hero Card */}
+      <LinearGradient colors={["#17233D", "#0C1426"]} style={styles.headerCard}>
+        <View style={styles.headerTop}>
+          <TouchableOpacity
+            onPress={() => {
+              setDraftName(club.stadiumNameAr);
+              setRenameOpen(true);
+            }}
+            style={styles.renameBtn}
+          >
+            <Text style={styles.renameBtnTxt}>✏️ تسمية الملعب</Text>
+          </TouchableOpacity>
+          <View style={{ flex: 1, alignItems: "flex-end" }}>
+            <Text style={styles.headerTitle}>🏟️ {club.stadiumNameAr}</Text>
+            <Text style={styles.headerSub}>
+              السعة: {club.stadiumCapacity.toLocaleString("en-US")} / 120,000 متفرج
+            </Text>
+            <Text style={styles.headerBudget}>الميزانية: {formatMoneyM(club.budgetM)}</Text>
+          </View>
+        </View>
+      </LinearGradient>
 
+      {/* Facilities (1..15 Legendary Tiers) */}
       {ITEMS.map((item) => {
         const lvl = club.facilities[item.key];
-        const max = lvl >= 10;
+        const max = lvl >= MAX_FACILITY_LEVEL;
+        const isLegTier = lvl >= 10;
         const cost = getFacilityUpgradeCostM(item.key, lvl);
         const canAfford = !max && club.budgetM >= cost;
         const meta = t.facilities[item.key];
 
         return (
-          <View key={item.key} style={styles.card}>
+          <View key={item.key} style={[styles.card, isLegTier && styles.cardLeg]}>
             <View style={styles.topRow}>
               <TouchableOpacity
                 disabled={!canAfford}
                 onPress={() => onUpgrade(item.key)}
                 style={[
                   styles.upBtn,
+                  isLegTier && !max && styles.upBtnLeg,
                   max && styles.upBtnMax,
                   !canAfford && !max && styles.upBtnDisabled,
                 ]}
@@ -55,7 +90,7 @@ export default function FacilitiesScreen({ career, onUpgrade }: FacilitiesScreen
                     !canAfford && !max && { color: "#64748B" },
                   ]}
                 >
-                  {max ? "الحد الأقصى ★" : `تطوير ${formatMoneyM(cost)}`}
+                  {max ? "الأسطوري ★" : `تطوير ${formatMoneyM(cost)}`}
                 </Text>
               </TouchableOpacity>
 
@@ -63,7 +98,9 @@ export default function FacilitiesScreen({ career, onUpgrade }: FacilitiesScreen
                 <Text style={styles.title}>
                   {item.emoji} {meta.name}
                 </Text>
-                <Text style={styles.lvlTag}>المستوى {lvl} / 10</Text>
+                <Text style={[styles.lvlTag, isLegTier && { color: "#F5C451" }]}>
+                  {isLegTier ? "👑 أسطوري · " : ""}المستوى {lvl} / {MAX_FACILITY_LEVEL}
+                </Text>
               </View>
             </View>
 
@@ -71,27 +108,105 @@ export default function FacilitiesScreen({ career, onUpgrade }: FacilitiesScreen
 
             {/* Level Progress Bar */}
             <View style={styles.barTrack}>
-              <View style={[styles.barFill, { width: `${lvl * 10}%` }]} />
+              <View
+                style={[
+                  styles.barFill,
+                  {
+                    width: `${Math.min(100, Math.round((lvl / MAX_FACILITY_LEVEL) * 100))}%`,
+                    backgroundColor: isLegTier ? "#38BDF8" : "#F5C451",
+                  },
+                ]}
+              />
             </View>
           </View>
         );
       })}
+
+      {/* 3 Competing World Sponsor Offers */}
+      <View style={styles.sponsorSection}>
+        <Text style={styles.secTitle}>🤝 عروض الرعاية العالمية (اختر راعيك)</Text>
+        <Text style={styles.secSub}>
+          الراعي الحالي: {career.sponsor.name} ({formatMoneyM(career.sponsor.weeklyIncomeM)}/أسبوع · مكافأة الدوري {formatMoneyM(career.sponsor.titleBonusM)})
+        </Text>
+        {sponsorOffers.map((off) => {
+          const isCurrent = career.sponsor.name === off.name;
+          return (
+            <View key={off.id} style={[styles.spCard, isCurrent && styles.spCardActive]}>
+              <TouchableOpacity
+                disabled={isCurrent}
+                onPress={() => onSignSponsor(off.id)}
+                style={[styles.spBtn, isCurrent && styles.spBtnCurrent]}
+              >
+                <Text style={[styles.spBtnTxt, isCurrent && { color: "#34D399" }]}>
+                  {isCurrent ? "✅ الحالي" : `توقيع (+${formatMoneyM(off.signingBonusM)})`}
+                </Text>
+              </TouchableOpacity>
+
+              <View style={{ flex: 1, alignItems: "flex-end", marginLeft: 10 }}>
+                <Text style={styles.spName}>{off.name}</Text>
+                <Text style={styles.spTag}>{off.tagAr}</Text>
+                <Text style={styles.spMeta}>
+                  أسبوعي: {formatMoneyM(off.weeklyIncomeM)} · لقب الدوري: {formatMoneyM(off.titleBonusM)}
+                </Text>
+              </View>
+            </View>
+          );
+        })}
+      </View>
     </ScrollView>
+
+    {/* Rename Stadium Modal */}
+    <Modal visible={renameOpen} transparent animationType="fade" onRequestClose={() => setRenameOpen(false)}>
+      <View style={styles.modalOverlay}>
+        <View style={styles.modalCard}>
+          <Text style={styles.modalTitle}>🏟️ تسمية ملعبك الخاص</Text>
+          <TextInput
+            value={draftName}
+            onChangeText={setDraftName}
+            placeholder="اكتب اسم الملعب الجديد..."
+            placeholderTextColor="#64748B"
+            style={styles.modalInput}
+          />
+          <TouchableOpacity
+            onPress={() => {
+              onRenameStadium(draftName);
+              setRenameOpen(false);
+            }}
+            style={styles.modalSaveBtn}
+          >
+            <Text style={styles.modalSaveTxt}>حفظ الاسم الجديد ✅</Text>
+          </TouchableOpacity>
+          <TouchableOpacity onPress={() => setRenameOpen(false)} style={{ paddingVertical: 6, alignItems: "center" }}>
+            <Text style={{ color: "#94A3B8", fontWeight: "800", fontSize: 12 }}>إلغاء</Text>
+          </TouchableOpacity>
+        </View>
+      </View>
+    </Modal>
+    </>
   );
 }
 
 const styles = StyleSheet.create({
   scroll: { padding: 12, gap: 10, paddingBottom: 28 },
   headerCard: {
-    backgroundColor: "rgba(20,30,52,0.95)",
     borderRadius: 16,
-    padding: 14,
+    padding: 13,
     borderWidth: 1.3,
-    borderColor: "rgba(245,196,81,0.4)",
-    alignItems: "flex-end",
+    borderColor: "rgba(245,196,81,0.45)",
   },
-  headerTitle: { color: "#FDE68A", fontWeight: "900", fontSize: 16.5 },
-  headerSub: { color: "#CBD5E1", fontWeight: "700", fontSize: 12, marginTop: 4 },
+  headerTop: { flexDirection: "row", alignItems: "center", justifyContent: "space-between", gap: 8 },
+  renameBtn: {
+    backgroundColor: "rgba(56,189,248,0.18)",
+    borderWidth: 1,
+    borderColor: "rgba(56,189,248,0.5)",
+    borderRadius: 10,
+    paddingHorizontal: 10,
+    paddingVertical: 7,
+  },
+  renameBtnTxt: { color: "#7DD3FC", fontWeight: "900", fontSize: 11 },
+  headerTitle: { color: "#FDE68A", fontWeight: "900", fontSize: 16 },
+  headerSub: { color: "#CBD5E1", fontWeight: "700", fontSize: 11.5, marginTop: 2 },
+  headerBudget: { color: "#34D399", fontWeight: "900", fontSize: 12, marginTop: 2 },
   card: {
     backgroundColor: "rgba(15,23,42,0.92)",
     borderRadius: 15,
@@ -100,6 +215,7 @@ const styles = StyleSheet.create({
     borderColor: "rgba(255,255,255,0.08)",
     gap: 8,
   },
+  cardLeg: { borderColor: "rgba(56,189,248,0.45)" },
   topRow: { flexDirection: "row", alignItems: "center", justifyContent: "space-between" },
   title: { color: "#FFFFFF", fontWeight: "900", fontSize: 14.5 },
   lvlTag: { color: "#34D399", fontWeight: "800", fontSize: 11.5, marginTop: 2 },
@@ -117,6 +233,7 @@ const styles = StyleSheet.create({
     paddingVertical: 8,
     borderRadius: 10,
   },
+  upBtnLeg: { backgroundColor: "#38BDF8" },
   upBtnMax: {
     backgroundColor: "rgba(245,196,81,0.14)",
     borderWidth: 1,
@@ -128,4 +245,59 @@ const styles = StyleSheet.create({
     borderColor: "rgba(148,163,184,0.2)",
   },
   upBtnText: { color: "#090B10", fontWeight: "900", fontSize: 11 },
+  sponsorSection: {
+    backgroundColor: "rgba(15,23,42,0.92)",
+    borderRadius: 16,
+    padding: 12,
+    borderWidth: 1,
+    borderColor: "rgba(245,196,81,0.3)",
+    gap: 8,
+    marginTop: 4,
+  },
+  secTitle: { color: "#FDE68A", fontWeight: "900", fontSize: 13.5, textAlign: "right" },
+  secSub: { color: "#94A3B8", fontWeight: "700", fontSize: 10.5, textAlign: "right" },
+  spCard: {
+    flexDirection: "row",
+    alignItems: "center",
+    backgroundColor: "rgba(7,11,20,0.72)",
+    borderRadius: 12,
+    padding: 10,
+    borderWidth: 1,
+    borderColor: "rgba(255,255,255,0.07)",
+  },
+  spCardActive: { borderColor: "#34D399" },
+  spName: { color: "#FFFFFF", fontWeight: "900", fontSize: 13 },
+  spTag: { color: "#F5C451", fontWeight: "800", fontSize: 10, marginTop: 1 },
+  spMeta: { color: "#94A3B8", fontWeight: "700", fontSize: 10, marginTop: 2 },
+  spBtn: { backgroundColor: "#34D399", borderRadius: 9, paddingHorizontal: 10, paddingVertical: 8 },
+  spBtnCurrent: {
+    backgroundColor: "rgba(52,211,153,0.14)",
+    borderWidth: 1,
+    borderColor: "rgba(52,211,153,0.5)",
+  },
+  spBtnTxt: { color: "#052E16", fontWeight: "900", fontSize: 10.5 },
+  modalOverlay: { flex: 1, backgroundColor: "rgba(0,0,0,0.78)", justifyContent: "center", padding: 20 },
+  modalCard: {
+    backgroundColor: "#0F172A",
+    borderRadius: 18,
+    padding: 16,
+    borderWidth: 1.5,
+    borderColor: "#F5C451",
+    gap: 10,
+  },
+  modalTitle: { color: "#FDE68A", fontWeight: "900", fontSize: 16, textAlign: "center" },
+  modalInput: {
+    backgroundColor: "rgba(7,11,20,0.9)",
+    borderWidth: 1,
+    borderColor: "rgba(255,255,255,0.16)",
+    borderRadius: 11,
+    paddingHorizontal: 12,
+    paddingVertical: 10,
+    color: "#FFFFFF",
+    fontWeight: "800",
+    fontSize: 13.5,
+    textAlign: "right",
+  },
+  modalSaveBtn: { backgroundColor: "#F5C451", borderRadius: 11, paddingVertical: 11, alignItems: "center" },
+  modalSaveTxt: { color: "#090B10", fontWeight: "900", fontSize: 13.5 },
 });
