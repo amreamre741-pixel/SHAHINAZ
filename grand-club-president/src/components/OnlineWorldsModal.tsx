@@ -32,6 +32,8 @@ import {
   registerGcp,
   sendWorldChat,
   tickWorldRound,
+  updateOnlineClubTactics,
+  upgradeOnlineClubOvr,
   uploadCloudSave,
   type AdminStatsResponse,
   type OnlineWorldSummary,
@@ -49,7 +51,10 @@ interface OnlineWorldsModalProps {
 }
 
 type ModalTab = "worlds" | "cloud" | "dev";
-type WorldSubTab = "standings" | "claim" | "auctions" | "chat";
+type WorldSubTab = "matches" | "myClub" | "standings" | "claim" | "auctions" | "chat";
+
+const ONLINE_FORMATIONS = ["4-3-3", "4-2-3-1", "3-5-2", "4-4-2", "5-3-2"];
+const ONLINE_STYLES = ["هجومي", "استحواذ", "متوازن", "مرتدات", "دفاعي"];
 
 const MYTHIC_TRAITS: { id: MythicTraitId; label: string; emoji: string }[] = [
   { id: "goat_pulga", label: "البرغوث (ميسي)", emoji: "🐐" },
@@ -80,9 +85,10 @@ export default function OnlineWorldsModal({
   const [worlds, setWorlds] = useState<OnlineWorldSummary[]>([]);
   const [activeWorldId, setActiveWorldId] = useState<string | null>(null);
   const [worldDetails, setWorldDetails] = useState<WorldDetailsResponse | null>(null);
-  const [worldSubTab, setWorldSubTab] = useState<WorldSubTab>("standings");
+  const [worldSubTab, setWorldSubTab] = useState<WorldSubTab>("matches");
   const [claimLeagueId, setClaimLeagueId] = useState<LeagueId>("la_liga");
   const [chatText, setChatText] = useState("");
+  const [countdownTxt, setCountdownTxt] = useState("--:--:--");
 
   // Dev panel states
   const [adminStats, setAdminStats] = useState<AdminStatsResponse | null>(null);
@@ -439,9 +445,60 @@ export default function OnlineWorldsModal({
   const claimedClubMap = useMemo(() => {
     const map = new Map<string, string>();
     if (!worldDetails) return map;
-    for (const c of worldDetails.clubs) map.set(c.club_id, c.owner_name);
+    for (const c of worldDetails.clubs) {
+      if (!c.is_ai && c.user_id) map.set(c.club_id, c.owner_name);
+    }
     return map;
   }, [worldDetails]);
+
+  useEffect(() => {
+    if (!visible || !worldDetails?.world?.next_round_at) return;
+    const updateTimer = () => {
+      const target = new Date(worldDetails.world.next_round_at!).getTime();
+      const diffMs = Math.max(0, target - Date.now());
+      if (diffMs === 0) {
+        setCountdownTxt("جاري انطلاق الجولة...");
+        return;
+      }
+      const totalSec = Math.floor(diffMs / 1000);
+      const h = Math.floor(totalSec / 3600);
+      const m = Math.floor((totalSec % 3600) / 60);
+      const s = totalSec % 60;
+      const pad = (n: number) => String(n).padStart(2, "0");
+      setCountdownTxt(`${pad(h)}:${pad(m)}:${pad(s)}`);
+    };
+    updateTimer();
+    const iv = setInterval(updateTimer, 1000);
+    return () => clearInterval(iv);
+  }, [visible, worldDetails?.world?.next_round_at]);
+
+  const handleSaveOnlineTactics = async (formation: string, playStyle: string) => {
+    if (!auth || !activeWorldId) return;
+    try {
+      setBusy(true);
+      const msg = await updateOnlineClubTactics(auth.token, activeWorldId, formation, playStyle);
+      Alert.alert("📋 التكتيك", msg);
+      await refreshActiveWorld();
+    } catch (e: any) {
+      Alert.alert("تنبيه", e?.message || "تعذر حفظ التكتيك");
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const handleUpgradeOnlineOvr = async (boost: 1 | 3) => {
+    if (!auth || !activeWorldId) return;
+    try {
+      setBusy(true);
+      const msg = await upgradeOnlineClubOvr(auth.token, activeWorldId, boost);
+      Alert.alert("🚀 تطوير الفريق", msg);
+      await refreshActiveWorld();
+    } catch (e: any) {
+      Alert.alert("تنبيه", e?.message || "تعذر تطوير الفريق");
+    } finally {
+      setBusy(false);
+    }
+  };
 
   return (
     <Modal visible={visible} animationType="slide" onRequestClose={onClose}>
@@ -452,7 +509,7 @@ export default function OnlineWorldsModal({
             <Text style={styles.closeBtnTxt}>✕ إغلاق</Text>
           </TouchableOpacity>
           <View style={{ alignItems: "flex-end" }}>
-            <Text style={styles.headerTitle}>🌐 العوالم الأونلاين · v15.0</Text>
+            <Text style={styles.headerTitle}>🌐 العوالم الأونلاين · v17.0</Text>
             {auth && (
               <Text style={styles.headerSub}>
                 {auth.user.isDev ? "👑 المطور الرسمي · " : "👤 "}
@@ -621,8 +678,25 @@ export default function OnlineWorldsModal({
                   </View>
                 </View>
 
-                <View style={styles.subTabsRow}>
+                {/* Live Countdown Strip */}
+                <View style={styles.countdownStrip}>
+                  <TouchableOpacity onPress={refreshActiveWorld} style={styles.refreshMiniBtn}>
+                    <Text style={styles.refreshMiniTxt}>🔄 تحديث</Text>
+                  </TouchableOpacity>
+                  <Text style={styles.countdownTxt}>
+                    ⏱️ الجولة القادمة ({worldDetails.world.current_round}/38) بعد:{" "}
+                    <Text style={{ color: "#FDE68A", fontWeight: "900" }}>{countdownTxt}</Text>
+                  </Text>
+                </View>
+
+                <ScrollView
+                  horizontal
+                  showsHorizontalScrollIndicator={false}
+                  contentContainerStyle={styles.subTabsScroll}
+                >
                   {[
+                    { id: "matches" as const, label: "⚽ المباريات" },
+                    { id: "myClub" as const, label: "📋 ناديك" },
                     { id: "standings" as const, label: "🏆 الترتيب" },
                     { id: "claim" as const, label: myClaimedClub ? "✅ الأندية" : "✍️ احجز ناديك" },
                     { id: "auctions" as const, label: `🔨 المزادات (${worldDetails.auctions.length})` },
@@ -631,52 +705,266 @@ export default function OnlineWorldsModal({
                     <TouchableOpacity
                       key={st.id}
                       onPress={() => setWorldSubTab(st.id)}
-                      style={[styles.subTab, worldSubTab === st.id && styles.subTabActive]}
+                      style={[styles.subTabChip, worldSubTab === st.id && styles.subTabActive]}
                     >
                       <Text style={[styles.subTabTxt, worldSubTab === st.id && styles.subTabTxtActive]}>
                         {st.label}
                       </Text>
                     </TouchableOpacity>
                   ))}
-                </View>
+                </ScrollView>
 
                 <ScrollView contentContainerStyle={styles.scroll}>
-                  {worldSubTab === "standings" && (
-                    <View style={{ gap: 8 }}>
-                      {worldDetails.clubs.length === 0 ? (
+                  {/* ==================== SUB-TAB: MATCHES & SCHEDULE ==================== */}
+                  {worldSubTab === "matches" && (() => {
+                    const allFx = worldDetails.fixtures || [];
+                    const curRound = Number(worldDetails.world.current_round || 1);
+                    const myClubId = myClaimedClub?.club_id;
+                    const myNextMatch = myClubId
+                      ? allFx.find((f) => !f.played && (f.home_club_id === myClubId || f.away_club_id === myClubId))
+                      : null;
+                    const myUpcoming = myClubId
+                      ? allFx
+                          .filter((f) => !f.played && (f.home_club_id === myClubId || f.away_club_id === myClubId))
+                          .slice(0, 6)
+                      : [];
+                    const myPlayed = myClubId
+                      ? allFx
+                          .filter((f) => f.played && (f.home_club_id === myClubId || f.away_club_id === myClubId))
+                          .reverse()
+                          .slice(0, 8)
+                      : [];
+                    const roundMatches = allFx.filter((f) => f.round === Math.max(1, curRound - 1) && f.played);
+
+                    return (
+                      <View style={{ gap: 12 }}>
+                        {/* Next Match Hero Card */}
+                        {myNextMatch ? (
+                          <LinearGradient colors={["#1B2A4A", "#0F172A"]} style={styles.nextMatchCard}>
+                            <Text style={styles.nextMatchBadge}>
+                              🔥 مباراتك القادمة · الجولة {myNextMatch.round}/38
+                            </Text>
+                            <View style={styles.matchVersusRow}>
+                              <Text style={styles.matchTeamName}>{myNextMatch.away_club_name}</Text>
+                              <View style={styles.vsPill}>
+                                <Text style={styles.vsTxt}>VS</Text>
+                              </View>
+                              <Text style={styles.matchTeamName}>{myNextMatch.home_club_name}</Text>
+                            </View>
+                            <Text style={styles.nextMatchTimer}>
+                              ⏱️ تنطلق تلقائياً بعد: {countdownTxt}
+                            </Text>
+                            <View style={{ flexDirection: "row", gap: 8, justifyContent: "center", marginTop: 4 }}>
+                              <TouchableOpacity
+                                onPress={() => setWorldSubTab("myClub")}
+                                style={styles.secondaryMiniBtn}
+                              >
+                                <Text style={styles.secondaryMiniTxt}>📋 تجهيز التكتيك</Text>
+                              </TouchableOpacity>
+                              {auth.user.isDev && (
+                                <TouchableOpacity
+                                  onPress={() => devTickWorld(worldDetails.world.id)}
+                                  style={styles.playNowDevBtn}
+                                >
+                                  <Text style={styles.playNowDevTxt}>⏩ العب الجولة الآن (DEV)</Text>
+                                </TouchableOpacity>
+                              )}
+                            </View>
+                          </LinearGradient>
+                        ) : (
+                          <View style={styles.emptyBox}>
+                            <Text style={styles.emptyTxt}>
+                              {myClaimedClub
+                                ? "لا توجد مباريات متبقية في هذا الموسم — اضغط تحديث!"
+                                : "احجز ناديك الحصري أولاً لتظهر مباراتك القادمة هنا!"}
+                            </Text>
+                            {!myClaimedClub && (
+                              <TouchableOpacity onPress={() => setWorldSubTab("claim")} style={styles.primaryBtn}>
+                                <Text style={styles.primaryBtnTxt}>✍️ اختر ناديك الآن</Text>
+                              </TouchableOpacity>
+                            )}
+                          </View>
+                        )}
+
+                        {/* My Recent Played Matches */}
+                        {myPlayed.length > 0 && (
+                          <View style={{ gap: 6 }}>
+                            <Text style={styles.sectionMiniTitle}>📜 نتائج مبارياتك الأخيرة</Text>
+                            {myPlayed.map((fx) => (
+                              <View key={fx.id} style={styles.fixtureCard}>
+                                <View style={styles.fixtureRow}>
+                                  <Text style={styles.fixtureTeam}>{fx.away_club_name}</Text>
+                                  <View style={styles.scoreBadge}>
+                                    <Text style={styles.scoreTxt}>
+                                      {fx.away_goals} - {fx.home_goals}
+                                    </Text>
+                                  </View>
+                                  <Text style={styles.fixtureTeam}>{fx.home_club_name}</Text>
+                                </View>
+                                <Text style={styles.fixtureSub}>
+                                  جولة {fx.round} · {fx.summary || "انتهت المباراة"}
+                                </Text>
+                              </View>
+                            ))}
+                          </View>
+                        )}
+
+                        {/* My Upcoming Schedule */}
+                        {myUpcoming.length > 0 && (
+                          <View style={{ gap: 6 }}>
+                            <Text style={styles.sectionMiniTitle}>📅 جدول مبارياتك القادمة</Text>
+                            {myUpcoming.map((fx) => (
+                              <View key={fx.id} style={styles.fixtureCard}>
+                                <View style={styles.fixtureRow}>
+                                  <Text style={styles.fixtureTeam}>{fx.away_club_name}</Text>
+                                  <Text style={styles.roundTag}>جولة {fx.round}</Text>
+                                  <Text style={styles.fixtureTeam}>{fx.home_club_name}</Text>
+                                </View>
+                              </View>
+                            ))}
+                          </View>
+                        )}
+
+                        {/* Last Round League Results */}
+                        {roundMatches.length > 0 && (
+                          <View style={{ gap: 6 }}>
+                            <Text style={styles.sectionMiniTitle}>
+                              🌍 نتائج الجولة {Math.max(1, curRound - 1)} في السيرفر
+                            </Text>
+                            {roundMatches.slice(0, 10).map((fx) => (
+                              <View key={fx.id} style={styles.fixtureCard}>
+                                <View style={styles.fixtureRow}>
+                                  <Text style={styles.fixtureTeam}>{fx.away_club_name}</Text>
+                                  <View style={styles.scoreBadge}>
+                                    <Text style={styles.scoreTxt}>
+                                      {fx.away_goals} - {fx.home_goals}
+                                    </Text>
+                                  </View>
+                                  <Text style={styles.fixtureTeam}>{fx.home_club_name}</Text>
+                                </View>
+                              </View>
+                            ))}
+                          </View>
+                        )}
+                      </View>
+                    );
+                  })()}
+
+                  {/* ==================== SUB-TAB: MY ONLINE CLUB (TACTICS & UPGRADES) ==================== */}
+                  {worldSubTab === "myClub" && (
+                    <View style={{ gap: 12 }}>
+                      {!myClaimedClub ? (
                         <View style={styles.emptyBox}>
-                          <Text style={styles.emptyTxt}>
-                            لا يوجد رؤساء أندية في هذا السيرفر بعد — كن أول من يحجز ناديه المفضل!
-                          </Text>
+                          <Text style={styles.emptyTxt}>لم تحجز نادياً في هذا السيرفر بعد!</Text>
                           <TouchableOpacity onPress={() => setWorldSubTab("claim")} style={styles.primaryBtn}>
-                            <Text style={styles.primaryBtnTxt}>✍️ اختر ناديك الحصري الآن</Text>
+                            <Text style={styles.primaryBtnTxt}>✍️ احجز ناديك الآن</Text>
                           </TouchableOpacity>
                         </View>
                       ) : (
-                        worldDetails.clubs.map((c, idx) => {
-                          const isMe = c.user_id === auth.user.id;
-                          return (
-                            <View
-                              key={c.id}
-                              style={[styles.standingRow, isMe && styles.standingRowMe]}
-                            >
-                              <Text style={styles.standingPts}>{c.points} نق</Text>
-                              <Text style={styles.standingStat}>
-                                {c.played}ل · {c.won}ف · 🏆{c.trophies}
-                              </Text>
-                              <View style={{ flex: 1, alignItems: "flex-end" }}>
-                                <Text style={styles.standingClub}>
-                                  #{idx + 1} {c.club_name_ar} {isMe ? "(أنت)" : ""}
-                                </Text>
-                                <Text style={styles.standingOwner}>
-                                  {c.owner_is_dev ? "👑 " : "👤 "}
-                                  {c.owner_name} · €{Math.round(c.budget_m)}M
-                                </Text>
-                              </View>
+                        <>
+                          <LinearGradient colors={["#1E293B", "#0F172A"]} style={styles.nextMatchCard}>
+                            <Text style={styles.nextMatchBadge}>👑 ناديك الأونلاين الحصري</Text>
+                            <Text style={[styles.matchTeamName, { fontSize: 20, marginVertical: 4 }]}>
+                              {myClaimedClub.club_name_ar}
+                            </Text>
+                            <Text style={styles.nextMatchTimer}>
+                              ⭐ القوة: {myClaimedClub.ovr} OVR · 💰 الميزانية: €{Math.round(myClaimedClub.budget_m)}M · 🏆 {myClaimedClub.trophies}
+                            </Text>
+                            <Text style={[styles.fixtureSub, { textAlign: "center", marginTop: 4 }]}>
+                              الخطة الحالية: {myClaimedClub.formation || "4-3-3"} · الأسلوب: {myClaimedClub.play_style || "متوازن"}
+                            </Text>
+                          </LinearGradient>
+
+                          <View style={styles.devSection}>
+                            <Text style={styles.devSectionTitle}>📋 اختر خطة اللعب (Formation)</Text>
+                            <View style={styles.traitsGrid}>
+                              {ONLINE_FORMATIONS.map((fm) => {
+                                const active = (myClaimedClub.formation || "4-3-3") === fm;
+                                return (
+                                  <TouchableOpacity
+                                    key={fm}
+                                    onPress={() =>
+                                      handleSaveOnlineTactics(fm, myClaimedClub.play_style || "متوازن")
+                                    }
+                                    style={[styles.leagueChip, active && styles.leagueChipActive]}
+                                  >
+                                    <Text style={styles.leagueChipTxt}>{fm}</Text>
+                                  </TouchableOpacity>
+                                );
+                              })}
                             </View>
-                          );
-                        })
+                          </View>
+
+                          <View style={styles.devSection}>
+                            <Text style={styles.devSectionTitle}>⚔️ أسلوب اللعب التكتيكي</Text>
+                            <Text style={styles.fixtureSub}>
+                              هجومي يتفوق على دفاعي · مرتدات تتفوق على هجومي · استحواذ يتفوق على مرتدات · دفاعي يتفوق على استحواذ
+                            </Text>
+                            <View style={styles.traitsGrid}>
+                              {ONLINE_STYLES.map((st) => {
+                                const active = (myClaimedClub.play_style || "متوازن") === st;
+                                return (
+                                  <TouchableOpacity
+                                    key={st}
+                                    onPress={() =>
+                                      handleSaveOnlineTactics(myClaimedClub.formation || "4-3-3", st)
+                                    }
+                                    style={[styles.leagueChip, active && styles.leagueChipActive]}
+                                  >
+                                    <Text style={styles.leagueChipTxt}>{st}</Text>
+                                  </TouchableOpacity>
+                                );
+                              })}
+                            </View>
+                          </View>
+
+                          <View style={styles.devSection}>
+                            <Text style={styles.devSectionTitle}>💎 تطوير قوة الفريق بميزانيتك الأونلاين</Text>
+                            <View style={{ flexDirection: "row", gap: 8 }}>
+                              <TouchableOpacity
+                                onPress={() => handleUpgradeOnlineOvr(1)}
+                                style={[styles.primaryBtn, { flex: 1 }]}
+                              >
+                                <Text style={styles.primaryBtnTxt}>⬆️ +1 OVR (€25M)</Text>
+                              </TouchableOpacity>
+                              <TouchableOpacity
+                                onPress={() => handleUpgradeOnlineOvr(3)}
+                                style={[styles.secondaryBtn, { flex: 1 }]}
+                              >
+                                <Text style={styles.secondaryBtnTxt}>🔥 +3 OVR (€60M)</Text>
+                              </TouchableOpacity>
+                            </View>
+                          </View>
+                        </>
                       )}
+                    </View>
+                  )}
+
+                  {worldSubTab === "standings" && (
+                    <View style={{ gap: 8 }}>
+                      {worldDetails.clubs.map((c, idx) => {
+                        const isMe = c.user_id === auth.user.id;
+                        return (
+                          <View
+                            key={c.id}
+                            style={[styles.standingRow, isMe && styles.standingRowMe]}
+                          >
+                            <Text style={styles.standingPts}>{c.points} نق</Text>
+                            <Text style={styles.standingStat}>
+                              {c.played}ل · {c.won}ف · {c.gf - c.ga >= 0 ? `+${c.gf - c.ga}` : c.gf - c.ga}
+                            </Text>
+                            <View style={{ flex: 1, alignItems: "flex-end" }}>
+                              <Text style={styles.standingClub}>
+                                #{idx + 1} {c.club_name_ar} {isMe ? "(أنت)" : ""}
+                              </Text>
+                              <Text style={styles.standingOwner}>
+                                {c.owner_is_dev ? "👑 " : c.is_ai ? "🤖 " : "👤 "}
+                                {c.owner_name} · OVR {c.ovr} · €{Math.round(c.budget_m)}M
+                              </Text>
+                            </View>
+                          </View>
+                        );
+                      })}
                     </View>
                   )}
 
@@ -1394,4 +1682,107 @@ const styles = StyleSheet.create({
     paddingVertical: 6,
   },
   devMiniBtnTxt: { color: "#E0F2FE", fontWeight: "900", fontSize: 11 },
+  countdownStrip: {
+    flexDirection: "row",
+    alignItems: "center",
+    justifyContent: "space-between",
+    paddingHorizontal: 14,
+    paddingVertical: 8,
+    backgroundColor: "rgba(245,196,81,0.12)",
+    borderBottomWidth: 1,
+    borderBottomColor: "rgba(245,196,81,0.28)",
+  },
+  refreshMiniBtn: {
+    backgroundColor: "rgba(255,255,255,0.1)",
+    paddingHorizontal: 10,
+    paddingVertical: 5,
+    borderRadius: 8,
+  },
+  refreshMiniTxt: { color: "#F8FAFC", fontWeight: "800", fontSize: 11 },
+  countdownTxt: { color: "#E2E8F0", fontWeight: "800", fontSize: 12 },
+  subTabsScroll: {
+    paddingHorizontal: 12,
+    paddingTop: 10,
+    paddingBottom: 4,
+    gap: 6,
+    flexDirection: "row-reverse",
+  },
+  subTabChip: {
+    paddingHorizontal: 13,
+    paddingVertical: 8,
+    borderRadius: 10,
+    backgroundColor: "rgba(15,23,42,0.82)",
+    borderWidth: 1,
+    borderColor: "rgba(255,255,255,0.1)",
+  },
+  nextMatchCard: {
+    borderRadius: 18,
+    padding: 16,
+    borderWidth: 1.5,
+    borderColor: "rgba(245,196,81,0.5)",
+    alignItems: "center",
+    gap: 8,
+  },
+  nextMatchBadge: { color: "#FDE68A", fontWeight: "900", fontSize: 12 },
+  matchVersusRow: {
+    flexDirection: "row",
+    alignItems: "center",
+    justifyContent: "space-between",
+    width: "100%",
+    gap: 8,
+    marginVertical: 4,
+  },
+  matchTeamName: {
+    flex: 1,
+    color: "#FFFFFF",
+    fontWeight: "900",
+    fontSize: 15.5,
+    textAlign: "center",
+  },
+  vsPill: {
+    backgroundColor: "#F5C451",
+    paddingHorizontal: 10,
+    paddingVertical: 4,
+    borderRadius: 999,
+  },
+  vsTxt: { color: "#090B10", fontWeight: "900", fontSize: 12 },
+  nextMatchTimer: { color: "#7DD3FC", fontWeight: "800", fontSize: 12.5 },
+  secondaryMiniBtn: {
+    backgroundColor: "rgba(56,189,248,0.16)",
+    borderWidth: 1,
+    borderColor: "#38BDF8",
+    paddingHorizontal: 12,
+    paddingVertical: 8,
+    borderRadius: 10,
+  },
+  secondaryMiniTxt: { color: "#E0F2FE", fontWeight: "900", fontSize: 12 },
+  playNowDevBtn: {
+    backgroundColor: "#F5C451",
+    paddingHorizontal: 12,
+    paddingVertical: 8,
+    borderRadius: 10,
+  },
+  playNowDevTxt: { color: "#090B10", fontWeight: "900", fontSize: 12 },
+  sectionMiniTitle: { color: "#FDE68A", fontWeight: "900", fontSize: 13.5, textAlign: "right", marginTop: 4 },
+  fixtureCard: {
+    backgroundColor: "rgba(15,23,42,0.88)",
+    borderRadius: 12,
+    padding: 11,
+    borderWidth: 1,
+    borderColor: "rgba(255,255,255,0.08)",
+    gap: 4,
+  },
+  fixtureRow: { flexDirection: "row", alignItems: "center", justifyContent: "space-between", gap: 6 },
+  fixtureTeam: { flex: 1, color: "#F8FAFC", fontWeight: "800", fontSize: 12.5, textAlign: "center" },
+  scoreBadge: {
+    backgroundColor: "rgba(52,211,153,0.18)",
+    borderWidth: 1,
+    borderColor: "#34D399",
+    paddingHorizontal: 10,
+    paddingVertical: 3,
+    borderRadius: 8,
+  },
+  scoreTxt: { color: "#6EE7B7", fontWeight: "900", fontSize: 13 },
+  roundTag: { color: "#94A3B8", fontWeight: "800", fontSize: 11 },
+  fixtureSub: { color: "#94A3B8", fontWeight: "700", fontSize: 11, textAlign: "right" },
 });

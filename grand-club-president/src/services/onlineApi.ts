@@ -26,17 +26,21 @@ export interface OnlineWorldSummary {
   current_round: number;
   status: string;
   player_count: number;
+  next_round_at?: string;
 }
 
 export interface OnlineWorldClub {
   id: string;
   world_id: string;
-  user_id: string;
+  user_id: string | null;
   club_id: string;
   club_name_ar: string;
   league_id: string;
   budget_m: number;
   ovr: number;
+  formation?: string;
+  play_style?: string;
+  is_ai?: boolean;
   points: number;
   played: number;
   won: number;
@@ -47,6 +51,22 @@ export interface OnlineWorldClub {
   trophies: number;
   owner_name: string;
   owner_is_dev: boolean;
+}
+
+export interface OnlineFixture {
+  id: string;
+  world_id: string;
+  season: number;
+  round: number;
+  home_club_id: string;
+  home_club_name: string;
+  away_club_id: string;
+  away_club_name: string;
+  home_goals: number | null;
+  away_goals: number | null;
+  played: boolean;
+  summary?: string | null;
+  played_at?: string | null;
 }
 
 export interface OnlineAuction {
@@ -76,6 +96,7 @@ export interface OnlineFeedEntry {
 export interface WorldDetailsResponse {
   world: OnlineWorldSummary;
   clubs: OnlineWorldClub[];
+  fixtures: OnlineFixture[];
   auctions: OnlineAuction[];
   feed: OnlineFeedEntry[];
 }
@@ -207,9 +228,35 @@ export async function getWorldDetails(worldId: string): Promise<WorldDetailsResp
   return {
     world: data.world,
     clubs: data.clubs || [],
+    fixtures: data.fixtures || [],
     auctions: data.auctions || [],
     feed: data.feed || [],
   };
+}
+
+export async function updateOnlineClubTactics(
+  token: string,
+  worldId: string,
+  formation: string,
+  playStyle: string
+): Promise<string> {
+  const data = await apiFetch<{ ok: boolean; message: string }>(
+    `/worlds/${encodeURIComponent(worldId)}/tactics`,
+    { method: "POST", token, body: { formation, playStyle } }
+  );
+  return data.message;
+}
+
+export async function upgradeOnlineClubOvr(
+  token: string,
+  worldId: string,
+  boost: 1 | 3
+): Promise<string> {
+  const data = await apiFetch<{ ok: boolean; message: string }>(
+    `/worlds/${encodeURIComponent(worldId)}/upgrade`,
+    { method: "POST", token, body: { boost } }
+  );
+  return data.message;
 }
 
 export async function claimClubInWorld(
