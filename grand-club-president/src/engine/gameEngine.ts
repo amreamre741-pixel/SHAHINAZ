@@ -1250,28 +1250,44 @@ function simulateSingleMatch(
     }
   }
 
-  const homeMythicCount = home.players.filter((p) => p.mythicTrait && p.injuredDays === 0 && !p.onLoanTo).length;
-  const awayMythicCount = away.players.filter((p) => p.mythicTrait && p.injuredDays === 0 && !p.onLoanTo).length;
+  const uniqueMythicCount = (c: Club) =>
+    new Set(
+      c.players
+        .filter((p) => p.mythicTrait && p.injuredDays === 0 && !p.onLoanTo)
+        .map((p) => p.mythicTrait!)
+    ).size;
+  const homeMythicBoost = Math.min(0.55, uniqueMythicCount(home) * 0.2);
+  const awayMythicBoost = Math.min(0.55, uniqueMythicCount(away) * 0.2);
+
+  // Huge mismatch amplifier: allows realistic 7-0..12-0 demolitions ONLY vs much weaker opponents,
+  // while keeping clashes between top rivals (Real Madrid, Chelsea, etc.) fierce and realistic!
+  const homeMismatch = diff > 0.85 ? (diff - 0.85) * 1.9 : 0;
+  const awayMismatch = diff < -0.85 ? (-diff - 0.85) * 1.9 : 0;
+
   const expectedHome = Math.max(
-    0.35,
-    Math.min(4.8, (1.45 + diff + homeMythicCount * 0.65 + (Math.random() - 0.5) * 0.8) * homeMod)
+    0.25,
+    Math.min(7.5, (1.42 + diff * 0.95 + homeMismatch + homeMythicBoost + (Math.random() - 0.5) * 0.55) * homeMod)
   );
   const expectedAway = Math.max(
-    0.25,
-    Math.min(4.4, (1.15 - diff + awayMythicCount * 0.65 + (Math.random() - 0.5) * 0.8) * awayMod)
+    0.2,
+    Math.min(7.0, (1.12 - diff * 0.95 + awayMismatch + awayMythicBoost + (Math.random() - 0.5) * 0.55) * awayMod)
   );
 
-  const sampleGoals = (lambda: number, hasMythic: boolean) => {
-    let g = 0;
-    const tries = hasMythic ? 8 : 6;
-    for (let i = 0; i < tries; i++) {
-      if (Math.random() < lambda / 4.2) g++;
-    }
-    return g;
+  // True Knuth Poisson sampler — realistic 0..5 scores in normal games, open up to 12 goals in massive mismatches!
+  const samplePoisson = (lambda: number, maxGoals = 12): number => {
+    const safeLambda = Math.max(0.05, lambda);
+    const L = Math.exp(-safeLambda);
+    let k = 0;
+    let p = 1;
+    do {
+      k++;
+      p *= Math.random();
+    } while (p > L && k <= maxGoals);
+    return Math.min(maxGoals, k - 1);
   };
 
-  const homeGoals = sampleGoals(expectedHome, homeMythicCount > 0);
-  const awayGoals = sampleGoals(expectedAway, awayMythicCount > 0);
+  const homeGoals = samplePoisson(expectedHome, 12);
+  const awayGoals = samplePoisson(expectedAway, 12);
 
   const goals: BigMatchGoalEvent[] = [];
   const pickWeighted = (pool: Player[], weights: number[]): Player | undefined => {
@@ -1496,6 +1512,11 @@ export function advanceCareerDays(
     if (!Array.isArray(state.youthAcademy)) state.youthAcademy = [];
     if (!Array.isArray(state.activeScoutMissions)) state.activeScoutMissions = [];
     if (state.activeScoutMissions.length > 0) {
+      const getExistingMythicSet = () =>
+        new Set<string>([
+          ...userClub.players.map((p) => p.mythicTrait).filter((x): x is NonNullable<typeof x> => Boolean(x)),
+          ...(state.youthAcademy || []).map((y) => y.mythicTrait).filter((x): x is NonNullable<typeof x> => Boolean(x)),
+        ]);
       const remainingMissions: ScoutMission[] = [];
       for (const m of state.activeScoutMissions) {
         m.daysRemaining -= 1;
@@ -1503,7 +1524,14 @@ export function advanceCareerDays(
           const count = userClub.facilities.youth >= 6 && Math.random() < 0.5 ? 2 : 1;
           const found: YouthProspect[] = [];
           for (let k = 0; k < count; k++) {
-            const p = generateYouthProspect(m.region, userClub.facilities.youth, d, k + 1, m.targetRole);
+            const p = generateYouthProspect(
+              m.region,
+              userClub.facilities.youth,
+              d,
+              k + 1,
+              m.targetRole,
+              getExistingMythicSet()
+            );
             found.push(p);
             if (state.youthAcademy.length < 10) {
               state.youthAcademy.unshift(p);
@@ -1536,7 +1564,11 @@ export function advanceCareerDays(
           : state.leagueId === "bundesliga"
           ? "germany"
           : "spain";
-      const localKid = generateYouthProspect(homeRegion, userClub.facilities.youth, d, 9);
+      const ownedMythics = new Set<string>([
+        ...userClub.players.map((p) => p.mythicTrait).filter((x): x is NonNullable<typeof x> => Boolean(x)),
+        ...(state.youthAcademy || []).map((y) => y.mythicTrait).filter((x): x is NonNullable<typeof x> => Boolean(x)),
+      ]);
+      const localKid = generateYouthProspect(homeRegion, userClub.facilities.youth, d, 9, undefined, ownedMythics);
       state.youthAcademy.unshift(localKid);
       pushNews(
         `🎓 موهبة جديدة من أكاديمية ${userClub.nameAr}`,
@@ -2547,6 +2579,9 @@ export function startNextSeason(prev: CareerState): CareerState {
     const trainingBoost = club.facilities.training >= 8 ? 1 : 0;
     const kept: Player[] = [];
     const retiredPositions: Player["position"][] = [];
+    const clubMythicSet = new Set<string>(
+      club.players.map((p) => p.mythicTrait).filter((x): x is NonNullable<typeof x> => Boolean(x))
+    );
 
     for (let pi = 0; pi < club.players.length; pi++) {
       const pl = club.players[pi];
@@ -2556,26 +2591,32 @@ export function startNextSeason(prev: CareerState): CareerState {
       const wasStarter = isUser ? startingXISet.has(pl.id) : pl.ovr >= 78;
       const prevOvr = pl.ovr;
 
-      // Rare Prime Awakening (الانفجار التاريخي): explosive young star awakens a GOAT Phenomenon trait!
+      // Rare Prime Awakening (الانفجار التاريخي): max 1 Messi + 1 CR7 + 1 De Bruyne per club naturally!
       if (
         !pl.mythicTrait &&
+        clubMythicSet.size < 3 &&
         (pl.position === "FWD" || pl.position === "MID") &&
         pl.age <= 25 &&
-        pl.ovr >= 84
+        pl.ovr >= 85
       ) {
-        const explosive = prevGoals >= 26 || prevAssists >= 16;
-        const chance = explosive ? (isUser ? 0.22 : 0.08) : isUser ? 0.025 : 0.006;
+        const explosive = prevGoals >= 30 || prevAssists >= 18;
+        const chance = explosive ? (isUser ? 0.065 : 0.025) : isUser ? 0.012 : 0.003;
         if (Math.random() < chance) {
-          pl.mythicTrait =
+          const preferred: NonNullable<Player["mythicTrait"]>[] =
             pl.position === "MID" && prevAssists >= prevGoals
-              ? "goat_maestro"
-              : prevGoals >= 24 && Math.random() < 0.5
-              ? "goat_cr7"
-              : "goat_pulga";
-          pl.potential = 99;
-          if (isUser) {
-            const mt = getPlayerMythicTrait(pl);
-            awakenedMythics.push(`${pl.name} (${mt?.shortBadge || "👑 GOAT"})`);
+              ? ["goat_maestro", "goat_pulga"]
+              : prevGoals >= 25
+              ? ["goat_cr7", "goat_pulga"]
+              : ["goat_pulga", "goat_cr7", "goat_maestro"];
+          const chosen = preferred.find((t) => !clubMythicSet.has(t));
+          if (chosen) {
+            pl.mythicTrait = chosen;
+            pl.potential = 99;
+            clubMythicSet.add(chosen);
+            if (isUser) {
+              const mt = getPlayerMythicTrait(pl);
+              awakenedMythics.push(`${pl.name} (${mt?.shortBadge || "👑 GOAT"})`);
+            }
           }
         }
       }
@@ -3577,6 +3618,20 @@ export async function loadCareerFromStorage(): Promise<CareerState | null> {
       if (parsed.pendingDecision === undefined) parsed.pendingDecision = null;
       if (parsed.pendingPressConference === undefined) parsed.pendingPressConference = null;
       if (parsed.pendingJobOffer === undefined) parsed.pendingJobOffer = null;
+      // Auto-heal clubs that accidentally got 4+ mythic players in v12.5 -> keep at most 1 of each unique trait (Messi/CR7/De Bruyne)
+      for (const c of parsed.clubs) {
+        const mythics = c.players.filter((p) => p.mythicTrait);
+        if (mythics.length >= 4) {
+          const seen = new Set<string>();
+          for (const mp of mythics.sort((a, b) => b.ovr - a.ovr)) {
+            if (seen.has(mp.mythicTrait!)) {
+              mp.mythicTrait = undefined;
+            } else {
+              seen.add(mp.mythicTrait!);
+            }
+          }
+        }
+      }
       if (parsed.lastBigMatch === undefined) parsed.lastBigMatch = null;
       if (parsed.lastSeasonAwards === undefined) parsed.lastSeasonAwards = null;
       if (parsed.lastWorldCup === undefined) parsed.lastWorldCup = null;

@@ -146,7 +146,8 @@ export function generateYouthProspect(
   youthFacilityLevel: number,
   currentDay: number,
   salt = 0,
-  targetRole?: PlayerRole
+  targetRole?: PlayerRole,
+  existingMythicTraits?: Set<string>
 ): YouthProspect {
   const region = getScoutRegion(regionId);
   const fn = region.firstNames[Math.floor(Math.random() * region.firstNames.length)];
@@ -162,13 +163,16 @@ export function generateYouthProspect(
   const lvlBonus = Math.min(10, Math.max(1, youthFacilityLevel));
   const isWonderkid = Math.random() < 0.16 + lvlBonus * 0.032; // up to ~48% at Lv 10
 
-  // Ultra-rare Generational Phenomenon (GOAT Trait: ~3% to ~6.5% for FWD/MID at elite academy!)
+  // Truly Rare Generational Phenomenon (~0.9% to ~2.2% at Lv 10), max 1 of EACH trait per club!
   let mythicTrait: YouthProspect["mythicTrait"] = undefined;
-  if ((position === "FWD" || position === "MID") && Math.random() < 0.025 + lvlBonus * 0.004) {
-    if (position === "FWD") {
-      mythicTrait = Math.random() < 0.52 ? "goat_pulga" : "goat_cr7";
-    } else {
-      mythicTrait = Math.random() < 0.6 ? "goat_maestro" : "goat_pulga";
+  if ((position === "FWD" || position === "MID") && Math.random() < 0.008 + lvlBonus * 0.0014) {
+    const candidates: NonNullable<YouthProspect["mythicTrait"]>[] =
+      position === "FWD" ? ["goat_pulga", "goat_cr7"] : ["goat_maestro", "goat_pulga"];
+    const available = existingMythicTraits
+      ? candidates.filter((t) => !existingMythicTraits.has(t))
+      : candidates;
+    if (available.length > 0) {
+      mythicTrait = available[Math.floor(Math.random() * available.length)];
     }
   }
 

@@ -290,6 +290,30 @@ export default function PitchView({
         </Text>
       </View>
 
+      {(() => {
+        const mythicSet = new Set(starters.map((s) => s.mythicTrait).filter(Boolean));
+        if (mythicSet.has("goat_pulga") && mythicSet.has("goat_cr7") && mythicSet.has("goat_maestro")) {
+          return (
+            <View
+              style={{
+                backgroundColor: "rgba(88,28,135,0.65)",
+                borderColor: "#E879F9",
+                borderWidth: 1.3,
+                borderRadius: 10,
+                paddingVertical: 5,
+                paddingHorizontal: 10,
+                alignItems: "center",
+              }}
+            >
+              <Text style={{ color: "#F5C451", fontWeight: "900", fontSize: 11 }}>
+                🔥👑 ثلاثي القرن مكتمل! (La Pulga · CR7 · Maestro — GOAT TRIO)
+              </Text>
+            </View>
+          );
+        }
+        return null;
+      })()}
+
       <View style={styles.pitch}>
         {/* EA FC Style Striped SVG Stadium Pitch + Chemistry Links */}
         <Svg width="100%" height="100%" viewBox="0 0 320 380" preserveAspectRatio="none" style={StyleSheet.absoluteFill}>
