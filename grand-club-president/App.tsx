@@ -54,6 +54,7 @@ import {
 } from "./src/engine/gameEngine";
 import type { LiveMatchResultPayload } from "./src/components/LiveMatchModal";
 import OnlineWorldsModal from "./src/components/OnlineWorldsModal";
+import DevCommandCenterModal from "./src/components/DevCommandCenterModal";
 import { getStoredAuth, type StoredAuth } from "./src/services/onlineApi";
 import { getLocale, loadSavedLocale, setLocale, t } from "./src/i18n";
 import {
@@ -87,6 +88,7 @@ function AppContent() {
   const [transferSubTab, setTransferSubTab] = useState<"global" | "players" | "free" | "coaches">("global");
   const [settingsOpen, setSettingsOpen] = useState(false);
   const [onlineOpen, setOnlineOpen] = useState(false);
+  const [devCenterOpen, setDevCenterOpen] = useState(false);
   const [onlineAuth, setOnlineAuth] = useState<StoredAuth | null>(null);
   const [locale, setLocaleState] = useState<SupportedLocale>(getLocale());
   const [realPhotosOn, setRealPhotosOn] = useState<boolean>(isRealPhotosEnabled());
@@ -350,6 +352,7 @@ function AppContent() {
           onNewCareer={() => setRoute("selectClub")}
           onOpenSettings={() => setSettingsOpen(true)}
           onOpenOnline={() => setOnlineOpen(true)}
+          onOpenDevCenter={() => setDevCenterOpen(true)}
           isDevLoggedIn={!!onlineAuth?.user?.isDev}
         />
       )}
@@ -372,6 +375,7 @@ function AppContent() {
                 onStartNextSeason={handleNextSeason}
                 onBackToMenu={() => setRoute("menu")}
                 onOpenOnline={() => setOnlineOpen(true)}
+                onOpenDevCenter={() => setDevCenterOpen(true)}
                 isDevLoggedIn={!!onlineAuth?.user?.isDev}
                 onRespondOffer={handleRespondOffer}
                 onResolveDecision={handleResolveDecision}
@@ -553,7 +557,16 @@ function AppContent() {
           }
         }}
         onAuthChange={(nextAuth) => setOnlineAuth(nextAuth)}
+        onOpenDevCenter={() => setDevCenterOpen(true)}
         onClose={() => setOnlineOpen(false)}
+      />
+
+      <DevCommandCenterModal
+        visible={devCenterOpen}
+        auth={onlineAuth}
+        career={career}
+        onUpdateCareer={(next) => commitCareer(next)}
+        onClose={() => setDevCenterOpen(false)}
       />
     </View>
   );

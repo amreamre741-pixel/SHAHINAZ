@@ -19,6 +19,7 @@ interface MainMenuScreenProps {
   onNewCareer: () => void;
   onOpenSettings: () => void;
   onOpenOnline: () => void;
+  onOpenDevCenter?: () => void;
   isDevLoggedIn?: boolean;
 }
 
@@ -28,6 +29,7 @@ export default function MainMenuScreen({
   onNewCareer,
   onOpenSettings,
   onOpenOnline,
+  onOpenDevCenter,
   isDevLoggedIn,
 }: MainMenuScreenProps) {
   const savedClub = savedCareer
@@ -54,7 +56,7 @@ export default function MainMenuScreen({
           {/* Executive Emblem Hero */}
           <View style={styles.heroWrap}>
             <View style={styles.badge}>
-              <Text style={styles.badgeText}>✨ v15.0 · Online Worlds · 11 دواري · 202 نادٍ</Text>
+              <Text style={styles.badgeText}>✨ v16.0 · Online Worlds & God Mode · 202 نادٍ</Text>
             </View>
 
           <View style={styles.crestShowcase}>
@@ -145,17 +147,22 @@ export default function MainMenuScreen({
         </TouchableOpacity>
 
         <TouchableOpacity activeOpacity={0.9} onPress={onOpenOnline}>
-          <LinearGradient
-            colors={isDevLoggedIn ? ["#78350F", "#B45309", "#D97706"] : ["#0C4A6E", "#0369A1", "#0284C7"]}
-            style={styles.primaryBtn}
-          >
+          <LinearGradient colors={["#0C4A6E", "#0369A1", "#0284C7"]} style={styles.primaryBtn}>
             <Text style={[styles.primaryBtnText, { color: "#FFFFFF" }]}>
-              {isDevLoggedIn
-                ? "👑🛠️ العوالم الأونلاين + لوحة المطور (DEV)"
-                : "🌐 العوالم الأونلاين · 100 لاعب (Gmail)"}
+              🌐 العوالم الأونلاين · 100 لاعب (Gmail)
             </Text>
           </LinearGradient>
         </TouchableOpacity>
+
+        {isDevLoggedIn && onOpenDevCenter && (
+          <TouchableOpacity activeOpacity={0.9} onPress={onOpenDevCenter}>
+            <LinearGradient colors={["#92400E", "#D97706", "#F5C451"]} style={styles.primaryBtn}>
+              <Text style={[styles.primaryBtnText, { color: "#090704" }]}>
+                👑 مركز قيادة المطور · GOD MODE v16.0
+              </Text>
+            </LinearGradient>
+          </TouchableOpacity>
+        )}
 
         <TouchableOpacity activeOpacity={0.85} onPress={onOpenSettings} style={styles.secondaryBtn}>
           <Text style={styles.secondaryBtnText}>⚙️ {t.mainMenu.settings}</Text>

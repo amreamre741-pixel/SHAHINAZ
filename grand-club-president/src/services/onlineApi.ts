@@ -290,3 +290,84 @@ export async function tickWorldRound(token: string, worldId: string): Promise<st
   );
   return data.message;
 }
+
+export interface AdminUserRow {
+  id: string;
+  email: string;
+  display_name: string;
+  is_dev: boolean;
+  is_banned: boolean;
+  clubs_count: number;
+  last_seen_at: string;
+}
+
+export async function getAdminUsers(token: string): Promise<AdminUserRow[]> {
+  const data = await apiFetch<{ ok: boolean; users: AdminUserRow[] }>("/admin/users", { token });
+  return data.users || [];
+}
+
+export async function setAdminUserBan(token: string, userId: string, banned: boolean): Promise<string> {
+  const data = await apiFetch<{ ok: boolean; message: string }>(
+    `/admin/users/${encodeURIComponent(userId)}/ban`,
+    { method: "POST", token, body: { banned } }
+  );
+  return data.message;
+}
+
+export async function broadcastDevAnnouncement(
+  token: string,
+  worldId: string,
+  message: string
+): Promise<string> {
+  const data = await apiFetch<{ ok: boolean; message: string }>(
+    `/admin/worlds/${encodeURIComponent(worldId)}/broadcast`,
+    { method: "POST", token, body: { message } }
+  );
+  return data.message;
+}
+
+export async function giftWorldBudget(
+  token: string,
+  worldId: string,
+  amountM: number,
+  clubRowId?: string
+): Promise<string> {
+  const data = await apiFetch<{ ok: boolean; message: string }>(
+    `/admin/worlds/${encodeURIComponent(worldId)}/gift-budget`,
+    { method: "POST", token, body: { amountM, clubRowId } }
+  );
+  return data.message;
+}
+
+export async function evictWorldClub(token: string, worldId: string, clubRowId: string): Promise<string> {
+  const data = await apiFetch<{ ok: boolean; message: string }>(
+    `/admin/worlds/${encodeURIComponent(worldId)}/clubs/${encodeURIComponent(clubRowId)}`,
+    { method: "DELETE", token }
+  );
+  return data.message;
+}
+
+export async function tickWorldMultiRounds(token: string, worldId: string, rounds: number): Promise<string> {
+  const data = await apiFetch<{ ok: boolean; message: string }>(
+    `/admin/worlds/${encodeURIComponent(worldId)}/tick-multi`,
+    { method: "POST", token, body: { rounds } }
+  );
+  return data.message;
+}
+
+export async function resetOnlineWorld(token: string, worldId: string): Promise<string> {
+  const data = await apiFetch<{ ok: boolean; message: string }>(
+    `/admin/worlds/${encodeURIComponent(worldId)}/reset`,
+    { method: "POST", token }
+  );
+  return data.message;
+}
+
+export async function deleteOnlineWorld(token: string, worldId: string): Promise<string> {
+  const data = await apiFetch<{ ok: boolean; message: string }>(
+    `/admin/worlds/${encodeURIComponent(worldId)}`,
+    { method: "DELETE", token }
+  );
+  return data.message;
+}
+

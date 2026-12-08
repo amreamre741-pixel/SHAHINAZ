@@ -27,6 +27,7 @@ interface DashboardScreenProps {
   onStartNextSeason: () => void;
   onBackToMenu: () => void;
   onOpenOnline: () => void;
+  onOpenDevCenter?: () => void;
   isDevLoggedIn?: boolean;
   onRespondOffer: (offerId: string, action: "accept" | "counter" | "reject") => void;
   onResolveDecision: (optionId: string) => void;
@@ -43,6 +44,7 @@ export default function DashboardScreen({
   onStartNextSeason,
   onBackToMenu,
   onOpenOnline,
+  onOpenDevCenter,
   isDevLoggedIn,
   onRespondOffer,
   onResolveDecision,
@@ -100,16 +102,22 @@ export default function DashboardScreen({
               onPress={onOpenOnline}
               style={[
                 styles.menuBtn,
-                {
-                  borderColor: isDevLoggedIn ? "#F5C451" : "#38BDF8",
-                  backgroundColor: isDevLoggedIn ? "rgba(245,196,81,0.18)" : "rgba(56,189,248,0.16)",
-                },
+                { borderColor: "#38BDF8", backgroundColor: "rgba(56,189,248,0.16)" },
               ]}
             >
-              <Text style={[styles.menuBtnText, { color: isDevLoggedIn ? "#FDE68A" : "#7DD3FC" }]}>
-                {isDevLoggedIn ? "🛠️ DEV · 🌐" : "🌐 أونلاين"}
-              </Text>
+              <Text style={[styles.menuBtnText, { color: "#7DD3FC" }]}>🌐 أونلاين</Text>
             </TouchableOpacity>
+            {isDevLoggedIn && onOpenDevCenter && (
+              <TouchableOpacity
+                onPress={onOpenDevCenter}
+                style={[
+                  styles.menuBtn,
+                  { borderColor: "#F5C451", backgroundColor: "rgba(245,196,81,0.24)" },
+                ]}
+              >
+                <Text style={[styles.menuBtnText, { color: "#FDE68A" }]}>👑 DEV</Text>
+              </TouchableOpacity>
+            )}
           </View>
           <View style={styles.datePill}>
             <Text style={styles.dateText}>

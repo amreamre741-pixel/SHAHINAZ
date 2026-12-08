@@ -44,6 +44,7 @@ interface OnlineWorldsModalProps {
   career: CareerState | null;
   onUpdateCareer: (next: CareerState) => void;
   onAuthChange?: (auth: StoredAuth | null) => void;
+  onOpenDevCenter?: () => void;
   onClose: () => void;
 }
 
@@ -65,6 +66,7 @@ export default function OnlineWorldsModal({
   career,
   onUpdateCareer,
   onAuthChange,
+  onOpenDevCenter,
   onClose,
 }: OnlineWorldsModalProps) {
   const [auth, setAuth] = useState<StoredAuth | null>(null);
@@ -551,12 +553,17 @@ export default function OnlineWorldsModal({
               {auth.user.isDev && (
                 <TouchableOpacity
                   onPress={() => {
-                    setTab("dev");
-                    loadDevStats();
+                    if (onOpenDevCenter) {
+                      onClose();
+                      onOpenDevCenter();
+                    } else {
+                      setTab("dev");
+                      loadDevStats();
+                    }
                   }}
                   style={[styles.tabBtn, styles.devTabBtn, tab === "dev" && styles.devTabBtnActive]}
                 >
-                  <Text style={[styles.tabTxt, { color: "#FDE68A" }]}>🛠️ لوحة المطور</Text>
+                  <Text style={[styles.tabTxt, { color: "#FDE68A" }]}>👑 مركز المطور</Text>
                 </TouchableOpacity>
               )}
 

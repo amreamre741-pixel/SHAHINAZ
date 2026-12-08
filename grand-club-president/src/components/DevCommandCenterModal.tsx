@@ -1,0 +1,1315 @@
+import React, { useEffect, useMemo, useState } from "react";
+import {
+  ActivityIndicator,
+  Alert,
+  Modal,
+  ScrollView,
+  StyleSheet,
+  Text,
+  TextInput,
+  TouchableOpacity,
+  View,
+} from "react-native";
+import { LinearGradient } from "expo-linear-gradient";
+import { getAllWorldClubsSnapshot } from "../data/leagues";
+import { advanceCareerDays, getClubOvr } from "../engine/gameEngine";
+import { formatPlayerName } from "../utils/playerNames";
+import type {
+  CareerState,
+  MythicTraitId,
+  Player,
+  PlayerPosition,
+  PlayerRole,
+} from "../types/game";
+import {
+  broadcastDevAnnouncement,
+  createOnlineWorld,
+  deleteOnlineWorld,
+  evictWorldClub,
+  getAdminStats,
+  getAdminUsers,
+  getWorldDetails,
+  giftWorldBudget,
+  launchFlashAuction,
+  listWorlds,
+  resetOnlineWorld,
+  setAdminUserBan,
+  tickWorldMultiRounds,
+  type AdminStatsResponse,
+  type AdminUserRow,
+  type OnlineWorldSummary,
+  type StoredAuth,
+  type WorldDetailsResponse,
+} from "../services/onlineApi";
+
+interface DevCommandCenterModalProps {
+  visible: boolean;
+  auth: StoredAuth | null;
+  career: CareerState | null;
+  onUpdateCareer: (next: CareerState) => void;
+  onClose: () => void;
+}
+
+type DevTab = "forge" | "steal" | "career" | "worlds" | "users";
+
+const MYTHIC_TRAITS: { id: MythicTraitId; label: string; emoji: string }[] = [
+  { id: "goat_pulga", label: "البرغوث (ميسي)", emoji: "🐐" },
+  { id: "goat_cr7", label: "الدون (رونالدو)", emoji: "⚡" },
+  { id: "goat_maestro", label: "المايسترو (زيدان)", emoji: "🎩" },
+  { id: "goat_vieira", label: "المحرك (فييرا)", emoji: "🦁" },
+  { id: "goat_maldini", label: "الجدار (مالديني)", emoji: "🛡️" },
+  { id: "goat_carlos", label: "المدفع (ر. كارلوس)", emoji: "🚀" },
+  { id: "goat_buffon", label: "العنكبوت (بوفون)", emoji: "🧤" },
+];
+
+const ROLES: { role: PlayerRole; pos: PlayerPosition }[] = [
+  { role: "CF", pos: "FWD" },
+  { role: "LW", pos: "FWD" },
+  { role: "RW", pos: "FWD" },
+  { role: "CAM", pos: "MID" },
+  { role: "CM", pos: "MID" },
+  { role: "CDM", pos: "MID" },
+  { role: "CB", pos: "DEF" },
+  { role: "LB", pos: "DEF" },
+  { role: "RB", pos: "DEF" },
+  { role: "GK", pos: "GK" },
+];
+
+export default function DevCommandCenterModal({
+  visible,
+  auth,
+  career,
+  onUpdateCareer,
+  onClose,
+}: DevCommandCenterModalProps) {
+  const [tab, setTab] = useState<DevTab>("forge");
+  const [busy, setBusy] = useState(false);
+
+  // 1. Forge tab state
+  const [customName, setCustomName] = useState("");
+  const [customAge, setCustomAge] = useState("18");
+  const [customOvr, setCustomOvr] = useState(99);
+  const [customRoleIdx, setCustomRoleIdx] = useState(0);
+  const [customTrait, setCustomTrait] = useState<MythicTraitId | undefined>("goat_pulga");
+  const [selectedSquadId, setSelectedSquadId] = useState<string | null>(null);
+
+  // 2. Steal & Switch tab state
+  const [searchQuery, setSearchQuery] = useState("");
+
+  // 3. Rival sabotage state
+  const [selectedRivalId, setSelectedRivalId] = useState<string | null>(null);
+
+  // 4. Online worlds admin state
+  const [worlds, setWorlds] = useState<OnlineWorldSummary[]>([]);
+  const [selectedWorldId, setSelectedWorldId] = useState<string>("world_1");
+  const [worldDetails, setWorldDetails] = useState<WorldDetailsResponse | null>(null);
+  const [broadcastMsg, setBroadcastMsg] = useState("");
+  const [newWorldName, setNewWorldName] = useState("🌍 سيرفر النخبة #2");
+  const [newWorldPlayers, setNewWorldPlayers] = useState("100");
+  const [newWorldSeasons, setNewWorldSeasons] = useState("30");
+  const [newWorldDays, setNewWorldDays] = useState("3");
+
+  // Custom Auction builder state
+  const [aucName, setAucName] = useState("Lionel Messi (Prime)");
+  const [aucPos, setAucPos] = useState<PlayerPosition>("FWD");
+  const [aucOvr, setAucOvr] = useState("98");
+  const [aucAge, setAucAge] = useState("21");
+  const [aucTrait, setAucTrait] = useState<MythicTraitId>("goat_pulga");
+  const [aucBid, setAucBid] = useState("140");
+  const [aucDuration, setAucDuration] = useState("90");
+
+  // 5. Users & stats state
+  const [stats, setStats] = useState<AdminStatsResponse | null>(null);
+  const [users, setUsers] = useState<AdminUserRow[]>([]);
+
+  const userClub = useMemo(
+    () => (career ? career.clubs.find((c) => c.id === career.userClubId) || null : null),
+    [career]
+  );
+
+  const worldCatalog = useMemo(() => (visible ? getAllWorldClubsSnapshot() : []), [visible]);
+
+  const searchResults = useMemo(() => {
+    const q = searchQuery.trim().toLowerCase();
+    const out: { player: Player; clubName: string }[] = [];
+    for (const item of worldCatalog) {
+      for (const p of item.club.players) {
+        const display = formatPlayerName(p.name).toLowerCase();
+        const raw = p.name.toLowerCase();
+        if (!q ? p.ovr >= 88 : display.includes(q) || raw.includes(q)) {
+          out.push({ player: p, clubName: item.club.nameAr });
+          if (out.length >= 25) return out;
+        }
+      }
+    }
+    return out;
+  }, [worldCatalog, searchQuery]);
+
+  const loadOnlineAdminData = async () => {
+    if (!auth?.user.isDev) return;
+    try {
+      setBusy(true);
+      const [wList, st, uList] = await Promise.all([
+        listWorlds(),
+        getAdminStats(auth.token),
+        getAdminUsers(auth.token),
+      ]);
+      setWorlds(wList);
+      setStats(st);
+      setUsers(uList);
+      const targetId = wList.some((w) => w.id === selectedWorldId) ? selectedWorldId : wList[0]?.id;
+      if (targetId) {
+        setSelectedWorldId(targetId);
+        const det = await getWorldDetails(targetId);
+        setWorldDetails(det);
+      }
+    } catch (e: any) {
+      Alert.alert("تنبيه", e?.message || "تعذر تحميل بيانات السيرفر");
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  useEffect(() => {
+    if (visible && auth?.user.isDev && (tab === "worlds" || tab === "users")) {
+      loadOnlineAdminData();
+    }
+  }, [visible, tab]);
+
+  if (!auth?.user.isDev) return null;
+
+  // ==================== TAB 1: GOAT FORGE & SQUAD EDITOR ====================
+  const handleCreateCustomLegend = () => {
+    if (!career || !userClub) {
+      Alert.alert("تنبيه", "افتح أو ابدأ مسيرة أولاً لضم اللاعب لفريقك.");
+      return;
+    }
+    const name = customName.trim() || "Amr El-Legend";
+    const age = Math.max(16, Math.min(38, Number(customAge) || 18));
+    const roleObj = ROLES[customRoleIdx] || ROLES[0];
+    const newPlayer: Player = {
+      id: `dev_goat_${Date.now()}_${Math.random().toString(36).slice(2, 6)}`,
+      name,
+      position: roleObj.pos,
+      role: roleObj.role,
+      age,
+      ovr: customOvr,
+      potential: 99,
+      valueM: customOvr >= 95 ? 200 : 120,
+      wageK: 150,
+      nationality: "🇩🇿",
+      goals: 0,
+      assists: 0,
+      fitness: 100,
+      injuredDays: 0,
+      morale: 100,
+      contractYears: 5,
+      mythicTrait: customTrait,
+    };
+
+    const next: CareerState = {
+      ...career,
+      clubs: career.clubs.map((c) =>
+        c.id === career.userClubId ? { ...c, players: [newPlayer, ...c.players] } : c
+      ),
+    };
+    onUpdateCareer(next);
+    setCustomName("");
+    Alert.alert(
+      "🧬 تم صنع الأسطورة!",
+      `انضم ${name} (${customOvr} OVR · ${roleObj.role} · عمر ${age}) إلى ${userClub.nameAr} فوراً!`
+    );
+  };
+
+  const mutateSelectedPlayer = (fn: (p: Player) => Player, msg: string) => {
+    if (!career || !userClub) return;
+    const pid = selectedSquadId || userClub.players[0]?.id;
+    if (!pid) return;
+    const next: CareerState = {
+      ...career,
+      clubs: career.clubs.map((c) =>
+        c.id === career.userClubId
+          ? { ...c, players: c.players.map((p) => (p.id === pid ? fn(p) : p)) }
+          : c
+      ),
+    };
+    onUpdateCareer(next);
+    Alert.alert("👑 تم التعديل", msg);
+  };
+
+  const handleActivateDreamTeam = () => {
+    if (!career || !userClub) return;
+    const xiSet = new Set(
+      (career.startingXIIds || []).length >= 11
+        ? career.startingXIIds
+        : userClub.players.slice(0, 11).map((p) => p.id)
+    );
+    let fwdIdx = 0;
+    let midIdx = 0;
+    let defIdx = 0;
+    let gkDone = false;
+
+    const next: CareerState = {
+      ...career,
+      clubs: career.clubs.map((c) => {
+        if (c.id !== career.userClubId) return c;
+        return {
+          ...c,
+          players: c.players.map((p) => {
+            if (!xiSet.has(p.id)) return p;
+            let trait: MythicTraitId | undefined = p.mythicTrait;
+            if (p.position === "FWD") {
+              trait = fwdIdx % 2 === 0 ? "goat_pulga" : "goat_cr7";
+              fwdIdx++;
+            } else if (p.position === "MID") {
+              trait = midIdx % 2 === 0 ? "goat_maestro" : "goat_vieira";
+              midIdx++;
+            } else if (p.position === "DEF") {
+              trait = defIdx % 2 === 0 ? "goat_maldini" : "goat_carlos";
+              defIdx++;
+            } else if (p.position === "GK" && !gkDone) {
+              trait = "goat_buffon";
+              gkDone = true;
+            }
+            return {
+              ...p,
+              ovr: 99,
+              potential: 99,
+              fitness: 100,
+              morale: 100,
+              injuredDays: 0,
+              contractYears: 5,
+              mythicTrait: trait,
+            };
+          }),
+        };
+      }),
+    };
+    onUpdateCareer(next);
+    Alert.alert(
+      "👑 فريق الأحلام الأسطوري مفعّل!",
+      "تحول جميع اللاعبين الـ 11 الأساسيين إلى 99 OVR مع توزيع المواهب الـ 7 الأسطورية بالكامل!"
+    );
+  };
+
+  // ==================== TAB 2: FORCE SIGN & SWITCH CLUB ====================
+  const handleForceSign = (p: Player, fromClub: string) => {
+    if (!career || !userClub) {
+      Alert.alert("تنبيه", "افتح مسيرة أولاً لخطف اللاعب.");
+      return;
+    }
+    const clone: Player = {
+      ...p,
+      id: `stolen_${p.id}_${Date.now().toString(36)}`,
+      fitness: 100,
+      morale: 100,
+      injuredDays: 0,
+      contractYears: 5,
+      goals: 0,
+      assists: 0,
+    };
+    const next: CareerState = {
+      ...career,
+      clubs: career.clubs.map((c) =>
+        c.id === career.userClubId ? { ...c, players: [clone, ...c.players] } : c
+      ),
+    };
+    onUpdateCareer(next);
+    Alert.alert(
+      "🕵️ تم خطف النجم مجاناً!",
+      `انتقل ${formatPlayerName(p.name)} (${p.ovr} OVR) من ${fromClub} إلى ${userClub.nameAr} بقيمة €0!`
+    );
+  };
+
+  const handleSwitchClub = (newClubId: string, clubNameAr: string) => {
+    if (!career) return;
+    const target = career.clubs.find((c) => c.id === newClubId);
+    if (!target) return;
+    const next: CareerState = {
+      ...career,
+      userClubId: newClubId,
+      startingXIIds: target.players.slice(0, 11).map((p) => p.id),
+    };
+    onUpdateCareer(next);
+    Alert.alert("🔄 تم تبديل النادي!", `أصبحت الآن الرئيس الرسمي لنادي ${clubNameAr}!`);
+  };
+
+  // ==================== TAB 3: CAREER & RIVAL GOD CONTROLS ====================
+  const handleInjectBudget = (amountM: number) => {
+    if (!career || !userClub) return;
+    const next: CareerState = {
+      ...career,
+      clubs: career.clubs.map((c) =>
+        c.id === career.userClubId ? { ...c, budgetM: Math.round((c.budgetM + amountM) * 10) / 10 } : c
+      ),
+    };
+    onUpdateCareer(next);
+    Alert.alert("💰 تم الضخ!", `أُضيف +€${amountM}M إلى خزينة ${userClub.nameAr}!`);
+  };
+
+  const handleMaxEverything = () => {
+    if (!career || !userClub) return;
+    const next: CareerState = {
+      ...career,
+      fanHappiness: 100,
+      boardConfidence: 100,
+      clubs: career.clubs.map((c) =>
+        c.id === career.userClubId
+          ? {
+              ...c,
+              stadiumCapacity: Math.max(c.stadiumCapacity, 120000),
+              facilities: { stadium: 15, training: 15, youth: 15, medical: 15, marketing: 15 },
+              players: c.players.map((p) => ({ ...p, fitness: 100, morale: 100, injuredDays: 0 })),
+            }
+          : c
+      ),
+    };
+    onUpdateCareer(next);
+    Alert.alert("⚡ ترقية شاملة!", "كل المنشآت Lv 15 + الجماهير والإدارة 100% + شفاء كامل للفريق!");
+  };
+
+  const handleGrantTrophy = (kind: "league" | "ucl" | "cup" | "cwc") => {
+    if (!career) return;
+    const next: CareerState = {
+      ...career,
+      trophiesLeague: (career.trophiesLeague || 0) + (kind === "league" ? 1 : 0),
+      trophiesUcl: (career.trophiesUcl || 0) + (kind === "ucl" ? 1 : 0),
+      trophiesCup: (career.trophiesCup || 0) + (kind === "cup" ? 1 : 0),
+      trophiesCwc: (career.trophiesCwc || 0) + (kind === "cwc" ? 1 : 0),
+    };
+    onUpdateCareer(next);
+    Alert.alert("🏆 لقب جديد!", "تمت إضافة البطولة إلى خزينة ألقابك فوراً!");
+  };
+
+  const handleFastForwardDays = (days: number) => {
+    if (!career) return;
+    onUpdateCareer(advanceCareerDays(career, days));
+    Alert.alert("⏩ تسريع الزمن", `تم التقدم ${days} يوماً بنجاح!`);
+  };
+
+  const handleSabotageRival = (mode: "budget" | "ovr") => {
+    if (!career) return;
+    const rivals = career.clubs.filter((c) => c.id !== career.userClubId);
+    const rivalId = selectedRivalId || rivals[0]?.id;
+    const rival = rivals.find((c) => c.id === rivalId);
+    if (!rival) return;
+    const next: CareerState = {
+      ...career,
+      clubs: career.clubs.map((c) => {
+        if (c.id !== rival.id) return c;
+        if (mode === "budget") return { ...c, budgetM: Math.max(5, Math.round(c.budgetM * 0.2)) };
+        return {
+          ...c,
+          players: c.players.map((p) => ({ ...p, ovr: Math.max(60, p.ovr - 12), fitness: 55 })),
+        };
+      }),
+    };
+    onUpdateCareer(next);
+    Alert.alert(
+      "😈 تم إضعاف المنافس!",
+      mode === "budget"
+        ? `تم خصم 80% من ميزانية ${rival.nameAr}!`
+        : `تم خفض طاقة جميع لاعبي ${rival.nameAr} بمقدار -12 OVR!`
+    );
+  };
+
+  // ==================== TAB 4 & 5: ONLINE WORLDS & USERS ====================
+  const runOnlineAction = async (fn: () => Promise<string>) => {
+    try {
+      setBusy(true);
+      const msg = await fn();
+      Alert.alert("👑 تم التنفيذ", msg);
+      await loadOnlineAdminData();
+    } catch (e: any) {
+      Alert.alert("خطأ", e?.message || "تعذر تنفيذ العملية");
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const TABS: { id: DevTab; label: string }[] = [
+    { id: "forge", label: "🧬 الأساطير" },
+    { id: "steal", label: "🕵️ خطف" },
+    { id: "career", label: "⚡ المسيرة" },
+    { id: "worlds", label: "🌐 السيرفرات" },
+    { id: "users", label: "👥 اللاعبون" },
+  ];
+
+  return (
+    <Modal visible={visible} animationType="slide" onRequestClose={onClose}>
+      <LinearGradient colors={["#090704", "#151107", "#070B14"]} style={styles.root}>
+        {/* Royal Gold Header */}
+        <View style={styles.header}>
+          <TouchableOpacity onPress={onClose} style={styles.closeBtn}>
+            <Text style={styles.closeBtnTxt}>✕ إغلاق</Text>
+          </TouchableOpacity>
+          <View style={{ alignItems: "flex-end" }}>
+            <Text style={styles.headerTitle}>👑 مركز قيادة المطور · GOD MODE v16.0</Text>
+            <Text style={styles.headerSub}>صلاحيات كاملة حصرية لـ {auth.user.email}</Text>
+          </View>
+        </View>
+
+        {busy && (
+          <View style={styles.busyBar}>
+            <ActivityIndicator size="small" color="#F5C451" />
+            <Text style={styles.busyTxt}>جاري تنفيذ أمر المطور...</Text>
+          </View>
+        )}
+
+        {/* 5 Command Tabs */}
+        <View style={styles.tabsRow}>
+          {TABS.map((t) => (
+            <TouchableOpacity
+              key={t.id}
+              onPress={() => setTab(t.id)}
+              style={[styles.tabBtn, tab === t.id && styles.tabBtnActive]}
+            >
+              <Text style={[styles.tabTxt, tab === t.id && styles.tabTxtActive]}>{t.label}</Text>
+            </TouchableOpacity>
+          ))}
+        </View>
+
+        <ScrollView contentContainerStyle={styles.scroll} keyboardShouldPersistTaps="handled">
+          {/* ==================== TAB 1: GOAT FORGE ==================== */}
+          {tab === "forge" && (
+            <View style={{ gap: 12 }}>
+              <TouchableOpacity onPress={handleActivateDreamTeam} activeOpacity={0.9}>
+                <LinearGradient colors={["#F59E0B", "#B45309"]} style={styles.dreamBtn}>
+                  <Text style={styles.dreamBtnTitle}>👑 تفعيل فريق الأحلام بضغطة زر!</Text>
+                  <Text style={styles.dreamBtnSub}>
+                    كل الـ 11 الأساسيين 99 OVR + توزيع المواهب السبع الأسطورية + لياقة 100%
+                  </Text>
+                </LinearGradient>
+              </TouchableOpacity>
+
+              {/* Create Custom Legend */}
+              <View style={styles.card}>
+                <Text style={styles.cardTitle}>🧬 صانع اللاعب الأسطوري من الصفر</Text>
+                <TextInput
+                  value={customName}
+                  onChangeText={setCustomName}
+                  placeholder="اسم اللاعب (مثال: Amr El-Legend)"
+                  placeholderTextColor="#64748B"
+                  style={styles.input}
+                />
+                <View style={{ flexDirection: "row", gap: 8 }}>
+                  <TextInput
+                    value={customAge}
+                    onChangeText={setCustomAge}
+                    keyboardType="numeric"
+                    placeholder="العمر (18)"
+                    placeholderTextColor="#64748B"
+                    style={[styles.input, { flex: 1 }]}
+                  />
+                  {[88, 93, 96, 99].map((v) => (
+                    <TouchableOpacity
+                      key={v}
+                      onPress={() => setCustomOvr(v)}
+                      style={[styles.pillBtn, customOvr === v && styles.pillBtnActive]}
+                    >
+                      <Text style={styles.pillTxt}>{v}</Text>
+                    </TouchableOpacity>
+                  ))}
+                </View>
+
+                <Text style={styles.subLbl}>المركز:</Text>
+                <View style={styles.wrapRow}>
+                  {ROLES.map((r, idx) => (
+                    <TouchableOpacity
+                      key={r.role}
+                      onPress={() => setCustomRoleIdx(idx)}
+                      style={[styles.chip, customRoleIdx === idx && styles.chipActive]}
+                    >
+                      <Text style={styles.chipTxt}>{r.role}</Text>
+                    </TouchableOpacity>
+                  ))}
+                </View>
+
+                <Text style={styles.subLbl}>الموهبة النادرة:</Text>
+                <View style={styles.wrapRow}>
+                  <TouchableOpacity
+                    onPress={() => setCustomTrait(undefined)}
+                    style={[styles.chip, !customTrait && styles.chipActive]}
+                  >
+                    <Text style={styles.chipTxt}>بدون</Text>
+                  </TouchableOpacity>
+                  {MYTHIC_TRAITS.map((tr) => (
+                    <TouchableOpacity
+                      key={tr.id}
+                      onPress={() => setCustomTrait(tr.id)}
+                      style={[styles.chip, customTrait === tr.id && styles.chipActive]}
+                    >
+                      <Text style={styles.chipTxt}>
+                        {tr.emoji} {tr.label}
+                      </Text>
+                    </TouchableOpacity>
+                  ))}
+                </View>
+
+                <TouchableOpacity onPress={handleCreateCustomLegend} style={styles.goldBtn}>
+                  <Text style={styles.goldBtnTxt}>✨ إنشاء وضم الأسطورة إلى فريقي فوراً</Text>
+                </TouchableOpacity>
+              </View>
+
+              {/* Edit Existing Squad Player */}
+              {userClub && (
+                <View style={styles.card}>
+                  <Text style={styles.cardTitle}>🛠️ تعديل أي لاعب في تشكيلتك ({userClub.nameAr})</Text>
+                  <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ gap: 6 }}>
+                    {userClub.players.map((p) => {
+                      const sel = (selectedSquadId || userClub.players[0]?.id) === p.id;
+                      return (
+                        <TouchableOpacity
+                          key={p.id}
+                          onPress={() => setSelectedSquadId(p.id)}
+                          style={[styles.chip, sel && styles.chipActive]}
+                        >
+                          <Text style={styles.chipTxt}>
+                            {p.mythicTrait ? "👑 " : ""}
+                            {formatPlayerName(p.name)} ({p.ovr} · {p.age}س)
+                          </Text>
+                        </TouchableOpacity>
+                      );
+                    })}
+                  </ScrollView>
+
+                  <View style={styles.wrapRow}>
+                    <TouchableOpacity
+                      onPress={() =>
+                        mutateSelectedPlayer((p) => ({ ...p, ovr: 99, potential: 99 }), "تمت الترقية إلى 99 OVR ⭐")
+                      }
+                      style={styles.actionBtn}
+                    >
+                      <Text style={styles.actionBtnTxt}>⭐ 99 OVR</Text>
+                    </TouchableOpacity>
+                    <TouchableOpacity
+                      onPress={() =>
+                        mutateSelectedPlayer((p) => ({ ...p, age: 18, potential: 99 }), "تمت إعادة شبابه إلى 18 سنة 👶")
+                      }
+                      style={styles.actionBtn}
+                    >
+                      <Text style={styles.actionBtnTxt}>👶 عمر 18 سنة</Text>
+                    </TouchableOpacity>
+                    <TouchableOpacity
+                      onPress={() =>
+                        mutateSelectedPlayer((p) => ({ ...p, contractYears: 5 }), "تم تجديد عقده لـ 5 سنوات 📝")
+                      }
+                      style={styles.actionBtn}
+                    >
+                      <Text style={styles.actionBtnTxt}>📝 عقد 5 سنوات</Text>
+                    </TouchableOpacity>
+                    <TouchableOpacity
+                      onPress={() =>
+                        mutateSelectedPlayer(
+                          (p) => ({ ...p, fitness: 100, morale: 100, injuredDays: 0 }),
+                          "تم الشفاء واللياقة 100% 💚"
+                        )
+                      }
+                      style={styles.actionBtn}
+                    >
+                      <Text style={styles.actionBtnTxt}>💚 شفاء 100%</Text>
+                    </TouchableOpacity>
+                    <TouchableOpacity
+                      onPress={() =>
+                        mutateSelectedPlayer((p) => ({ ...p, mythicTrait: undefined }), "تمت إزالة الموهبة")
+                      }
+                      style={[styles.actionBtn, { borderColor: "#F43F5E" }]}
+                    >
+                      <Text style={styles.actionBtnTxt}>❌ إزالة موهبة</Text>
+                    </TouchableOpacity>
+                  </View>
+
+                  <View style={styles.wrapRow}>
+                    {MYTHIC_TRAITS.map((tr) => (
+                      <TouchableOpacity
+                        key={tr.id}
+                        onPress={() =>
+                          mutateSelectedPlayer(
+                            (p) => ({ ...p, mythicTrait: tr.id, ovr: Math.max(p.ovr, 95) }),
+                            `تم منح موهبة ${tr.label} 👑`
+                          )
+                        }
+                        style={styles.purpleBtn}
+                      >
+                        <Text style={styles.purpleBtnTxt}>
+                          {tr.emoji} {tr.label}
+                        </Text>
+                      </TouchableOpacity>
+                    ))}
+                  </View>
+                </View>
+              )}
+            </View>
+          )}
+
+          {/* ==================== TAB 2: FORCE SIGN & SWITCH CLUB ==================== */}
+          {tab === "steal" && (
+            <View style={{ gap: 12 }}>
+              <View style={styles.card}>
+                <Text style={styles.cardTitle}>🕵️ خطف أي نجم في العالم مجاناً (€0)</Text>
+                <TextInput
+                  value={searchQuery}
+                  onChangeText={setSearchQuery}
+                  placeholder="ابحث بالاسم (Haaland, Mbappe, Messi, Yamal, Ronaldo...)"
+                  placeholderTextColor="#64748B"
+                  style={styles.input}
+                />
+                {searchResults.map(({ player, clubName }) => (
+                  <View key={`${player.id}_${clubName}`} style={styles.rowItem}>
+                    <TouchableOpacity
+                      onPress={() => handleForceSign(player, clubName)}
+                      style={styles.stealBtn}
+                    >
+                      <Text style={styles.stealBtnTxt}>⚡ خطف €0</Text>
+                    </TouchableOpacity>
+                    <View style={{ flex: 1, alignItems: "flex-end" }}>
+                      <Text style={styles.rowMain}>
+                        {formatPlayerName(player.name)} ({player.ovr})
+                      </Text>
+                      <Text style={styles.rowSub}>
+                        {player.role || player.position} · {player.age} سنة · {clubName}
+                      </Text>
+                    </View>
+                  </View>
+                ))}
+              </View>
+
+              {career && (
+                <View style={styles.card}>
+                  <Text style={styles.cardTitle}>🔄 تبديل ناديك فوراً داخل الدوري</Text>
+                  <View style={styles.wrapRow}>
+                    {career.clubs.map((c) => {
+                      const isMine = c.id === career.userClubId;
+                      return (
+                        <TouchableOpacity
+                          key={c.id}
+                          disabled={isMine}
+                          onPress={() => handleSwitchClub(c.id, c.nameAr)}
+                          style={[styles.chip, isMine && styles.chipActive]}
+                        >
+                          <Text style={styles.chipTxt}>
+                            {isMine ? "✅ " : ""}
+                            {c.nameAr} ({getClubOvr(c)})
+                          </Text>
+                        </TouchableOpacity>
+                      );
+                    })}
+                  </View>
+                </View>
+              )}
+            </View>
+          )}
+
+          {/* ==================== TAB 3: CAREER GOD CONTROLS ==================== */}
+          {tab === "career" && (
+            <View style={{ gap: 12 }}>
+              {!career || !userClub ? (
+                <Text style={styles.emptyTxt}>ابدأ مسيرة أولاً لاستخدام أدوات التحكم بالمسيرة.</Text>
+              ) : (
+                <>
+                  <View style={styles.card}>
+                    <Text style={styles.cardTitle}>💰 الخزينة والمنشآت ({userClub.nameAr}: €{userClub.budgetM}M)</Text>
+                    <View style={styles.wrapRow}>
+                      <TouchableOpacity onPress={() => handleInjectBudget(100)} style={styles.actionBtn}>
+                        <Text style={styles.actionBtnTxt}>+€100M</Text>
+                      </TouchableOpacity>
+                      <TouchableOpacity onPress={() => handleInjectBudget(500)} style={styles.actionBtn}>
+                        <Text style={styles.actionBtnTxt}>+€500M</Text>
+                      </TouchableOpacity>
+                      <TouchableOpacity onPress={() => handleInjectBudget(2000)} style={styles.goldMiniBtn}>
+                        <Text style={styles.goldMiniTxt}>💎 +€2,000M (€2B)</Text>
+                      </TouchableOpacity>
+                      <TouchableOpacity onPress={handleMaxEverything} style={styles.actionBtn}>
+                        <Text style={styles.actionBtnTxt}>🏟️ كل المنشآت Lv 15 + جماهير 100%</Text>
+                      </TouchableOpacity>
+                    </View>
+                  </View>
+
+                  <View style={styles.card}>
+                    <Text style={styles.cardTitle}>⏩ تسريع الزمن + إهداء كؤوس فورية</Text>
+                    <View style={styles.wrapRow}>
+                      <TouchableOpacity onPress={() => handleFastForwardDays(10)} style={styles.actionBtn}>
+                        <Text style={styles.actionBtnTxt}>⏩ +10 أيام</Text>
+                      </TouchableOpacity>
+                      <TouchableOpacity onPress={() => handleFastForwardDays(30)} style={styles.actionBtn}>
+                        <Text style={styles.actionBtnTxt}>⏩ +30 يوماً</Text>
+                      </TouchableOpacity>
+                      <TouchableOpacity onPress={() => handleGrantTrophy("league")} style={styles.purpleBtn}>
+                        <Text style={styles.purpleBtnTxt}>🏆 +1 دوري</Text>
+                      </TouchableOpacity>
+                      <TouchableOpacity onPress={() => handleGrantTrophy("ucl")} style={styles.purpleBtn}>
+                        <Text style={styles.purpleBtnTxt}>⭐ +1 أبطال</Text>
+                      </TouchableOpacity>
+                      <TouchableOpacity onPress={() => handleGrantTrophy("cup")} style={styles.purpleBtn}>
+                        <Text style={styles.purpleBtnTxt}>🥇 +1 كأس</Text>
+                      </TouchableOpacity>
+                      <TouchableOpacity onPress={() => handleGrantTrophy("cwc")} style={styles.purpleBtn}>
+                        <Text style={styles.purpleBtnTxt}>🌍 +1 مونديال</Text>
+                      </TouchableOpacity>
+                    </View>
+                  </View>
+
+                  <View style={styles.card}>
+                    <Text style={styles.cardTitle}>😈 إضعاف نادٍ منافس مباشر</Text>
+                    <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ gap: 6 }}>
+                      {career.clubs
+                        .filter((c) => c.id !== career.userClubId)
+                        .map((c) => {
+                          const sel = (selectedRivalId || career.clubs.find((x) => x.id !== career.userClubId)?.id) === c.id;
+                          return (
+                            <TouchableOpacity
+                              key={c.id}
+                              onPress={() => setSelectedRivalId(c.id)}
+                              style={[styles.chip, sel && styles.chipActive]}
+                            >
+                              <Text style={styles.chipTxt}>
+                                {c.nameAr} (€{c.budgetM}M)
+                              </Text>
+                            </TouchableOpacity>
+                          );
+                        })}
+                    </ScrollView>
+                    <View style={styles.wrapRow}>
+                      <TouchableOpacity
+                        onPress={() => handleSabotageRival("budget")}
+                        style={[styles.actionBtn, { borderColor: "#F43F5E" }]}
+                      >
+                        <Text style={styles.actionBtnTxt}>💸 خصم 80% من ميزانيتهم</Text>
+                      </TouchableOpacity>
+                      <TouchableOpacity
+                        onPress={() => handleSabotageRival("ovr")}
+                        style={[styles.actionBtn, { borderColor: "#F43F5E" }]}
+                      >
+                        <Text style={styles.actionBtnTxt}>📉 إضعاف لاعبيهم (-12 OVR)</Text>
+                      </TouchableOpacity>
+                    </View>
+                  </View>
+                </>
+              )}
+            </View>
+          )}
+
+          {/* ==================== TAB 4: ONLINE WORLDS & CUSTOM AUCTIONS ==================== */}
+          {tab === "worlds" && (
+            <View style={{ gap: 12 }}>
+              {/* Global Broadcast */}
+              <View style={styles.card}>
+                <Text style={styles.cardTitle}>📢 بث إعلان رسمي عالمي من المطور</Text>
+                <TextInput
+                  value={broadcastMsg}
+                  onChangeText={setBroadcastMsg}
+                  placeholder="اكتب رسالة ذهبية تظهر لجميع اللاعبين في السيرفرات..."
+                  placeholderTextColor="#64748B"
+                  style={styles.input}
+                />
+                <View style={styles.wrapRow}>
+                  <TouchableOpacity
+                    onPress={() =>
+                      runOnlineAction(async () => {
+                        const msg = await broadcastDevAnnouncement(auth.token, "ALL", broadcastMsg);
+                        setBroadcastMsg("");
+                        return msg;
+                      })
+                    }
+                    style={styles.goldMiniBtn}
+                  >
+                    <Text style={styles.goldMiniTxt}>📢 بث لكل السيرفرات</Text>
+                  </TouchableOpacity>
+                  <TouchableOpacity
+                    onPress={() =>
+                      runOnlineAction(async () => {
+                        const msg = await broadcastDevAnnouncement(auth.token, selectedWorldId, broadcastMsg);
+                        setBroadcastMsg("");
+                        return msg;
+                      })
+                    }
+                    style={styles.actionBtn}
+                  >
+                    <Text style={styles.actionBtnTxt}>📣 بث للسيرفر المحدد فقط</Text>
+                  </TouchableOpacity>
+                </View>
+              </View>
+
+              {/* Select World & Quick Controls */}
+              <View style={styles.card}>
+                <Text style={styles.cardTitle}>🌍 التحكم المباشر بالسيرفر</Text>
+                <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ gap: 6 }}>
+                  {worlds.map((w) => (
+                    <TouchableOpacity
+                      key={w.id}
+                      onPress={async () => {
+                        setSelectedWorldId(w.id);
+                        try {
+                          setWorldDetails(await getWorldDetails(w.id));
+                        } catch {}
+                      }}
+                      style={[styles.chip, selectedWorldId === w.id && styles.chipActive]}
+                    >
+                      <Text style={styles.chipTxt}>
+                        {w.name} ({w.player_count}/{w.max_players})
+                      </Text>
+                    </TouchableOpacity>
+                  ))}
+                </ScrollView>
+
+                <View style={styles.wrapRow}>
+                  <TouchableOpacity
+                    onPress={() => runOnlineAction(() => tickWorldMultiRounds(auth.token, selectedWorldId, 1))}
+                    style={styles.actionBtn}
+                  >
+                    <Text style={styles.actionBtnTxt}>⏩ +1 جولة</Text>
+                  </TouchableOpacity>
+                  <TouchableOpacity
+                    onPress={() => runOnlineAction(() => tickWorldMultiRounds(auth.token, selectedWorldId, 5))}
+                    style={styles.actionBtn}
+                  >
+                    <Text style={styles.actionBtnTxt}>⏩ +5 جولات</Text>
+                  </TouchableOpacity>
+                  <TouchableOpacity
+                    onPress={() => runOnlineAction(() => tickWorldMultiRounds(auth.token, selectedWorldId, 38))}
+                    style={styles.purpleBtn}
+                  >
+                    <Text style={styles.purpleBtnTxt}>🏆 موسم كامل (38 جولة)</Text>
+                  </TouchableOpacity>
+                  <TouchableOpacity
+                    onPress={() => runOnlineAction(() => giftWorldBudget(auth.token, selectedWorldId, 100))}
+                    style={styles.goldMiniBtn}
+                  >
+                    <Text style={styles.goldMiniTxt}>🎁 +€100M لكل أندية السيرفر</Text>
+                  </TouchableOpacity>
+                  <TouchableOpacity
+                    onPress={() => runOnlineAction(() => resetOnlineWorld(auth.token, selectedWorldId))}
+                    style={[styles.actionBtn, { borderColor: "#F59E0B" }]}
+                  >
+                    <Text style={styles.actionBtnTxt}>🔄 تصفير الموسم</Text>
+                  </TouchableOpacity>
+                  <TouchableOpacity
+                    onPress={() => runOnlineAction(() => deleteOnlineWorld(auth.token, selectedWorldId))}
+                    style={[styles.actionBtn, { borderColor: "#F43F5E" }]}
+                  >
+                    <Text style={styles.actionBtnTxt}>🗑️ حذف السيرفر</Text>
+                  </TouchableOpacity>
+                </View>
+
+                {/* Claimed Clubs in Selected World (Evict / Gift) */}
+                {worldDetails && worldDetails.clubs.length > 0 && (
+                  <View style={{ gap: 6, marginTop: 6 }}>
+                    <Text style={styles.subLbl}>الأندية المحجوزة في السيرفر ({worldDetails.clubs.length}):</Text>
+                    {worldDetails.clubs.map((c) => (
+                      <View key={c.id} style={styles.rowItem}>
+                        <View style={{ flexDirection: "row", gap: 6 }}>
+                          <TouchableOpacity
+                            onPress={() => runOnlineAction(() => evictWorldClub(auth.token, selectedWorldId, c.id))}
+                            style={[styles.stealBtn, { backgroundColor: "#F43F5E" }]}
+                          >
+                            <Text style={[styles.stealBtnTxt, { color: "#FFF" }]}>🔓 تحرير</Text>
+                          </TouchableOpacity>
+                          <TouchableOpacity
+                            onPress={() => runOnlineAction(() => giftWorldBudget(auth.token, selectedWorldId, 100, c.id))}
+                            style={styles.stealBtn}
+                          >
+                            <Text style={styles.stealBtnTxt}>+€100M</Text>
+                          </TouchableOpacity>
+                        </View>
+                        <View style={{ flex: 1, alignItems: "flex-end" }}>
+                          <Text style={styles.rowMain}>{c.club_name_ar}</Text>
+                          <Text style={styles.rowSub}>
+                            {c.owner_name} · €{Math.round(c.budget_m)}M · {c.points} نق
+                          </Text>
+                        </View>
+                      </View>
+                    ))}
+                  </View>
+                )}
+              </View>
+
+              {/* Custom GOAT Auction Builder */}
+              <View style={styles.card}>
+                <Text style={styles.cardTitle}>🔨👑 صانع مزاد أسطوري مخصص</Text>
+                <TextInput
+                  value={aucName}
+                  onChangeText={setAucName}
+                  placeholder="اسم اللاعب في المزاد"
+                  placeholderTextColor="#64748B"
+                  style={styles.input}
+                />
+                <View style={{ flexDirection: "row", gap: 6 }}>
+                  <TextInput
+                    value={aucOvr}
+                    onChangeText={setAucOvr}
+                    keyboardType="numeric"
+                    placeholder="OVR"
+                    placeholderTextColor="#64748B"
+                    style={[styles.input, { flex: 1 }]}
+                  />
+                  <TextInput
+                    value={aucAge}
+                    onChangeText={setAucAge}
+                    keyboardType="numeric"
+                    placeholder="العمر"
+                    placeholderTextColor="#64748B"
+                    style={[styles.input, { flex: 1 }]}
+                  />
+                  <TextInput
+                    value={aucBid}
+                    onChangeText={setAucBid}
+                    keyboardType="numeric"
+                    placeholder="€M"
+                    placeholderTextColor="#64748B"
+                    style={[styles.input, { flex: 1 }]}
+                  />
+                  <TextInput
+                    value={aucDuration}
+                    onChangeText={setAucDuration}
+                    keyboardType="numeric"
+                    placeholder="دقيقة"
+                    placeholderTextColor="#64748B"
+                    style={[styles.input, { flex: 1 }]}
+                  />
+                </View>
+                <View style={styles.wrapRow}>
+                  {(["FWD", "MID", "DEF", "GK"] as PlayerPosition[]).map((pos) => (
+                    <TouchableOpacity
+                      key={pos}
+                      onPress={() => setAucPos(pos)}
+                      style={[styles.chip, aucPos === pos && styles.chipActive]}
+                    >
+                      <Text style={styles.chipTxt}>{pos}</Text>
+                    </TouchableOpacity>
+                  ))}
+                </View>
+                <View style={styles.wrapRow}>
+                  {MYTHIC_TRAITS.map((tr) => (
+                    <TouchableOpacity
+                      key={tr.id}
+                      onPress={() => setAucTrait(tr.id)}
+                      style={[styles.chip, aucTrait === tr.id && styles.chipActive]}
+                    >
+                      <Text style={styles.chipTxt}>
+                        {tr.emoji} {tr.label}
+                      </Text>
+                    </TouchableOpacity>
+                  ))}
+                </View>
+                <TouchableOpacity
+                  onPress={() =>
+                    runOnlineAction(() =>
+                      launchFlashAuction(auth.token, selectedWorldId, {
+                        playerName: aucName.trim() || "GOAT Legend",
+                        position: aucPos,
+                        ovr: Number(aucOvr) || 96,
+                        age: Number(aucAge) || 22,
+                        mythicTrait: aucTrait,
+                        startBidM: Number(aucBid) || 120,
+                        durationMin: Number(aucDuration) || 90,
+                      })
+                    )
+                  }
+                  style={styles.goldBtn}
+                >
+                  <Text style={styles.goldBtnTxt}>🔨 إطلاق المزاد المخصص في السيرفر الآن</Text>
+                </TouchableOpacity>
+              </View>
+
+              {/* Create New World */}
+              <View style={styles.card}>
+                <Text style={styles.cardTitle}>🚀 إنشاء سيرفر أونلاين جديد</Text>
+                <TextInput
+                  value={newWorldName}
+                  onChangeText={setNewWorldName}
+                  placeholder="اسم السيرفر الجديد"
+                  placeholderTextColor="#64748B"
+                  style={styles.input}
+                />
+                <View style={{ flexDirection: "row", gap: 6 }}>
+                  <TextInput
+                    value={newWorldPlayers}
+                    onChangeText={setNewWorldPlayers}
+                    keyboardType="numeric"
+                    placeholder="لاعب"
+                    placeholderTextColor="#64748B"
+                    style={[styles.input, { flex: 1 }]}
+                  />
+                  <TextInput
+                    value={newWorldSeasons}
+                    onChangeText={setNewWorldSeasons}
+                    keyboardType="numeric"
+                    placeholder="موسم"
+                    placeholderTextColor="#64748B"
+                    style={[styles.input, { flex: 1 }]}
+                  />
+                  <TextInput
+                    value={newWorldDays}
+                    onChangeText={setNewWorldDays}
+                    keyboardType="numeric"
+                    placeholder="أيام"
+                    placeholderTextColor="#64748B"
+                    style={[styles.input, { flex: 1 }]}
+                  />
+                </View>
+                <TouchableOpacity
+                  onPress={() =>
+                    runOnlineAction(async () => {
+                      const res = await createOnlineWorld(auth.token, {
+                        name: newWorldName.trim() || "🌍 عالم جديد",
+                        maxPlayers: Number(newWorldPlayers) || 100,
+                        maxSeasons: Number(newWorldSeasons) || 30,
+                        seasonDays: Number(newWorldDays) || 3,
+                      });
+                      return res.message;
+                    })
+                  }
+                  style={styles.goldBtn}
+                >
+                  <Text style={styles.goldBtnTxt}>🌍 إنشاء السيرفر</Text>
+                </TouchableOpacity>
+              </View>
+            </View>
+          )}
+
+          {/* ==================== TAB 5: USERS & LIVE TELEMETRY ==================== */}
+          {tab === "users" && (
+            <View style={{ gap: 12 }}>
+              {stats && (
+                <View style={styles.statsRow}>
+                  <View style={styles.statBox}>
+                    <Text style={styles.statVal}>{stats.users}</Text>
+                    <Text style={styles.statLbl}>إجمالي اللاعبين</Text>
+                  </View>
+                  <View style={styles.statBox}>
+                    <Text style={styles.statVal}>{stats.worlds}</Text>
+                    <Text style={styles.statLbl}>السيرفرات</Text>
+                  </View>
+                  <View style={styles.statBox}>
+                    <Text style={styles.statVal}>{stats.claimedClubs}</Text>
+                    <Text style={styles.statLbl}>الأندية المحجوزة</Text>
+                  </View>
+                </View>
+              )}
+
+              <View style={styles.card}>
+                <View style={{ flexDirection: "row", justifyContent: "space-between", alignItems: "center" }}>
+                  <TouchableOpacity onPress={loadOnlineAdminData} style={styles.chip}>
+                    <Text style={styles.chipTxt}>🔄 تحديث</Text>
+                  </TouchableOpacity>
+                  <Text style={styles.cardTitle}>👥 قائمة اللاعبين المسجلين ({users.length})</Text>
+                </View>
+
+                {users.map((u) => (
+                  <View key={u.id} style={styles.rowItem}>
+                    {u.is_dev ? (
+                      <View style={styles.devTag}>
+                        <Text style={styles.devTagTxt}>👑 المطور</Text>
+                      </View>
+                    ) : (
+                      <TouchableOpacity
+                        onPress={() =>
+                          runOnlineAction(() => setAdminUserBan(auth.token, u.id, !u.is_banned))
+                        }
+                        style={[
+                          styles.stealBtn,
+                          { backgroundColor: u.is_banned ? "#10B981" : "#F43F5E" },
+                        ]}
+                      >
+                        <Text style={[styles.stealBtnTxt, { color: "#FFF" }]}>
+                          {u.is_banned ? "✅ فك الحظر" : "🚫 حظر"}
+                        </Text>
+                      </TouchableOpacity>
+                    )}
+                    <View style={{ flex: 1, alignItems: "flex-end" }}>
+                      <Text style={styles.rowMain}>
+                        {u.display_name} {u.is_banned ? "🚫" : ""}
+                      </Text>
+                      <Text style={styles.rowSub}>
+                        {u.email} · أندية: {u.clubs_count}
+                      </Text>
+                    </View>
+                  </View>
+                ))}
+              </View>
+            </View>
+          )}
+        </ScrollView>
+      </LinearGradient>
+    </Modal>
+  );
+}
+
+const styles = StyleSheet.create({
+  root: { flex: 1 },
+  header: {
+    flexDirection: "row",
+    alignItems: "center",
+    justifyContent: "space-between",
+    paddingHorizontal: 14,
+    paddingTop: 44,
+    paddingBottom: 12,
+    borderBottomWidth: 1.5,
+    borderBottomColor: "rgba(245,196,81,0.45)",
+  },
+  headerTitle: { color: "#FDE68A", fontWeight: "900", fontSize: 15 },
+  headerSub: { color: "#F59E0B", fontWeight: "700", fontSize: 11, marginTop: 2 },
+  closeBtn: {
+    backgroundColor: "rgba(255,255,255,0.08)",
+    paddingHorizontal: 12,
+    paddingVertical: 7,
+    borderRadius: 10,
+  },
+  closeBtnTxt: { color: "#E2E8F0", fontWeight: "900", fontSize: 12 },
+  busyBar: {
+    flexDirection: "row",
+    alignItems: "center",
+    justifyContent: "center",
+    gap: 8,
+    paddingVertical: 6,
+    backgroundColor: "rgba(245,196,81,0.16)",
+  },
+  busyTxt: { color: "#FDE68A", fontWeight: "800", fontSize: 12 },
+  tabsRow: {
+    flexDirection: "row-reverse",
+    paddingHorizontal: 8,
+    paddingVertical: 8,
+    gap: 4,
+    backgroundColor: "rgba(15,12,6,0.95)",
+  },
+  tabBtn: {
+    flex: 1,
+    paddingVertical: 8,
+    borderRadius: 10,
+    alignItems: "center",
+    backgroundColor: "rgba(255,255,255,0.05)",
+    borderWidth: 1,
+    borderColor: "rgba(245,196,81,0.2)",
+  },
+  tabBtnActive: {
+    backgroundColor: "rgba(245,196,81,0.24)",
+    borderColor: "#F5C451",
+  },
+  tabTxt: { color: "#94A3B8", fontWeight: "800", fontSize: 10.5 },
+  tabTxtActive: { color: "#FDE68A", fontWeight: "900" },
+  scroll: { padding: 12, paddingBottom: 42 },
+  dreamBtn: {
+    borderRadius: 16,
+    padding: 15,
+    alignItems: "center",
+    borderWidth: 1.5,
+    borderColor: "#FDE68A",
+  },
+  dreamBtnTitle: { color: "#090704", fontWeight: "900", fontSize: 15.5 },
+  dreamBtnSub: { color: "#1F1605", fontWeight: "800", fontSize: 11, marginTop: 3, textAlign: "center" },
+  card: {
+    backgroundColor: "rgba(15,23,42,0.9)",
+    borderRadius: 16,
+    padding: 14,
+    borderWidth: 1.2,
+    borderColor: "rgba(245,196,81,0.32)",
+    gap: 10,
+  },
+  cardTitle: { color: "#FDE68A", fontWeight: "900", fontSize: 14, textAlign: "right" },
+  subLbl: { color: "#CBD5E1", fontWeight: "800", fontSize: 11.5, textAlign: "right" },
+  input: {
+    backgroundColor: "#070B14",
+    borderWidth: 1,
+    borderColor: "rgba(245,196,81,0.3)",
+    borderRadius: 10,
+    paddingHorizontal: 12,
+    paddingVertical: 9,
+    color: "#F8FAFC",
+    fontSize: 13,
+    textAlign: "right",
+  },
+  wrapRow: { flexDirection: "row", flexWrap: "wrap", gap: 6, justifyContent: "flex-end" },
+  chip: {
+    paddingHorizontal: 10,
+    paddingVertical: 7,
+    borderRadius: 10,
+    backgroundColor: "#090F1E",
+    borderWidth: 1,
+    borderColor: "rgba(148,163,184,0.28)",
+  },
+  chipActive: { borderColor: "#F5C451", backgroundColor: "rgba(245,196,81,0.22)" },
+  chipTxt: { color: "#F8FAFC", fontWeight: "800", fontSize: 11 },
+  pillBtn: {
+    paddingHorizontal: 11,
+    justifyContent: "center",
+    borderRadius: 10,
+    backgroundColor: "#090F1E",
+    borderWidth: 1,
+    borderColor: "rgba(148,163,184,0.3)",
+  },
+  pillBtnActive: { borderColor: "#F5C451", backgroundColor: "rgba(245,196,81,0.25)" },
+  pillTxt: { color: "#FDE68A", fontWeight: "900", fontSize: 12 },
+  goldBtn: {
+    backgroundColor: "#F5C451",
+    borderRadius: 12,
+    paddingVertical: 12,
+    alignItems: "center",
+  },
+  goldBtnTxt: { color: "#090704", fontWeight: "900", fontSize: 13.5 },
+  goldMiniBtn: {
+    backgroundColor: "#F5C451",
+    borderRadius: 10,
+    paddingHorizontal: 12,
+    paddingVertical: 8,
+  },
+  goldMiniTxt: { color: "#090704", fontWeight: "900", fontSize: 11.5 },
+  actionBtn: {
+    backgroundColor: "rgba(56,189,248,0.14)",
+    borderWidth: 1,
+    borderColor: "#38BDF8",
+    borderRadius: 10,
+    paddingHorizontal: 11,
+    paddingVertical: 8,
+  },
+  actionBtnTxt: { color: "#E0F2FE", fontWeight: "900", fontSize: 11.5 },
+  purpleBtn: {
+    backgroundColor: "rgba(139,92,246,0.2)",
+    borderWidth: 1,
+    borderColor: "#A78BFA",
+    borderRadius: 10,
+    paddingHorizontal: 10,
+    paddingVertical: 7,
+  },
+  purpleBtnTxt: { color: "#EDE9FE", fontWeight: "800", fontSize: 11 },
+  rowItem: {
+    flexDirection: "row",
+    alignItems: "center",
+    backgroundColor: "#090F1E",
+    borderRadius: 10,
+    padding: 10,
+    borderWidth: 1,
+    borderColor: "rgba(255,255,255,0.08)",
+    gap: 8,
+  },
+  rowMain: { color: "#F8FAFC", fontWeight: "900", fontSize: 13 },
+  rowSub: { color: "#94A3B8", fontWeight: "700", fontSize: 11 },
+  stealBtn: {
+    backgroundColor: "#F5C451",
+    paddingHorizontal: 10,
+    paddingVertical: 6,
+    borderRadius: 8,
+  },
+  stealBtnTxt: { color: "#090704", fontWeight: "900", fontSize: 11 },
+  statsRow: { flexDirection: "row", gap: 8 },
+  statBox: {
+    flex: 1,
+    backgroundColor: "rgba(15,23,42,0.92)",
+    borderRadius: 14,
+    paddingVertical: 12,
+    alignItems: "center",
+    borderWidth: 1.2,
+    borderColor: "rgba(245,196,81,0.4)",
+  },
+  statVal: { color: "#F5C451", fontWeight: "900", fontSize: 20 },
+  statLbl: { color: "#CBD5E1", fontWeight: "700", fontSize: 11, marginTop: 2 },
+  devTag: {
+    backgroundColor: "rgba(245,196,81,0.2)",
+    borderWidth: 1,
+    borderColor: "#F5C451",
+    paddingHorizontal: 10,
+    paddingVertical: 5,
+    borderRadius: 8,
+  },
+  devTagTxt: { color: "#FDE68A", fontWeight: "900", fontSize: 11 },
+  emptyTxt: { color: "#94A3B8", fontWeight: "700", fontSize: 13, textAlign: "center", padding: 20 },
+});
