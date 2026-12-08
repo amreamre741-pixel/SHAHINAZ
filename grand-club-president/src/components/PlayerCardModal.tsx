@@ -5,7 +5,7 @@ import Svg, { Line, Polygon, Text as SvgText } from "react-native-svg";
 import PlayerAvatar from "./PlayerAvatar";
 import { formatMoneyM } from "../engine/gameEngine";
 import { formatPlayerName } from "../utils/playerNames";
-import { getPlayerPlayStyles } from "../utils/playStyles";
+import { getPlayerMythicTrait, getPlayerPlayStyles } from "../utils/playStyles";
 import { getExactRole, ROLE_AR_LABELS } from "../utils/playerRoles";
 import type { Club, Player } from "../types/game";
 
@@ -141,7 +141,16 @@ export default function PlayerCardModal({
   onCompare,
 }: PlayerCardModalProps) {
   if (!player) return null;
-  const tier = getCardTier(player.ovr);
+  const mythic = getPlayerMythicTrait(player);
+  const baseTier = getCardTier(player.ovr);
+  const tier = mythic
+    ? {
+        label: `${mythic.emoji} MYTHIC GOAT`,
+        colors: ["#581C87", "#2E1065", "#090B10"] as const,
+        border: mythic.color,
+        text: "#F5C451",
+      }
+    : baseTier;
   const attrs = computeAttributes(player);
   const morale = getMoraleInfo(player.morale);
   const moraleVal = typeof player.morale === "number" ? player.morale : 78;
@@ -217,6 +226,28 @@ export default function PlayerCardModal({
                 </View>
               )}
             </View>
+
+            {/* MYTHIC GOAT PHENOMENON BANNER */}
+            {mythic && (
+              <LinearGradient
+                colors={["rgba(192,38,211,0.32)", "rgba(245,196,81,0.22)"]}
+                style={{
+                  borderRadius: 13,
+                  padding: 10,
+                  borderWidth: 1.5,
+                  borderColor: mythic.color,
+                  gap: 3,
+                  marginTop: 2,
+                }}
+              >
+                <Text style={{ color: "#F5C451", fontWeight: "900", fontSize: 12, textAlign: "right" }}>
+                  {mythic.emoji} خاصية نادرة: {mythic.nameAr}
+                </Text>
+                <Text style={{ color: "#F5D0FE", fontWeight: "800", fontSize: 10, textAlign: "right" }}>
+                  {mythic.effectAr}
+                </Text>
+              </LinearGradient>
+            )}
 
             {/* PlayStyles+ Special Skills Showcase */}
             {(() => {

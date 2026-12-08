@@ -16,7 +16,7 @@ import ClubCrest from "./ClubCrest";
 import PlayerAvatar from "./PlayerAvatar";
 import { getClubOvr } from "../engine/gameEngine";
 import { formatPlayerName } from "../utils/playerNames";
-import { getPlayerPlayStyles } from "../utils/playStyles";
+import { getPlayerMythicTrait, getPlayerPlayStyles } from "../utils/playStyles";
 import { getExactRole } from "../utils/playerRoles";
 import type {
   BigMatchGoalEvent,
@@ -116,7 +116,8 @@ function pickScorer(club: Club, boostedIds: Set<string>): Player {
     const base = Math.pow(Math.max(8, p.ovr - 56), 1.35);
     const posMult = p.position === "FWD" ? 4.2 : p.position === "MID" ? 1.7 : 0.35;
     const subMult = boostedIds.has(p.id) ? 1.35 : 1.0;
-    return base * posMult * subMult;
+    const mythicMult = getPlayerMythicTrait(p)?.goalMult || 1.0;
+    return base * posMult * subMult * mythicMult;
   });
   const total = weights.reduce((a, b) => a + b, 0);
   let r = Math.random() * total;
@@ -136,7 +137,8 @@ function pickAssister(club: Club, scorerId: string): Player | undefined {
   const weights = pool.map((p) => {
     const base = Math.pow(Math.max(8, p.ovr - 56), 1.3);
     const posMult = p.position === "MID" ? 3.5 : p.position === "FWD" ? 2.4 : 0.9;
-    return base * posMult;
+    const mythicMult = getPlayerMythicTrait(p)?.assistMult || 1.0;
+    return base * posMult * mythicMult;
   });
   const total = weights.reduce((a, b) => a + b, 0);
   let r = Math.random() * total;

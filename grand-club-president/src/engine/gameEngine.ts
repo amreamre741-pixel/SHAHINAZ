@@ -13,7 +13,7 @@ import {
   SCOUT_REGIONS,
 } from "../data/scoutingRegions";
 import { getExactRole, getFormationRowRoles, ROLE_AR_LABELS } from "../utils/playerRoles";
-import { computeSquadChemistry, getTeamPlayStyleBonus } from "../utils/playStyles";
+import { computeSquadChemistry, getPlayerMythicTrait, getTeamPlayStyleBonus } from "../utils/playStyles";
 import type {
   BallonDorRecord,
   BigMatchGoalEvent,
@@ -176,7 +176,11 @@ export function getClubOvr(club: Club, startingXIIds?: string[]): number {
   const coachBonus = (club.coach.ovr - 78) * 0.14;
   const psBonus = getTeamPlayStyleBonus(fit).totalOvrBonus;
   const chemBonus = computeSquadChemistry(fit).ovrBonus * 0.5;
-  return Math.round(avg + coachBonus + psBonus * 0.55 + chemBonus);
+  const mythicAura = Math.min(
+    3.0,
+    fit.reduce((s, p) => s + (getPlayerMythicTrait(p)?.teamOvrAura || 0), 0)
+  );
+  return Math.round(avg + coachBonus + psBonus * 0.55 + chemBonus + mythicAura);
 }
 
 export function getWeeklyWagesM(club: Club): number {
@@ -1246,19 +1250,28 @@ function simulateSingleMatch(
     }
   }
 
-  const expectedHome = Math.max(0.35, Math.min(3.8, (1.45 + diff + (Math.random() - 0.5) * 0.8) * homeMod));
-  const expectedAway = Math.max(0.25, Math.min(3.4, (1.15 - diff + (Math.random() - 0.5) * 0.8) * awayMod));
+  const homeMythicCount = home.players.filter((p) => p.mythicTrait && p.injuredDays === 0 && !p.onLoanTo).length;
+  const awayMythicCount = away.players.filter((p) => p.mythicTrait && p.injuredDays === 0 && !p.onLoanTo).length;
+  const expectedHome = Math.max(
+    0.35,
+    Math.min(4.8, (1.45 + diff + homeMythicCount * 0.65 + (Math.random() - 0.5) * 0.8) * homeMod)
+  );
+  const expectedAway = Math.max(
+    0.25,
+    Math.min(4.4, (1.15 - diff + awayMythicCount * 0.65 + (Math.random() - 0.5) * 0.8) * awayMod)
+  );
 
-  const sampleGoals = (lambda: number) => {
+  const sampleGoals = (lambda: number, hasMythic: boolean) => {
     let g = 0;
-    for (let i = 0; i < 6; i++) {
+    const tries = hasMythic ? 8 : 6;
+    for (let i = 0; i < tries; i++) {
       if (Math.random() < lambda / 4.2) g++;
     }
     return g;
   };
 
-  const homeGoals = sampleGoals(expectedHome);
-  const awayGoals = sampleGoals(expectedAway);
+  const homeGoals = sampleGoals(expectedHome, homeMythicCount > 0);
+  const awayGoals = sampleGoals(expectedAway, awayMythicCount > 0);
 
   const goals: BigMatchGoalEvent[] = [];
   const pickWeighted = (pool: Player[], weights: number[]): Player | undefined => {
@@ -1277,12 +1290,14 @@ function simulateSingleMatch(
     const goalWeights = pool.map((p) => {
       const base = Math.pow(Math.max(8, p.ovr - 56), 1.35);
       const posMult = p.position === "FWD" ? 4.2 : p.position === "MID" ? 1.7 : 0.35;
-      return base * posMult;
+      const mythicMult = getPlayerMythicTrait(p)?.goalMult || 1.0;
+      return base * posMult * mythicMult;
     });
     const assistWeights = pool.map((p) => {
       const base = Math.pow(Math.max(8, p.ovr - 56), 1.3);
       const posMult = p.position === "MID" ? 3.5 : p.position === "FWD" ? 2.4 : 0.9;
-      return base * posMult;
+      const mythicMult = getPlayerMythicTrait(p)?.assistMult || 1.0;
+      return base * posMult * mythicMult;
     });
 
     for (let i = 0; i < count; i++) {
@@ -2501,6 +2516,31 @@ export function startNextSeason(prev: CareerState): CareerState {
   if (!Array.isArray(state.freeAgents)) state.freeAgents = [];
 
   const startingXISet = new Set(state.startingXIIds || []);
+  const awakenedMythics: string[] = [];
+
+  // Record All-Time Single-Season Goals & Assists Records before resetting stats
+  for (const club of state.clubs) {
+    for (const pl of club.players) {
+      if (pl.goals > (state.recordSeasonGoals?.value || 0)) {
+        state.recordSeasonGoals = {
+          playerName: pl.name,
+          clubName: club.nameAr,
+          season: state.season,
+          value: pl.goals,
+          isMythic: Boolean(pl.mythicTrait),
+        };
+      }
+      if (pl.assists > (state.recordSeasonAssists?.value || 0)) {
+        state.recordSeasonAssists = {
+          playerName: pl.name,
+          clubName: club.nameAr,
+          season: state.season,
+          value: pl.assists,
+          isMythic: Boolean(pl.mythicTrait),
+        };
+      }
+    }
+  }
 
   for (const club of state.clubs) {
     const isUser = club.id === state.userClubId;
@@ -2516,13 +2556,37 @@ export function startNextSeason(prev: CareerState): CareerState {
       const wasStarter = isUser ? startingXISet.has(pl.id) : pl.ovr >= 78;
       const prevOvr = pl.ovr;
 
+      // Rare Prime Awakening (الانفجار التاريخي): explosive young star awakens a GOAT Phenomenon trait!
+      if (
+        !pl.mythicTrait &&
+        (pl.position === "FWD" || pl.position === "MID") &&
+        pl.age <= 25 &&
+        pl.ovr >= 84
+      ) {
+        const explosive = prevGoals >= 26 || prevAssists >= 16;
+        const chance = explosive ? (isUser ? 0.22 : 0.08) : isUser ? 0.025 : 0.006;
+        if (Math.random() < chance) {
+          pl.mythicTrait =
+            pl.position === "MID" && prevAssists >= prevGoals
+              ? "goat_maestro"
+              : prevGoals >= 24 && Math.random() < 0.5
+              ? "goat_cr7"
+              : "goat_pulga";
+          pl.potential = 99;
+          if (isUser) {
+            const mt = getPlayerMythicTrait(pl);
+            awakenedMythics.push(`${pl.name} (${mt?.shortBadge || "👑 GOAT"})`);
+          }
+        }
+      }
+
       pl.age += 1;
       pl.goals = 0;
       pl.assists = 0;
       pl.injuredDays = 0;
       pl.fitness = 98;
 
-      if (shouldRetire(pl)) {
+      if (shouldRetire(pl) && !(pl.mythicTrait && pl.age <= 38)) {
         retiredPositions.push(pl.position);
         if (isUser) retiredUserNames.push(`${pl.name} (${pl.age} سنة)`);
         continue;
@@ -2533,18 +2597,22 @@ export function startNextSeason(prev: CareerState): CareerState {
         const fromClub = pl.onLoanTo!;
         pl.onLoanTo = undefined;
         const boost = 3 + Math.floor(Math.random() * 3);
-        const cap = Math.max(pl.ovr, pl.potential ?? 91);
+        const cap = Math.max(pl.ovr, pl.potential ?? (pl.mythicTrait ? 99 : 91));
         const actualGain = Math.max(1, Math.min(cap - pl.ovr, boost));
-        pl.ovr = Math.min(93, pl.ovr + actualGain);
+        pl.ovr = Math.min(pl.mythicTrait ? 99 : 93, pl.ovr + actualGain);
         returnedLoanNames.push(`${pl.name} (+${actualGain} OVR من ${fromClub})`);
+      } else if (pl.mythicTrait && pl.age <= 29 && pl.ovr < (pl.potential ?? 99)) {
+        const cap = Math.min(99, pl.potential ?? 99);
+        const gain = Math.min(cap - pl.ovr, 2 + Math.floor(Math.random() * 3) + trainingBoost);
+        pl.ovr += gain;
       } else if (pl.potential && pl.ovr < pl.potential && pl.age <= 24) {
         const gain = Math.min(pl.potential - pl.ovr, 2 + Math.floor(Math.random() * 2) + trainingBoost);
         pl.ovr += gain;
       } else if (pl.age <= 22 && pl.ovr < 88) {
         const gain = 1 + (Math.random() < 0.45 ? 1 : 0);
         pl.ovr += gain;
-      } else if (pl.age >= 32) {
-        const drop = pl.age >= 35 ? 2 : 1;
+      } else if (pl.age >= (pl.mythicTrait ? 36 : 32)) {
+        const drop = pl.age >= (pl.mythicTrait ? 38 : 35) ? 2 : 1;
         pl.ovr = Math.max(58, pl.ovr - drop);
       }
 
@@ -2642,6 +2710,16 @@ export function startNextSeason(prev: CareerState): CareerState {
     club.players = kept;
   }
 
+  if (awakenedMythics.length > 0) {
+    state.news.unshift({
+      id: `mythic_awake_${state.season}`,
+      day: 1,
+      dateLabel: formatSeasonDate(state.season, 1),
+      title: `👑 صحوة أسطورية! وُلدت ظاهرة كروية في ناديك!`,
+      body: `تحوّل إلى مستوى أسطوري نادر (GOAT): ${awakenedMythics.join(" · ")} — استعد لموسم من كوكب آخر! 🔥`,
+      type: "season",
+    });
+  }
   if (retiredUserNames.length > 0) {
     state.news.unshift({
       id: `ret_${state.season}`,
@@ -2948,6 +3026,7 @@ export function promoteYouthProspect(
     ovr: prospect.ovr,
     potential: prospect.potential,
     isYouthProduct: true,
+    ...(prospect.mythicTrait ? { mythicTrait: prospect.mythicTrait } : {}),
     valueM: prospect.valueM,
     wageK: prospect.wageK,
     nationality: prospect.nationality,
@@ -2958,13 +3037,18 @@ export function promoteYouthProspect(
     contractYears: 5,
   };
   club.players.push(promoted);
-  state.fanHappiness = clampFans((state.fanHappiness ?? 78) + 2);
+  const mythicMeta = getPlayerMythicTrait(promoted);
+  state.fanHappiness = clampFans((state.fanHappiness ?? 78) + (mythicMeta ? 8 : 2));
   state.news.unshift({
     id: `yp_pro_${Date.now()}`,
     day: state.dayOfSeason,
     dateLabel: formatSeasonDate(state.season, state.dayOfSeason),
-    title: `⬆️ تصعيد نجم الأكاديمية: ${promoted.name}`,
-    body: `تم تصعيد الموهبة الشابة (${promoted.role || promoted.position} · ${promoted.ovr} OVR · إمكانية ⭐${promoted.potential}) للفريق الأول مجاناً!`,
+    title: mythicMeta
+      ? `👑 ظاهرة كروية نادرة تصعد للفريق الأول: ${promoted.name}!`
+      : `⬆️ تصعيد نجم الأكاديمية: ${promoted.name}`,
+    body: mythicMeta
+      ? `الجماهير في جنون! موهبة من كوكب آخر (${mythicMeta.nameAr} · إمكانية ⭐${promoted.potential}) انضمت للفريق الأول!`
+      : `تم تصعيد الموهبة الشابة (${promoted.role || promoted.position} · ${promoted.ovr} OVR · إمكانية ⭐${promoted.potential}) للفريق الأول مجاناً!`,
     type: "transfer",
   });
   return {

@@ -1,5 +1,62 @@
-import type { Player } from "../types/game";
+import type { MythicTraitId, Player } from "../types/game";
 import { getExactRole } from "./playerRoles";
+
+export interface MythicTraitMeta {
+  id: MythicTraitId;
+  nameAr: string;
+  nameEn: string;
+  shortBadge: string;
+  emoji: string;
+  color: string;
+  effectAr: string;
+  goalMult: number;
+  assistMult: number;
+  teamOvrAura: number;
+}
+
+export const MYTHIC_TRAITS: Record<MythicTraitId, MythicTraitMeta> = {
+  goat_pulga: {
+    id: "goat_pulga",
+    nameAr: "ظاهرة القرن (نسخة ميسي)",
+    nameEn: "La Pulga Phenomenon",
+    shortBadge: "👑 GOAT",
+    emoji: "👑",
+    color: "#E879F9",
+    effectAr: "مضاعف 2.45x أهداف + 2.15x أسيست · سقف 99 OVR · قمة حتى عمر 35",
+    goalMult: 2.45,
+    assistMult: 2.15,
+    teamOvrAura: 1.5,
+  },
+  goat_cr7: {
+    id: "goat_cr7",
+    nameAr: "آلة الأهداف (نسخة كريستيانو)",
+    nameEn: "Goal Machine CR7",
+    shortBadge: "☄️ GOAT",
+    emoji: "☄️",
+    color: "#F5C451",
+    effectAr: "مضاعف 2.65x أهداف + حسم أسطوري في دوري الأبطال · سقف 99 OVR",
+    goalMult: 2.65,
+    assistMult: 1.35,
+    teamOvrAura: 1.5,
+  },
+  goat_maestro: {
+    id: "goat_maestro",
+    nameAr: "العبقري الساحر (نسخة زيدان/دي بروين)",
+    nameEn: "Mythic Maestro",
+    shortBadge: "🧙‍♂️ GOAT",
+    emoji: "🧙‍♂️",
+    color: "#38BDF8",
+    effectAr: "مضاعف 2.85x أسيست + يرفع قوة الفريق بالكامل +2 OVR · سقف 99 OVR",
+    goalMult: 1.35,
+    assistMult: 2.85,
+    teamOvrAura: 2.0,
+  },
+};
+
+export function getPlayerMythicTrait(player?: { mythicTrait?: MythicTraitId } | null): MythicTraitMeta | null {
+  if (!player?.mythicTrait) return null;
+  return MYTHIC_TRAITS[player.mythicTrait] || null;
+}
 
 export type PlayStyleId =
   | "finesse"

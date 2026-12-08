@@ -28,6 +28,16 @@ export type PlayerRole = "GK" | "LB" | "CB" | "RB" | "CDM" | "CM" | "CAM" | "LW"
 
 export type CoachStyle = "هجومي" | "استحواذ" | "متوازن" | "مرتدات" | "دفاعي";
 
+export type MythicTraitId = "goat_pulga" | "goat_cr7" | "goat_maestro";
+
+export interface SingleSeasonRecord {
+  playerName: string;
+  clubName: string;
+  season: number;
+  value: number;
+  isMythic?: boolean;
+}
+
 export interface Player {
   id: string;
   name: string;
@@ -44,6 +54,7 @@ export interface Player {
   injuredDays: number;
   potential?: number; // max OVR potential for young/academy players
   isYouthProduct?: boolean;
+  mythicTrait?: MythicTraitId;
   contractYears?: number; // remaining seasons on contract (1..5)
   onLoanTo?: string; // club name if currently loaned out
   morale?: number; // 0..100 dressing room morale
@@ -66,14 +77,15 @@ export interface YouthProspect {
   position: PlayerPosition;
   role?: PlayerRole;
   age: number; // 16..18
-  ovr: number; // 63..78
-  potential: number; // 78..95
+  ovr: number; // 63..83
+  potential: number; // 78..99
   nationality: string;
   flag: string;
   region: ScoutRegionId;
   valueM: number;
   wageK: number;
   trait: "wonderkid" | "clinical" | "playmaker" | "speedster" | "wall";
+  mythicTrait?: MythicTraitId;
   discoveredDay: number;
 }
 
@@ -421,6 +433,8 @@ export interface CareerState {
   careerLosses: number;
   careerGoalsFor: number;
   compScorers?: Partial<Record<MatchCompetition, Record<string, CompScorerEntry>>>;
+  recordSeasonGoals?: SingleSeasonRecord;
+  recordSeasonAssists?: SingleSeasonRecord;
   seasonFinished: boolean;
 }
 

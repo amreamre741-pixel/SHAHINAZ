@@ -162,17 +162,32 @@ export function generateYouthProspect(
   const lvlBonus = Math.min(10, Math.max(1, youthFacilityLevel));
   const isWonderkid = Math.random() < 0.16 + lvlBonus * 0.032; // up to ~48% at Lv 10
 
+  // Ultra-rare Generational Phenomenon (GOAT Trait: ~3% to ~6.5% for FWD/MID at elite academy!)
+  let mythicTrait: YouthProspect["mythicTrait"] = undefined;
+  if ((position === "FWD" || position === "MID") && Math.random() < 0.025 + lvlBonus * 0.004) {
+    if (position === "FWD") {
+      mythicTrait = Math.random() < 0.52 ? "goat_pulga" : "goat_cr7";
+    } else {
+      mythicTrait = Math.random() < 0.6 ? "goat_maestro" : "goat_pulga";
+    }
+  }
+
   const ovr = Math.min(
-    79,
-    Math.max(63, 62 + Math.floor(lvlBonus * 0.95) + Math.floor(Math.random() * 6) + (isWonderkid ? 3 : 0))
-  );
-  const potential = Math.min(
-    95,
+    mythicTrait ? 83 : 79,
     Math.max(
-      ovr + 8,
-      (isWonderkid ? 87 : 78) + Math.floor(lvlBonus * 0.55) + Math.floor(Math.random() * 5)
+      63,
+      62 + Math.floor(lvlBonus * 0.95) + Math.floor(Math.random() * 6) + (isWonderkid ? 3 : 0) + (mythicTrait ? 4 : 0)
     )
   );
+  const potential = mythicTrait
+    ? 96 + Math.floor(Math.random() * 4) // 96..99 GOAT ceiling!
+    : Math.min(
+        95,
+        Math.max(
+          ovr + 8,
+          (isWonderkid ? 87 : 78) + Math.floor(lvlBonus * 0.55) + Math.floor(Math.random() * 5)
+        )
+      );
 
   let trait: YouthProspect["trait"] = "playmaker";
   if (potential >= 90) trait = "wonderkid";
@@ -180,12 +195,12 @@ export function generateYouthProspect(
   else if (position === "DEF" || position === "GK") trait = "wall";
   else trait = Math.random() < 0.6 ? "playmaker" : "speedster";
 
-  // Realistic unproven youth value (€0.6M - €5.5M): real value grows only after playing & performing!
+  // Realistic unproven youth value (€0.6M - €5.5M, or up to €8.5M for a generational GOAT phenomenon)
   const valueM = Math.max(
     0.6,
     Math.min(
-      5.5,
-      Math.round(((ovr - 60) * 0.14 + (potential - 78) * 0.12 + (isWonderkid ? 1.0 : 0)) * 10) / 10
+      mythicTrait ? 8.5 : 5.5,
+      Math.round(((ovr - 60) * 0.14 + (potential - 78) * 0.12 + (isWonderkid ? 1.0 : 0) + (mythicTrait ? 2.5 : 0)) * 10) / 10
     )
   );
   const wageK = Math.max(8, Math.round(8 + (ovr - 62) * 1.4));
@@ -204,6 +219,7 @@ export function generateYouthProspect(
     valueM,
     wageK,
     trait,
+    ...(mythicTrait ? { mythicTrait } : {}),
     discoveredDay: currentDay,
   };
 }

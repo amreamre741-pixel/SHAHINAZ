@@ -7,7 +7,7 @@ import { getMaxScoutSlots, SCOUT_REGIONS } from "../data/scoutingRegions";
 import { autoPickStartingXI, formatMoneyM, getWeeklyWagesM } from "../engine/gameEngine";
 import { t } from "../i18n";
 import { formatPlayerName } from "../utils/playerNames";
-import { getPlayerPlayStyles } from "../utils/playStyles";
+import { getPlayerMythicTrait, getPlayerPlayStyles } from "../utils/playStyles";
 import { getExactRole, ROLE_AR_LABELS, ROLE_COLORS } from "../utils/playerRoles";
 import type {
   CareerState,
@@ -407,6 +407,26 @@ export default function SquadScreen({
                                 <Text style={styles.potMiniText}>🌱⭐{pl.potential}</Text>
                               </View>
                             )}
+                            {(() => {
+                              const mt = getPlayerMythicTrait(pl);
+                              if (!mt) return null;
+                              return (
+                                <View
+                                  style={{
+                                    backgroundColor: "rgba(192,38,211,0.3)",
+                                    borderColor: mt.color,
+                                    borderWidth: 1.2,
+                                    borderRadius: 6,
+                                    paddingHorizontal: 5,
+                                    paddingVertical: 1,
+                                  }}
+                                >
+                                  <Text style={{ color: "#F5C451", fontSize: 9, fontWeight: "900" }}>
+                                    {mt.shortBadge}
+                                  </Text>
+                                </View>
+                              );
+                            })()}
                             {getPlayerPlayStyles(pl).map((ps) => (
                               <View
                                 key={ps.meta.id}
@@ -527,9 +547,16 @@ export default function SquadScreen({
               <View style={{ gap: 9 }}>
                 {academy.map((yp) => {
                   const tr = TRAIT_LABELS[yp.trait];
+                  const mythic = getPlayerMythicTrait(yp);
                   const sellPrice = Math.max(0.5, Math.round(yp.valueM * 0.95 * 10) / 10);
                   return (
-                    <View key={yp.id} style={styles.prospectCard}>
+                    <View
+                      key={yp.id}
+                      style={[
+                        styles.prospectCard,
+                        mythic && { borderColor: mythic.color, borderWidth: 1.5, backgroundColor: "rgba(88,28,135,0.28)" },
+                      ]}
+                    >
                       <View style={styles.prospectTop}>
                         <View style={styles.potBadge}>
                           <Text style={styles.potLabel}>إمكانية</Text>
@@ -542,8 +569,22 @@ export default function SquadScreen({
                           <Text style={styles.prospectMeta}>
                             {yp.age} سنة · {yp.nationality} · قيمة {formatMoneyM(yp.valueM)} · راتب €{yp.wageK}K
                           </Text>
-                          <View style={[styles.traitPill, { borderColor: tr.color }]}>
-                            <Text style={[styles.traitText, { color: tr.color }]}>{tr.label}</Text>
+                          <View style={{ flexDirection: "row", gap: 5, flexWrap: "wrap", justifyContent: "flex-end" }}>
+                            {mythic && (
+                              <View
+                                style={[
+                                  styles.traitPill,
+                                  { borderColor: mythic.color, backgroundColor: "rgba(192,38,211,0.28)" },
+                                ]}
+                              >
+                                <Text style={[styles.traitText, { color: "#F5C451" }]}>
+                                  {mythic.emoji} ظاهرة نادرة ({mythic.nameEn})
+                                </Text>
+                              </View>
+                            )}
+                            <View style={[styles.traitPill, { borderColor: tr.color }]}>
+                              <Text style={[styles.traitText, { color: tr.color }]}>{tr.label}</Text>
+                            </View>
                           </View>
                         </View>
                         <View style={styles.ovrCol}>

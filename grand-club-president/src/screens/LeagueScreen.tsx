@@ -505,6 +505,61 @@ export default function LeagueScreen({ career }: LeagueScreenProps) {
             ))}
           </View>
 
+          {/* Single-Season All-Time Records (Messi 73-Goal Benchmark!) */}
+          <Text style={styles.secTitle}>👑 الأرقام القياسية لموسم واحد (تحدي ميسي 73 هدفاً)</Text>
+          <View style={[styles.tableCard, { gap: 8 }]}>
+            {(() => {
+              // Merge live current season top scorer/assister with saved records
+              let bestG = career.recordSeasonGoals;
+              let bestA = career.recordSeasonAssists;
+              for (const c of career.clubs) {
+                for (const p of c.players) {
+                  if (p.goals > (bestG?.value || 0)) {
+                    bestG = { playerName: p.name, clubName: c.nameAr, season: career.season, value: p.goals, isMythic: Boolean(p.mythicTrait) };
+                  }
+                  if (p.assists > (bestA?.value || 0)) {
+                    bestA = { playerName: p.name, clubName: c.nameAr, season: career.season, value: p.assists, isMythic: Boolean(p.mythicTrait) };
+                  }
+                }
+              }
+              const brokeMessi = (bestG?.value || 0) >= 73;
+              return (
+                <>
+                  <View style={{ flexDirection: "row", justifyContent: "space-between", alignItems: "center" }}>
+                    <Text style={{ color: brokeMessi ? "#E879F9" : "#F5C451", fontWeight: "900", fontSize: 13 }}>
+                      {bestG ? `${bestG.value} ⚽` : "0 ⚽"} {brokeMessi ? "👑 حُطّم!" : "/ 73"}
+                    </Text>
+                    <View style={{ alignItems: "flex-end" }}>
+                      <Text style={{ color: "#FFFFFF", fontWeight: "900", fontSize: 11.5 }}>
+                        ⚽ أعلى أهداف في موسم واحد
+                      </Text>
+                      <Text style={{ color: "#94A3B8", fontWeight: "700", fontSize: 10 }}>
+                        {bestG
+                          ? `${bestG.isMythic ? "👑 " : ""}${formatPlayerName(bestG.playerName)} (${bestG.clubName} · ${bestG.season}/${bestG.season + 1})`
+                          : "الرقم العالمي: Lionel Messi (73 هدفاً في 2011/12)"}
+                      </Text>
+                    </View>
+                  </View>
+                  <View style={{ flexDirection: "row", justifyContent: "space-between", alignItems: "center", paddingTop: 6, borderTopWidth: 1, borderTopColor: "rgba(255,255,255,0.08)" }}>
+                    <Text style={{ color: "#38BDF8", fontWeight: "900", fontSize: 13 }}>
+                      {bestA ? `${bestA.value} 🎯` : "0 🎯"}
+                    </Text>
+                    <View style={{ alignItems: "flex-end" }}>
+                      <Text style={{ color: "#FFFFFF", fontWeight: "900", fontSize: 11.5 }}>
+                        🎯 أعلى تمريرات حاسمة في موسم واحد
+                      </Text>
+                      <Text style={{ color: "#94A3B8", fontWeight: "700", fontSize: 10 }}>
+                        {bestA
+                          ? `${bestA.isMythic ? "👑 " : ""}${formatPlayerName(bestA.playerName)} (${bestA.clubName} · ${bestA.season}/${bestA.season + 1})`
+                          : "الرقم العالمي: Lionel Messi (29 تمريرة في 2011/12)"}
+                      </Text>
+                    </View>
+                  </View>
+                </>
+              );
+            })()}
+          </View>
+
           {/* All-Time Club Legends with Active / Departed / Retired Color Coding + Goals / Assists / G+A */}
           <Text style={styles.secTitle}>🐐 أساطير النادي (الهدافون والممررون التاريخيون)</Text>
           <View style={styles.tableCard}>
