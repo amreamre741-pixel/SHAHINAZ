@@ -17,6 +17,7 @@ import {
   getWeeklyWagesM,
 } from "../engine/gameEngine";
 import { t } from "../i18n";
+import { computeTacticalEdge, getClubLineRatings } from "../engine/tacticalMatchEngine";
 import { formatPlayerName } from "../utils/playerNames";
 import type { CareerState } from "../types/game";
 
@@ -397,8 +398,8 @@ export default function DashboardScreen({
               </View>
             </View>
 
-            {/* Power Comparison Bar */}
-            <View style={{ gap: 3, marginTop: 2 }}>
+            {/* Power Comparison Bar + v13.0 Pre-Match Tactical Line Preview */}
+            <View style={{ gap: 5, marginTop: 2 }}>
               <View style={{ height: 6, borderRadius: 99, backgroundColor: "rgba(255,255,255,0.1)", overflow: "hidden", flexDirection: "row" }}>
                 <View style={{ width: `${hPct}%`, backgroundColor: hCol }} />
                 <View style={{ flex: 1, backgroundColor: aCol }} />
@@ -408,6 +409,45 @@ export default function DashboardScreen({
                 <Text style={{ color: "#64748B", fontWeight: "800", fontSize: 9.5 }}>مقارنة القوة</Text>
                 <Text style={{ color: "#94A3B8", fontWeight: "800", fontSize: 9.5 }}>{awayClub.shortName} ({100 - hPct}%)</Text>
               </View>
+
+              {(() => {
+                const hLines = getClubLineRatings(homeClub, homeClub.id === club.id ? career.startingXIIds : undefined);
+                const aLines = getClubLineRatings(awayClub, awayClub.id === club.id ? career.startingXIIds : undefined);
+                const oppClub = homeClub.id === club.id ? awayClub : homeClub;
+                const tactRep = computeTacticalEdge(career.tactics, oppClub.coach.style);
+                return (
+                  <View
+                    style={{
+                      backgroundColor: "rgba(15,23,42,0.78)",
+                      borderRadius: 10,
+                      paddingHorizontal: 9,
+                      paddingVertical: 7,
+                      borderWidth: 1,
+                      borderColor: "rgba(255,255,255,0.08)",
+                      gap: 4,
+                      marginTop: 2,
+                    }}
+                  >
+                    <View style={{ flexDirection: "row", justifyContent: "space-between", alignItems: "center" }}>
+                      <Text style={{ color: "#CBD5E1", fontWeight: "900", fontSize: 9.5 }}>
+                        ⚔️{hLines.attack} · 🎯{hLines.midfield} · 🛡️{hLines.defense} · 🧤{hLines.goalkeeper}
+                      </Text>
+                      <Text style={{ color: "#64748B", fontWeight: "900", fontSize: 9 }}>الخطوط</Text>
+                      <Text style={{ color: "#CBD5E1", fontWeight: "900", fontSize: 9.5 }}>
+                        ⚔️{aLines.attack} · 🎯{aLines.midfield} · 🛡️{aLines.defense} · 🧤{aLines.goalkeeper}
+                      </Text>
+                    </View>
+                    <Text style={{ color: tactRep.color, fontWeight: "900", fontSize: 10, textAlign: "right" }}>
+                      {tactRep.summaryAr} (أسلوب {oppClub.shortName}: {oppClub.coach.style})
+                    </Text>
+                    {(hLines.mythicLabels.length > 0 || aLines.mythicLabels.length > 0) && (
+                      <Text style={{ color: "#E879F9", fontWeight: "900", fontSize: 9.5, textAlign: "right" }}>
+                        ✨ مواهب أسطورية في الملعب: {[...hLines.mythicLabels, ...aLines.mythicLabels].join(" · ")}
+                      </Text>
+                    )}
+                  </View>
+                );
+              })()}
             </View>
 
             <TouchableOpacity activeOpacity={0.9} onPress={() => setLiveOpen(true)} style={{ marginTop: 4 }}>

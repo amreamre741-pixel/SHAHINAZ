@@ -14,6 +14,7 @@ import {
 } from "../data/scoutingRegions";
 import { getExactRole, getFormationRowRoles, ROLE_AR_LABELS } from "../utils/playerRoles";
 import { computeSquadChemistry, getPlayerMythicTrait, getTeamPlayStyleBonus } from "../utils/playStyles";
+import { simulateTacticalMatch } from "./tacticalMatchEngine";
 import type {
   BallonDorRecord,
   BigMatchGoalEvent,
@@ -1231,131 +1232,10 @@ function simulateSingleMatch(
   away: Club,
   needsWinner: boolean,
   userClubId?: string,
-  userTactics?: ClubTactics
+  userTactics?: ClubTactics,
+  userStartingXIIds?: string[]
 ) {
-  const homeStr = getClubOvr(home) + 2.4 + home.facilities.stadium * 0.15;
-  const awayStr = getClubOvr(away);
-  const diff = (homeStr - awayStr) / 14;
-
-  let homeMod = 1.0;
-  let awayMod = 1.0;
-  if (userTactics && userClubId && (home.id === userClubId || away.id === userClubId)) {
-    const isH = home.id === userClubId;
-    if (userTactics.mentality === "attacking") {
-      if (isH) { homeMod = 1.18; awayMod = 1.10; } else { awayMod = 1.18; homeMod = 1.10; }
-    } else if (userTactics.mentality === "defensive") {
-      if (isH) { homeMod = 0.86; awayMod = 0.80; } else { awayMod = 0.86; homeMod = 0.80; }
-    } else if (userTactics.mentality === "gegenpress") {
-      if (isH) { homeMod = 1.14; awayMod = 0.96; } else { awayMod = 1.14; homeMod = 0.96; }
-    }
-  }
-
-  const uniqueMythicCount = (c: Club) =>
-    new Set(
-      c.players
-        .filter((p) => p.mythicTrait && p.injuredDays === 0 && !p.onLoanTo)
-        .map((p) => p.mythicTrait!)
-    ).size;
-  const homeMythicBoost = Math.min(0.55, uniqueMythicCount(home) * 0.2);
-  const awayMythicBoost = Math.min(0.55, uniqueMythicCount(away) * 0.2);
-
-  // Huge mismatch amplifier: allows realistic 7-0..12-0 demolitions ONLY vs much weaker opponents,
-  // while keeping clashes between top rivals (Real Madrid, Chelsea, etc.) fierce and realistic!
-  const homeMismatch = diff > 0.85 ? (diff - 0.85) * 1.9 : 0;
-  const awayMismatch = diff < -0.85 ? (-diff - 0.85) * 1.9 : 0;
-
-  const expectedHome = Math.max(
-    0.25,
-    Math.min(7.5, (1.42 + diff * 0.95 + homeMismatch + homeMythicBoost + (Math.random() - 0.5) * 0.55) * homeMod)
-  );
-  const expectedAway = Math.max(
-    0.2,
-    Math.min(7.0, (1.12 - diff * 0.95 + awayMismatch + awayMythicBoost + (Math.random() - 0.5) * 0.55) * awayMod)
-  );
-
-  // True Knuth Poisson sampler — realistic 0..5 scores in normal games, open up to 12 goals in massive mismatches!
-  const samplePoisson = (lambda: number, maxGoals = 12): number => {
-    const safeLambda = Math.max(0.05, lambda);
-    const L = Math.exp(-safeLambda);
-    let k = 0;
-    let p = 1;
-    do {
-      k++;
-      p *= Math.random();
-    } while (p > L && k <= maxGoals);
-    return Math.min(maxGoals, k - 1);
-  };
-
-  const homeGoals = samplePoisson(expectedHome, 12);
-  const awayGoals = samplePoisson(expectedAway, 12);
-
-  const goals: BigMatchGoalEvent[] = [];
-  const pickWeighted = (pool: Player[], weights: number[]): Player | undefined => {
-    const total = weights.reduce((s, w) => s + w, 0);
-    if (total <= 0) return pool[0];
-    let r = Math.random() * total;
-    for (let i = 0; i < pool.length; i++) {
-      r -= weights[i];
-      if (r <= 0) return pool[i];
-    }
-    return pool[pool.length - 1];
-  };
-  const assignGoals = (club: Club, count: number, isHome: boolean) => {
-    const outfield = club.players.filter((p) => p.position !== "GK" && p.injuredDays === 0 && !p.onLoanTo);
-    const pool = outfield.length > 0 ? outfield : club.players;
-    const goalWeights = pool.map((p) => {
-      const base = Math.pow(Math.max(8, p.ovr - 56), 1.35);
-      const posMult = p.position === "FWD" ? 4.2 : p.position === "MID" ? 1.7 : 0.35;
-      const mythicMult = getPlayerMythicTrait(p)?.goalMult || 1.0;
-      return base * posMult * mythicMult;
-    });
-    const assistWeights = pool.map((p) => {
-      const base = Math.pow(Math.max(8, p.ovr - 56), 1.3);
-      const posMult = p.position === "MID" ? 3.5 : p.position === "FWD" ? 2.4 : 0.9;
-      const mythicMult = getPlayerMythicTrait(p)?.assistMult || 1.0;
-      return base * posMult * mythicMult;
-    });
-
-    for (let i = 0; i < count; i++) {
-      const scorer = pickWeighted(pool, goalWeights) || club.players[0];
-      if (scorer) {
-        scorer.goals += 1;
-        let assisterName: string | undefined;
-        if (Math.random() < 0.78 && pool.length > 1) {
-          const assister = pickWeighted(pool, assistWeights);
-          if (assister && assister.id !== scorer.id) {
-            assister.assists += 1;
-            assisterName = assister.name;
-          }
-        }
-        goals.push({
-          minute: 4 + Math.floor(Math.random() * 86),
-          playerName: scorer.name,
-          assisterName,
-          isHome,
-        });
-      }
-    }
-  };
-  assignGoals(home, homeGoals, true);
-  assignGoals(away, awayGoals, false);
-  goals.sort((a, b) => a.minute - b.minute);
-
-  let penaltiesWinnerId: string | undefined;
-  if (needsWinner && homeGoals === awayGoals) {
-    penaltiesWinnerId = Math.random() < 0.5 + diff * 0.08 ? home.id : away.id;
-  }
-
-  const homePossession = Math.max(34, Math.min(68, Math.round(50 + diff * 6 + (Math.random() - 0.5) * 8)));
-  const homeShots = Math.max(homeGoals + 2, Math.round(9 + diff * 2.5 + Math.random() * 6));
-  const awayShots = Math.max(awayGoals + 2, Math.round(8 - diff * 2.0 + Math.random() * 6));
-  const motmPool = homeGoals >= awayGoals ? home.players : away.players;
-  const motm =
-    goals.length > 0
-      ? goals[0].playerName
-      : motmPool.slice().sort((a, b) => b.ovr - a.ovr)[0]?.name || "نجم المباراة";
-
-  return { homeGoals, awayGoals, penaltiesWinnerId, goals, homePossession, homeShots, awayShots, motm };
+  return simulateTacticalMatch(home, away, needsWinner, userClubId, userTactics, userStartingXIIds);
 }
 
 function updateRowWithResult(row: LeagueRow, gf: number, ga: number) {
@@ -1623,7 +1503,7 @@ export function advanceCareerDays(
           motm: liveOverride.goals[0]?.playerName || home.players[0]?.name || "نجم المباراة",
         };
       } else {
-        res = simulateSingleMatch(home, away, isKnockout, state.userClubId, state.tactics);
+        res = simulateSingleMatch(home, away, isKnockout, state.userClubId, state.tactics, state.startingXIIds);
       }
       fx.played = true;
       fx.homeGoals = res.homeGoals;
