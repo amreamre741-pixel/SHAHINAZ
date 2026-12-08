@@ -5,6 +5,7 @@ import {
 } from "../data/laLigaClubs";
 import { createWorldCupGuestClubs } from "../data/bundesligaClubs";
 import { createClubsForLeague, getLeagueMeta, LEAGUES } from "../data/leagues";
+import { getPromotedClubsForLeague } from "../data/promotionPools";
 import {
   generateInitialYouthAcademy,
   generateYouthProspect,
@@ -2722,6 +2723,57 @@ export function startNextSeason(prev: CareerState): CareerState {
   const goldenKid = generateYouthProspect(homeRegion, Math.min(10, userClub.facilities.youth + 1), 1, state.season);
   if (state.youthAcademy.length < 10) {
     state.youthAcademy.unshift(goldenKid);
+  }
+
+  // Real Promotion & Relegation (all leagues except MLS; bottom 2 for 16-club leagues, bottom 3 otherwise)
+  if (state.leagueId !== "mls" && prevTableIds.length >= 12) {
+    const relegCount = state.clubs.length <= 16 ? 2 : 3;
+    const bottomZone = prevTableIds.slice(-relegCount);
+    if (bottomZone.includes(userClub.id)) {
+      state.boardConfidence = clampFans((state.boardConfidence ?? 75) - 14);
+      state.fanHappiness = clampFans((state.fanHappiness ?? 75) - 10);
+      state.news.unshift({
+        id: `rel_survive_${state.season}`,
+        day: 1,
+        dateLabel: formatSeasonDate(state.season, 1),
+        title: `⚠️ نجاة بأعجوبة عبر ملحق البقاء!`,
+        body: `أنهى ${userClub.nameAr} الموسم في منطقة الهبوط لكنه نجا في الملحق! الإدارة والجماهير غاضبة جداً وتطالب بموسم قوي.`,
+        type: "season",
+      });
+    }
+    const aiRelegIds = prevTableIds
+      .slice()
+      .reverse()
+      .filter((id) => id !== userClub.id)
+      .slice(0, relegCount);
+
+    const existingIds = new Set(state.clubs.map((c) => c.id));
+    const promoted = getPromotedClubsForLeague(state.leagueId, existingIds, aiRelegIds.length, state.season);
+
+    // If all 2nd-division pool clubs are already in the top flight, recycle previously relegated original clubs!
+    if (promoted.length < aiRelegIds.length) {
+      const origPool = createClubsForLeague(state.leagueId).filter(
+        (c) => !existingIds.has(c.id) && !promoted.some((p) => p.id === c.id)
+      );
+      while (promoted.length < aiRelegIds.length && origPool.length > 0) {
+        const pick = origPool.splice(Math.floor(Math.random() * origPool.length), 1)[0];
+        promoted.push(pick);
+      }
+    }
+
+    if (promoted.length > 0) {
+      const actualRelegIds = new Set(aiRelegIds.slice(0, promoted.length));
+      const relegNames = state.clubs.filter((c) => actualRelegIds.has(c.id)).map((c) => c.nameAr);
+      state.clubs = [...state.clubs.filter((c) => !actualRelegIds.has(c.id)), ...promoted];
+      state.news.unshift({
+        id: `promo_rel_${state.season}`,
+        day: 1,
+        dateLabel: formatSeasonDate(state.season, 1),
+        title: `📉📈 الصعود والهبوط في ${meta.shortAr}!`,
+        body: `صعد رسمياً: ${promoted.map((c) => c.nameAr).join(" · ")} — وهبط إلى الدرجة الثانية: ${relegNames.join(" · ")}.`,
+        type: "season",
+      });
+    }
   }
 
   const clubIds = state.clubs.map((c) => c.id);

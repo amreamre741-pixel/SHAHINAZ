@@ -7,7 +7,9 @@ export type LeagueId =
   | "liga_portugal"
   | "eredivisie"
   | "super_lig"
-  | "belgian_pro";
+  | "belgian_pro"
+  | "saudi_pro"
+  | "mls";
 
 export type SupportedLocale = "ar" | "en" | "fr";
 
