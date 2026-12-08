@@ -30,7 +30,14 @@ export type PlayerRole = "GK" | "LB" | "CB" | "RB" | "CDM" | "CM" | "CAM" | "LW"
 
 export type CoachStyle = "هجومي" | "استحواذ" | "متوازن" | "مرتدات" | "دفاعي";
 
-export type MythicTraitId = "goat_pulga" | "goat_cr7" | "goat_maestro";
+export type MythicTraitId =
+  | "goat_pulga"
+  | "goat_cr7"
+  | "goat_maestro"
+  | "goat_vieira"
+  | "goat_maldini"
+  | "goat_carlos"
+  | "goat_buffon";
 
 export interface SingleSeasonRecord {
   playerName: string;

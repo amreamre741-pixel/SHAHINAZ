@@ -114,6 +114,16 @@ export function getClubLineRatings(club: Club, startingXIIds?: string[]): ClubLi
       } else if (mt.id === "goat_maestro") {
         mid += 4.0;
         atk += 1.4;
+      } else if (mt.id === "goat_vieira") {
+        mid += 3.2;
+        def += 3.0;
+      } else if (mt.id === "goat_maldini") {
+        def += 4.5;
+      } else if (mt.id === "goat_carlos") {
+        def += 2.5;
+        atk += 2.5;
+      } else if (mt.id === "goat_buffon") {
+        gk += 5.0;
       }
     }
   }
@@ -274,13 +284,17 @@ export function simulateTacticalMatch(
     Math.min(70, Math.round(50 + midDiff * 1.15 + (Math.random() - 0.5) * 7))
   );
 
-  // Check if either team has a Mythic Maestro (De Bruyne) -> creates extra big chances!
-  const homeHasMaestro = home.players.some((p) => p.mythicTrait === "goat_maestro" && p.injuredDays === 0 && !p.onLoanTo);
-  const awayHasMaestro = away.players.some((p) => p.mythicTrait === "goat_maestro" && p.injuredDays === 0 && !p.onLoanTo);
+  // Check Mythic tactical specialists (Maestro creates extra chances; Vieira suppresses opponent attacks!)
+  const hasActiveMythic = (c: Club, id: string) =>
+    c.players.some((p) => p.mythicTrait === id && p.injuredDays === 0 && !p.onLoanTo);
+  const homeHasMaestro = hasActiveMythic(home, "goat_maestro");
+  const awayHasMaestro = hasActiveMythic(away, "goat_maestro");
+  const homeHasVieira = hasActiveMythic(home, "goat_vieira");
+  const awayHasVieira = hasActiveMythic(away, "goat_vieira");
 
   // Check tactical tempo/mentality shot volume modifier
-  let homeVolMod = 1.0;
-  let awayVolMod = 1.0;
+  let homeVolMod = awayHasVieira ? 0.8 : 1.0;
+  let awayVolMod = homeHasVieira ? 0.8 : 1.0;
   if (userTactics && (isUserHome || isUserAway)) {
     const m = userTactics.mentality;
     const tempo = userTactics.tempo || "normal";
@@ -288,11 +302,11 @@ export function simulateTacticalMatch(
       (tempo === "fast" ? 1.08 : tempo === "slow" ? 0.93 : 1.0);
     const oVol = m === "attacking" ? 1.1 : m === "defensive" ? 0.82 : 1.0;
     if (isUserHome) {
-      homeVolMod = uVol;
-      awayVolMod = oVol;
+      homeVolMod *= uVol;
+      awayVolMod *= oVol;
     } else {
-      awayVolMod = uVol;
-      homeVolMod = oVol;
+      awayVolMod *= uVol;
+      homeVolMod *= oVol;
     }
   }
 
@@ -347,10 +361,12 @@ export function simulateTacticalMatch(
     });
 
     // Real football shot conversion (~9.2% baseline -> ~2.7-3.2 goals/match, up to ~24% vs very weak DEF/GK)
+    const oppMaldini = hasActiveMythic(defClub, "goat_maldini") ? 0.82 : 1.0;
+    const oppBuffon = hasActiveMythic(defClub, "goat_buffon") ? 0.78 : 1.0;
     const mismatchBoost = atkVsDefDiff > 12 ? (atkVsDefDiff - 12) * 0.0055 : 0;
     const baseShotConv = Math.max(
-      0.04,
-      Math.min(0.24, 0.092 + atkVsDefDiff * 0.0042 + mismatchBoost - (oppGkRating - 80) * 0.0018)
+      0.032,
+      Math.min(0.24, (0.092 + atkVsDefDiff * 0.0042 + mismatchBoost - (oppGkRating - 80) * 0.0018) * oppMaldini * oppBuffon)
     );
 
     let scored = 0;
@@ -391,11 +407,12 @@ export function simulateTacticalMatch(
   const awayGoals = resolveTeamChances(away, home, awayShots, awayAtkVsDef, hLines.goalkeeper, false);
   goals.sort((a, b) => a.minute - b.minute);
 
-  // Penalties if knockout tie
+  // Penalties if knockout tie (Buffon grants huge +18% penalty shootout edge!)
   let penaltiesWinnerId: string | undefined;
   if (needsWinner && homeGoals === awayGoals) {
-    const gkDiff = (hLines.goalkeeper - aLines.goalkeeper) * 0.015;
-    penaltiesWinnerId = Math.random() < 0.5 + gkDiff ? home.id : away.id;
+    const buffonPen = (hasActiveMythic(home, "goat_buffon") ? 0.18 : 0) - (hasActiveMythic(away, "goat_buffon") ? 0.18 : 0);
+    const gkDiff = (hLines.goalkeeper - aLines.goalkeeper) * 0.015 + buffonPen;
+    penaltiesWinnerId = Math.random() < Math.max(0.15, Math.min(0.85, 0.5 + gkDiff)) ? home.id : away.id;
   }
 
   // Pick MOTM: top scorer in this match, else highest-OVR player on winning team

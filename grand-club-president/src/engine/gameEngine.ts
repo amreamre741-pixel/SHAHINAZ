@@ -2472,23 +2472,34 @@ export function startNextSeason(prev: CareerState): CareerState {
       const wasStarter = isUser ? startingXISet.has(pl.id) : pl.ovr >= 78;
       const prevOvr = pl.ovr;
 
-      // Rare Prime Awakening (الانفجار التاريخي): max 1 Messi + 1 CR7 + 1 De Bruyne per club naturally!
+      // Rare Prime Awakening (الانفجار التاريخي): all 7 Mythic Legends strictly by exact role, max 1 of each naturally per club!
       if (
         !pl.mythicTrait &&
-        clubMythicSet.size < 3 &&
-        (pl.position === "FWD" || pl.position === "MID") &&
+        clubMythicSet.size < 7 &&
         pl.age <= 26 &&
         pl.ovr >= 84
       ) {
-        const explosive = prevGoals >= 24 || prevAssists >= 15;
-        const chance = explosive ? (isUser ? 0.1 : 0.03) : isUser ? 0.015 : 0.004;
+        const exactRole = getExactRole(pl);
+        const explosive =
+          prevGoals >= 24 ||
+          prevAssists >= 15 ||
+          ((pl.position === "DEF" || pl.position === "GK" || exactRole === "CDM") && wasStarter && pl.ovr >= 86);
+        const chance = explosive ? (isUser ? 0.085 : 0.025) : isUser ? 0.014 : 0.003;
         if (Math.random() < chance) {
-          const preferred: NonNullable<Player["mythicTrait"]>[] =
-            pl.position === "MID"
-              ? ["goat_maestro"]
-              : prevGoals >= 25 && prevAssists < 14
-              ? ["goat_cr7", "goat_pulga"]
-              : ["goat_pulga", "goat_cr7"];
+          let preferred: NonNullable<Player["mythicTrait"]>[] = [];
+          if (pl.position === "FWD") {
+            preferred = prevGoals >= 25 && prevAssists < 14 ? ["goat_cr7", "goat_pulga"] : ["goat_pulga", "goat_cr7"];
+          } else if (exactRole === "CDM") {
+            preferred = ["goat_vieira"];
+          } else if (pl.position === "MID") {
+            preferred = ["goat_maestro"];
+          } else if (exactRole === "LB" || exactRole === "RB") {
+            preferred = ["goat_carlos"];
+          } else if (pl.position === "DEF") {
+            preferred = ["goat_maldini"];
+          } else if (pl.position === "GK") {
+            preferred = ["goat_buffon"];
+          }
           const chosen = preferred.find((t) => !clubMythicSet.has(t));
           if (chosen) {
             pl.mythicTrait = chosen;
@@ -2508,7 +2519,9 @@ export function startNextSeason(prev: CareerState): CareerState {
       pl.injuredDays = 0;
       pl.fitness = 98;
 
-      if (shouldRetire(pl) && !(pl.mythicTrait && pl.age <= 38)) {
+      const mythicRetireProtectAge =
+        pl.mythicTrait === "goat_buffon" ? 40 : pl.mythicTrait === "goat_maldini" ? 39 : 38;
+      if (shouldRetire(pl) && !(pl.mythicTrait && pl.age <= mythicRetireProtectAge)) {
         retiredPositions.push(pl.position);
         if (isUser) retiredUserNames.push(`${pl.name} (${pl.age} سنة)`);
         continue;
@@ -3550,16 +3563,19 @@ export async function loadCareerFromStorage(): Promise<CareerState | null> {
       if (parsed.pendingDecision === undefined) parsed.pendingDecision = null;
       if (parsed.pendingPressConference === undefined) parsed.pendingPressConference = null;
       if (parsed.pendingJobOffer === undefined) parsed.pendingJobOffer = null;
-      // Keep only position safety for mythic traits (never strip duplicate GOATs bought from the transfer market!)
+      // Keep only position safety for all 7 Mythic Legends (never strip duplicate GOATs bought from the transfer market!)
       for (const c of parsed.clubs) {
         for (const p of c.players) {
           if (!p.mythicTrait) continue;
           if (p.position === "MID" && (p.mythicTrait === "goat_pulga" || p.mythicTrait === "goat_cr7")) {
-            p.mythicTrait = "goat_maestro";
-          } else if (p.position === "FWD" && p.mythicTrait === "goat_maestro") {
+            p.mythicTrait = getExactRole(p) === "CDM" ? "goat_vieira" : "goat_maestro";
+          } else if (p.position === "FWD" && p.mythicTrait !== "goat_pulga" && p.mythicTrait !== "goat_cr7") {
             p.mythicTrait = "goat_pulga";
-          } else if (p.position === "DEF" || p.position === "GK") {
-            p.mythicTrait = undefined;
+          } else if (p.position === "DEF" && p.mythicTrait !== "goat_maldini" && p.mythicTrait !== "goat_carlos") {
+            const r = getExactRole(p);
+            p.mythicTrait = r === "LB" || r === "RB" ? "goat_carlos" : "goat_maldini";
+          } else if (p.position === "GK" && p.mythicTrait !== "goat_buffon") {
+            p.mythicTrait = "goat_buffon";
           }
         }
       }
