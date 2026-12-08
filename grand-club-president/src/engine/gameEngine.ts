@@ -3550,29 +3550,16 @@ export async function loadCareerFromStorage(): Promise<CareerState | null> {
       if (parsed.pendingDecision === undefined) parsed.pendingDecision = null;
       if (parsed.pendingPressConference === undefined) parsed.pendingPressConference = null;
       if (parsed.pendingJobOffer === undefined) parsed.pendingJobOffer = null;
-      // Auto-heal clubs: fix misaligned mythic positions (MID=Maestro only, FWD=Messi/CR7 only) & dedupe 4+ mythic saves
+      // Keep only position safety for mythic traits (never strip duplicate GOATs bought from the transfer market!)
       for (const c of parsed.clubs) {
         for (const p of c.players) {
           if (!p.mythicTrait) continue;
           if (p.position === "MID" && (p.mythicTrait === "goat_pulga" || p.mythicTrait === "goat_cr7")) {
-            const hasMaestro = c.players.some((o) => o.id !== p.id && o.mythicTrait === "goat_maestro");
-            p.mythicTrait = hasMaestro ? undefined : "goat_maestro";
+            p.mythicTrait = "goat_maestro";
           } else if (p.position === "FWD" && p.mythicTrait === "goat_maestro") {
-            const hasPulga = c.players.some((o) => o.id !== p.id && o.mythicTrait === "goat_pulga");
-            p.mythicTrait = hasPulga ? undefined : "goat_pulga";
+            p.mythicTrait = "goat_pulga";
           } else if (p.position === "DEF" || p.position === "GK") {
             p.mythicTrait = undefined;
-          }
-        }
-        const mythics = c.players.filter((p) => p.mythicTrait);
-        if (mythics.length >= 4) {
-          const seen = new Set<string>();
-          for (const mp of mythics.sort((a, b) => b.ovr - a.ovr)) {
-            if (seen.has(mp.mythicTrait!)) {
-              mp.mythicTrait = undefined;
-            } else {
-              seen.add(mp.mythicTrait!);
-            }
           }
         }
       }
