@@ -113,12 +113,28 @@ export function buildPromotedClub(seed: PromoClubSeed, season: number): Club {
     return h / 4294967296;
   };
 
+  const usedNames = new Set<string>();
   const players: Player[] = slots.map((sl, i) => {
+    const startFnIdx = Math.floor(rng() * GEN_FN.length);
+    const startLnIdx = Math.floor(rng() * GEN_LN.length);
+    let fullName = "";
+    for (let attempt = 0; attempt < Math.max(64, GEN_FN.length * GEN_LN.length); attempt++) {
+      const fn = GEN_FN[(startFnIdx + attempt) % GEN_FN.length];
+      const ln = GEN_LN[(startLnIdx + Math.floor(attempt / GEN_FN.length) + attempt * 3) % GEN_LN.length];
+      const cand = `${fn} ${ln}`;
+      if (!usedNames.has(cand)) {
+        fullName = cand;
+        break;
+      }
+    }
+    if (!fullName) fullName = `${GEN_FN[0]} ${GEN_LN[0]} ${i + 1}`;
+    usedNames.add(fullName);
+
     const ovr = Math.max(66, Math.min(81, seed.baseOvr - 2 + Math.floor(rng() * 5)));
     const valM = Math.max(1.2, Math.round(Math.pow(Math.max(1, ovr - 60), 1.4) * 0.16 * 10) / 10);
     return {
       id: `${seed.id}_p${season}_${i + 1}`,
-      name: `${GEN_FN[Math.floor(rng() * GEN_FN.length)]} ${GEN_LN[Math.floor(rng() * GEN_LN.length)]}`,
+      name: fullName,
       position: sl.pos,
       role: sl.role,
       age: 19 + Math.floor(rng() * 12),

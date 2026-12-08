@@ -56,7 +56,7 @@ export default function MainMenuScreen({
           {/* Executive Emblem Hero */}
           <View style={styles.heroWrap}>
             <View style={styles.badge}>
-              <Text style={styles.badgeText}>✨ v16.0 · Online Worlds & God Mode · 202 نادٍ</Text>
+              <Text style={styles.badgeText}>✨ v17.1 · Online Live League · 202 نادٍ</Text>
             </View>
 
           <View style={styles.crestShowcase}>
@@ -158,7 +158,7 @@ export default function MainMenuScreen({
           <TouchableOpacity activeOpacity={0.9} onPress={onOpenDevCenter}>
             <LinearGradient colors={["#92400E", "#D97706", "#F5C451"]} style={styles.primaryBtn}>
               <Text style={[styles.primaryBtnText, { color: "#090704" }]}>
-                👑 مركز قيادة المطور · GOD MODE v16.0
+                👑 مركز قيادة المطور · GOD MODE v17.1
               </Text>
             </LinearGradient>
           </TouchableOpacity>
@@ -173,7 +173,7 @@ export default function MainMenuScreen({
         <View style={styles.featuresGrid}>
           <View style={styles.featCard}>
             <Text style={styles.featEmoji}>🌍</Text>
-            <Text style={styles.featTitle}>96 نادياً + المونديال</Text>
+            <Text style={styles.featTitle}>202 نادٍ · 11 دورياً</Text>
             <Text style={styles.featSub}>الدوريات الخمسة وكأس العالم</Text>
           </View>
           <View style={styles.featCard}>

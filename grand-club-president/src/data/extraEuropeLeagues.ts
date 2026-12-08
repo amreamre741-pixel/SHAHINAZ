@@ -54,6 +54,7 @@ function buildNationalSquad(
   const list = stars.map(([n, p, a, o, v, w, nat, role]) =>
     mkP(prefix, n, p, a, o, v, w, nat, role)
   );
+  const usedNames = new Set(list.map((p) => p.name));
   const h = tag.split("").reduce((a, c) => a + c.charCodeAt(0) * 7, 0);
   const needed: Record<PlayerPosition, number> = { GK: 2, DEF: 5, MID: 5, FWD: 3 };
   const defRoles: PlayerRole[] = ["LB", "CB", "CB", "RB", "CB"];
@@ -67,8 +68,20 @@ function buildNationalSquad(
       const ovr = Math.max(64, baseOvr - 3 - (idx % 3));
       const val = Math.max(1.5, Math.round((ovr - 60) * 0.95 * 10) / 10);
       const wage = Math.max(12, Math.round(val * 2.6));
-      const fn = fNames[(h + pi * 3 + idx * 5) % fNames.length];
-      const ln = lNames[(h * 2 + pi * 5 + idx * 3) % lNames.length];
+      const baseFn = h + pi * 3 + idx * 5;
+      const baseLn = h * 2 + pi * 5 + idx * 3;
+      let fullName = "";
+      for (let attempt = 0; attempt < fNames.length * lNames.length; attempt++) {
+        const fn = fNames[(baseFn + attempt) % fNames.length];
+        const ln = lNames[(baseLn + Math.floor(attempt / fNames.length) + attempt * 3) % lNames.length];
+        const cand = `${fn} ${ln}`;
+        if (!usedNames.has(cand)) {
+          fullName = cand;
+          break;
+        }
+      }
+      if (!fullName) fullName = `${fNames[0]} ${lNames[0]} ${list.length + 1}`;
+      usedNames.add(fullName);
       const role: PlayerRole =
         pos === "GK"
           ? "GK"
@@ -77,7 +90,7 @@ function buildNationalSquad(
           : pos === "MID"
           ? midRoles[count % midRoles.length]
           : fwdRoles[count % fwdRoles.length];
-      list.push(mkP(prefix, `${fn} ${ln}`, pos, 20 + ((h + idx * 3) % 10), ovr, val, wage, nationality, role));
+      list.push(mkP(prefix, fullName, pos, 20 + ((h + idx * 3) % 10), ovr, val, wage, nationality, role));
       count++;
       idx++;
     }

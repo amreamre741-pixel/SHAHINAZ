@@ -1554,11 +1554,11 @@ app.use((err: Error, req: Request, res: Response, _next: NextFunction) => {
 const port = Number(process.env.PORT) || 4000;
 app.listen(port, () => {
   console.log(`SHAHINAZ API v6.0 COMMAND CENTER running on port ${port}`);
+  ensureGcpOnlineTables(prisma).catch((err) => console.error("GCP bootstrap error:", err));
   ensureDatabaseSchema()
     .then(() => ensureArenaTables(prisma))
     .then(() => ensureArenaSocialTables(prisma))
     .then(() => ensureEmpireTables(prisma))
     .then(() => ensureAdminEmpireTables(prisma))
-    .then(() => ensureGcpOnlineTables(prisma))
     .catch((err) => console.error("Schema bootstrap error:", err));
 });

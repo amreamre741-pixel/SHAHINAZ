@@ -47,6 +47,7 @@ function buildSquadFromStars(
   const list: Player[] = stars.map(([name, pos, age, ovr, val, wage, nat]) =>
     mkPlayer(name, pos, age, ovr, val, wage, nat)
   );
+  const usedNames = new Set(list.map((p) => p.name));
   const firstNames = ["خافيير", "سيرجيو", "أليكس", "ديفيد", "بابلو", "ماركوس", "إيفان", "كارلوس", "هوغو", "راؤول", "دييغو", "أدريان", "ألفارو", "إيكر", "ميغيل", "روبن"];
   const lastNames = ["لوبيز", "غوميز", "مارتين", "رويز", "توريس", "نافارو", "سيرانو", "فيغا", "سانشيز", "مورينو", "غارسيا", "دياز", "أورتيغا", "راموس", "هيرنانديز", "خيمينيز"];
   const tagHash = clubTag.split("").reduce((acc, ch) => acc + ch.charCodeAt(0) * 7, 0);
@@ -58,9 +59,21 @@ function buildSquadFromStars(
       const ovr = Math.max(66, baseOvr - 4 - (idx % 3));
       const val = Math.max(2, Math.round((ovr - 62) * 1.1));
       const wage = Math.max(15, Math.round(val * 3.2));
-      const fn = firstNames[(tagHash + posIdx * 3 + idx * 5) % firstNames.length];
-      const ln = lastNames[(tagHash * 2 + posIdx * 5 + idx * 3) % lastNames.length];
-      list.push(mkPlayer(`${fn} ${ln}`, pos, 20 + ((tagHash + idx * 3) % 10), ovr, val, wage, "إسبانيا"));
+      const baseFn = tagHash + posIdx * 3 + idx * 5;
+      const baseLn = tagHash * 2 + posIdx * 5 + idx * 3;
+      let fullName = "";
+      for (let attempt = 0; attempt < firstNames.length * lastNames.length; attempt++) {
+        const fn = firstNames[(baseFn + attempt) % firstNames.length];
+        const ln = lastNames[(baseLn + Math.floor(attempt / firstNames.length) + attempt * 3) % lastNames.length];
+        const cand = `${fn} ${ln}`;
+        if (!usedNames.has(cand)) {
+          fullName = cand;
+          break;
+        }
+      }
+      if (!fullName) fullName = `${firstNames[0]} ${lastNames[0]} ${list.length + 1}`;
+      usedNames.add(fullName);
+      list.push(mkPlayer(fullName, pos, 20 + ((tagHash + idx * 3) % 10), ovr, val, wage, "إسبانيا"));
       count++;
       idx++;
     }

@@ -45,6 +45,7 @@ function buildSquad(
   stars: [string, PlayerPosition, number, number, number, number, string][]
 ): Player[] {
   const list = stars.map(([n, p, a, o, v, w, nat]) => mkP(n, p, a, o, v, w, nat));
+  const usedNames = new Set(list.map((p) => p.name));
   const fNames = ["لوكاس", "تيم", "ماكس", "جوناس", "ليون", "فيليكس", "باول", "جان", "نيكلاس", "موريتز", "فابيان", "توم", "سباستيان", "فيليب", "توبياس", "مارفن"];
   const lNames = ["مولر", "شنايدر", "فيبر", "فاغنر", "بيكر", "هوفمان", "شولتز", "كوخ", "ريختر", "كلاين", "فولف", "شرويدر", "نويمان", "شفارتز", "كروغر", "ماير"];
   const h = tag.split("").reduce((a, c) => a + c.charCodeAt(0) * 7, 0);
@@ -56,9 +57,21 @@ function buildSquad(
       const ovr = Math.max(66, baseOvr - 4 - (idx % 3));
       const val = Math.max(2, Math.round((ovr - 62) * 1.15));
       const wage = Math.max(16, Math.round(val * 3.0));
-      const fn = fNames[(h + pi * 3 + idx * 5) % fNames.length];
-      const ln = lNames[(h * 2 + pi * 5 + idx * 3) % lNames.length];
-      list.push(mkP(`${fn} ${ln}`, pos, 20 + ((h + idx * 3) % 10), ovr, val, wage, "ألمانيا"));
+      const baseFn = h + pi * 3 + idx * 5;
+      const baseLn = h * 2 + pi * 5 + idx * 3;
+      let fullName = "";
+      for (let attempt = 0; attempt < fNames.length * lNames.length; attempt++) {
+        const fn = fNames[(baseFn + attempt) % fNames.length];
+        const ln = lNames[(baseLn + Math.floor(attempt / fNames.length) + attempt * 3) % lNames.length];
+        const cand = `${fn} ${ln}`;
+        if (!usedNames.has(cand)) {
+          fullName = cand;
+          break;
+        }
+      }
+      if (!fullName) fullName = `${fNames[0]} ${lNames[0]} ${list.length + 1}`;
+      usedNames.add(fullName);
+      list.push(mkP(fullName, pos, 20 + ((h + idx * 3) % 10), ovr, val, wage, "ألمانيا"));
       count++;
       idx++;
     }

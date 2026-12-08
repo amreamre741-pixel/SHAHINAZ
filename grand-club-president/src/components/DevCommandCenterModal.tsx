@@ -12,7 +12,7 @@ import {
 } from "react-native";
 import { LinearGradient } from "expo-linear-gradient";
 import { getAllWorldClubsSnapshot } from "../data/leagues";
-import { advanceCareerDays, getClubOvr } from "../engine/gameEngine";
+import { advanceCareerDays, autoPickStartingXI, getClubOvr } from "../engine/gameEngine";
 import { formatPlayerName } from "../utils/playerNames";
 import type {
   CareerState,
@@ -298,6 +298,10 @@ export default function DevCommandCenterModal({
       Alert.alert("تنبيه", "افتح مسيرة أولاً لخطف اللاعب.");
       return;
     }
+    if (userClub.players.some((x) => x.name === p.name)) {
+      Alert.alert("تنبيه", `${formatPlayerName(p.name)} موجود بالفعل في تشكيلتك!`);
+      return;
+    }
     const clone: Player = {
       ...p,
       id: `stolen_${p.id}_${Date.now().toString(36)}`,
@@ -307,12 +311,22 @@ export default function DevCommandCenterModal({
       contractYears: 5,
       goals: 0,
       assists: 0,
+      onLoanTo: undefined,
     };
     const next: CareerState = {
       ...career,
       clubs: career.clubs.map((c) =>
-        c.id === career.userClubId ? { ...c, players: [clone, ...c.players] } : c
+        c.id === career.userClubId
+          ? { ...c, players: [clone, ...c.players] }
+          : { ...c, players: c.players.filter((pl) => pl.name !== p.name) }
       ),
+      europeClubs: Array.isArray(career.europeClubs)
+        ? career.europeClubs.map((ec) =>
+            ec.id === career.userClubId
+              ? ec
+              : { ...ec, players: ec.players.filter((pl) => pl.name !== p.name) }
+          )
+        : career.europeClubs,
     };
     onUpdateCareer(next);
     Alert.alert(
@@ -328,7 +342,7 @@ export default function DevCommandCenterModal({
     const next: CareerState = {
       ...career,
       userClubId: newClubId,
-      startingXIIds: target.players.slice(0, 11).map((p) => p.id),
+      startingXIIds: autoPickStartingXI(target, career.tactics?.formation || "4-3-3"),
     };
     onUpdateCareer(next);
     Alert.alert("🔄 تم تبديل النادي!", `أصبحت الآن الرئيس الرسمي لنادي ${clubNameAr}!`);
@@ -444,7 +458,7 @@ export default function DevCommandCenterModal({
             <Text style={styles.closeBtnTxt}>✕ إغلاق</Text>
           </TouchableOpacity>
           <View style={{ alignItems: "flex-end" }}>
-            <Text style={styles.headerTitle}>👑 مركز قيادة المطور · GOD MODE v16.0</Text>
+            <Text style={styles.headerTitle}>👑 مركز قيادة المطور · GOD MODE v17.1</Text>
             <Text style={styles.headerSub}>صلاحيات كاملة حصرية لـ {auth.user.email}</Text>
           </View>
         </View>
@@ -878,49 +892,87 @@ export default function DevCommandCenterModal({
                     <Text style={styles.goldMiniTxt}>🎁 +€100M لكل أندية السيرفر</Text>
                   </TouchableOpacity>
                   <TouchableOpacity
-                    onPress={() => runOnlineAction(() => resetOnlineWorld(auth.token, selectedWorldId))}
+                    onPress={() =>
+                      Alert.alert(
+                        "تأكيد التصفير",
+                        "هل تريد حقاً تصفير الموسم وإعادة جميع النقاط إلى 0 والعودة للموسم 1؟",
+                        [
+                          { text: "إلغاء", style: "cancel" },
+                          {
+                            text: "تصفير 🔄",
+                            style: "destructive",
+                            onPress: () => runOnlineAction(() => resetOnlineWorld(auth.token, selectedWorldId)),
+                          },
+                        ]
+                      )
+                    }
                     style={[styles.actionBtn, { borderColor: "#F59E0B" }]}
                   >
                     <Text style={styles.actionBtnTxt}>🔄 تصفير الموسم</Text>
                   </TouchableOpacity>
                   <TouchableOpacity
-                    onPress={() => runOnlineAction(() => deleteOnlineWorld(auth.token, selectedWorldId))}
+                    onPress={() =>
+                      Alert.alert(
+                        "تأكيد الحذف",
+                        "هل أنت متأكد من حذف هذا السيرفر وجميع بياناته نهائياً؟",
+                        [
+                          { text: "إلغاء", style: "cancel" },
+                          {
+                            text: "حذف 🗑️",
+                            style: "destructive",
+                            onPress: () => runOnlineAction(() => deleteOnlineWorld(auth.token, selectedWorldId)),
+                          },
+                        ]
+                      )
+                    }
                     style={[styles.actionBtn, { borderColor: "#F43F5E" }]}
                   >
                     <Text style={styles.actionBtnTxt}>🗑️ حذف السيرفر</Text>
                   </TouchableOpacity>
                 </View>
 
-                {/* Claimed Clubs in Selected World (Evict / Gift) */}
-                {worldDetails && worldDetails.clubs.length > 0 && (
-                  <View style={{ gap: 6, marginTop: 6 }}>
-                    <Text style={styles.subLbl}>الأندية المحجوزة في السيرفر ({worldDetails.clubs.length}):</Text>
-                    {worldDetails.clubs.map((c) => (
-                      <View key={c.id} style={styles.rowItem}>
-                        <View style={{ flexDirection: "row", gap: 6 }}>
-                          <TouchableOpacity
-                            onPress={() => runOnlineAction(() => evictWorldClub(auth.token, selectedWorldId, c.id))}
-                            style={[styles.stealBtn, { backgroundColor: "#F43F5E" }]}
-                          >
-                            <Text style={[styles.stealBtnTxt, { color: "#FFF" }]}>🔓 تحرير</Text>
-                          </TouchableOpacity>
-                          <TouchableOpacity
-                            onPress={() => runOnlineAction(() => giftWorldBudget(auth.token, selectedWorldId, 100, c.id))}
-                            style={styles.stealBtn}
-                          >
-                            <Text style={styles.stealBtnTxt}>+€100M</Text>
-                          </TouchableOpacity>
-                        </View>
-                        <View style={{ flex: 1, alignItems: "flex-end" }}>
-                          <Text style={styles.rowMain}>{c.club_name_ar}</Text>
-                          <Text style={styles.rowSub}>
-                            {c.owner_name} · €{Math.round(c.budget_m)}M · {c.points} نق
-                          </Text>
-                        </View>
-                      </View>
-                    ))}
-                  </View>
-                )}
+                {/* Claimed Clubs in Selected World (Human vs AI) */}
+                {worldDetails && worldDetails.clubs.length > 0 && (() => {
+                  const humanClubs = worldDetails.clubs.filter((c) => !c.is_ai && !!c.user_id);
+                  const aiCount = worldDetails.clubs.length - humanClubs.length;
+                  return (
+                    <View style={{ gap: 6, marginTop: 6 }}>
+                      <Text style={styles.subLbl}>
+                        الأندية المحجوزة بشرياً ({humanClubs.length}) · 🤖 ذكاء اصطناعي ({aiCount}):
+                      </Text>
+                      {humanClubs.length === 0 ? (
+                        <Text style={[styles.rowSub, { textAlign: "right", paddingVertical: 6 }]}>
+                          لا توجد أندية محجوزة بشرياً بعد
+                        </Text>
+                      ) : (
+                        humanClubs.map((c) => (
+                          <View key={c.id} style={styles.rowItem}>
+                            <View style={{ flexDirection: "row", gap: 6 }}>
+                              <TouchableOpacity
+                                onPress={() => runOnlineAction(() => evictWorldClub(auth.token, selectedWorldId, c.id))}
+                                style={[styles.stealBtn, { backgroundColor: "#F43F5E" }]}
+                              >
+                                <Text style={[styles.stealBtnTxt, { color: "#FFF" }]}>🔓 تحرير</Text>
+                              </TouchableOpacity>
+                              <TouchableOpacity
+                                onPress={() => runOnlineAction(() => giftWorldBudget(auth.token, selectedWorldId, 100, c.id))}
+                                style={styles.stealBtn}
+                              >
+                                <Text style={styles.stealBtnTxt}>+€100M</Text>
+                              </TouchableOpacity>
+                            </View>
+                            <View style={{ flex: 1, alignItems: "flex-end" }}>
+                              <Text style={styles.rowMain}>{c.club_name_ar}</Text>
+                              <Text style={styles.rowSub}>
+                                {c.owner_name} · €{Math.round(c.budget_m)}M · {c.points} نق
+                              </Text>
+                            </View>
+                          </View>
+                        ))
+                      )}
+                    </View>
+                  );
+                })()}
               </View>
 
               {/* Custom GOAT Auction Builder */}

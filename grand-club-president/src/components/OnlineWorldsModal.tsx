@@ -1,4 +1,4 @@
-import React, { useEffect, useMemo, useState } from "react";
+import React, { useEffect, useMemo, useRef, useState } from "react";
 import {
   ActivityIndicator,
   Alert,
@@ -89,6 +89,7 @@ export default function OnlineWorldsModal({
   const [claimLeagueId, setClaimLeagueId] = useState<LeagueId>("la_liga");
   const [chatText, setChatText] = useState("");
   const [countdownTxt, setCountdownTxt] = useState("--:--:--");
+  const autoTickKeyRef = useRef<string | null>(null);
 
   // Dev panel states
   const [adminStats, setAdminStats] = useState<AdminStatsResponse | null>(null);
@@ -118,7 +119,15 @@ export default function OnlineWorldsModal({
             setAuth(updated);
             onAuthChange?.(updated);
           })
-          .catch(() => {});
+          .catch(async (e: any) => {
+            const msg = String(e?.message || "");
+            if (msg.includes("حظر") || msg.includes("انتهت الجلسة")) {
+              await logoutGcp();
+              setAuth(null);
+              onAuthChange?.(null);
+              Alert.alert("تنبيه", msg);
+            }
+          });
       }
       loadWorldsList();
     })();
@@ -139,9 +148,10 @@ export default function OnlineWorldsModal({
   const openWorld = async (worldId: string) => {
     try {
       setBusy(true);
-      setActiveWorldId(worldId);
       const details = await getWorldDetails(worldId);
+      setActiveWorldId(worldId);
       setWorldDetails(details);
+      setWorldSubTab("matches");
     } catch (e: any) {
       Alert.alert("تنبيه", e?.message || "تعذر فتح السيرفر");
     } finally {
@@ -206,7 +216,8 @@ export default function OnlineWorldsModal({
       });
       Alert.alert("🎉 تم حجز النادي!", msg);
       await refreshActiveWorld();
-      setWorldSubTab("standings");
+      loadWorldsList();
+      setWorldSubTab("matches");
     } catch (e: any) {
       Alert.alert("تنبيه", e?.message || "تعذر حجز النادي");
     } finally {
@@ -452,12 +463,28 @@ export default function OnlineWorldsModal({
   }, [worldDetails]);
 
   useEffect(() => {
-    if (!visible || !worldDetails?.world?.next_round_at) return;
+    if (!visible || !worldDetails?.world) return;
+    if (worldDetails.world.status === "finished") {
+      setCountdownTxt("🏆 انتهت البطولة");
+      return;
+    }
+    if (!worldDetails.world.next_round_at) {
+      setCountdownTxt("--:--:--");
+      return;
+    }
+    let refreshTimer: ReturnType<typeof setTimeout> | null = null;
+    const roundKey = worldDetails.world.next_round_at;
     const updateTimer = () => {
-      const target = new Date(worldDetails.world.next_round_at!).getTime();
+      const target = new Date(roundKey).getTime();
       const diffMs = Math.max(0, target - Date.now());
       if (diffMs === 0) {
         setCountdownTxt("جاري انطلاق الجولة...");
+        if (autoTickKeyRef.current !== roundKey) {
+          autoTickKeyRef.current = roundKey;
+          refreshTimer = setTimeout(() => {
+            refreshActiveWorld();
+          }, 2000);
+        }
         return;
       }
       const totalSec = Math.floor(diffMs / 1000);
@@ -469,8 +496,11 @@ export default function OnlineWorldsModal({
     };
     updateTimer();
     const iv = setInterval(updateTimer, 1000);
-    return () => clearInterval(iv);
-  }, [visible, worldDetails?.world?.next_round_at]);
+    return () => {
+      clearInterval(iv);
+      if (refreshTimer) clearTimeout(refreshTimer);
+    };
+  }, [visible, worldDetails?.world?.next_round_at, worldDetails?.world?.status]);
 
   const handleSaveOnlineTactics = async (formation: string, playStyle: string) => {
     if (!auth || !activeWorldId) return;
@@ -509,7 +539,7 @@ export default function OnlineWorldsModal({
             <Text style={styles.closeBtnTxt}>✕ إغلاق</Text>
           </TouchableOpacity>
           <View style={{ alignItems: "flex-end" }}>
-            <Text style={styles.headerTitle}>🌐 العوالم الأونلاين · v17.0</Text>
+            <Text style={styles.headerTitle}>🌐 العوالم الأونلاين · v17.1</Text>
             {auth && (
               <Text style={styles.headerSub}>
                 {auth.user.isDev ? "👑 المطور الرسمي · " : "👤 "}
@@ -666,7 +696,14 @@ export default function OnlineWorldsModal({
             {tab === "worlds" && activeWorldId && worldDetails && (
               <View style={{ flex: 1 }}>
                 <View style={styles.worldBanner}>
-                  <TouchableOpacity onPress={() => setActiveWorldId(null)} style={styles.backChip}>
+                  <TouchableOpacity
+                    onPress={() => {
+                      setActiveWorldId(null);
+                      setWorldDetails(null);
+                      loadWorldsList();
+                    }}
+                    style={styles.backChip}
+                  >
                     <Text style={styles.backChipTxt}>← السيرفرات</Text>
                   </TouchableOpacity>
                   <View style={{ flex: 1, alignItems: "flex-end" }}>
@@ -718,7 +755,6 @@ export default function OnlineWorldsModal({
                   {/* ==================== SUB-TAB: MATCHES & SCHEDULE ==================== */}
                   {worldSubTab === "matches" && (() => {
                     const allFx = worldDetails.fixtures || [];
-                    const curRound = Number(worldDetails.world.current_round || 1);
                     const myClubId = myClaimedClub?.club_id;
                     const myNextMatch = myClubId
                       ? allFx.find((f) => !f.played && (f.home_club_id === myClubId || f.away_club_id === myClubId))
@@ -734,7 +770,10 @@ export default function OnlineWorldsModal({
                           .reverse()
                           .slice(0, 8)
                       : [];
-                    const roundMatches = allFx.filter((f) => f.round === Math.max(1, curRound - 1) && f.played);
+                    const lastPlayedRound = allFx.reduce((mx, f) => (f.played && f.round > mx ? f.round : mx), 0);
+                    const roundMatches = lastPlayedRound > 0
+                      ? allFx.filter((f) => f.round === lastPlayedRound && f.played)
+                      : [];
 
                     return (
                       <View style={{ gap: 12 }}>
@@ -829,7 +868,7 @@ export default function OnlineWorldsModal({
                         {roundMatches.length > 0 && (
                           <View style={{ gap: 6 }}>
                             <Text style={styles.sectionMiniTitle}>
-                              🌍 نتائج الجولة {Math.max(1, curRound - 1)} في السيرفر
+                              🌍 نتائج الجولة {lastPlayedRound} في السيرفر
                             </Text>
                             {roundMatches.slice(0, 10).map((fx) => (
                               <View key={fx.id} style={styles.fixtureCard}>
@@ -1037,6 +1076,7 @@ export default function OnlineWorldsModal({
                         worldDetails.auctions.map((auc) => {
                           const nextMin = Math.round((Number(auc.current_bid_m) + 5) * 10) / 10;
                           const nextJump = Math.round((Number(auc.current_bid_m) + 15) * 10) / 10;
+                          const minsLeft = Math.max(0, Math.ceil((new Date(auc.ends_at).getTime() - Date.now()) / 60000));
                           return (
                             <LinearGradient key={auc.id} colors={["#1C1838", "#0F172A"]} style={styles.auctionCard}>
                               <View style={styles.auctionTop}>
@@ -1049,7 +1089,7 @@ export default function OnlineWorldsModal({
                                     {auc.player_name}
                                   </Text>
                                   <Text style={styles.auctionMeta}>
-                                    {auc.position} · العمر {auc.age} · أعلى مزايد:{" "}
+                                    {auc.position} · العمر {auc.age} · ⏱️ متبقي {minsLeft} د · أعلى مزايد:{" "}
                                     {auc.highest_bidder_name || "لا يوجد بعد"}
                                   </Text>
                                 </View>

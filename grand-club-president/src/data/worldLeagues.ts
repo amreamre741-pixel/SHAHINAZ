@@ -89,13 +89,26 @@ function buildWorldClub(
     return seed / 4294967296;
   };
 
+  const usedNames = new Set(players.map((p) => p.name));
   let idx = 0;
   for (const slot of needSlots) {
     const haveCount = players.filter((p) => p.position === slot.pos).length;
     const targetCount = slot.pos === "GK" ? 2 : slot.pos === "DEF" ? 5 : slot.pos === "MID" ? 4 : 4;
     if (haveCount >= targetCount) continue;
-    const fn = firstNames[Math.floor(nextR() * firstNames.length)];
-    const ln = lastNames[Math.floor(nextR() * lastNames.length)];
+    const startFnIdx = Math.floor(nextR() * firstNames.length);
+    const startLnIdx = Math.floor(nextR() * lastNames.length);
+    let fullName = "";
+    for (let attempt = 0; attempt < Math.max(64, firstNames.length * lastNames.length); attempt++) {
+      const fn = firstNames[(startFnIdx + attempt) % firstNames.length];
+      const ln = lastNames[(startLnIdx + Math.floor(attempt / firstNames.length) + attempt * 3) % lastNames.length];
+      const cand = `${fn} ${ln}`;
+      if (!usedNames.has(cand)) {
+        fullName = cand;
+        break;
+      }
+    }
+    if (!fullName) fullName = `${firstNames[0]} ${lastNames[0]} ${players.length + 1}`;
+    usedNames.add(fullName);
     const age = 19 + Math.floor(nextR() * 12);
     const ovr = Math.max(63, Math.min(84, baseOvr - 3 + Math.floor(nextR() * 6)));
     const valM = Math.max(0.8, Math.round(Math.pow(Math.max(1, ovr - 60), 1.45) * 0.16 * 10) / 10);
@@ -103,7 +116,7 @@ function buildWorldClub(
     idx++;
     players.push({
       id: `${id}_r${idx}`,
-      name: `${fn} ${ln}`,
+      name: fullName,
       position: slot.pos,
       role: slot.role,
       age,
