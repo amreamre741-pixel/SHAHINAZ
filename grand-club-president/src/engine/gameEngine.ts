@@ -2596,18 +2596,18 @@ export function startNextSeason(prev: CareerState): CareerState {
         !pl.mythicTrait &&
         clubMythicSet.size < 3 &&
         (pl.position === "FWD" || pl.position === "MID") &&
-        pl.age <= 25 &&
-        pl.ovr >= 85
+        pl.age <= 26 &&
+        pl.ovr >= 84
       ) {
-        const explosive = prevGoals >= 30 || prevAssists >= 18;
-        const chance = explosive ? (isUser ? 0.065 : 0.025) : isUser ? 0.012 : 0.003;
+        const explosive = prevGoals >= 24 || prevAssists >= 15;
+        const chance = explosive ? (isUser ? 0.1 : 0.03) : isUser ? 0.015 : 0.004;
         if (Math.random() < chance) {
           const preferred: NonNullable<Player["mythicTrait"]>[] =
-            pl.position === "MID" && prevAssists >= prevGoals
-              ? ["goat_maestro", "goat_pulga"]
-              : prevGoals >= 25
+            pl.position === "MID"
+              ? ["goat_maestro"]
+              : prevGoals >= 25 && prevAssists < 14
               ? ["goat_cr7", "goat_pulga"]
-              : ["goat_pulga", "goat_cr7", "goat_maestro"];
+              : ["goat_pulga", "goat_cr7"];
           const chosen = preferred.find((t) => !clubMythicSet.has(t));
           if (chosen) {
             pl.mythicTrait = chosen;
@@ -3618,8 +3618,20 @@ export async function loadCareerFromStorage(): Promise<CareerState | null> {
       if (parsed.pendingDecision === undefined) parsed.pendingDecision = null;
       if (parsed.pendingPressConference === undefined) parsed.pendingPressConference = null;
       if (parsed.pendingJobOffer === undefined) parsed.pendingJobOffer = null;
-      // Auto-heal clubs that accidentally got 4+ mythic players in v12.5 -> keep at most 1 of each unique trait (Messi/CR7/De Bruyne)
+      // Auto-heal clubs: fix misaligned mythic positions (MID=Maestro only, FWD=Messi/CR7 only) & dedupe 4+ mythic saves
       for (const c of parsed.clubs) {
+        for (const p of c.players) {
+          if (!p.mythicTrait) continue;
+          if (p.position === "MID" && (p.mythicTrait === "goat_pulga" || p.mythicTrait === "goat_cr7")) {
+            const hasMaestro = c.players.some((o) => o.id !== p.id && o.mythicTrait === "goat_maestro");
+            p.mythicTrait = hasMaestro ? undefined : "goat_maestro";
+          } else if (p.position === "FWD" && p.mythicTrait === "goat_maestro") {
+            const hasPulga = c.players.some((o) => o.id !== p.id && o.mythicTrait === "goat_pulga");
+            p.mythicTrait = hasPulga ? undefined : "goat_pulga";
+          } else if (p.position === "DEF" || p.position === "GK") {
+            p.mythicTrait = undefined;
+          }
+        }
         const mythics = c.players.filter((p) => p.mythicTrait);
         if (mythics.length >= 4) {
           const seen = new Set<string>();

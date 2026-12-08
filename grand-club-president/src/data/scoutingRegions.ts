@@ -163,11 +163,11 @@ export function generateYouthProspect(
   const lvlBonus = Math.min(10, Math.max(1, youthFacilityLevel));
   const isWonderkid = Math.random() < 0.16 + lvlBonus * 0.032; // up to ~48% at Lv 10
 
-  // Truly Rare Generational Phenomenon (~0.9% to ~2.2% at Lv 10), max 1 of EACH trait per club!
+  // Truly Rare Generational Phenomenon (~0.9% to ~2.2% at Lv 10), strictly by position (FWD=Messi/CR7, MID=De Bruyne)!
   let mythicTrait: YouthProspect["mythicTrait"] = undefined;
   if ((position === "FWD" || position === "MID") && Math.random() < 0.008 + lvlBonus * 0.0014) {
     const candidates: NonNullable<YouthProspect["mythicTrait"]>[] =
-      position === "FWD" ? ["goat_pulga", "goat_cr7"] : ["goat_maestro", "goat_pulga"];
+      position === "FWD" ? ["goat_pulga", "goat_cr7"] : ["goat_maestro"];
     const available = existingMythicTraits
       ? candidates.filter((t) => !existingMythicTraits.has(t))
       : candidates;
