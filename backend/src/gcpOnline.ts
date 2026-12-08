@@ -280,10 +280,21 @@ function getStyleBonus(a: string, b: string): number {
   return 0;
 }
 
-async function ensureWorldLeagueSeeded(prisma: PrismaClient, worldId: string): Promise<void> {
-  const wRows: any[] = await prisma.$queryRawUnsafe(`SELECT * FROM gcp_worlds WHERE id = $1 LIMIT 1`, worldId);
-  if (wRows.length === 0) return;
-  const season = Number(wRows[0].current_season || 1);
+const seededWorldSeasons = new Set<string>();
+const nextAuctionExpiryByWorld = new Map<string, number>();
+
+async function ensureWorldLeagueSeeded(prisma: PrismaClient, worldId: string, knownSeason?: number): Promise<void> {
+  if (knownSeason !== undefined && seededWorldSeasons.has(`${worldId}_s${knownSeason}`)) {
+    return;
+  }
+  let season = knownSeason;
+  if (season === undefined) {
+    const wRows: any[] = await prisma.$queryRawUnsafe(`SELECT current_season FROM gcp_worlds WHERE id = $1 LIMIT 1`, worldId);
+    if (wRows.length === 0) return;
+    season = Number(wRows[0].current_season || 1);
+  }
+  const cacheKey = `${worldId}_s${season}`;
+  if (seededWorldSeasons.has(cacheKey)) return;
 
   const existingRows: any[] = await prisma.$queryRawUnsafe(
     `SELECT club_id FROM gcp_world_clubs WHERE world_id = $1`,
@@ -316,7 +327,10 @@ async function ensureWorldLeagueSeeded(prisma: PrismaClient, worldId: string): P
     worldId,
     season
   );
-  if ((fixCount[0]?.c || 0) > 0) return;
+  if ((fixCount[0]?.c || 0) > 0) {
+    seededWorldSeasons.add(cacheKey);
+    return;
+  }
 
   // Build 38-round balanced schedule including ALL clubs in world (Berger circle method)
   const allClubs: any[] = await prisma.$queryRawUnsafe(
@@ -365,6 +379,7 @@ async function ensureWorldLeagueSeeded(prisma: PrismaClient, worldId: string): P
        VALUES ${values.join(",")} ON CONFLICT (id) DO NOTHING`
     );
   }
+  seededWorldSeasons.add(cacheKey);
 }
 
 async function settleExpiredAuctions(prisma: PrismaClient, worldId: string): Promise<void> {
@@ -763,24 +778,56 @@ export function mountGcpOnlineRoutes(app: Express, rawPrisma: PrismaClient): voi
     }
   });
 
-  // 6. Get single World details (AI-filled 20-club table, fixtures, live countdown, auctions, feed)
+  // 6. Get single World details (AI-filled 20-club table, tailored fixtures, live countdown, auctions, feed)
   app.get("/api/gcp/worlds/:worldId", async (req: Request, res: Response) => {
     try {
       const worldId = String(req.params.worldId);
-      const exists: any[] = await prisma.$queryRawUnsafe(`SELECT id FROM gcp_worlds WHERE id = $1 LIMIT 1`, worldId);
-      if (exists.length === 0) return res.status(404).json({ error: "السيرفر غير موجود" });
-
-      // Ensure 20-club league + 38-round fixtures exist, and auto-simulate if countdown elapsed
-      await ensureWorldLeagueSeeded(prisma, worldId);
-      await maybeAutoTickWorld(prisma, worldId);
-
       const wRows: any[] = await prisma.$queryRawUnsafe(`SELECT * FROM gcp_worlds WHERE id = $1 LIMIT 1`, worldId);
-      const world = wRows[0];
+      if (wRows.length === 0) return res.status(404).json({ error: "السيرفر غير موجود" });
+      let world = wRows[0];
+      const curSeason = Number(world.current_season || 1);
 
-      // Settle expired auctions cleanly (deduct winner budget & boost OVR)
-      await settleExpiredAuctions(prisma, worldId);
+      if (!seededWorldSeasons.has(`${worldId}_s${curSeason}`)) {
+        await ensureWorldLeagueSeeded(prisma, worldId, curSeason);
+      }
 
-      const clubs: any[] = await prisma.$queryRawUnsafe(
+      if (world.status === "open") {
+        if (!world.next_round_at) {
+          const seasonDays = Math.max(1, Number(world.season_days || 3));
+          const roundIntervalMin = Math.max(15, Math.round((seasonDays * 24 * 60) / 38));
+          await prisma.$executeRawUnsafe(
+            `UPDATE gcp_worlds SET next_round_at = NOW() + ($1 * INTERVAL '1 minute') WHERE id = $2`,
+            roundIntervalMin,
+            worldId
+          );
+          const refreshed: any[] = await prisma.$queryRawUnsafe(`SELECT * FROM gcp_worlds WHERE id = $1 LIMIT 1`, worldId);
+          if (refreshed[0]) world = refreshed[0];
+        } else if (Date.now() >= new Date(world.next_round_at).getTime()) {
+          await simulateOneWorldRound(prisma, worldId);
+          const refreshed: any[] = await prisma.$queryRawUnsafe(`SELECT * FROM gcp_worlds WHERE id = $1 LIMIT 1`, worldId);
+          if (refreshed[0]) world = refreshed[0];
+        }
+      }
+
+      const nextExp = nextAuctionExpiryByWorld.get(worldId);
+      if (nextExp === undefined || Date.now() >= nextExp) {
+        await settleExpiredAuctions(prisma, worldId);
+      }
+
+      let authUserId: string | null = null;
+      const authHdr = req.headers.authorization || "";
+      if (authHdr.startsWith("Bearer ")) {
+        try {
+          const dec = jwt.verify(authHdr.slice(7).trim(), GCP_JWT_SECRET) as GcpAuthUser;
+          authUserId = dec.id || null;
+        } catch {}
+      }
+
+      const seasonNum = Number(world.current_season || 1);
+      const curRound = Number(world.current_round || 1);
+      const wantFull = req.query.full === "1";
+
+      const clubsPromise = prisma.$queryRawUnsafe<any[]>(
         `SELECT wc.*,
                 COALESCE(u.display_name, 'ذكاء اصطناعي 🤖') AS owner_name,
                 COALESCE(u.is_dev, FALSE) AS owner_is_dev
@@ -790,21 +837,70 @@ export function mountGcpOnlineRoutes(app: Express, rawPrisma: PrismaClient): voi
          ORDER BY wc.points DESC, (wc.gf - wc.ga) DESC, wc.ovr DESC`,
         worldId
       );
-      const fixtures: any[] = await prisma.$queryRawUnsafe(
-        `SELECT * FROM gcp_world_fixtures
-         WHERE world_id = $1 AND season = $2
-         ORDER BY round ASC, id ASC`,
-        worldId,
-        Number(world.current_season || 1)
-      );
-      const auctions: any[] = await prisma.$queryRawUnsafe(
+
+      const fixturesPromise = wantFull
+        ? prisma.$queryRawUnsafe<any[]>(
+            `SELECT id, world_id, season, round, home_club_id, home_club_name, away_club_id, away_club_name, home_goals, away_goals, played, summary
+             FROM gcp_world_fixtures
+             WHERE world_id = $1 AND season = $2::int
+             ORDER BY round ASC, id ASC`,
+            worldId,
+            seasonNum
+          )
+        : authUserId
+        ? prisma.$queryRawUnsafe<any[]>(
+            `WITH my_club AS (
+               SELECT club_id FROM gcp_world_clubs WHERE world_id = $1 AND user_id = $4 LIMIT 1
+             )
+             SELECT id, world_id, season, round, home_club_id, home_club_name, away_club_id, away_club_name, home_goals, away_goals, played, summary
+             FROM gcp_world_fixtures
+             WHERE world_id = $1 AND season = $2::int
+               AND (
+                 round IN (GREATEST(1, $3::int - 1), $3::int)
+                 OR home_club_id = (SELECT club_id FROM my_club)
+                 OR away_club_id = (SELECT club_id FROM my_club)
+               )
+             ORDER BY round ASC, id ASC`,
+            worldId,
+            seasonNum,
+            curRound,
+            authUserId
+          )
+        : prisma.$queryRawUnsafe<any[]>(
+            `SELECT id, world_id, season, round, home_club_id, home_club_name, away_club_id, away_club_name, home_goals, away_goals, played, summary
+             FROM gcp_world_fixtures
+             WHERE world_id = $1 AND season = $2::int
+               AND round BETWEEN GREATEST(1, $3::int - 1) AND LEAST(38, $3::int + 2)
+             ORDER BY round ASC, id ASC`,
+            worldId,
+            seasonNum,
+            curRound
+          );
+
+      const auctionsPromise = prisma.$queryRawUnsafe<any[]>(
         `SELECT * FROM gcp_auctions WHERE world_id = $1 AND status = 'active' ORDER BY ends_at ASC LIMIT 12`,
         worldId
       );
-      const feed: any[] = await prisma.$queryRawUnsafe(
+      const feedPromise = prisma.$queryRawUnsafe<any[]>(
         `SELECT * FROM gcp_world_feed WHERE world_id = $1 ORDER BY created_at DESC LIMIT 30`,
         worldId
       );
+
+      const [clubs, fixtures, auctions, feed] = await Promise.all([
+        clubsPromise,
+        fixturesPromise,
+        auctionsPromise,
+        feedPromise,
+      ]);
+
+      if (auctions.length > 0) {
+        nextAuctionExpiryByWorld.set(
+          worldId,
+          Math.min(...auctions.map((a) => new Date(a.ends_at).getTime()))
+        );
+      } else {
+        nextAuctionExpiryByWorld.set(worldId, Date.now() + 5 * 60_000);
+      }
 
       return res.json({ ok: true, world, clubs, fixtures, auctions, feed });
     } catch (e: any) {
@@ -1024,6 +1120,7 @@ export function mountGcpOnlineRoutes(app: Express, rawPrisma: PrismaClient): voi
         `🔨 مزايدة نارية! ${u.displayName} (${myClub.club_name_ar}) رفع عرض ${auc.player_name} إلى €${bidM}M!`
       );
 
+      nextAuctionExpiryByWorld.delete(worldId);
       return res.json({ ok: true, message: `تم تسجيل مزايدتك بنجاح: €${bidM}M 🔨` });
     } catch (e: any) {
       return res.status(500).json({ error: e?.message || "تعذرت المزايدة" });
@@ -1142,6 +1239,7 @@ export function mountGcpOnlineRoutes(app: Express, rawPrisma: PrismaClient): voi
         worldId,
         `🚨 مزاد أسطوري مفاجئ! نزل ${playerName} (${ovr} OVR 👑) بسعر افتتاحي €${startBidM}M لمدة ${durationMin} دقيقة!`
       );
+      nextAuctionExpiryByWorld.delete(worldId);
       return res.json({ ok: true, message: `تم إطلاق مزاد ${playerName} بنجاح! 🔨👑` });
     } catch (e: any) {
       return res.status(500).json({ error: e?.message || "تعذر إطلاق المزاد" });
@@ -1333,7 +1431,11 @@ export function mountGcpOnlineRoutes(app: Express, rawPrisma: PrismaClient): voi
         worldId
       );
       await prisma.$executeRawUnsafe(`DELETE FROM gcp_world_fixtures WHERE world_id = $1`, worldId);
-      await ensureWorldLeagueSeeded(prisma, worldId);
+      for (const k of Array.from(seededWorldSeasons)) {
+        if (k.startsWith(`${worldId}_s`)) seededWorldSeasons.delete(k);
+      }
+      nextAuctionExpiryByWorld.delete(worldId);
+      await ensureWorldLeagueSeeded(prisma, worldId, 1);
       await prisma.$executeRawUnsafe(
         `INSERT INTO gcp_world_feed (id, world_id, author_name, message, kind) VALUES ($1, $2, 'المطور 👑', '🔄 قام المطور بتصفير الموسم والعودة إلى الجولة 1!', 'admin')`,
         `rst_${Date.now()}`,
@@ -1354,6 +1456,10 @@ export function mountGcpOnlineRoutes(app: Express, rawPrisma: PrismaClient): voi
         return res.status(400).json({ error: "لا يمكن حذف آخر سيرفر متبقٍ!" });
       }
       await prisma.$executeRawUnsafe(`DELETE FROM gcp_worlds WHERE id = $1`, worldId);
+      for (const k of Array.from(seededWorldSeasons)) {
+        if (k.startsWith(`${worldId}_s`)) seededWorldSeasons.delete(k);
+      }
+      nextAuctionExpiryByWorld.delete(worldId);
       return res.json({ ok: true, message: "تم حذف السيرفر بنجاح 🗑️" });
     } catch (e: any) {
       return res.status(500).json({ error: e?.message || "تعذر حذف السيرفر" });

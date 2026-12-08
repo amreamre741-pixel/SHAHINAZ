@@ -218,13 +218,20 @@ export async function downloadCloudSave(
   };
 }
 
+export function warmUpOnlineServer(): void {
+  fetch("https://shahinaz.onrender.com/api/health").catch(() => {});
+}
+
 export async function listWorlds(): Promise<OnlineWorldSummary[]> {
   const data = await apiFetch<{ ok: boolean; worlds: OnlineWorldSummary[] }>("/worlds");
   return data.worlds || [];
 }
 
-export async function getWorldDetails(worldId: string): Promise<WorldDetailsResponse> {
-  const data = await apiFetch<{ ok: boolean } & WorldDetailsResponse>(`/worlds/${encodeURIComponent(worldId)}`);
+export async function getWorldDetails(worldId: string, token?: string): Promise<WorldDetailsResponse> {
+  const data = await apiFetch<{ ok: boolean } & WorldDetailsResponse>(
+    `/worlds/${encodeURIComponent(worldId)}`,
+    token ? { token } : {}
+  );
   return {
     world: data.world,
     clubs: data.clubs || [],

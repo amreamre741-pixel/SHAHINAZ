@@ -160,7 +160,7 @@ export default function DevCommandCenterModal({
       const targetId = wList.some((w) => w.id === selectedWorldId) ? selectedWorldId : wList[0]?.id;
       if (targetId) {
         setSelectedWorldId(targetId);
-        const det = await getWorldDetails(targetId);
+        const det = await getWorldDetails(targetId, auth.token);
         setWorldDetails(det);
       }
     } catch (e: any) {
@@ -458,7 +458,7 @@ export default function DevCommandCenterModal({
             <Text style={styles.closeBtnTxt}>✕ إغلاق</Text>
           </TouchableOpacity>
           <View style={{ alignItems: "flex-end" }}>
-            <Text style={styles.headerTitle}>👑 مركز قيادة المطور · GOD MODE v17.1</Text>
+            <Text style={styles.headerTitle}>👑 مركز قيادة المطور · GOD MODE v17.2</Text>
             <Text style={styles.headerSub}>صلاحيات كاملة حصرية لـ {auth.user.email}</Text>
           </View>
         </View>
@@ -854,7 +854,7 @@ export default function DevCommandCenterModal({
                       onPress={async () => {
                         setSelectedWorldId(w.id);
                         try {
-                          setWorldDetails(await getWorldDetails(w.id));
+                          setWorldDetails(await getWorldDetails(w.id, auth.token));
                         } catch {}
                       }}
                       style={[styles.chip, selectedWorldId === w.id && styles.chipActive]}

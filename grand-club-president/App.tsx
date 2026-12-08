@@ -55,7 +55,7 @@ import {
 import type { LiveMatchResultPayload } from "./src/components/LiveMatchModal";
 import OnlineWorldsModal from "./src/components/OnlineWorldsModal";
 import DevCommandCenterModal from "./src/components/DevCommandCenterModal";
-import { getStoredAuth, type StoredAuth } from "./src/services/onlineApi";
+import { getStoredAuth, warmUpOnlineServer, type StoredAuth } from "./src/services/onlineApi";
 import { getLocale, loadSavedLocale, setLocale, t } from "./src/i18n";
 import {
   isRealPhotosEnabled,
@@ -94,6 +94,7 @@ function AppContent() {
   const [realPhotosOn, setRealPhotosOn] = useState<boolean>(isRealPhotosEnabled());
 
   useEffect(() => {
+    warmUpOnlineServer();
     loadSavedLocale().then((loc) => setLocaleState(loc));
     loadPhotoPreferences().then((enabled) => setRealPhotosOn(enabled));
     getStoredAuth().then((auth) => {

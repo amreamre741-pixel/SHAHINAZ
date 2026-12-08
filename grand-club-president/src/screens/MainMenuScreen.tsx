@@ -56,7 +56,7 @@ export default function MainMenuScreen({
           {/* Executive Emblem Hero */}
           <View style={styles.heroWrap}>
             <View style={styles.badge}>
-              <Text style={styles.badgeText}>✨ v17.1 · Online Live League · 202 نادٍ</Text>
+              <Text style={styles.badgeText}>✨ v17.2 · Online Live League · 202 نادٍ</Text>
             </View>
 
           <View style={styles.crestShowcase}>
@@ -158,7 +158,7 @@ export default function MainMenuScreen({
           <TouchableOpacity activeOpacity={0.9} onPress={onOpenDevCenter}>
             <LinearGradient colors={["#92400E", "#D97706", "#F5C451"]} style={styles.primaryBtn}>
               <Text style={[styles.primaryBtnText, { color: "#090704" }]}>
-                👑 مركز قيادة المطور · GOD MODE v17.1
+                👑 مركز قيادة المطور · GOD MODE v17.2
               </Text>
             </LinearGradient>
           </TouchableOpacity>

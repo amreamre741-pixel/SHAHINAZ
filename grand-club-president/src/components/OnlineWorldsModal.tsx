@@ -66,6 +66,63 @@ const MYTHIC_TRAITS: { id: MythicTraitId; label: string; emoji: string }[] = [
   { id: "goat_buffon", label: "العنكبوت (بوفون)", emoji: "🧤" },
 ];
 
+const WorldCountdownText = React.memo(function WorldCountdownText({
+  visible,
+  nextRoundAt,
+  status,
+  onElapsed,
+  style,
+}: {
+  visible: boolean;
+  nextRoundAt?: string;
+  status?: string;
+  onElapsed?: () => void;
+  style?: any;
+}) {
+  const [txt, setTxt] = useState("--:--:--");
+  const autoKeyRef = useRef<string | null>(null);
+  const onElapsedRef = useRef(onElapsed);
+  onElapsedRef.current = onElapsed;
+
+  useEffect(() => {
+    if (!visible) return;
+    if (status === "finished") {
+      setTxt("🏆 انتهت البطولة");
+      return;
+    }
+    if (!nextRoundAt) {
+      setTxt("--:--:--");
+      return;
+    }
+    let refreshTimer: ReturnType<typeof setTimeout> | null = null;
+    const update = () => {
+      const diffMs = Math.max(0, new Date(nextRoundAt).getTime() - Date.now());
+      if (diffMs === 0) {
+        setTxt("جاري انطلاق الجولة...");
+        if (onElapsedRef.current && autoKeyRef.current !== nextRoundAt) {
+          autoKeyRef.current = nextRoundAt;
+          refreshTimer = setTimeout(() => onElapsedRef.current?.(), 2000);
+        }
+        return;
+      }
+      const totalSec = Math.floor(diffMs / 1000);
+      const h = Math.floor(totalSec / 3600);
+      const m = Math.floor((totalSec % 3600) / 60);
+      const s = totalSec % 60;
+      const pad = (n: number) => String(n).padStart(2, "0");
+      setTxt(`${pad(h)}:${pad(m)}:${pad(s)}`);
+    };
+    update();
+    const iv = setInterval(update, 1000);
+    return () => {
+      clearInterval(iv);
+      if (refreshTimer) clearTimeout(refreshTimer);
+    };
+  }, [visible, nextRoundAt, status]);
+
+  return <Text style={style}>{txt}</Text>;
+});
+
 export default function OnlineWorldsModal({
   visible,
   career,
@@ -80,6 +137,7 @@ export default function OnlineWorldsModal({
   const [password, setPassword] = useState("");
   const [displayName, setDisplayName] = useState("");
   const [busy, setBusy] = useState(false);
+  const [slowWake, setSlowWake] = useState(false);
 
   const [tab, setTab] = useState<ModalTab>("worlds");
   const [worlds, setWorlds] = useState<OnlineWorldSummary[]>([]);
@@ -88,8 +146,6 @@ export default function OnlineWorldsModal({
   const [worldSubTab, setWorldSubTab] = useState<WorldSubTab>("matches");
   const [claimLeagueId, setClaimLeagueId] = useState<LeagueId>("la_liga");
   const [chatText, setChatText] = useState("");
-  const [countdownTxt, setCountdownTxt] = useState("--:--:--");
-  const autoTickKeyRef = useRef<string | null>(null);
 
   // Dev panel states
   const [adminStats, setAdminStats] = useState<AdminStatsResponse | null>(null);
@@ -104,10 +160,23 @@ export default function OnlineWorldsModal({
     [career]
   );
 
-  const leagueClubs = useMemo(() => createClubsForLeague(claimLeagueId), [claimLeagueId]);
+  const leagueClubs = useMemo(
+    () => (visible && activeWorldId && worldSubTab === "claim" ? createClubsForLeague(claimLeagueId) : []),
+    [visible, activeWorldId, worldSubTab, claimLeagueId]
+  );
+
+  useEffect(() => {
+    if (!busy) {
+      setSlowWake(false);
+      return;
+    }
+    const timer = setTimeout(() => setSlowWake(true), 2500);
+    return () => clearTimeout(timer);
+  }, [busy]);
 
   useEffect(() => {
     if (!visible) return;
+    loadWorldsList();
     (async () => {
       const stored = await getStoredAuth();
       if (stored) {
@@ -129,7 +198,6 @@ export default function OnlineWorldsModal({
             }
           });
       }
-      loadWorldsList();
     })();
   }, [visible]);
 
@@ -148,7 +216,7 @@ export default function OnlineWorldsModal({
   const openWorld = async (worldId: string) => {
     try {
       setBusy(true);
-      const details = await getWorldDetails(worldId);
+      const details = await getWorldDetails(worldId, auth?.token);
       setActiveWorldId(worldId);
       setWorldDetails(details);
       setWorldSubTab("matches");
@@ -162,7 +230,7 @@ export default function OnlineWorldsModal({
   const refreshActiveWorld = async () => {
     if (!activeWorldId) return;
     try {
-      const details = await getWorldDetails(activeWorldId);
+      const details = await getWorldDetails(activeWorldId, auth?.token);
       setWorldDetails(details);
     } catch {}
   };
@@ -462,45 +530,29 @@ export default function OnlineWorldsModal({
     return map;
   }, [worldDetails]);
 
-  useEffect(() => {
-    if (!visible || !worldDetails?.world) return;
-    if (worldDetails.world.status === "finished") {
-      setCountdownTxt("🏆 انتهت البطولة");
-      return;
-    }
-    if (!worldDetails.world.next_round_at) {
-      setCountdownTxt("--:--:--");
-      return;
-    }
-    let refreshTimer: ReturnType<typeof setTimeout> | null = null;
-    const roundKey = worldDetails.world.next_round_at;
-    const updateTimer = () => {
-      const target = new Date(roundKey).getTime();
-      const diffMs = Math.max(0, target - Date.now());
-      if (diffMs === 0) {
-        setCountdownTxt("جاري انطلاق الجولة...");
-        if (autoTickKeyRef.current !== roundKey) {
-          autoTickKeyRef.current = roundKey;
-          refreshTimer = setTimeout(() => {
-            refreshActiveWorld();
-          }, 2000);
-        }
-        return;
-      }
-      const totalSec = Math.floor(diffMs / 1000);
-      const h = Math.floor(totalSec / 3600);
-      const m = Math.floor((totalSec % 3600) / 60);
-      const s = totalSec % 60;
-      const pad = (n: number) => String(n).padStart(2, "0");
-      setCountdownTxt(`${pad(h)}:${pad(m)}:${pad(s)}`);
-    };
-    updateTimer();
-    const iv = setInterval(updateTimer, 1000);
-    return () => {
-      clearInterval(iv);
-      if (refreshTimer) clearTimeout(refreshTimer);
-    };
-  }, [visible, worldDetails?.world?.next_round_at, worldDetails?.world?.status]);
+  const matchSummary = useMemo(() => {
+    const allFx = worldDetails?.fixtures || [];
+    const myClubId = myClaimedClub?.club_id;
+    const myNextMatch = myClubId
+      ? allFx.find((f) => !f.played && (f.home_club_id === myClubId || f.away_club_id === myClubId)) || null
+      : null;
+    const myUpcoming = myClubId
+      ? allFx
+          .filter((f) => !f.played && (f.home_club_id === myClubId || f.away_club_id === myClubId))
+          .slice(0, 6)
+      : [];
+    const myPlayed = myClubId
+      ? allFx
+          .filter((f) => f.played && (f.home_club_id === myClubId || f.away_club_id === myClubId))
+          .reverse()
+          .slice(0, 8)
+      : [];
+    const lastPlayedRound = allFx.reduce((mx, f) => (f.played && f.round > mx ? f.round : mx), 0);
+    const roundMatches = lastPlayedRound > 0
+      ? allFx.filter((f) => f.round === lastPlayedRound && f.played)
+      : [];
+    return { myNextMatch, myUpcoming, myPlayed, lastPlayedRound, roundMatches };
+  }, [worldDetails?.fixtures, myClaimedClub?.club_id]);
 
   const handleSaveOnlineTactics = async (formation: string, playStyle: string) => {
     if (!auth || !activeWorldId) return;
@@ -539,7 +591,7 @@ export default function OnlineWorldsModal({
             <Text style={styles.closeBtnTxt}>✕ إغلاق</Text>
           </TouchableOpacity>
           <View style={{ alignItems: "flex-end" }}>
-            <Text style={styles.headerTitle}>🌐 العوالم الأونلاين · v17.1</Text>
+            <Text style={styles.headerTitle}>🌐 العوالم الأونلاين · v17.2</Text>
             {auth && (
               <Text style={styles.headerSub}>
                 {auth.user.isDev ? "👑 المطور الرسمي · " : "👤 "}
@@ -552,7 +604,11 @@ export default function OnlineWorldsModal({
         {busy && (
           <View style={styles.busyBar}>
             <ActivityIndicator size="small" color="#F5C451" />
-            <Text style={styles.busyTxt}>جاري الاتصال بالسيرفر...</Text>
+            <Text style={styles.busyTxt}>
+              {slowWake
+                ? "⏳ جاري إيقاظ السيرفر (أول دخول بعد الخمول)... لحظات فقط"
+                : "جاري الاتصال بالسيرفر..."}
+            </Text>
           </View>
         )}
 
@@ -722,7 +778,13 @@ export default function OnlineWorldsModal({
                   </TouchableOpacity>
                   <Text style={styles.countdownTxt}>
                     ⏱️ الجولة القادمة ({worldDetails.world.current_round}/38) بعد:{" "}
-                    <Text style={{ color: "#FDE68A", fontWeight: "900" }}>{countdownTxt}</Text>
+                    <WorldCountdownText
+                      visible={visible}
+                      nextRoundAt={worldDetails.world.next_round_at}
+                      status={worldDetails.world.status}
+                      onElapsed={refreshActiveWorld}
+                      style={{ color: "#FDE68A", fontWeight: "900" }}
+                    />
                   </Text>
                 </View>
 
@@ -754,26 +816,7 @@ export default function OnlineWorldsModal({
                 <ScrollView contentContainerStyle={styles.scroll}>
                   {/* ==================== SUB-TAB: MATCHES & SCHEDULE ==================== */}
                   {worldSubTab === "matches" && (() => {
-                    const allFx = worldDetails.fixtures || [];
-                    const myClubId = myClaimedClub?.club_id;
-                    const myNextMatch = myClubId
-                      ? allFx.find((f) => !f.played && (f.home_club_id === myClubId || f.away_club_id === myClubId))
-                      : null;
-                    const myUpcoming = myClubId
-                      ? allFx
-                          .filter((f) => !f.played && (f.home_club_id === myClubId || f.away_club_id === myClubId))
-                          .slice(0, 6)
-                      : [];
-                    const myPlayed = myClubId
-                      ? allFx
-                          .filter((f) => f.played && (f.home_club_id === myClubId || f.away_club_id === myClubId))
-                          .reverse()
-                          .slice(0, 8)
-                      : [];
-                    const lastPlayedRound = allFx.reduce((mx, f) => (f.played && f.round > mx ? f.round : mx), 0);
-                    const roundMatches = lastPlayedRound > 0
-                      ? allFx.filter((f) => f.round === lastPlayedRound && f.played)
-                      : [];
+                    const { myNextMatch, myUpcoming, myPlayed, lastPlayedRound, roundMatches } = matchSummary;
 
                     return (
                       <View style={{ gap: 12 }}>
@@ -791,7 +834,13 @@ export default function OnlineWorldsModal({
                               <Text style={styles.matchTeamName}>{myNextMatch.home_club_name}</Text>
                             </View>
                             <Text style={styles.nextMatchTimer}>
-                              ⏱️ تنطلق تلقائياً بعد: {countdownTxt}
+                              ⏱️ تنطلق تلقائياً بعد:{" "}
+                              <WorldCountdownText
+                                visible={visible}
+                                nextRoundAt={worldDetails.world.next_round_at}
+                                status={worldDetails.world.status}
+                                style={{ color: "#FDE68A", fontWeight: "900" }}
+                              />
                             </Text>
                             <View style={{ flexDirection: "row", gap: 8, justifyContent: "center", marginTop: 4 }}>
                               <TouchableOpacity
