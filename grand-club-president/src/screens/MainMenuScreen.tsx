@@ -18,6 +18,8 @@ interface MainMenuScreenProps {
   onContinue: () => void;
   onNewCareer: () => void;
   onOpenSettings: () => void;
+  onOpenOnline: () => void;
+  isDevLoggedIn?: boolean;
 }
 
 export default function MainMenuScreen({
@@ -25,6 +27,8 @@ export default function MainMenuScreen({
   onContinue,
   onNewCareer,
   onOpenSettings,
+  onOpenOnline,
+  isDevLoggedIn,
 }: MainMenuScreenProps) {
   const savedClub = savedCareer
     ? savedCareer.clubs.find((c) => c.id === savedCareer.userClubId)
@@ -50,7 +54,7 @@ export default function MainMenuScreen({
           {/* Executive Emblem Hero */}
           <View style={styles.heroWrap}>
             <View style={styles.badge}>
-              <Text style={styles.badgeText}>✨ v9.5 · Next-Gen · {t.versionTag}</Text>
+              <Text style={styles.badgeText}>✨ v15.0 · Online Worlds · 11 دواري · 202 نادٍ</Text>
             </View>
 
           <View style={styles.crestShowcase}>
@@ -137,6 +141,19 @@ export default function MainMenuScreen({
         <TouchableOpacity activeOpacity={0.9} onPress={onNewCareer}>
           <LinearGradient colors={["#FDE047", "#F5C451", "#D97706"]} style={styles.primaryBtn}>
             <Text style={styles.primaryBtnText}>👑 {t.mainMenu.newCareer}</Text>
+          </LinearGradient>
+        </TouchableOpacity>
+
+        <TouchableOpacity activeOpacity={0.9} onPress={onOpenOnline}>
+          <LinearGradient
+            colors={isDevLoggedIn ? ["#78350F", "#B45309", "#D97706"] : ["#0C4A6E", "#0369A1", "#0284C7"]}
+            style={styles.primaryBtn}
+          >
+            <Text style={[styles.primaryBtnText, { color: "#FFFFFF" }]}>
+              {isDevLoggedIn
+                ? "👑🛠️ العوالم الأونلاين + لوحة المطور (DEV)"
+                : "🌐 العوالم الأونلاين · 100 لاعب (Gmail)"}
+            </Text>
           </LinearGradient>
         </TouchableOpacity>
 

@@ -53,6 +53,8 @@ import {
   upgradeFacility,
 } from "./src/engine/gameEngine";
 import type { LiveMatchResultPayload } from "./src/components/LiveMatchModal";
+import OnlineWorldsModal from "./src/components/OnlineWorldsModal";
+import { getStoredAuth, type StoredAuth } from "./src/services/onlineApi";
 import { getLocale, loadSavedLocale, setLocale, t } from "./src/i18n";
 import {
   isRealPhotosEnabled,
@@ -84,12 +86,17 @@ function AppContent() {
   const [activeTab, setActiveTab] = useState<MainTab>("dashboard");
   const [transferSubTab, setTransferSubTab] = useState<"global" | "players" | "free" | "coaches">("global");
   const [settingsOpen, setSettingsOpen] = useState(false);
+  const [onlineOpen, setOnlineOpen] = useState(false);
+  const [onlineAuth, setOnlineAuth] = useState<StoredAuth | null>(null);
   const [locale, setLocaleState] = useState<SupportedLocale>(getLocale());
   const [realPhotosOn, setRealPhotosOn] = useState<boolean>(isRealPhotosEnabled());
 
   useEffect(() => {
     loadSavedLocale().then((loc) => setLocaleState(loc));
     loadPhotoPreferences().then((enabled) => setRealPhotosOn(enabled));
+    getStoredAuth().then((auth) => {
+      if (auth) setOnlineAuth(auth);
+    });
     loadCareerFromStorage().then((saved) => {
       if (saved) setCareer(saved);
     });
@@ -342,6 +349,8 @@ function AppContent() {
           onContinue={() => setRoute("game")}
           onNewCareer={() => setRoute("selectClub")}
           onOpenSettings={() => setSettingsOpen(true)}
+          onOpenOnline={() => setOnlineOpen(true)}
+          isDevLoggedIn={!!onlineAuth?.user?.isDev}
         />
       )}
 
@@ -362,6 +371,8 @@ function AppContent() {
                 onAdvance={handleAdvance}
                 onStartNextSeason={handleNextSeason}
                 onBackToMenu={() => setRoute("menu")}
+                onOpenOnline={() => setOnlineOpen(true)}
+                isDevLoggedIn={!!onlineAuth?.user?.isDev}
                 onRespondOffer={handleRespondOffer}
                 onResolveDecision={handleResolveDecision}
                 onCommitLiveMatch={handleCommitLiveMatch}
@@ -530,6 +541,20 @@ function AppContent() {
           </View>
         </View>
       </Modal>
+
+      <OnlineWorldsModal
+        visible={onlineOpen}
+        career={career}
+        onUpdateCareer={(next) => {
+          commitCareer(next);
+          if (route !== "game") {
+            setActiveTab("dashboard");
+            setRoute("game");
+          }
+        }}
+        onAuthChange={(nextAuth) => setOnlineAuth(nextAuth)}
+        onClose={() => setOnlineOpen(false)}
+      />
     </View>
   );
 }

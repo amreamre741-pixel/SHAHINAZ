@@ -26,6 +26,8 @@ interface DashboardScreenProps {
   onAdvance: (days: number) => void;
   onStartNextSeason: () => void;
   onBackToMenu: () => void;
+  onOpenOnline: () => void;
+  isDevLoggedIn?: boolean;
   onRespondOffer: (offerId: string, action: "accept" | "counter" | "reject") => void;
   onResolveDecision: (optionId: string) => void;
   onCommitLiveMatch: (result: LiveMatchResultPayload) => void;
@@ -40,6 +42,8 @@ export default function DashboardScreen({
   onAdvance,
   onStartNextSeason,
   onBackToMenu,
+  onOpenOnline,
+  isDevLoggedIn,
   onRespondOffer,
   onResolveDecision,
   onCommitLiveMatch,
@@ -88,9 +92,25 @@ export default function DashboardScreen({
       >
         <View style={{ position: "absolute", top: 0, left: 0, right: 0, height: 4, backgroundColor: clubAccent }} />
         <View style={styles.topRow}>
-          <TouchableOpacity onPress={onBackToMenu} style={styles.menuBtn}>
-            <Text style={styles.menuBtnText}>القائمة</Text>
-          </TouchableOpacity>
+          <View style={{ flexDirection: "row", gap: 6, alignItems: "center" }}>
+            <TouchableOpacity onPress={onBackToMenu} style={styles.menuBtn}>
+              <Text style={styles.menuBtnText}>القائمة</Text>
+            </TouchableOpacity>
+            <TouchableOpacity
+              onPress={onOpenOnline}
+              style={[
+                styles.menuBtn,
+                {
+                  borderColor: isDevLoggedIn ? "#F5C451" : "#38BDF8",
+                  backgroundColor: isDevLoggedIn ? "rgba(245,196,81,0.18)" : "rgba(56,189,248,0.16)",
+                },
+              ]}
+            >
+              <Text style={[styles.menuBtnText, { color: isDevLoggedIn ? "#FDE68A" : "#7DD3FC" }]}>
+                {isDevLoggedIn ? "🛠️ DEV · 🌐" : "🌐 أونلاين"}
+              </Text>
+            </TouchableOpacity>
+          </View>
           <View style={styles.datePill}>
             <Text style={styles.dateText}>
               📅 {formatSeasonDate(career.season, career.dayOfSeason)} · {career.season}/{career.season + 1}

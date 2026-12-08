@@ -1,0 +1,292 @@
+import AsyncStorage from "@react-native-async-storage/async-storage";
+import type { CareerState } from "../types/game";
+
+export const GCP_API_BASE = "https://shahinaz.onrender.com/api/gcp";
+const AUTH_STORAGE_KEY = "GCP_ONLINE_AUTH_V1";
+
+export interface GcpOnlineUser {
+  id: string;
+  email: string;
+  displayName: string;
+  isDev: boolean;
+}
+
+export interface StoredAuth {
+  token: string;
+  user: GcpOnlineUser;
+}
+
+export interface OnlineWorldSummary {
+  id: string;
+  name: string;
+  max_players: number;
+  max_seasons: number;
+  season_days: number;
+  current_season: number;
+  current_round: number;
+  status: string;
+  player_count: number;
+}
+
+export interface OnlineWorldClub {
+  id: string;
+  world_id: string;
+  user_id: string;
+  club_id: string;
+  club_name_ar: string;
+  league_id: string;
+  budget_m: number;
+  ovr: number;
+  points: number;
+  played: number;
+  won: number;
+  drawn: number;
+  lost: number;
+  gf: number;
+  ga: number;
+  trophies: number;
+  owner_name: string;
+  owner_is_dev: boolean;
+}
+
+export interface OnlineAuction {
+  id: string;
+  world_id: string;
+  player_name: string;
+  position: string;
+  ovr: number;
+  age: number;
+  mythic_trait?: string | null;
+  current_bid_m: number;
+  highest_bidder_id?: string | null;
+  highest_bidder_name?: string | null;
+  ends_at: string;
+  status: string;
+}
+
+export interface OnlineFeedEntry {
+  id: string;
+  world_id: string;
+  author_name: string;
+  message: string;
+  kind: string;
+  created_at: string;
+}
+
+export interface WorldDetailsResponse {
+  world: OnlineWorldSummary;
+  clubs: OnlineWorldClub[];
+  auctions: OnlineAuction[];
+  feed: OnlineFeedEntry[];
+}
+
+export interface AdminStatsResponse {
+  users: number;
+  worlds: number;
+  claimedClubs: number;
+  recentUsers: { email: string; display_name: string; last_seen_at: string }[];
+}
+
+async function apiFetch<T = any>(
+  path: string,
+  options: { method?: string; body?: any; token?: string } = {}
+): Promise<T> {
+  const headers: Record<string, string> = { "Content-Type": "application/json" };
+  if (options.token) headers.Authorization = `Bearer ${options.token}`;
+  const res = await fetch(`${GCP_API_BASE}${path}`, {
+    method: options.method || "GET",
+    headers,
+    body: options.body !== undefined ? JSON.stringify(options.body) : undefined,
+  });
+  let data: any = null;
+  try {
+    data = await res.json();
+  } catch {
+    throw new Error("تعذر الاتصال بالسيرفر، حاول مجدداً");
+  }
+  if (!res.ok) {
+    throw new Error(data?.error || `خطأ في السيرفر (${res.status})`);
+  }
+  return data as T;
+}
+
+export async function getStoredAuth(): Promise<StoredAuth | null> {
+  try {
+    const raw = await AsyncStorage.getItem(AUTH_STORAGE_KEY);
+    if (!raw) return null;
+    const parsed = JSON.parse(raw) as StoredAuth;
+    if (!parsed?.token || !parsed?.user?.email) return null;
+    return parsed;
+  } catch {
+    return null;
+  }
+}
+
+export async function saveStoredAuth(auth: StoredAuth): Promise<void> {
+  await AsyncStorage.setItem(AUTH_STORAGE_KEY, JSON.stringify(auth));
+}
+
+export async function logoutGcp(): Promise<void> {
+  await AsyncStorage.removeItem(AUTH_STORAGE_KEY);
+}
+
+export async function registerGcp(
+  email: string,
+  password: string,
+  displayName: string
+): Promise<StoredAuth> {
+  const data = await apiFetch<{ ok: boolean; token: string; user: GcpOnlineUser }>("/auth/register", {
+    method: "POST",
+    body: { email, password, displayName },
+  });
+  const auth: StoredAuth = { token: data.token, user: data.user };
+  await saveStoredAuth(auth);
+  return auth;
+}
+
+export async function loginGcp(email: string, password: string): Promise<StoredAuth> {
+  const data = await apiFetch<{ ok: boolean; token: string; user: GcpOnlineUser }>("/auth/login", {
+    method: "POST",
+    body: { email, password },
+  });
+  const auth: StoredAuth = { token: data.token, user: data.user };
+  await saveStoredAuth(auth);
+  return auth;
+}
+
+export async function refreshMe(token: string): Promise<GcpOnlineUser> {
+  const data = await apiFetch<{ ok: boolean; user: GcpOnlineUser }>("/auth/me", { token });
+  return data.user;
+}
+
+export async function uploadCloudSave(token: string, career: CareerState): Promise<string> {
+  const uClub = career.clubs.find((c) => c.id === career.userClubId);
+  const totalTrophies =
+    (career.trophiesLeague || 0) +
+    (career.trophiesCup || 0) +
+    (career.trophiesUcl || 0) +
+    (career.trophiesUel || 0) +
+    (career.trophiesSuperCup || 0) +
+    (career.trophiesEuroSuper || 0) +
+    (career.trophiesCwc || 0);
+  const data = await apiFetch<{ ok: boolean; message: string }>("/cloud-save", {
+    method: "POST",
+    token,
+    body: {
+      saveJson: JSON.stringify(career),
+      clubName: uClub?.nameAr || "",
+      season: career.season,
+      trophies: totalTrophies,
+    },
+  });
+  return data.message;
+}
+
+export async function downloadCloudSave(
+  token: string
+): Promise<{ career: CareerState; clubName: string; season: number; trophies: number; updatedAt: string } | null> {
+  const data = await apiFetch<{ ok: boolean; save: any }>("/cloud-save", { token });
+  if (!data.save?.save_json) return null;
+  const parsed = JSON.parse(data.save.save_json) as CareerState;
+  return {
+    career: parsed,
+    clubName: data.save.club_name || "",
+    season: Number(data.save.season || 2026),
+    trophies: Number(data.save.trophies || 0),
+    updatedAt: data.save.updated_at || "",
+  };
+}
+
+export async function listWorlds(): Promise<OnlineWorldSummary[]> {
+  const data = await apiFetch<{ ok: boolean; worlds: OnlineWorldSummary[] }>("/worlds");
+  return data.worlds || [];
+}
+
+export async function getWorldDetails(worldId: string): Promise<WorldDetailsResponse> {
+  const data = await apiFetch<{ ok: boolean } & WorldDetailsResponse>(`/worlds/${encodeURIComponent(worldId)}`);
+  return {
+    world: data.world,
+    clubs: data.clubs || [],
+    auctions: data.auctions || [],
+    feed: data.feed || [],
+  };
+}
+
+export async function claimClubInWorld(
+  token: string,
+  worldId: string,
+  payload: { clubId: string; clubNameAr: string; leagueId: string; budgetM: number; ovr: number }
+): Promise<string> {
+  const data = await apiFetch<{ ok: boolean; message: string }>(
+    `/worlds/${encodeURIComponent(worldId)}/claim`,
+    { method: "POST", token, body: payload }
+  );
+  return data.message;
+}
+
+export async function placeAuctionBid(
+  token: string,
+  worldId: string,
+  auctionId: string,
+  bidM: number
+): Promise<string> {
+  const data = await apiFetch<{ ok: boolean; message: string }>(
+    `/worlds/${encodeURIComponent(worldId)}/bid`,
+    { method: "POST", token, body: { auctionId, bidM } }
+  );
+  return data.message;
+}
+
+export async function sendWorldChat(token: string, worldId: string, message: string): Promise<void> {
+  await apiFetch(`/worlds/${encodeURIComponent(worldId)}/chat`, {
+    method: "POST",
+    token,
+    body: { message },
+  });
+}
+
+// ==================== DEVELOPER ADMIN API (amreamre741@gmail.com ONLY) ====================
+
+export async function getAdminStats(token: string): Promise<AdminStatsResponse> {
+  const data = await apiFetch<{ ok: boolean; stats: AdminStatsResponse }>("/admin/stats", { token });
+  return data.stats;
+}
+
+export async function createOnlineWorld(
+  token: string,
+  payload: { name: string; maxPlayers: number; maxSeasons: number; seasonDays: number }
+): Promise<{ id: string; message: string }> {
+  return apiFetch<{ ok: boolean; id: string; message: string }>("/admin/worlds", {
+    method: "POST",
+    token,
+    body: payload,
+  });
+}
+
+export async function launchFlashAuction(
+  token: string,
+  worldId: string,
+  payload: {
+    playerName: string;
+    position: string;
+    ovr: number;
+    age: number;
+    mythicTrait: string;
+    startBidM: number;
+    durationMin: number;
+  }
+): Promise<string> {
+  const data = await apiFetch<{ ok: boolean; message: string }>(
+    `/admin/worlds/${encodeURIComponent(worldId)}/auction`,
+    { method: "POST", token, body: payload }
+  );
+  return data.message;
+}
+
+export async function tickWorldRound(token: string, worldId: string): Promise<string> {
+  const data = await apiFetch<{ ok: boolean; message: string }>(
+    `/admin/worlds/${encodeURIComponent(worldId)}/tick`,
+    { method: "POST", token }
+  );
+  return data.message;
+}

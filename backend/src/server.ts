@@ -13,6 +13,7 @@ import { ensureEmpireTables, mountEmpireRoutes, pushCloudNotification } from "./
 import { mountCallRoutes } from "./calls";
 import { ensureAdminEmpireTables, mountAdminEmpireRoutes } from "./adminEmpire";
 import { mountLiveRtcRoutes } from "./liveRtc";
+import { ensureGcpOnlineTables, mountGcpOnlineRoutes } from "./gcpOnline";
 
 const prisma = new PrismaClient();
 const app = express();
@@ -1533,6 +1534,7 @@ mountEmpireRoutes(app, prisma, requireAuth);
 mountCallRoutes(app, prisma, requireAuth);
 mountAdminEmpireRoutes(app, prisma, requireAdminPin);
 mountLiveRtcRoutes(app, prisma, requireAuth);
+mountGcpOnlineRoutes(app, prisma);
 
 // Clean JSON 404 Fallback
 app.use((req: Request, res: Response) => {
@@ -1557,5 +1559,6 @@ app.listen(port, () => {
     .then(() => ensureArenaSocialTables(prisma))
     .then(() => ensureEmpireTables(prisma))
     .then(() => ensureAdminEmpireTables(prisma))
+    .then(() => ensureGcpOnlineTables(prisma))
     .catch((err) => console.error("Schema bootstrap error:", err));
 });
