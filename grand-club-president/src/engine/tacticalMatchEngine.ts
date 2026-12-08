@@ -292,9 +292,9 @@ export function simulateTacticalMatch(
   const homeHasVieira = hasActiveMythic(home, "goat_vieira");
   const awayHasVieira = hasActiveMythic(away, "goat_vieira");
 
-  // Check tactical tempo/mentality shot volume modifier
-  let homeVolMod = awayHasVieira ? 0.8 : 1.0;
-  let awayVolMod = homeHasVieira ? 0.8 : 1.0;
+  // Check tactical tempo/mentality shot volume modifier (Vieira suppresses opp shots, Maestro counters with extra chances!)
+  let homeVolMod = awayHasVieira ? 0.88 : 1.0;
+  let awayVolMod = homeHasVieira ? 0.88 : 1.0;
   if (userTactics && (isUserHome || isUserAway)) {
     const m = userTactics.mentality;
     const tempo = userTactics.tempo || "normal";
@@ -317,15 +317,15 @@ export function simulateTacticalMatch(
   const homeShots = Math.max(
     3,
     Math.min(
-      22,
-      Math.round((10.0 + midDiff * 0.22 + homeAtkVsDef * 0.18 + (homeHasMaestro ? 2 : 0) + (Math.random() - 0.5) * 3.5) * homeVolMod)
+      23,
+      Math.round((10.2 + midDiff * 0.22 + homeAtkVsDef * 0.18 + (homeHasMaestro ? 3 : 0) + (Math.random() - 0.5) * 3.5) * homeVolMod)
     )
   );
   const awayShots = Math.max(
     2,
     Math.min(
-      20,
-      Math.round((8.6 - midDiff * 0.22 + awayAtkVsDef * 0.18 + (awayHasMaestro ? 2 : 0) + (Math.random() - 0.5) * 3.5) * awayVolMod)
+      21,
+      Math.round((9.0 - midDiff * 0.22 + awayAtkVsDef * 0.18 + (awayHasMaestro ? 3 : 0) + (Math.random() - 0.5) * 3.5) * awayVolMod)
     )
   );
 
@@ -360,13 +360,14 @@ export function simulateTacticalMatch(
       return base * posMult * mythicMult * psMult;
     });
 
-    // Real football shot conversion (~9.2% baseline -> ~2.7-3.2 goals/match, up to ~24% vs very weak DEF/GK)
-    const oppMaldini = hasActiveMythic(defClub, "goat_maldini") ? 0.82 : 1.0;
-    const oppBuffon = hasActiveMythic(defClub, "goat_buffon") ? 0.78 : 1.0;
+    // Real football shot conversion (~9.4% baseline -> ~2.7-3.2 goals/match, up to ~24% vs very weak DEF/GK)
+    // Maldini & Buffon form an iron wall vs normal attackers, while Messi & CR7 can pierce the wall in Clash of Titans!
+    const oppMaldini = hasActiveMythic(defClub, "goat_maldini") ? 0.88 : 1.0;
+    const oppBuffon = hasActiveMythic(defClub, "goat_buffon") ? 0.86 : 1.0;
     const mismatchBoost = atkVsDefDiff > 12 ? (atkVsDefDiff - 12) * 0.0055 : 0;
     const baseShotConv = Math.max(
-      0.032,
-      Math.min(0.24, (0.092 + atkVsDefDiff * 0.0042 + mismatchBoost - (oppGkRating - 80) * 0.0018) * oppMaldini * oppBuffon)
+      0.045,
+      Math.min(0.24, (0.095 + atkVsDefDiff * 0.0042 + mismatchBoost - (oppGkRating - 80) * 0.0014) * oppMaldini * oppBuffon)
     );
 
     let scored = 0;
@@ -375,13 +376,13 @@ export function simulateTacticalMatch(
       const shooter = pickWeighted(pool, goalWeights) || pool[0];
       const mt = getPlayerMythicTrait(shooter);
       let conv = baseShotConv;
-      // Mythic GOAT clinical finishing & knockout clutch!
-      if (mt?.id === "goat_pulga") conv *= 1.14;
-      else if (mt?.id === "goat_cr7") conv *= needsWinner ? 1.22 : 1.15;
-      else if (hasPlayStyle(shooter, "finesse") === "gold") conv *= 1.08;
-      else if (hasPlayStyle(shooter, "clutch") === "gold" && needsWinner) conv *= 1.12;
+      // Mythic GOAT clinical finishing & Clash-of-Titans wall piercing!
+      if (mt?.id === "goat_pulga") conv *= 1.42;
+      else if (mt?.id === "goat_cr7") conv *= needsWinner ? 1.52 : 1.45;
+      else if (hasPlayStyle(shooter, "finesse") === "gold") conv *= 1.1;
+      else if (hasPlayStyle(shooter, "clutch") === "gold" && needsWinner) conv *= 1.14;
 
-      if (Math.random() < Math.min(0.32, conv)) {
+      if (Math.random() < Math.min(0.34, conv)) {
         scored += 1;
         shooter.goals += 1;
         let assisterName: string | undefined;
