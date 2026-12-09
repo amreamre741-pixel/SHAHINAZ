@@ -30,6 +30,7 @@ import {
   getOnlineMarket,
   getStoredAuth,
   getWorldChallenges,
+  getWorldChatMessages,
   getWorldDetails,
   getWorldLeaders,
   inspectOnlineClub,
@@ -56,6 +57,7 @@ import {
   type AdminStatsResponse,
   type InspectOnlineClubResponse,
   type OnlineChallengesResponse,
+  type OnlineFeedEntry,
   type OnlineLeadersResponse,
   type OnlineMarketResponse,
   type OnlineWorldSummary,
@@ -217,6 +219,7 @@ export default function OnlineWorldsModal({
   const [upgradingFacility, setUpgradingFacility] = useState<string | null>(null);
   const [matchesSubTab, setMatchesSubTab] = useState<"official" | "challenges" | "leaders">("official");
   const [chatSubTab, setChatSubTab] = useState<"chat" | "news">("chat");
+  const [liveChatMessages, setLiveChatMessages] = useState<OnlineFeedEntry[]>([]);
   const [leadersData, setLeadersData] = useState<OnlineLeadersResponse | null>(null);
   const [challengesData, setChallengesData] = useState<OnlineChallengesResponse | null>(null);
   const [wagerStakeM, setWagerStakeM] = useState<number>(5);
@@ -2227,8 +2230,9 @@ export default function OnlineWorldsModal({
 
                   {/* ==================== SUB-TAB 5: GLOBAL CHAT & NEWS FEED ==================== */}
                   {worldSubTab === "chat" && (() => {
-                    const chatMessages = worldDetails.feed.filter((f) => f.kind === "chat");
-                    const newsItems = worldDetails.feed.filter((f) => f.kind !== "chat");
+                    const fallbackChat = worldDetails.feed.filter((f) => f.kind === "chat" || f.id.startsWith("chat_"));
+                    const chatMessages = liveChatMessages.length > 0 ? liveChatMessages : fallbackChat;
+                    const newsItems = worldDetails.feed.filter((f) => f.kind !== "chat" && !f.id.startsWith("chat_"));
                     const shownList = chatSubTab === "chat" ? chatMessages : newsItems;
                     return (
                       <View style={{ gap: 10 }}>
@@ -2265,6 +2269,7 @@ export default function OnlineWorldsModal({
                             <TextInput
                               value={chatText}
                               onChangeText={setChatText}
+                              onSubmitEditing={handleSendChat}
                               placeholder="تحدث مع جميع الرؤساء في الدردشة العامة..."
                               placeholderTextColor="#64748B"
                               style={[styles.input, { flex: 1, marginBottom: 0 }]}
@@ -2279,20 +2284,23 @@ export default function OnlineWorldsModal({
                               : "لا توجد أخبار بعد في السيرفر."}
                           </Text>
                         ) : (
-                          shownList.map((f) => (
-                            <View
-                              key={f.id}
-                              style={[
-                                styles.feedItem,
-                                f.kind === "admin" && styles.feedAdmin,
-                                f.kind === "auction" && styles.feedAuction,
-                                f.kind === "chat" && styles.feedChatBubble,
-                              ]}
-                            >
-                              <Text style={styles.feedAuthor}>{f.author_name}</Text>
-                              <Text style={styles.feedMsg}>{f.message}</Text>
-                            </View>
-                          ))
+                          shownList.map((f) => {
+                            const isDevChat = f.author_name.includes("(المطور)") || f.kind === "admin";
+                            return (
+                              <View
+                                key={f.id}
+                                style={[
+                                  styles.feedItem,
+                                  f.kind === "chat" && styles.feedChatBubble,
+                                  isDevChat && styles.feedAdmin,
+                                  f.kind === "auction" && styles.feedAuction,
+                                ]}
+                              >
+                                <Text style={styles.feedAuthor}>{f.author_name}</Text>
+                                <Text style={styles.feedMsg}>{f.message}</Text>
+                              </View>
+                            );
+                          })
                         )}
                       </View>
                     );

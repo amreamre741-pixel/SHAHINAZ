@@ -2507,6 +2507,23 @@ export function mountGcpOnlineRoutes(app: Express, rawPrisma: PrismaClient): voi
   });
 
   // 9. World Chat
+  app.get("/api/gcp/worlds/:worldId/chat", async (req: Request, res: Response) => {
+    try {
+      const worldId = String(req.params.worldId);
+      const messages: any[] = await prisma.$queryRawUnsafe(
+        `SELECT id, world_id, author_name, message, kind, created_at
+         FROM gcp_world_feed
+         WHERE world_id = $1 AND (kind = 'chat' OR id LIKE 'chat_%')
+         ORDER BY created_at DESC
+         LIMIT 50`,
+        worldId
+      );
+      return res.json({ messages });
+    } catch (e: any) {
+      return res.status(500).json({ error: e?.message || "تعذر تحميل الدردشة" });
+    }
+  });
+
   app.post("/api/gcp/worlds/:worldId/chat", requireGcpAuth, async (req: GcpAuthedRequest, res: Response) => {
     try {
       const u = req.gcpUser!;
@@ -2514,15 +2531,26 @@ export function mountGcpOnlineRoutes(app: Express, rawPrisma: PrismaClient): voi
       const message = String(req.body?.message || "").trim().slice(0, 220);
       if (!message) return res.status(400).json({ error: "اكتب رسالة أولاً" });
 
+      const id = `chat_${Date.now()}_${Math.random().toString(36).slice(2, 5)}`;
+      const authorName = u.isDev ? `${u.displayName} 👑 (المطور)` : u.displayName;
       await prisma.$executeRawUnsafe(
-        `INSERT INTO gcp_world_feed (id, world_id, author_name, message, kind) VALUES ($1, $2, $3, $4, $5)`,
-        `chat_${Date.now()}_${Math.random().toString(36).slice(2, 5)}`,
+        `INSERT INTO gcp_world_feed (id, world_id, author_name, message, kind) VALUES ($1, $2, $3, $4, 'chat')`,
+        id,
         worldId,
-        u.isDev ? `${u.displayName} 👑 (المطور)` : u.displayName,
-        message,
-        u.isDev ? "admin" : "chat"
+        authorName,
+        message
       );
-      return res.json({ ok: true });
+      return res.json({
+        ok: true,
+        entry: {
+          id,
+          world_id: worldId,
+          author_name: authorName,
+          message,
+          kind: "chat",
+          created_at: new Date().toISOString(),
+        },
+      });
     } catch (e: any) {
       return res.status(500).json({ error: e?.message || "تعذر إرسال الرسالة" });
     }

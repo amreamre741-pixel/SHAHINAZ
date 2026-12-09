@@ -652,12 +652,27 @@ export async function placeAuctionBid(
   return data.message;
 }
 
-export async function sendWorldChat(token: string, worldId: string, message: string): Promise<void> {
-  await apiFetch(`/worlds/${encodeURIComponent(worldId)}/chat`, {
-    method: "POST",
-    token,
-    body: { message },
-  });
+export async function getWorldChatMessages(worldId: string): Promise<OnlineFeedEntry[]> {
+  const data = await apiFetch<{ messages: OnlineFeedEntry[] }>(
+    `/worlds/${encodeURIComponent(worldId)}/chat`
+  );
+  return data.messages || [];
+}
+
+export async function sendWorldChat(
+  token: string,
+  worldId: string,
+  message: string
+): Promise<OnlineFeedEntry | null> {
+  const data = await apiFetch<{ ok: boolean; entry?: OnlineFeedEntry }>(
+    `/worlds/${encodeURIComponent(worldId)}/chat`,
+    {
+      method: "POST",
+      token,
+      body: { message },
+    }
+  );
+  return data.entry || null;
 }
 
 // ==================== DEVELOPER ADMIN API (amreamre741@gmail.com ONLY) ====================
