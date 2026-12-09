@@ -240,17 +240,12 @@ async function ensureGcpOnlineTablesInner(prisma: PrismaClient): Promise<void> {
        VALUES ($1, 'world_1', 'إدارة اللعبة 👑', 'انطلق العالم الأوروبي #1! 5 دوريات أوروبية كبرى + دوري أبطال أوروبا ⭐ اختر ناديك الحصري الآن.', 'system')`,
       `feed_init_${Date.now()}`
     );
-    // Seed 2 starter live auctions
-    const ends2h = new Date(Date.now() + 2 * 60 * 60 * 1000).toISOString();
-    await prisma.$executeRawUnsafe(
-      `INSERT INTO gcp_auctions (id, world_id, player_name, position, ovr, age, mythic_trait, current_bid_m, ends_at, status)
-       VALUES ($1, 'world_1', 'Lamine Yamal (Prime)', 'FWD', 94, 21, 'goat_pulga', 140, $2::timestamptz, 'active'),
-              ($3, 'world_1', 'Paolo Maldini (Icon)', 'DEF', 94, 24, 'goat_maldini', 115, $2::timestamptz, 'active')`,
-      `auc_seed_1`,
-      ends2h,
-      `auc_seed_2`
-    );
   }
+
+  // Developer-only auctions policy: remove any previously auto-seeded auctions
+  await prisma.$executeRawUnsafe(
+    `DELETE FROM gcp_auctions WHERE id LIKE 'auc_auto_%' OR id LIKE 'auc_seed_%'`
+  );
 }
 
 const STAR_SCORERS: Record<string, string[]> = {
@@ -504,7 +499,6 @@ async function ensureWorldLeagueSeeded(prisma: PrismaClient, worldId: string, kn
 
   // Seed UEFA Champions League Round of 16 for this season
   await seedUclRound16(prisma, worldId, season);
-  await ensureActiveAuctions(prisma, worldId);
   seededWorldSeasons.add(cacheKey);
 }
 
@@ -574,9 +568,6 @@ async function settleExpiredAuctions(prisma: PrismaClient, worldId: string): Pro
       worldId,
       `🏆 حُسم المزاد! انضم ${row.player_name} (${row.ovr} OVR) إلى تشكيلة ${row.highest_bidder_name} مقابل €${row.current_bid_m}M!`
     );
-  }
-  if (settled.length > 0) {
-    await ensureActiveAuctions(prisma, worldId);
   }
 }
 
@@ -1238,7 +1229,7 @@ export function mountGcpOnlineRoutes(app: Express, rawPrisma: PrismaClient): voi
         worldId
       );
 
-      let [clubs, allClaimed, fixtures, uclFixtures, auctions, feed] = await Promise.all([
+      const [clubs, allClaimed, fixtures, uclFixtures, auctions, feed] = await Promise.all([
         clubsPromise,
         allClaimedPromise,
         fixturesPromise,
@@ -1246,14 +1237,6 @@ export function mountGcpOnlineRoutes(app: Express, rawPrisma: PrismaClient): voi
         auctionsPromise,
         feedPromise,
       ]);
-
-      if (auctions.length < 3) {
-        await ensureActiveAuctions(prisma, worldId);
-        auctions = await prisma.$queryRawUnsafe<any[]>(
-          `SELECT * FROM gcp_auctions WHERE world_id = $1 AND status = 'active' ORDER BY ends_at ASC LIMIT 12`,
-          worldId
-        );
-      }
 
       if (auctions.length > 0) {
         nextAuctionExpiryByWorld.set(
@@ -1707,6 +1690,44 @@ export function mountGcpOnlineRoutes(app: Express, rawPrisma: PrismaClient): voi
       return res.json({ ok: true, message: `تم إطلاق مزاد ${playerName} بنجاح! 🔨👑` });
     } catch (e: any) {
       return res.status(500).json({ error: e?.message || "تعذر إطلاق المزاد" });
+    }
+  });
+
+  // Dev: Delete a single auction player from a world
+  app.delete("/api/gcp/admin/worlds/:worldId/auctions/:auctionId", requireGcpAuth, requireGcpDev, async (req: GcpAuthedRequest, res: Response) => {
+    try {
+      const worldId = String(req.params.worldId);
+      const auctionId = String(req.params.auctionId);
+      const rows: any[] = await prisma.$queryRawUnsafe(
+        `SELECT player_name FROM gcp_auctions WHERE id = $1 AND world_id = $2 LIMIT 1`,
+        auctionId,
+        worldId
+      );
+      if (rows.length === 0) return res.status(404).json({ error: "اللاعب غير موجود في المزاد" });
+      await prisma.$executeRawUnsafe(
+        `DELETE FROM gcp_auctions WHERE id = $1 AND world_id = $2`,
+        auctionId,
+        worldId
+      );
+      nextAuctionExpiryByWorld.delete(worldId);
+      return res.json({ ok: true, message: `تم حذف ${rows[0].player_name} من المزاد بنجاح 🗑️` });
+    } catch (e: any) {
+      return res.status(500).json({ error: e?.message || "تعذر حذف اللاعب من المزاد" });
+    }
+  });
+
+  // Dev: Clear all active auctions in a world
+  app.delete("/api/gcp/admin/worlds/:worldId/auctions", requireGcpAuth, requireGcpDev, async (req: GcpAuthedRequest, res: Response) => {
+    try {
+      const worldId = String(req.params.worldId);
+      await prisma.$executeRawUnsafe(
+        `DELETE FROM gcp_auctions WHERE world_id = $1 AND status = 'active'`,
+        worldId
+      );
+      nextAuctionExpiryByWorld.delete(worldId);
+      return res.json({ ok: true, message: "تم حذف جميع اللاعبين من المزاد بنجاح 🧹" });
+    } catch (e: any) {
+      return res.status(500).json({ error: e?.message || "تعذر حذف المزادات" });
     }
   });
 

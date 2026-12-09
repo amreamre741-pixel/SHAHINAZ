@@ -493,6 +493,26 @@ export async function resetOnlineWorld(token: string, worldId: string): Promise<
   return data.message;
 }
 
+export async function deleteOnlineAuction(
+  token: string,
+  worldId: string,
+  auctionId: string
+): Promise<string> {
+  const data = await apiFetch<{ ok: boolean; message: string }>(
+    `/admin/worlds/${encodeURIComponent(worldId)}/auctions/${encodeURIComponent(auctionId)}`,
+    { method: "DELETE", token }
+  );
+  return data.message;
+}
+
+export async function clearWorldAuctions(token: string, worldId: string): Promise<string> {
+  const data = await apiFetch<{ ok: boolean; message: string }>(
+    `/admin/worlds/${encodeURIComponent(worldId)}/auctions`,
+    { method: "DELETE", token }
+  );
+  return data.message;
+}
+
 export async function deleteOnlineWorld(token: string, worldId: string): Promise<string> {
   const data = await apiFetch<{ ok: boolean; message: string }>(
     `/admin/worlds/${encodeURIComponent(worldId)}`,

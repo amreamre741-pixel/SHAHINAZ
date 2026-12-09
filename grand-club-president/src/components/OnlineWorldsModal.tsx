@@ -1426,7 +1426,9 @@ export default function OnlineWorldsModal({
                         </Text>
                       </View>
                       {worldDetails.auctions.length === 0 ? (
-                        <Text style={styles.emptyTxt}>جاري تجهيز مزادات جديدة... اضغط تحديث!</Text>
+                        <Text style={styles.emptyTxt}>
+                          لا توجد مزادات نشطة حالياً — ترقّب نزول نجوم جدد من إدارة اللعبة 👑
+                        </Text>
                       ) : (
                         worldDetails.auctions.map((auc) => {
                           const nextMin = Math.round((Number(auc.current_bid_m) + 5) * 10) / 10;

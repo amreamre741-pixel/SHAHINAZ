@@ -23,7 +23,9 @@ import type {
 } from "../types/game";
 import {
   broadcastDevAnnouncement,
+  clearWorldAuctions,
   createOnlineWorld,
+  deleteOnlineAuction,
   deleteOnlineWorld,
   evictWorldClub,
   getAdminStats,
@@ -499,6 +501,7 @@ export default function DevCommandCenterModal({
               {/* Create Custom Legend */}
               <View style={styles.card}>
                 <Text style={styles.cardTitle}>🧬 صانع اللاعب الأسطوري من الصفر</Text>
+                <Text style={styles.subLbl}>اسم اللاعب:</Text>
                 <TextInput
                   value={customName}
                   onChangeText={setCustomName}
@@ -506,24 +509,32 @@ export default function DevCommandCenterModal({
                   placeholderTextColor="#64748B"
                   style={styles.input}
                 />
-                <View style={{ flexDirection: "row", gap: 8 }}>
-                  <TextInput
-                    value={customAge}
-                    onChangeText={setCustomAge}
-                    keyboardType="numeric"
-                    placeholder="العمر (18)"
-                    placeholderTextColor="#64748B"
-                    style={[styles.input, { flex: 1 }]}
-                  />
-                  {[88, 93, 96, 99].map((v) => (
-                    <TouchableOpacity
-                      key={v}
-                      onPress={() => setCustomOvr(v)}
-                      style={[styles.pillBtn, customOvr === v && styles.pillBtnActive]}
-                    >
-                      <Text style={styles.pillTxt}>{v}</Text>
-                    </TouchableOpacity>
-                  ))}
+                <View style={{ flexDirection: "row", gap: 8, alignItems: "flex-end" }}>
+                  <View style={{ flex: 1 }}>
+                    <Text style={styles.fieldLabel}>العمر</Text>
+                    <TextInput
+                      value={customAge}
+                      onChangeText={setCustomAge}
+                      keyboardType="numeric"
+                      placeholder="18"
+                      placeholderTextColor="#64748B"
+                      style={[styles.input, { textAlign: "center" }]}
+                    />
+                  </View>
+                  <View style={{ flex: 2.2 }}>
+                    <Text style={styles.fieldLabel}>القوة (OVR)</Text>
+                    <View style={{ flexDirection: "row", gap: 6 }}>
+                      {[88, 93, 96, 99].map((v) => (
+                        <TouchableOpacity
+                          key={v}
+                          onPress={() => setCustomOvr(v)}
+                          style={[styles.pillBtn, { flex: 1 }, customOvr === v && styles.pillBtnActive]}
+                        >
+                          <Text style={styles.pillTxt}>{v}</Text>
+                        </TouchableOpacity>
+                      ))}
+                    </View>
+                  </View>
                 </View>
 
                 <Text style={styles.subLbl}>المركز:</Text>
@@ -975,9 +986,73 @@ export default function DevCommandCenterModal({
                 })()}
               </View>
 
+              {/* Active Auctions Management (View & Delete Players in Auction) */}
+              <View style={styles.card}>
+                <View style={{ flexDirection: "row", alignItems: "center", justifyContent: "space-between" }}>
+                  {(worldDetails?.auctions?.length || 0) > 0 ? (
+                    <TouchableOpacity
+                      onPress={() =>
+                        Alert.alert(
+                          "تأكيد الحذف",
+                          "هل تريد حذف جميع اللاعبين الموجودين حالياً في المزاد؟",
+                          [
+                            { text: "إلغاء", style: "cancel" },
+                            {
+                              text: "حذف الكل 🧹",
+                              style: "destructive",
+                              onPress: () => runOnlineAction(() => clearWorldAuctions(auth.token, selectedWorldId)),
+                            },
+                          ]
+                        )
+                      }
+                      style={[styles.stealBtn, { backgroundColor: "#F43F5E" }]}
+                    >
+                      <Text style={[styles.stealBtnTxt, { color: "#FFF" }]}>🧹 حذف الكل</Text>
+                    </TouchableOpacity>
+                  ) : (
+                    <View />
+                  )}
+                  <Text style={styles.cardTitle}>
+                    📋 اللاعبون في المزاد ({worldDetails?.auctions?.length || 0})
+                  </Text>
+                </View>
+
+                {!worldDetails || worldDetails.auctions.length === 0 ? (
+                  <Text style={[styles.rowSub, { textAlign: "right", paddingVertical: 6 }]}>
+                    المزاد فارغ حالياً — فقط اللاعبون الذين تضيفهم من الأسفل يظهرون في المزاد 👑
+                  </Text>
+                ) : (
+                  worldDetails.auctions.map((auc) => {
+                    const minsLeft = Math.max(0, Math.ceil((new Date(auc.ends_at).getTime() - Date.now()) / 60000));
+                    return (
+                      <View key={auc.id} style={styles.rowItem}>
+                        <TouchableOpacity
+                          onPress={() =>
+                            runOnlineAction(() => deleteOnlineAuction(auth.token, selectedWorldId, auc.id))
+                          }
+                          style={[styles.stealBtn, { backgroundColor: "#F43F5E" }]}
+                        >
+                          <Text style={[styles.stealBtnTxt, { color: "#FFF" }]}>🗑️ حذف</Text>
+                        </TouchableOpacity>
+                        <View style={{ flex: 1, alignItems: "flex-end", marginLeft: 8 }}>
+                          <Text style={styles.rowMain}>
+                            {auc.mythic_trait ? "👑 " : ""}
+                            {auc.player_name} ({auc.ovr} OVR)
+                          </Text>
+                          <Text style={styles.rowSub}>
+                            {auc.position} · العمر {auc.age} · السعر €{auc.current_bid_m}M · متبقي {minsLeft} د
+                          </Text>
+                        </View>
+                      </View>
+                    );
+                  })
+                )}
+              </View>
+
               {/* Custom GOAT Auction Builder */}
               <View style={styles.card}>
-                <Text style={styles.cardTitle}>🔨👑 صانع مزاد أسطوري مخصص</Text>
+                <Text style={styles.cardTitle}>🔨👑 إضافة لاعب جديد إلى المزاد</Text>
+                <Text style={styles.subLbl}>اسم اللاعب:</Text>
                 <TextInput
                   value={aucName}
                   onChangeText={setAucName}
@@ -986,39 +1061,52 @@ export default function DevCommandCenterModal({
                   style={styles.input}
                 />
                 <View style={{ flexDirection: "row", gap: 6 }}>
-                  <TextInput
-                    value={aucOvr}
-                    onChangeText={setAucOvr}
-                    keyboardType="numeric"
-                    placeholder="OVR"
-                    placeholderTextColor="#64748B"
-                    style={[styles.input, { flex: 1 }]}
-                  />
-                  <TextInput
-                    value={aucAge}
-                    onChangeText={setAucAge}
-                    keyboardType="numeric"
-                    placeholder="العمر"
-                    placeholderTextColor="#64748B"
-                    style={[styles.input, { flex: 1 }]}
-                  />
-                  <TextInput
-                    value={aucBid}
-                    onChangeText={setAucBid}
-                    keyboardType="numeric"
-                    placeholder="€M"
-                    placeholderTextColor="#64748B"
-                    style={[styles.input, { flex: 1 }]}
-                  />
-                  <TextInput
-                    value={aucDuration}
-                    onChangeText={setAucDuration}
-                    keyboardType="numeric"
-                    placeholder="دقيقة"
-                    placeholderTextColor="#64748B"
-                    style={[styles.input, { flex: 1 }]}
-                  />
+                  <View style={{ flex: 1 }}>
+                    <Text style={styles.fieldLabel}>القوة (OVR)</Text>
+                    <TextInput
+                      value={aucOvr}
+                      onChangeText={setAucOvr}
+                      keyboardType="numeric"
+                      placeholder="98"
+                      placeholderTextColor="#64748B"
+                      style={[styles.input, { textAlign: "center" }]}
+                    />
+                  </View>
+                  <View style={{ flex: 1 }}>
+                    <Text style={styles.fieldLabel}>العمر</Text>
+                    <TextInput
+                      value={aucAge}
+                      onChangeText={setAucAge}
+                      keyboardType="numeric"
+                      placeholder="21"
+                      placeholderTextColor="#64748B"
+                      style={[styles.input, { textAlign: "center" }]}
+                    />
+                  </View>
+                  <View style={{ flex: 1 }}>
+                    <Text style={styles.fieldLabel}>السعر (€M)</Text>
+                    <TextInput
+                      value={aucBid}
+                      onChangeText={setAucBid}
+                      keyboardType="numeric"
+                      placeholder="140"
+                      placeholderTextColor="#64748B"
+                      style={[styles.input, { textAlign: "center" }]}
+                    />
+                  </View>
+                  <View style={{ flex: 1 }}>
+                    <Text style={styles.fieldLabel}>المدة (دقيقة)</Text>
+                    <TextInput
+                      value={aucDuration}
+                      onChangeText={setAucDuration}
+                      keyboardType="numeric"
+                      placeholder="90"
+                      placeholderTextColor="#64748B"
+                      style={[styles.input, { textAlign: "center" }]}
+                    />
+                  </View>
                 </View>
+                <Text style={styles.subLbl}>المركز:</Text>
                 <View style={styles.wrapRow}>
                   {(["FWD", "MID", "DEF", "GK"] as PlayerPosition[]).map((pos) => (
                     <TouchableOpacity
@@ -1030,6 +1118,7 @@ export default function DevCommandCenterModal({
                     </TouchableOpacity>
                   ))}
                 </View>
+                <Text style={styles.subLbl}>الموهبة النادرة:</Text>
                 <View style={styles.wrapRow}>
                   {MYTHIC_TRAITS.map((tr) => (
                     <TouchableOpacity
@@ -1059,13 +1148,14 @@ export default function DevCommandCenterModal({
                   }
                   style={styles.goldBtn}
                 >
-                  <Text style={styles.goldBtnTxt}>🔨 إطلاق المزاد المخصص في السيرفر الآن</Text>
+                  <Text style={styles.goldBtnTxt}>🔨 إضافة اللاعب وإطلاق المزاد الآن</Text>
                 </TouchableOpacity>
               </View>
 
               {/* Create New World */}
               <View style={styles.card}>
                 <Text style={styles.cardTitle}>🚀 إنشاء سيرفر أونلاين جديد</Text>
+                <Text style={styles.subLbl}>اسم السيرفر:</Text>
                 <TextInput
                   value={newWorldName}
                   onChangeText={setNewWorldName}
@@ -1074,37 +1164,46 @@ export default function DevCommandCenterModal({
                   style={styles.input}
                 />
                 <View style={{ flexDirection: "row", gap: 6 }}>
-                  <TextInput
-                    value={newWorldPlayers}
-                    onChangeText={setNewWorldPlayers}
-                    keyboardType="numeric"
-                    placeholder="لاعب"
-                    placeholderTextColor="#64748B"
-                    style={[styles.input, { flex: 1 }]}
-                  />
-                  <TextInput
-                    value={newWorldSeasons}
-                    onChangeText={setNewWorldSeasons}
-                    keyboardType="numeric"
-                    placeholder="موسم"
-                    placeholderTextColor="#64748B"
-                    style={[styles.input, { flex: 1 }]}
-                  />
-                  <TextInput
-                    value={newWorldDays}
-                    onChangeText={setNewWorldDays}
-                    keyboardType="numeric"
-                    placeholder="أيام"
-                    placeholderTextColor="#64748B"
-                    style={[styles.input, { flex: 1 }]}
-                  />
+                  <View style={{ flex: 1 }}>
+                    <Text style={styles.fieldLabel}>عدد اللاعبين</Text>
+                    <TextInput
+                      value={newWorldPlayers}
+                      onChangeText={setNewWorldPlayers}
+                      keyboardType="numeric"
+                      placeholder="96"
+                      placeholderTextColor="#64748B"
+                      style={[styles.input, { textAlign: "center" }]}
+                    />
+                  </View>
+                  <View style={{ flex: 1 }}>
+                    <Text style={styles.fieldLabel}>عدد المواسم</Text>
+                    <TextInput
+                      value={newWorldSeasons}
+                      onChangeText={setNewWorldSeasons}
+                      keyboardType="numeric"
+                      placeholder="30"
+                      placeholderTextColor="#64748B"
+                      style={[styles.input, { textAlign: "center" }]}
+                    />
+                  </View>
+                  <View style={{ flex: 1 }}>
+                    <Text style={styles.fieldLabel}>أيام الموسم</Text>
+                    <TextInput
+                      value={newWorldDays}
+                      onChangeText={setNewWorldDays}
+                      keyboardType="numeric"
+                      placeholder="3"
+                      placeholderTextColor="#64748B"
+                      style={[styles.input, { textAlign: "center" }]}
+                    />
+                  </View>
                 </View>
                 <TouchableOpacity
                   onPress={() =>
                     runOnlineAction(async () => {
                       const res = await createOnlineWorld(auth.token, {
                         name: newWorldName.trim() || "🌍 عالم جديد",
-                        maxPlayers: Number(newWorldPlayers) || 100,
+                        maxPlayers: Number(newWorldPlayers) || 96,
                         maxSeasons: Number(newWorldSeasons) || 30,
                         seasonDays: Number(newWorldDays) || 3,
                       });
@@ -1364,4 +1463,5 @@ const styles = StyleSheet.create({
   },
   devTagTxt: { color: "#FDE68A", fontWeight: "900", fontSize: 11 },
   emptyTxt: { color: "#94A3B8", fontWeight: "700", fontSize: 13, textAlign: "center", padding: 20 },
+  fieldLabel: { color: "#CBD5E1", fontWeight: "800", fontSize: 11, textAlign: "center", marginBottom: 4 },
 });
