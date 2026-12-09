@@ -55,6 +55,7 @@ import {
 import type { LiveMatchResultPayload } from "./src/components/LiveMatchModal";
 import OnlineWorldsModal from "./src/components/OnlineWorldsModal";
 import DevCommandCenterModal from "./src/components/DevCommandCenterModal";
+import CinematicIntro from "./src/components/CinematicIntro";
 import { getStoredAuth, warmUpOnlineServer, type StoredAuth } from "./src/services/onlineApi";
 import { getLocale, loadSavedLocale, setLocale, t } from "./src/i18n";
 import {
@@ -83,6 +84,7 @@ function AppContent() {
   const bottomInset = Platform.OS === "android" ? Math.max(insets.bottom, 6) : insets.bottom;
 
   const [route, setRoute] = useState<AppRoute>("menu");
+  const [introDone, setIntroDone] = useState(false);
   const [career, setCareer] = useState<CareerState | null>(null);
   const [activeTab, setActiveTab] = useState<MainTab>("dashboard");
   const [transferSubTab, setTransferSubTab] = useState<"global" | "players" | "free" | "coaches">("global");
@@ -569,6 +571,8 @@ function AppContent() {
         onUpdateCareer={(next) => commitCareer(next)}
         onClose={() => setDevCenterOpen(false)}
       />
+
+      {!introDone && <CinematicIntro onFinish={() => setIntroDone(true)} />}
     </View>
   );
 }
