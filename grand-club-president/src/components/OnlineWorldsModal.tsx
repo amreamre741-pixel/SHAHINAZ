@@ -19,7 +19,8 @@ import PlayerCardModal from "./PlayerCardModal";
 import { createClubsForLeague, LEAGUES } from "../data/leagues";
 import { autoPickStartingXI, getClubOvr } from "../engine/gameEngine";
 import { formatPlayerName } from "../utils/playerNames";
-import { getExactRole, ROLE_AR_LABELS, ROLE_COLORS } from "../utils/playerRoles";
+import { getExactRole, getRoleLabel, ROLE_AR_LABELS, ROLE_COLORS } from "../utils/playerRoles";
+import { isEn, L, toggleEnglish, useLocale } from "../i18n";
 import type { CareerState, LeagueId, MythicTraitId, Player, PlayerPosition, PlayerRole, TacticalFormation } from "../types/game";
 import {
   buyListedPlayer,
@@ -197,6 +198,8 @@ export default function OnlineWorldsModal({
   onOpenDevCenter,
   onClose,
 }: OnlineWorldsModalProps) {
+  useLocale();
+  const en = isEn();
   const [auth, setAuth] = useState<StoredAuth | null>(null);
   const [authMode, setAuthMode] = useState<"login" | "register">("login");
   const [email, setEmail] = useState("");
@@ -1109,14 +1112,31 @@ export default function OnlineWorldsModal({
       <LinearGradient colors={["#060A14", "#0C1426", "#070B14"]} style={styles.root}>
         {/* Top Header */}
         <View style={styles.header}>
-          <TouchableOpacity onPress={onClose} style={styles.closeBtn}>
-            <Text style={styles.closeBtnTxt}>✕ إغلاق</Text>
-          </TouchableOpacity>
+          <View style={{ flexDirection: "row", alignItems: "center", gap: 6 }}>
+            <TouchableOpacity onPress={onClose} style={styles.closeBtn}>
+              <Text style={styles.closeBtnTxt}>{L("✕ إغلاق", "✕ Close")}</Text>
+            </TouchableOpacity>
+            <TouchableOpacity
+              onPress={() => toggleEnglish()}
+              style={{
+                backgroundColor: "rgba(56,189,248,0.16)",
+                borderWidth: 1,
+                borderColor: "rgba(56,189,248,0.45)",
+                borderRadius: 10,
+                paddingHorizontal: 9,
+                paddingVertical: 6,
+              }}
+            >
+              <Text style={{ color: "#7DD3FC", fontWeight: "900", fontSize: 11 }}>
+                {en ? "عربي" : "EN"}
+              </Text>
+            </TouchableOpacity>
+          </View>
           <View style={{ alignItems: "flex-end" }}>
-            <Text style={styles.headerTitle}>🌐 العوالم الأوروبية · v19.1</Text>
+            <Text style={styles.headerTitle}>{L("🌐 العوالم الأوروبية · v20.7", "🌐 European Worlds · v20.7")}</Text>
             {auth && (
               <Text style={styles.headerSub}>
-                {auth.user.isDev ? "👑 المطور الرسمي · " : "👤 "}
+                {auth.user.isDev ? L("👑 المطور الرسمي · ", "👑 Official Dev · ") : "👤 "}
                 {auth.user.displayName} ({auth.user.email})
               </Text>
             )}
@@ -1128,8 +1148,8 @@ export default function OnlineWorldsModal({
             <ActivityIndicator size="small" color="#F5C451" />
             <Text style={styles.busyTxt}>
               {slowWake
-                ? "⏳ جاري إيقاظ السيرفر (أول دخول بعد الخمول)... لحظات فقط"
-                : "جاري الاتصال بالسيرفر..."}
+                ? L("⏳ جاري إيقاظ السيرفر (أول دخول بعد الخمول)... لحظات فقط", "⏳ Waking up server (cold start)... just a moment")
+                : L("جاري الاتصال بالسيرفر...", "Connecting to server...")}
             </Text>
           </View>
         )}
@@ -1140,44 +1160,51 @@ export default function OnlineWorldsModal({
             <View style={styles.authCard}>
               <Text style={styles.authEmoji}>🌐👑</Text>
               <Text style={styles.authTitle}>
-                {authMode === "login" ? "تسجيل الدخول عبر Gmail" : "إنشاء حساب رئيس نادٍ جديد"}
+                {authMode === "login"
+                  ? L("تسجيل الدخول عبر Gmail", "Sign In with Email")
+                  : L("إنشاء حساب رئيس نادٍ جديد", "Create Club President Account")}
               </Text>
               <Text style={styles.authDesc}>
-                سجل دخولك للمنافسة في سيرفرات تضم 100 لاعب حقيقي، نادٍ حصري لكل لاعب، مزادات مباشرة، وحفظ سحابي لمسيرتك!
+                {L(
+                  "سجل دخولك للمنافسة في سيرفرات تضم 100 لاعب حقيقي، نادٍ حصري لكل لاعب، مزادات مباشرة، وحفظ سحابي لمسيرتك!",
+                  "Sign in to compete in 100-player servers, claim an exclusive club, bid in live legend auctions, and cloud-save your career!"
+                )}
               </Text>
 
               {authMode === "register" && (
                 <TextInput
                   value={displayName}
                   onChangeText={setDisplayName}
-                  placeholder="اسم الرئيس (مثال: عمرو)"
+                  placeholder={L("اسم الرئيس (مثال: عمرو)", "President Name (e.g. Alex)")}
                   placeholderTextColor="#64748B"
-                  style={styles.input}
+                  style={[styles.input, en && { textAlign: "left" }]}
                 />
               )}
 
               <TextInput
                 value={email}
                 onChangeText={setEmail}
-                placeholder="بريد Gmail (example@gmail.com)"
+                placeholder={L("بريد Gmail (example@gmail.com)", "Email (example@gmail.com)")}
                 placeholderTextColor="#64748B"
                 autoCapitalize="none"
                 keyboardType="email-address"
-                style={styles.input}
+                style={[styles.input, en && { textAlign: "left" }]}
               />
 
               <TextInput
                 value={password}
                 onChangeText={setPassword}
-                placeholder="كلمة المرور (4 أحرف على الأقل)"
+                placeholder={L("كلمة المرور (4 أحرف على الأقل)", "Password (at least 4 characters)")}
                 placeholderTextColor="#64748B"
                 secureTextEntry
-                style={styles.input}
+                style={[styles.input, en && { textAlign: "left" }]}
               />
 
               <TouchableOpacity onPress={handleAuthSubmit} disabled={busy} style={styles.primaryBtn}>
                 <Text style={styles.primaryBtnTxt}>
-                  {authMode === "login" ? "🔐 دخول للعوالم الأونلاين" : "✨ إنشاء الحساب والدخول"}
+                  {authMode === "login"
+                    ? L("🔐 دخول للعوالم الأونلاين", "🔐 Enter Online Worlds")
+                    : L("✨ إنشاء الحساب والدخول", "✨ Create Account & Enter")}
                 </Text>
               </TouchableOpacity>
 
@@ -1187,8 +1214,8 @@ export default function OnlineWorldsModal({
               >
                 <Text style={styles.switchBtnTxt}>
                   {authMode === "login"
-                    ? "ليس لديك حساب بعد؟ أنشئ حساباً الآن"
-                    : "لديك حساب بالفعل؟ سجل الدخول"}
+                    ? L("ليس لديك حساب بعد؟ أنشئ حساباً الآن", "Don't have an account? Create one now")
+                    : L("لديك حساب بالفعل؟ سجل الدخول", "Already have an account? Sign in")}
                 </Text>
               </TouchableOpacity>
             </View>
@@ -1205,14 +1232,18 @@ export default function OnlineWorldsModal({
                 }}
                 style={[styles.tabBtn, tab === "worlds" && styles.tabBtnActive]}
               >
-                <Text style={[styles.tabTxt, tab === "worlds" && styles.tabTxtActive]}>🌍 السيرفرات</Text>
+                <Text style={[styles.tabTxt, tab === "worlds" && styles.tabTxtActive]}>
+                  {L("🌍 السيرفرات", "🌍 Worlds")}
+                </Text>
               </TouchableOpacity>
 
               <TouchableOpacity
                 onPress={() => setTab("cloud")}
                 style={[styles.tabBtn, tab === "cloud" && styles.tabBtnActive]}
               >
-                <Text style={[styles.tabTxt, tab === "cloud" && styles.tabTxtActive]}>☁️ السحابة</Text>
+                <Text style={[styles.tabTxt, tab === "cloud" && styles.tabTxtActive]}>
+                  {L("☁️ السحابة", "☁️ Cloud")}
+                </Text>
               </TouchableOpacity>
 
               {auth.user.isDev && (
@@ -1228,12 +1259,14 @@ export default function OnlineWorldsModal({
                   }}
                   style={[styles.tabBtn, styles.devTabBtn, tab === "dev" && styles.devTabBtnActive]}
                 >
-                  <Text style={[styles.tabTxt, { color: "#FDE68A" }]}>👑 مركز المطور</Text>
+                  <Text style={[styles.tabTxt, { color: "#FDE68A" }]}>
+                    {L("👑 مركز المطور", "👑 Dev Center")}
+                  </Text>
                 </TouchableOpacity>
               )}
 
               <TouchableOpacity onPress={handleLogout} style={styles.logoutChip}>
-                <Text style={styles.logoutChipTxt}>خروج</Text>
+                <Text style={styles.logoutChipTxt}>{L("خروج", "Logout")}</Text>
               </TouchableOpacity>
             </View>
 
@@ -1242,9 +1275,11 @@ export default function OnlineWorldsModal({
               <ScrollView contentContainerStyle={styles.scroll}>
                 <View style={styles.sectionHeader}>
                   <TouchableOpacity onPress={loadWorldsList} style={styles.refreshBtn}>
-                    <Text style={styles.refreshBtnTxt}>🔄 تحديث</Text>
+                    <Text style={styles.refreshBtnTxt}>{L("🔄 تحديث", "🔄 Refresh")}</Text>
                   </TouchableOpacity>
-                  <Text style={styles.sectionTitle}>🌍 السيرفرات المتاحة ({worlds.length})</Text>
+                  <Text style={styles.sectionTitle}>
+                    {L(`🌍 السيرفرات المتاحة (${worlds.length})`, `🌍 Available Worlds (${worlds.length})`)}
+                  </Text>
                 </View>
 
                 {worlds.map((w) => (
@@ -1259,10 +1294,14 @@ export default function OnlineWorldsModal({
                         <Text style={styles.worldName}>{w.name}</Text>
                       </View>
                       <Text style={styles.worldMeta}>
-                        🏆 الموسم {w.current_season}/{w.max_seasons} · الجولة {w.current_round}/38 · ⏱️ موسم كل {w.season_days} أيام
+                        {en
+                          ? `🏆 Season ${w.current_season}/${w.max_seasons} · Round ${w.current_round}/38 · ⏱️ ${w.season_days}d/season`
+                          : `🏆 الموسم ${w.current_season}/${w.max_seasons} · الجولة ${w.current_round}/38 · ⏱️ موسم كل ${w.season_days} أيام`}
                       </Text>
                       <View style={styles.enterRow}>
-                        <Text style={styles.enterTxt}>دخول السيرفر واختيار ناديك الحصري ◀</Text>
+                        <Text style={styles.enterTxt}>
+                          {L("دخول السيرفر واختيار ناديك الحصري ◀", "Enter World & Claim Your Club ▶")}
+                        </Text>
                       </View>
                     </LinearGradient>
                   </TouchableOpacity>
@@ -1294,7 +1333,7 @@ export default function OnlineWorldsModal({
                       }}
                     >
                       <Text style={{ color: "#FDA4AF", fontWeight: "800", fontSize: 11.5 }}>
-                        🗑️ حذف الحساب نهائياً
+                        {L("🗑️ حذف الحساب نهائياً", "🗑️ Delete Account")}
                       </Text>
                     </TouchableOpacity>
                   )}
@@ -1311,7 +1350,7 @@ export default function OnlineWorldsModal({
                     }}
                   >
                     <Text style={{ color: "#7DD3FC", fontWeight: "800", fontSize: 11.5 }}>
-                      📜 سياسة الخصوصية
+                      {L("📜 سياسة الخصوصية", "📜 Privacy Policy")}
                     </Text>
                   </TouchableOpacity>
                 </View>
@@ -1331,17 +1370,19 @@ export default function OnlineWorldsModal({
                     }}
                     style={styles.backChip}
                   >
-                    <Text style={styles.backChipTxt}>← السيرفرات</Text>
+                    <Text style={styles.backChipTxt}>{L("← السيرفرات", "← Worlds")}</Text>
                   </TouchableOpacity>
                   <View style={{ flex: 1, alignItems: "flex-end" }}>
                     <Text style={styles.worldBannerTitle} numberOfLines={1}>
                       {worldDetails.world.name}
                     </Text>
                     <Text style={styles.worldBannerSub} numberOfLines={1}>
-                      موسم {worldDetails.world.current_season}/{worldDetails.world.max_seasons} · جولة {worldDetails.world.current_round}/38
+                      {en
+                        ? `Season ${worldDetails.world.current_season}/${worldDetails.world.max_seasons} · R${worldDetails.world.current_round}/38`
+                        : `موسم ${worldDetails.world.current_season}/${worldDetails.world.max_seasons} · جولة ${worldDetails.world.current_round}/38`}
                       {myClaimedClub
                         ? ` · ${myClaimedClub.club_name_ar} (€${Math.round(myClaimedClub.budget_m)}M)`
-                        : " · لم تحجز نادياً بعد"}
+                        : L(" · لم تحجز نادياً بعد", " · No club claimed yet")}
                     </Text>
                   </View>
                 </View>
@@ -1349,10 +1390,12 @@ export default function OnlineWorldsModal({
                 {/* Live Countdown Strip */}
                 <View style={styles.countdownStrip}>
                   <TouchableOpacity onPress={() => refreshActiveWorld()} style={styles.refreshMiniBtn}>
-                    <Text style={styles.refreshMiniTxt}>🔄 تحديث</Text>
+                    <Text style={styles.refreshMiniTxt}>{L("🔄 تحديث", "🔄 Refresh")}</Text>
                   </TouchableOpacity>
                   <Text style={styles.countdownTxt}>
-                    ⏱️ الجولة ({worldDetails.world.current_round}/38) بعد:{" "}
+                    {en
+                      ? `⏱️ Round (${worldDetails.world.current_round}/38) in: `
+                      : `⏱️ الجولة (${worldDetails.world.current_round}/38) بعد: `}
                     <WorldCountdownText
                       visible={visible}
                       nextRoundAt={worldDetails.world.next_round_at}
@@ -1369,16 +1412,16 @@ export default function OnlineWorldsModal({
                   {worldSubTab === "matches" && (() => {
                     const { myNextMatch, myUpcoming, myPlayed, lastPlayedRound, roundMatches } = matchSummary;
                     const compLabel = (comp?: string, lg?: string) => {
-                      if (comp === "ucl_r16") return "⭐ دوري الأبطال · دور الـ 16";
-                      if (comp === "ucl_qf") return "⭐ دوري الأبطال · ربع النهائي";
-                      if (comp === "ucl_sf") return "⭐ دوري الأبطال · نصف النهائي";
-                      if (comp === "ucl_final") return "🏆 نهائي دوري أبطال أوروبا";
-                      return LEAGUE_LABELS_AR[lg || ""] || "⚽ الدوري الأوروبي";
+                      if (comp === "ucl_r16") return L("⭐ دوري الأبطال · دور الـ 16", "⭐ UCL · Round of 16");
+                      if (comp === "ucl_qf") return L("⭐ دوري الأبطال · ربع النهائي", "⭐ UCL · Quarter-Final");
+                      if (comp === "ucl_sf") return L("⭐ دوري الأبطال · نصف النهائي", "⭐ UCL · Semi-Final");
+                      if (comp === "ucl_final") return L("🏆 نهائي دوري أبطال أوروبا", "🏆 Champions League Final");
+                      return en ? (lg ? lg.replace("_", " ").toUpperCase() : "⚽ European League") : (LEAGUE_LABELS_AR[lg || ""] || "⚽ الدوري الأوروبي");
                     };
 
                     return (
                       <View style={{ gap: 12 }}>
-                        {/* 3-Tab Switcher: Official Matches | Wager Challenges | Server Leaders */}
+                        {/* 3-Tab Switcher: Official Matches | Prize Challenges | Server Leaders */}
                         <View style={styles.marketSubRow}>
                           <TouchableOpacity
                             onPress={() => {
@@ -1388,7 +1431,7 @@ export default function OnlineWorldsModal({
                             style={[styles.marketSubBtn, matchesSubTab === "leaders" && styles.marketSubBtnActive]}
                           >
                             <Text style={[styles.marketSubTxt, matchesSubTab === "leaders" && styles.marketSubTxtActive]}>
-                              🏆 المتصدرون
+                              {L("🏆 المتصدرون", "🏆 Leaders")}
                             </Text>
                           </TouchableOpacity>
                           <TouchableOpacity
@@ -1399,7 +1442,7 @@ export default function OnlineWorldsModal({
                             style={[styles.marketSubBtn, matchesSubTab === "challenges" && styles.marketSubBtnActive]}
                           >
                             <Text style={[styles.marketSubTxt, matchesSubTab === "challenges" && styles.marketSubTxtActive]}>
-                              ⚔️ التحديات{(challengesData?.incoming.length ?? 0) > 0 ? ` (${challengesData?.incoming.length})` : ""}
+                              {L("⚔️ التحديات", "⚔️ Challenges")}{(challengesData?.incoming.length ?? 0) > 0 ? ` (${challengesData?.incoming.length})` : ""}
                             </Text>
                           </TouchableOpacity>
                           <TouchableOpacity
@@ -1407,7 +1450,7 @@ export default function OnlineWorldsModal({
                             style={[styles.marketSubBtn, matchesSubTab === "official" && styles.marketSubBtnActive]}
                           >
                             <Text style={[styles.marketSubTxt, matchesSubTab === "official" && styles.marketSubTxtActive]}>
-                              ⚽ المباريات
+                              {L("⚽ المباريات", "⚽ Matches")}
                             </Text>
                           </TouchableOpacity>
                         </View>
@@ -1427,7 +1470,7 @@ export default function OnlineWorldsModal({
                             ]}
                           >
                             <Text style={styles.nextMatchBadge}>
-                              {compLabel(myNextMatch.competition, myNextMatch.league_id)} · الجولة {myNextMatch.round}/38
+                              {compLabel(myNextMatch.competition, myNextMatch.league_id)} · {L(`الجولة ${myNextMatch.round}/38`, `Round ${myNextMatch.round}/38`)}
                             </Text>
                             <View style={styles.matchVersusRow}>
                               <Text style={styles.matchTeamName}>{myNextMatch.away_club_name}</Text>
@@ -1437,7 +1480,7 @@ export default function OnlineWorldsModal({
                               <Text style={styles.matchTeamName}>{myNextMatch.home_club_name}</Text>
                             </View>
                             <Text style={styles.nextMatchTimer}>
-                              ⏱️ تنطلق تلقائياً بعد:{" "}
+                              {L("⏱️ تنطلق تلقائياً بعد: ", "⏱️ Kickoff in: ")}
                               <WorldCountdownText
                                 visible={visible}
                                 nextRoundAt={worldDetails.world.next_round_at}
@@ -1450,14 +1493,14 @@ export default function OnlineWorldsModal({
                                 onPress={() => setWorldSubTab("squad")}
                                 style={styles.secondaryMiniBtn}
                               >
-                                <Text style={styles.secondaryMiniTxt}>👥 التشكيلة والملعب</Text>
+                                <Text style={styles.secondaryMiniTxt}>{L("👥 التشكيلة والملعب", "👥 Squad & Pitch")}</Text>
                               </TouchableOpacity>
                               {auth.user.isDev && (
                                 <TouchableOpacity
                                   onPress={() => devTickWorld(worldDetails.world.id)}
                                   style={styles.playNowDevBtn}
                                 >
-                                  <Text style={styles.playNowDevTxt}>⏩ العب الجولة الآن</Text>
+                                  <Text style={styles.playNowDevTxt}>{L("⏩ العب الجولة الآن", "⏩ Play Round Now")}</Text>
                                 </TouchableOpacity>
                               )}
                             </View>
@@ -1466,12 +1509,12 @@ export default function OnlineWorldsModal({
                           <View style={styles.emptyBox}>
                             <Text style={styles.emptyTxt}>
                               {myClaimedClub
-                                ? "لا توجد مباريات متبقية في هذا الموسم — اضغط تحديث!"
-                                : "احجز ناديك الأوروبي الحصري أولاً لتظهر مباراتك وتشكيلتك هنا!"}
+                                ? L("لا توجد مباريات متبقية في هذا الموسم — اضغط تحديث!", "No remaining matches this season — tap Refresh!")
+                                : L("احجز ناديك الأوروبي الحصري أولاً لتظهر مباراتك وتشكيلتك هنا!", "Claim your exclusive European club first to see your matches & squad!")}
                             </Text>
                             {!myClaimedClub && (
                               <TouchableOpacity onPress={() => setWorldSubTab("claim")} style={styles.primaryBtn}>
-                                <Text style={styles.primaryBtnTxt}>✍️ اختر ناديك الأوروبي الآن</Text>
+                                <Text style={styles.primaryBtnTxt}>{L("✍️ اختر ناديك الأوروبي الآن", "✍️ Claim Your Club Now")}</Text>
                               </TouchableOpacity>
                             )}
                           </View>
@@ -1479,7 +1522,7 @@ export default function OnlineWorldsModal({
 
                         {myPlayed.length > 0 && (
                           <View style={{ gap: 6 }}>
-                            <Text style={styles.sectionMiniTitle}>📜 نتائج مبارياتك الأخيرة</Text>
+                            <Text style={styles.sectionMiniTitle}>{L("📜 نتائج مبارياتك الأخيرة", "📜 Your Recent Results")}</Text>
                             {myPlayed.map((fx) => {
                               const isUcl = fx.competition?.startsWith("ucl_");
                               return (
@@ -1497,7 +1540,7 @@ export default function OnlineWorldsModal({
                                     <Text style={styles.fixtureTeam}>{fx.home_club_name}</Text>
                                   </View>
                                   <Text style={styles.fixtureSub}>
-                                    {isUcl ? `${compLabel(fx.competition)} · ` : ""}جولة {fx.round} · {fx.summary || "انتهت المباراة"}
+                                    {isUcl ? `${compLabel(fx.competition)} · ` : ""}{L(`جولة ${fx.round}`, `R${fx.round}`)} · {fx.summary || L("انتهت المباراة", "Full Time")}
                                   </Text>
                                 </View>
                               );
@@ -1507,7 +1550,7 @@ export default function OnlineWorldsModal({
 
                         {myUpcoming.length > 0 && (
                           <View style={{ gap: 6 }}>
-                            <Text style={styles.sectionMiniTitle}>📅 جدول مبارياتك القادمة</Text>
+                            <Text style={styles.sectionMiniTitle}>{L("📅 جدول مبارياتك القادمة", "📅 Upcoming Fixtures")}</Text>
                             {myUpcoming.map((fx) => {
                               const isUcl = fx.competition?.startsWith("ucl_");
                               return (
@@ -1518,7 +1561,7 @@ export default function OnlineWorldsModal({
                                   <View style={styles.fixtureRow}>
                                     <Text style={styles.fixtureTeam}>{fx.away_club_name}</Text>
                                     <Text style={[styles.roundTag, isUcl && { color: "#93C5FD" }]}>
-                                      {isUcl ? "⭐ أبطال · " : ""}جولة {fx.round}
+                                      {isUcl ? L("⭐ أبطال · ", "⭐ UCL · ") : ""}{L(`جولة ${fx.round}`, `R${fx.round}`)}
                                     </Text>
                                     <Text style={styles.fixtureTeam}>{fx.home_club_name}</Text>
                                   </View>
@@ -1531,7 +1574,9 @@ export default function OnlineWorldsModal({
                         {roundMatches.length > 0 && (
                           <View style={{ gap: 6 }}>
                             <Text style={styles.sectionMiniTitle}>
-                              {LEAGUE_LABELS_AR[worldDetails.activeLeague || "la_liga"]} · نتائج الجولة {lastPlayedRound}
+                              {en
+                                ? `${(worldDetails.activeLeague || "la_liga").replace("_", " ").toUpperCase()} · Round ${lastPlayedRound} Results`
+                                : `${LEAGUE_LABELS_AR[worldDetails.activeLeague || "la_liga"]} · نتائج الجولة ${lastPlayedRound}`}
                             </Text>
                             {roundMatches.slice(0, 10).map((fx) => (
                               <View key={fx.id} style={styles.fixtureCard}>
@@ -1551,15 +1596,18 @@ export default function OnlineWorldsModal({
                         {(worldDetails.pcupFixtures?.length ?? 0) > 0 && (
                           <View style={{ gap: 6, marginTop: 4 }}>
                             <Text style={[styles.sectionMiniTitle, { color: "#F5C451" }]}>
-                              ⚔️🏆 كأس الرؤساء الحقيقيين (خروج مغلوب · +€25M للبطل)
+                              {L(
+                                "⚔️🏆 كأس الرؤساء الحقيقيين (خروج مغلوب · +€25M للبطل)",
+                                "⚔️🏆 Presidents Cup (Knockout · +€25M Winner Prize)"
+                              )}
                             </Text>
                             {(worldDetails.pcupFixtures || []).map((fx) => {
                               const stageLbl =
                                 fx.competition === "pcup_final"
-                                  ? "🏆 النهائي (جولة 34)"
+                                  ? L("🏆 النهائي (جولة 34)", "🏆 Final (Round 34)")
                                   : fx.competition === "pcup_sf"
-                                  ? "⚔️ نصف النهائي (جولة 24)"
-                                  : "🔥 ربع النهائي (جولة 12)";
+                                  ? L("⚔️ نصف النهائي (جولة 24)", "⚔️ Semi-Final (Round 24)")
+                                  : L("🔥 ربع النهائي (جولة 12)", "🔥 Quarter-Final (Round 12)");
                               return (
                                 <View key={fx.id} style={[styles.fixtureCard, { borderColor: "rgba(245,196,81,0.4)" }]}>
                                   <Text style={{ color: "#FDE68A", fontWeight: "900", fontSize: 10.5, textAlign: "center", marginBottom: 4 }}>
@@ -1589,14 +1637,19 @@ export default function OnlineWorldsModal({
                           <View style={{ gap: 10 }}>
                             <View style={styles.claimedBanner}>
                               <Text style={styles.claimedBannerTxt}>
-                                ⚔️ التحديات الودية بجائزة الفورية (بدون سقف يومي!): اختر قيمة الجائزة وتحدّ أي رئيس حقيقي في السيرفر فوراً!
+                                {L(
+                                  "⚔️ التحديات الودية بجائزة الفورية (بدون سقف يومي!): اختر قيمة الجائزة وتحدّ أي رئيس حقيقي في السيرفر فوراً!",
+                                  "⚔️ Instant Friendly Prize Challenges (Unlimited!): Pick a prize pool and challenge any real President in the server!"
+                                )}
                               </Text>
                             </View>
 
                             {/* Stake Selector: 5, 15, 30, 50, 100, 500 €M */}
                             <View style={styles.devSection}>
-                              <Text style={styles.devSectionTitle}>💰 اختر قيمة الجائزة (€M)</Text>
-                              <View style={{ flexDirection: "row-reverse", flexWrap: "wrap", gap: 6 }}>
+                              <Text style={styles.devSectionTitle}>
+                                {L("💰 اختر قيمة الجائزة (€M)", "💰 Choose Prize Pool (€M)")}
+                              </Text>
+                              <View style={{ flexDirection: en ? "row" : "row-reverse", flexWrap: "wrap", gap: 6 }}>
                                 {[5, 15, 30, 50, 100, 500].map((st) => {
                                   const active = wagerStakeM === st;
                                   return (
@@ -1618,28 +1671,30 @@ export default function OnlineWorldsModal({
                             {(challengesData?.incoming.length ?? 0) > 0 && (
                               <View style={styles.devSection}>
                                 <Text style={styles.devSectionTitle}>
-                                  🔥 تحديات واردة إليك ({challengesData!.incoming.length})
+                                  {L(`🔥 تحديات واردة إليك (${challengesData!.incoming.length})`, `🔥 Incoming Challenges (${challengesData!.incoming.length})`)}
                                 </Text>
                                 {challengesData!.incoming.map((chg) => (
                                   <View key={chg.id} style={styles.offerCard}>
                                     <Text style={styles.offerTitle}>
-                                      ⚔️ تحدي من {chg.from_club_name} ({chg.from_owner_name})
+                                      {L(`⚔️ تحدي من ${chg.from_club_name} (${chg.from_owner_name})`, `⚔️ Challenge from ${chg.from_club_name} (${chg.from_owner_name})`)}
                                     </Text>
                                     <Text style={styles.offerMeta}>
-                                      قيمة الجائزة: 💰 €{chg.stake_m}M (الفائز يأخذ €{chg.stake_m}M فوراً!)
+                                      {en
+                                        ? `Prize Pool: 💰 €${chg.stake_m}M (Winner takes €${chg.stake_m}M instantly!)`
+                                        : `قيمة الجائزة: 💰 €${chg.stake_m}M (الفائز يأخذ €${chg.stake_m}M فوراً!)`}
                                     </Text>
-                                    <View style={{ flexDirection: "row-reverse", gap: 8, marginTop: 6 }}>
+                                    <View style={{ flexDirection: en ? "row" : "row-reverse", gap: 8, marginTop: 6 }}>
                                       <TouchableOpacity
                                         onPress={() => handleRespondChallenge(chg.id, "accept")}
                                         style={styles.acceptOfferBtn}
                                       >
-                                        <Text style={styles.acceptOfferTxt}>⚔️ قبول واللعب الآن</Text>
+                                        <Text style={styles.acceptOfferTxt}>{L("⚔️ قبول واللعب الآن", "⚔️ Accept & Play")}</Text>
                                       </TouchableOpacity>
                                       <TouchableOpacity
                                         onPress={() => handleRespondChallenge(chg.id, "reject")}
                                         style={styles.rejectOfferBtn}
                                       >
-                                        <Text style={styles.rejectOfferTxt}>❌ رفض</Text>
+                                        <Text style={styles.rejectOfferTxt}>{L("❌ رفض", "❌ Decline")}</Text>
                                       </TouchableOpacity>
                                     </View>
                                   </View>
@@ -1650,10 +1705,12 @@ export default function OnlineWorldsModal({
                             {/* Rivals List to Challenge */}
                             <View style={styles.devSection}>
                               <Text style={styles.devSectionTitle}>
-                                👥 الرؤساء المتاحون للتحدي ({challengesData?.rivals.length ?? 0})
+                                {L(`👥 الرؤساء المتاحون للتحدي (${challengesData?.rivals.length ?? 0})`, `👥 Presidents Available to Challenge (${challengesData?.rivals.length ?? 0})`)}
                               </Text>
                               {(challengesData?.rivals.length ?? 0) === 0 ? (
-                                <Text style={styles.emptyTxt}>لا يوجد رؤساء آخرون في السيرفر حالياً.</Text>
+                                <Text style={styles.emptyTxt}>
+                                  {L("لا يوجد رؤساء آخرون في السيرفر حالياً.", "No other presidents in this world yet.")}
+                                </Text>
                               ) : (
                                 challengesData!.rivals.map((rv) => (
                                   <View key={rv.id} style={styles.facilityRow}>
@@ -1661,7 +1718,7 @@ export default function OnlineWorldsModal({
                                       onPress={() => handleSendChallenge(rv.id, wagerStakeM)}
                                       style={styles.facUpgradeBtn}
                                     >
-                                      <Text style={styles.facUpgradeTxt}>⚔️ تحدّي €{wagerStakeM}M</Text>
+                                      <Text style={styles.facUpgradeTxt}>{L(`⚔️ تحدّي €${wagerStakeM}M`, `⚔️ Challenge €${wagerStakeM}M`)}</Text>
                                     </TouchableOpacity>
                                     <TouchableOpacity
                                       onPress={() => handleInspectClub(rv.id)}
@@ -1672,7 +1729,7 @@ export default function OnlineWorldsModal({
                                         {rv.club_name_ar} 🔍
                                       </Text>
                                       <Text style={styles.rosterMeta}>
-                                        {rv.owner_name} · OVR {rv.ovr} · ميزانية €{Math.round(rv.budget_m)}M
+                                        {rv.owner_name} · OVR {rv.ovr} · {L("ميزانية", "Budget")} €{Math.round(rv.budget_m)}M
                                       </Text>
                                     </TouchableOpacity>
                                   </View>
@@ -1683,7 +1740,9 @@ export default function OnlineWorldsModal({
                             {/* Recent Completed Wager Matches */}
                             {(challengesData?.recent.length ?? 0) > 0 && (
                               <View style={styles.devSection}>
-                                <Text style={styles.devSectionTitle}>📜 آخر نتائج التحديات الودية بجائزة</Text>
+                                <Text style={styles.devSectionTitle}>
+                                  {L("📜 آخر نتائج التحديات الودية بجائزة", "📜 Recent Challenge Results")}
+                                </Text>
                                 {challengesData!.recent.map((r) => (
                                   <View key={r.id} style={styles.feedItem}>
                                     <Text style={styles.feedMsg}>{r.summary}</Text>
@@ -1698,9 +1757,9 @@ export default function OnlineWorldsModal({
                           <View style={{ gap: 10 }}>
                             {/* Best Presidents */}
                             <View style={styles.devSection}>
-                              <Text style={styles.devSectionTitle}>👑 أفضل الرؤساء في السيرفر</Text>
+                              <Text style={styles.devSectionTitle}>{L("👑 أفضل الرؤساء في السيرفر", "👑 Top Presidents")}</Text>
                               {!leadersData || leadersData.topPresidents.length === 0 ? (
-                                <Text style={styles.emptyTxt}>لا يوجد رؤساء بعد.</Text>
+                                <Text style={styles.emptyTxt}>{L("لا يوجد رؤساء بعد.", "No presidents yet.")}</Text>
                               ) : (
                                 leadersData.topPresidents.map((pr, idx) => (
                                   <TouchableOpacity
@@ -1718,7 +1777,7 @@ export default function OnlineWorldsModal({
                                         {pr.owner_name} · {pr.club_name_ar} 🔍
                                       </Text>
                                       <Text style={styles.rosterMeta}>
-                                        OVR {pr.ovr} · {pr.points} نق · فوز {pr.winRate}% · 🏆 {pr.trophies} · ⭐ {pr.ucl_trophies}
+                                        OVR {pr.ovr} · {pr.points} {L("نق", "pts")} · {L("فوز", "Win")} {pr.winRate}% · 🏆 {pr.trophies} · ⭐ {pr.ucl_trophies}
                                       </Text>
                                       {pr.badges.length > 0 && (
                                         <Text style={styles.badgeLine}>{pr.badges.join(" · ")}</Text>
@@ -1731,9 +1790,9 @@ export default function OnlineWorldsModal({
 
                             {/* Top Scorers */}
                             <View style={styles.devSection}>
-                              <Text style={styles.devSectionTitle}>⚽ هدافو السيرفر (الكل)</Text>
+                              <Text style={styles.devSectionTitle}>{L("⚽ هدافو السيرفر (الكل)", "⚽ Server Top Scorers")}</Text>
                               {!leadersData || leadersData.topScorers.length === 0 ? (
-                                <Text style={styles.emptyTxt}>لم تُسجل أهداف بعد في هذا الموسم.</Text>
+                                <Text style={styles.emptyTxt}>{L("لم تُسجل أهداف بعد في هذا الموسم.", "No goals scored this season yet.")}</Text>
                               ) : (
                                 leadersData.topScorers.map((pl, idx) => (
                                   <View key={`sc_${pl.id}_${idx}`} style={styles.leaderRow}>
@@ -1746,7 +1805,7 @@ export default function OnlineWorldsModal({
                                         {formatPlayerName(pl.name)} ({pl.ovr})
                                       </Text>
                                       <Text style={styles.rosterMeta}>
-                                        {pl.club_name_ar} · الرئيس: {pl.owner_name}
+                                        {pl.club_name_ar} · {L("الرئيس:", "President:")} {pl.owner_name}
                                       </Text>
                                     </View>
                                   </View>
@@ -1756,9 +1815,11 @@ export default function OnlineWorldsModal({
 
                             {/* Top Assisters */}
                             <View style={styles.devSection}>
-                              <Text style={styles.devSectionTitle}>🎯 أفضل صنّاع الأهداف في السيرفر</Text>
+                              <Text style={styles.devSectionTitle}>{L("🎯 أفضل صنّاع الأهداف في السيرفر", "🎯 Server Top Assisters")}</Text>
                               {!leadersData || leadersData.topAssisters.length === 0 ? (
-                                <Text style={styles.emptyTxt}>لم تُسجل تمريرات حاسمة بعد — ستظهر مع الجولات القادمة!</Text>
+                                <Text style={styles.emptyTxt}>
+                                  {L("لم تُسجل تمريرات حاسمة بعد — ستظهر مع الجولات القادمة!", "No assists recorded yet — check back after upcoming rounds!")}
+                                </Text>
                               ) : (
                                 leadersData.topAssisters.map((pl, idx) => (
                                   <View key={`as_${pl.id}_${idx}`} style={styles.leaderRow}>
@@ -1771,7 +1832,7 @@ export default function OnlineWorldsModal({
                                         {formatPlayerName(pl.name)} ({pl.ovr})
                                       </Text>
                                       <Text style={styles.rosterMeta}>
-                                        {pl.club_name_ar} · الرئيس: {pl.owner_name}
+                                        {pl.club_name_ar} · {L("الرئيس:", "President:")} {pl.owner_name}
                                       </Text>
                                     </View>
                                   </View>
@@ -1782,11 +1843,17 @@ export default function OnlineWorldsModal({
                             {/* Hall of Fame & Ballon d'Or History (قاعة الخالدين والكرة الذهبية) */}
                             <View style={styles.devSection}>
                               <Text style={styles.devSectionTitle}>
-                                🏛️ قاعة الخالدين وحفل الكرة الذهبية ({worldDetails.hallOfFame?.length ?? 0} موسم)
+                                {L(
+                                  `🏛️ قاعة الخالدين وحفل الكرة الذهبية (${worldDetails.hallOfFame?.length ?? 0} موسم)`,
+                                  `🏛️ Hall of Fame & Ballon d'Or (${worldDetails.hallOfFame?.length ?? 0} Seasons)`
+                                )}
                               </Text>
                               {(worldDetails.hallOfFame?.length ?? 0) === 0 ? (
                                 <Text style={styles.emptyTxt}>
-                                  تُحفظ هنا نتائج الكرة الذهبية وأبطال كل موسم تلقائياً عند نهاية الجولة 38! 🟡🏆
+                                  {L(
+                                    "تُحفظ هنا نتائج الكرة الذهبية وأبطال كل موسم تلقائياً عند نهاية الجولة 38! 🟡🏆",
+                                    "Ballon d'Or winners & season champions are archived here automatically at the end of Round 38! 🟡🏆"
+                                  )}
                                 </Text>
                               ) : (
                                 (worldDetails.hallOfFame || []).map((hof) => (
@@ -1796,28 +1863,28 @@ export default function OnlineWorldsModal({
                                       styles.facilityRow,
                                       {
                                         flexDirection: "column",
-                                        alignItems: "flex-end",
+                                        alignItems: en ? "flex-start" : "flex-end",
                                         borderColor: "rgba(245,196,81,0.45)",
                                         gap: 4,
                                       },
                                     ]}
                                   >
                                     <Text style={{ color: "#F5C451", fontWeight: "900", fontSize: 13 }}>
-                                      🏛️ سجل الموسم #{hof.season}
+                                      {L(`🏛️ سجل الموسم #${hof.season}`, `🏛️ Season #${hof.season} Record`)}
                                     </Text>
                                     {hof.ballon_dor_player && (
                                       <Text style={[styles.rosterName, { color: "#FDE68A" }]}>
-                                        🟡 الكرة الذهبية: {formatPlayerName(hof.ballon_dor_player)} ({hof.ballon_dor_club} · {hof.ballon_dor_ovr} OVR · ⚽{hof.ballon_dor_goals ?? 0} 🎯{hof.ballon_dor_assists ?? 0})
+                                        {L("🟡 الكرة الذهبية:", "🟡 Ballon d'Or:")} {formatPlayerName(hof.ballon_dor_player)} ({hof.ballon_dor_club} · {hof.ballon_dor_ovr} OVR · ⚽{hof.ballon_dor_goals ?? 0} 🎯{hof.ballon_dor_assists ?? 0})
                                       </Text>
                                     )}
                                     {hof.ucl_champion_club && (
                                       <Text style={styles.rosterMeta}>
-                                        ⭐ بطل دوري الأبطال: {hof.ucl_champion_club}
+                                        {L("⭐ بطل دوري الأبطال:", "⭐ UCL Champion:")} {hof.ucl_champion_club}
                                       </Text>
                                     )}
                                     {hof.presidents_cup_winner && (
                                       <Text style={[styles.rosterMeta, { color: "#7DD3FC" }]}>
-                                        ⚔️ بطل كأس الرؤساء: {hof.presidents_cup_winner}
+                                        {L("⚔️ بطل كأس الرؤساء:", "⚔️ Presidents Cup Winner:")} {hof.presidents_cup_winner}
                                       </Text>
                                     )}
                                   </View>
@@ -1835,9 +1902,11 @@ export default function OnlineWorldsModal({
                     <View style={{ gap: 12 }}>
                       {!myClaimedClub ? (
                         <View style={styles.emptyBox}>
-                          <Text style={styles.emptyTxt}>لم تحجز نادياً أوروبياً في هذا السيرفر بعد!</Text>
+                          <Text style={styles.emptyTxt}>
+                            {L("لم تحجز نادياً أوروبياً في هذا السيرفر بعد!", "You haven't claimed a club in this world yet!")}
+                          </Text>
                           <TouchableOpacity onPress={() => setWorldSubTab("claim")} style={styles.primaryBtn}>
-                            <Text style={styles.primaryBtnTxt}>✍️ اختر ناديك الآن</Text>
+                            <Text style={styles.primaryBtnTxt}>{L("✍️ اختر ناديك الآن", "✍️ Claim Your Club Now")}</Text>
                           </TouchableOpacity>
                         </View>
                       ) : (
@@ -1846,13 +1915,13 @@ export default function OnlineWorldsModal({
                           <LinearGradient colors={["#1E293B", "#0F172A"]} style={styles.clubHeroCard}>
                             <View style={{ flex: 1, alignItems: "flex-end", gap: 3 }}>
                               <Text style={styles.nextMatchBadge}>
-                                {LEAGUE_LABELS_AR[myClaimedClub.league_id] || "🇪🇺 ناديك الأوروبي"}
+                                {en ? (myClaimedClub.league_id || "europe").replace("_", " ").toUpperCase() : (LEAGUE_LABELS_AR[myClaimedClub.league_id] || "🇪🇺 ناديك الأوروبي")}
                               </Text>
                               <Text style={[styles.matchTeamName, { textAlign: "right", fontSize: 19 }]}>
                                 {myClaimedClub.club_name_ar}
                               </Text>
                               <Text style={styles.nextMatchTimer}>
-                                ⭐ القوة {myClaimedClub.ovr} · 💰 €{Math.round(myClaimedClub.budget_m)}M · 🏆 {myClaimedClub.trophies} · ⭐ {myClaimedClub.ucl_trophies || 0} أبطال
+                                {L("⭐ القوة", "⭐ OVR")} {myClaimedClub.ovr} · 💰 €{Math.round(myClaimedClub.budget_m)}M · 🏆 {myClaimedClub.trophies} · ⭐ {myClaimedClub.ucl_trophies || 0} {L("أبطال", "UCL")}
                               </Text>
                             </View>
                             {myClubTemplate && (
@@ -1886,7 +1955,9 @@ export default function OnlineWorldsModal({
 
                           {/* Formation & Play Style Controls */}
                           <View style={styles.devSection}>
-                            <Text style={styles.devSectionTitle}>📋 الخطة التكتيكية (Formation)</Text>
+                            <Text style={styles.devSectionTitle}>
+                              {L("📋 الخطة التكتيكية (Formation)", "📋 Tactical Formation")}
+                            </Text>
                             <View style={styles.traitsGrid}>
                               {ONLINE_FORMATIONS.map((fm) => {
                                 const active = (myClaimedClub.formation || "4-3-3") === fm;
@@ -1903,10 +1974,19 @@ export default function OnlineWorldsModal({
                                 );
                               })}
                             </View>
-                            <Text style={[styles.devSectionTitle, { marginTop: 8 }]}>⚔️ أسلوب اللعب</Text>
+                            <Text style={[styles.devSectionTitle, { marginTop: 8 }]}>
+                              {L("⚔️ أسلوب اللعب", "⚔️ Play Style")}
+                            </Text>
                             <View style={styles.traitsGrid}>
                               {ONLINE_STYLES.map((st) => {
                                 const active = (myClaimedClub.play_style || "متوازن") === st;
+                                const styleEnMap: Record<string, string> = {
+                                  "هجومي كاسح": "All-Out Attack",
+                                  "تيكي تاكا": "Tiki-Taka",
+                                  "متوازن": "Balanced",
+                                  "مرتدات سريعة": "Counter-Attack",
+                                  "دفاع صلب": "Park the Bus",
+                                };
                                 return (
                                   <TouchableOpacity
                                     key={st}
@@ -1920,7 +2000,7 @@ export default function OnlineWorldsModal({
                                     }
                                     style={[styles.leagueChip, active && styles.leagueChipActive]}
                                   >
-                                    <Text style={styles.leagueChipTxt}>{st}</Text>
+                                    <Text style={styles.leagueChipTxt}>{en ? (styleEnMap[st] || st) : st}</Text>
                                   </TouchableOpacity>
                                 );
                               })}
@@ -1935,11 +2015,6 @@ export default function OnlineWorldsModal({
                             const wagesM = Number(myClaimedClub.round_wages_m ?? 0);
                             const maintM = Number(myClaimedClub.round_maintenance_m ?? 0);
                             const lastFin = myClaimedClub.last_round_finance_parsed;
-                            const curSeasonNum = Number(worldDetails?.world?.current_season || 1);
-                            const signedSponsorId =
-                              Number(myClaimedClub.sponsor_season || 0) >= curSeasonNum
-                                ? myClaimedClub.sponsor_id
-                                : null;
 
                             return (
                               <>
@@ -1962,7 +2037,7 @@ export default function OnlineWorldsModal({
                                       </View>
                                     )}
                                     <Text style={styles.devSectionTitle}>
-                                      📊 التقرير المالي للنادي
+                                      {L("📊 التقرير المالي للنادي", "📊 Club Financial Report")}
                                     </Text>
                                   </View>
                                   {isInDebt && (
@@ -1975,11 +2050,16 @@ export default function OnlineWorldsModal({
                                         padding: 8,
                                       }}
                                     >
-                                      <Text style={{ color: "#FDA4AF", fontWeight: "900", fontSize: 11.5, textAlign: "right" }}>
-                                        🚨 تحذير إفلاس! رصيدك سالب (€{budgetVal}M) · جولات الدين: {debtRounds}/3
+                                      <Text style={{ color: "#FDA4AF", fontWeight: "900", fontSize: 11.5, textAlign: en ? "left" : "right" }}>
+                                        {en
+                                          ? `🚨 Bankruptcy Warning! Negative balance (€${budgetVal}M) · Debt rounds: ${debtRounds}/3`
+                                          : `🚨 تحذير إفلاس! رصيدك سالب (€${budgetVal}M) · جولات الدين: ${debtRounds}/3`}
                                       </Text>
-                                      <Text style={{ color: "#FECDD3", fontWeight: "700", fontSize: 10.5, textAlign: "right", marginTop: 2 }}>
-                                        ممنوع الشراء والمزادات والتطوير! بعد 3 جولات في الدين سيبيع البنك المركزي أغلى نجم لديك تلقائياً.
+                                      <Text style={{ color: "#FECDD3", fontWeight: "700", fontSize: 10.5, textAlign: en ? "left" : "right", marginTop: 2 }}>
+                                        {L(
+                                          "ممنوع الشراء والمزادات والتطوير! بعد 3 جولات في الدين سيبيع البنك المركزي أغلى نجم لديك تلقائياً.",
+                                          "Transfers, auctions & upgrades frozen! After 3 debt rounds, the Central Bank auto-sells your top star."
+                                        )}
                                       </Text>
                                     </View>
                                   )}
@@ -1999,7 +2079,7 @@ export default function OnlineWorldsModal({
                                       <Text style={{ color: isInDebt ? "#FB7185" : "#F5C451", fontWeight: "900", fontSize: 14 }}>
                                         €{budgetVal}M
                                       </Text>
-                                      <Text style={{ color: "#94A3B8", fontWeight: "700", fontSize: 10 }}>الميزانية</Text>
+                                      <Text style={{ color: "#94A3B8", fontWeight: "700", fontSize: 10 }}>{L("الميزانية", "Budget")}</Text>
                                     </View>
                                     <View
                                       style={{
@@ -2015,7 +2095,7 @@ export default function OnlineWorldsModal({
                                       <Text style={{ color: "#FB7185", fontWeight: "900", fontSize: 14 }}>
                                         -€{wagesM}M
                                       </Text>
-                                      <Text style={{ color: "#94A3B8", fontWeight: "700", fontSize: 10 }}>رواتب/جولة</Text>
+                                      <Text style={{ color: "#94A3B8", fontWeight: "700", fontSize: 10 }}>{L("رواتب/جولة", "Wages/Rd")}</Text>
                                     </View>
                                     <View
                                       style={{
@@ -2031,18 +2111,22 @@ export default function OnlineWorldsModal({
                                       <Text style={{ color: "#FDBA74", fontWeight: "900", fontSize: 14 }}>
                                         -€{maintM}M
                                       </Text>
-                                      <Text style={{ color: "#94A3B8", fontWeight: "700", fontSize: 10 }}>صيانة/جولة</Text>
+                                      <Text style={{ color: "#94A3B8", fontWeight: "700", fontSize: 10 }}>{L("صيانة/جولة", "Maint/Rd")}</Text>
                                     </View>
                                   </View>
 
                                   {lastFin && (
-                                    <Text style={[styles.rosterMeta, { textAlign: "right", color: lastFin.netM >= 0 ? "#34D399" : "#FB7185" }]}>
-                                      📈 آخر جولة (#{lastFin.round}): دخل +€{lastFin.incomeM}M · رواتب -€{lastFin.wagesM}M · صيانة -€{lastFin.maintenanceM}M · الصافي:{" "}
-                                      {lastFin.netM >= 0 ? `+€${lastFin.netM}M` : `-€${Math.abs(lastFin.netM)}M`}
+                                    <Text style={[styles.rosterMeta, { textAlign: en ? "left" : "right", color: lastFin.netM >= 0 ? "#34D399" : "#FB7185" }]}>
+                                      {en
+                                        ? `📈 Last Round (#${lastFin.round}): Income +€${lastFin.incomeM}M · Wages -€${lastFin.wagesM}M · Maint -€${lastFin.maintenanceM}M · Net: ${lastFin.netM >= 0 ? `+€${lastFin.netM}M` : `-€${Math.abs(lastFin.netM)}M`}`
+                                        : `📈 آخر جولة (#${lastFin.round}): دخل +€${lastFin.incomeM}M · رواتب -€${lastFin.wagesM}M · صيانة -€${lastFin.maintenanceM}M · الصافي: ${lastFin.netM >= 0 ? `+€${lastFin.netM}M` : `-€${Math.abs(lastFin.netM)}M`}`}
                                     </Text>
                                   )}
-                                  <Text style={[styles.rosterMeta, { textAlign: "right" }]}>
-                                    ⚖️ قواعد الاقتصاد: عمولة الاتحاد 10% على الانتقالات · رسوم التحديات 5% · ضريبة اللعب المالي النظيف 15% على ما يزيد عن €250M نهاية الموسم.
+                                  <Text style={[styles.rosterMeta, { textAlign: en ? "left" : "right" }]}>
+                                    {L(
+                                      "⚖️ قواعد الاقتصاد: عمولة الاتحاد 10% على الانتقالات · رسوم التحديات 5% · ضريبة اللعب المالي النظيف 15% على ما يزيد عن €250M نهاية الموسم.",
+                                      "⚖️ Economy Rules: 10% transfer fee · 5% challenge fee · 15% FFP luxury tax on balance above €250M at season end."
+                                    )}
                                   </Text>
                                 </View>
                               </>
@@ -2052,28 +2136,31 @@ export default function OnlineWorldsModal({
                           {/* Online Club Facilities (Stadium, Marketing, Training Lv 1..5) */}
                           <View style={styles.devSection}>
                             <Text style={styles.devSectionTitle}>
-                              🏟️ منشآت النادي الأونلاين (المستوى 1 → 5)
+                              {L("🏟️ منشآت النادي الأونلاين (المستوى 1 → 5)", "🏟️ Club Facilities (Lv 1 → 5)")}
                             </Text>
                             <Text style={styles.naturalGrowNote}>
-                              ⚡ التطوير بالمال مُلغى — يتطور اللاعبون تلقائياً حسب المشاركة والعمر ومركز التدريب! (صيانة €0.2M/جولة لكل مستوى تطوير)
+                              {L(
+                                "⚡ التطوير بالمال مُلغى — يتطور اللاعبون تلقائياً حسب المشاركة والعمر ومركز التدريب! (صيانة €0.2M/جولة لكل مستوى تطوير)",
+                                "⚡ Pay-to-upgrade OVR disabled — players grow naturally by playtime, age & Training Center! (€0.2M/rd maintenance per upgrade)"
+                              )}
                             </Text>
                             {([
                               {
                                 key: "stadium" as const,
-                                label: "🏟️ الملعب",
-                                desc: "+€1.25M دخل تذاكر إضافي لكل مستوى (حتى €6M على أرضك)",
+                                label: L("🏟️ الملعب", "🏟️ Stadium"),
+                                desc: L("+€1.25M دخل تذاكر إضافي لكل مستوى (حتى €6M على أرضك)", "+€1.25M matchday ticket income per level (up to €6M at home)"),
                                 lvl: Math.max(1, Number(myClaimedClub.stadium_level || 1)),
                               },
                               {
                                 key: "marketing" as const,
-                                label: "📣 التسويق والرعاة",
-                                desc: "+€1.0M دخل رعاة ثابت لكل مستوى (حتى €5M كل جولة)",
+                                label: L("📣 التسويق والرعاة", "📣 Marketing"),
+                                desc: L("+€1.0M دخل رعاة ثابت لكل مستوى (حتى €5M كل جولة)", "+€1.0M steady commercial income per level (up to €5M/round)"),
                                 lvl: Math.max(1, Number(myClaimedClub.marketing_level || 1)),
                               },
                               {
                                 key: "training" as const,
-                                label: "🏋️ مركز التدريب",
-                                desc: "يسرّع التطور الطبيعي للشباب المشاركين كأساسيين",
+                                label: L("🏋️ مركز التدريب", "🏋️ Training Center"),
+                                desc: L("يسرّع التطور الطبيعي للشباب المشاركين كأساسيين", "Accelerates natural growth for young starting XI players"),
                                 lvl: Math.max(1, Number(myClaimedClub.training_level || 1)),
                               },
                             ]).map((fac) => {
@@ -2092,7 +2179,7 @@ export default function OnlineWorldsModal({
                                     ]}
                                   >
                                     <Text style={styles.facUpgradeTxt}>
-                                      {isMax ? "MAX ★" : isUp ? "..." : `تطوير €${costM}M`}
+                                      {isMax ? "MAX ★" : isUp ? "..." : L(`تطوير €${costM}M`, `Upgrade €${costM}M`)}
                                     </Text>
                                   </TouchableOpacity>
                                   <View style={{ flex: 1, alignItems: "flex-end", marginLeft: 8 }}>
@@ -2120,12 +2207,17 @@ export default function OnlineWorldsModal({
                             return (
                               <View style={styles.devSection}>
                                 <Text style={styles.devSectionTitle}>
-                                  🕵️ كشّاف المركز — استقدم لاعباً في مركزك الناقص ({remaining}/2 متبقي هذا الموسم)
+                                  {en
+                                    ? `🕵️ Position Scout — Recruit Missing Role (${remaining}/2 left this season)`
+                                    : `🕵️ كشّاف المركز — استقدم لاعباً في مركزك الناقص (${remaining}/2 متبقي هذا الموسم)`}
                                 </Text>
                                 <Text style={styles.naturalGrowNote}>
-                                  اختر المركز الذي ينقص فريقك (مثلاً CF أو GK) وسيجلب لك الكشّاف لاعباً فورياً بدون مواهب نادرة:
+                                  {L(
+                                    "اختر المركز الذي ينقص فريقك (مثلاً CF أو GK) وسيجلب لك الكشّاف لاعباً فورياً بدون مواهب نادرة:",
+                                    "Pick the exact role your squad needs (e.g. CF or GK) to sign an instant player (no mythic traits):"
+                                  )}
                                 </Text>
-                                <View style={{ flexDirection: "row-reverse", flexWrap: "wrap", gap: 6 }}>
+                                <View style={{ flexDirection: en ? "row" : "row-reverse", flexWrap: "wrap", gap: 6 }}>
                                   {(["CF", "LW", "RW", "CAM", "CM", "CDM", "LB", "CB", "RB", "GK"] as PlayerRole[]).map((rl) => (
                                     <TouchableOpacity
                                       key={rl}
@@ -2150,10 +2242,10 @@ export default function OnlineWorldsModal({
                                     ]}
                                   >
                                     <Text style={styles.facUpgradeTxt}>
-                                      {scoutingTier === "standard" ? "..." : `🔍 كشّاف عادي (${scoutRole}) · €15M`}
+                                      {scoutingTier === "standard" ? "..." : L(`🔍 كشّاف عادي (${scoutRole}) · €15M`, `🔍 Standard Scout (${scoutRole}) · €15M`)}
                                     </Text>
                                     <Text style={{ color: "#082F49", fontSize: 9.5, fontWeight: "800" }}>
-                                      77–81 OVR · شاب (18–23)
+                                      {L("77–81 OVR · شاب (18–23)", "77–81 OVR · Youth (18–23)")}
                                     </Text>
                                   </TouchableOpacity>
                                   <TouchableOpacity
@@ -2166,10 +2258,10 @@ export default function OnlineWorldsModal({
                                     ]}
                                   >
                                     <Text style={styles.facUpgradeTxt}>
-                                      {scoutingTier === "elite" ? "..." : `🌟 كشّاف نخبوي (${scoutRole}) · €40M`}
+                                      {scoutingTier === "elite" ? "..." : L(`🌟 كشّاف نخبوي (${scoutRole}) · €40M`, `🌟 Elite Scout (${scoutRole}) · €40M`)}
                                     </Text>
                                     <Text style={{ color: "#422006", fontSize: 9.5, fontWeight: "800" }}>
-                                      82–87 OVR · نجم جاهز
+                                      {L("82–87 OVR · نجم جاهز", "82–87 OVR · Ready Star")}
                                     </Text>
                                   </TouchableOpacity>
                                 </View>
@@ -2180,7 +2272,9 @@ export default function OnlineWorldsModal({
                           {/* Full Real Squad Roster Grouped by Role Order (CF -> Wingers -> Midfield -> Defense -> GK) */}
                           <View style={styles.devSection}>
                             <Text style={styles.devSectionTitle}>
-                              👥 قائمة لاعبيك المرتبة حسب المراكز ({onlineSquad.length} لاعب) · اضغط على أي لاعب لعرض بطاقته
+                              {en
+                                ? `👥 Squad Roster by Role (${onlineSquad.length} players) · Tap any player for Card`
+                                : `👥 قائمة لاعبيك المرتبة حسب المراكز (${onlineSquad.length} لاعب) · اضغط على أي لاعب لعرض بطاقته`}
                             </Text>
                             {(() => {
                               const xiSet = new Set(onlineXI);
@@ -2204,7 +2298,7 @@ export default function OnlineWorldsModal({
                                       <Text style={styles.roleGroupCount}>{group.players.length}</Text>
                                       <View style={{ flexDirection: "row", alignItems: "center", gap: 6 }}>
                                         <Text style={styles.roleGroupTitle}>
-                                          {ROLE_AR_LABELS[group.role]}
+                                          {getRoleLabel(group.role)}
                                         </Text>
                                         <View style={[styles.rolePill, { backgroundColor: roleColor, minWidth: 32, paddingVertical: 2 }]}>
                                           <Text style={[styles.rolePillTxt, { fontSize: 9.5 }]}>{group.role}</Text>
@@ -2229,7 +2323,7 @@ export default function OnlineWorldsModal({
                                             }}
                                             style={styles.sellListBtn}
                                           >
-                                            <Text style={styles.sellListBtnTxt}>💰 بيع</Text>
+                                            <Text style={styles.sellListBtnTxt}>{L("💰 بيع", "💰 Sell")}</Text>
                                           </TouchableOpacity>
                                           <View style={styles.rosterOvrBox}>
                                             <Text style={styles.rosterOvrTxt}>{p.ovr}</Text>
@@ -2245,7 +2339,7 @@ export default function OnlineWorldsModal({
                                               </View>
                                             </View>
                                             <Text style={styles.rosterMeta}>
-                                              {isStarter ? "⭐ أساسي" : "بديل"} · عمر {p.age} · قيمة €{minVal}M
+                                              {isStarter ? L("⭐ أساسي", "⭐ Starter") : L("بديل", "Sub")} · {L(`عمر ${p.age}`, `Age ${p.age}`)} · {L("قيمة", "Val")} €{minVal}M
                                               {(p.goals || 0) > 0 ? ` · ⚽ ${p.goals}` : ""}
                                             </Text>
                                           </View>
@@ -2278,11 +2372,19 @@ export default function OnlineWorldsModal({
                         horizontal
                         showsHorizontalScrollIndicator={false}
                         style={{ flexGrow: 0, flexShrink: 0 }}
-                        contentContainerStyle={{ gap: 6, flexDirection: "row-reverse", paddingVertical: 2 }}
+                        contentContainerStyle={{ gap: 6, flexDirection: en ? "row" : "row-reverse", paddingVertical: 2 }}
                       >
                         {ONLINE_LEAGUE_TABS.map((lt) => {
                           const active = viewingLeague === lt.id;
                           const isUcl = lt.id === "ucl";
+                          const enTabMap: Record<string, string> = {
+                            ucl: "⭐ Champions League",
+                            la_liga: "🇪🇸 La Liga",
+                            premier_league: "🏴󠁧󠁢󠁥󠁮󠁧󠁿 Premier League",
+                            serie_a: "🇮🇹 Serie A",
+                            bundesliga: "🇩🇪 Bundesliga",
+                            ligue_1: "🇫🇷 Ligue 1",
+                          };
                           return (
                             <TouchableOpacity
                               key={lt.id}
@@ -2294,7 +2396,7 @@ export default function OnlineWorldsModal({
                               ]}
                             >
                               <Text style={[styles.leagueChipTxt, active && { color: "#FFFFFF" }]}>
-                                {lt.label}
+                                {en ? (enTabMap[lt.id] || lt.label) : lt.label}
                               </Text>
                             </TouchableOpacity>
                           );
@@ -2305,17 +2407,22 @@ export default function OnlineWorldsModal({
                       {viewingLeague === "ucl" ? (() => {
                         const uclList = worldDetails.uclFixtures || [];
                         const stages: { key: string; title: string; round: number }[] = [
-                          { key: "ucl_final", title: "🏆 النهائي الكبير (جولة 36)", round: 36 },
-                          { key: "ucl_sf", title: "🔥 نصف النهائي (جولة 28)", round: 28 },
-                          { key: "ucl_qf", title: "⚡ ربع النهائي (جولة 20)", round: 20 },
-                          { key: "ucl_r16", title: "⭐ دور الـ 16 (جولة 10)", round: 10 },
+                          { key: "ucl_final", title: L("🏆 النهائي الكبير (جولة 36)", "🏆 Grand Final (Round 36)"), round: 36 },
+                          { key: "ucl_sf", title: L("🔥 نصف النهائي (جولة 28)", "🔥 Semi-Finals (Round 28)"), round: 28 },
+                          { key: "ucl_qf", title: L("⚡ ربع النهائي (جولة 20)", "⚡ Quarter-Finals (Round 20)"), round: 20 },
+                          { key: "ucl_r16", title: L("⭐ دور الـ 16 (جولة 10)", "⭐ Round of 16 (Round 10)"), round: 10 },
                         ];
                         return (
                           <View style={{ gap: 10 }}>
                             <LinearGradient colors={["#172554", "#090E1D"]} style={styles.uclHero}>
-                              <Text style={styles.uclHeroTitle}>⭐ دوري أبطال أوروبا · موسم #{worldDetails.world.current_season}</Text>
+                              <Text style={styles.uclHeroTitle}>
+                                {L(`⭐ دوري أبطال أوروبا · موسم #${worldDetails.world.current_season}`, `⭐ UEFA Champions League · Season #${worldDetails.world.current_season}`)}
+                              </Text>
                               <Text style={styles.uclHeroSub}>
-                                أقوى 16 نادياً من الدوريات الأوروبية الخمس الكبرى يتنافسون على الكأس ذات الأذنين (€40M للبطل)
+                                {L(
+                                  "أقوى 16 نادياً من الدوريات الأوروبية الخمس الكبرى يتنافسون على الكأس ذات الأذنين (€40M للبطل)",
+                                  "Top 16 clubs from the Big-5 European leagues battle for the trophy (€40M champion prize)"
+                                )}
                               </Text>
                             </LinearGradient>
 
@@ -2326,7 +2433,7 @@ export default function OnlineWorldsModal({
                                   <View key={st.key} style={styles.uclLockedStage}>
                                     <Text style={styles.uclStageTitle}>{st.title}</Text>
                                     <Text style={styles.fixtureSub}>
-                                      يتحدد المتأهلون تلقائياً بعد انتهاء الدور السابق
+                                      {L("يتحدد المتأهلون تلقائياً بعد انتهاء الدور السابق", "Qualifiers are determined automatically after the previous round")}
                                     </Text>
                                   </View>
                                 );
@@ -2345,7 +2452,7 @@ export default function OnlineWorldsModal({
                                             </Text>
                                           </View>
                                         ) : (
-                                          <Text style={[styles.roundTag, { color: "#93C5FD" }]}>جولة {fx.round}</Text>
+                                          <Text style={[styles.roundTag, { color: "#93C5FD" }]}>{L(`جولة ${fx.round}`, `R${fx.round}`)}</Text>
                                         )}
                                         <Text style={styles.fixtureTeam}>{fx.home_club_name}</Text>
                                       </View>
@@ -2373,13 +2480,15 @@ export default function OnlineWorldsModal({
                                 }}
                                 style={styles.refreshBtn}
                               >
-                                <Text style={styles.refreshBtnTxt}>✍️ احجز نادياً</Text>
+                                <Text style={styles.refreshBtnTxt}>{L("✍️ احجز نادياً", "✍️ Claim Club")}</Text>
                               </TouchableOpacity>
                             ) : (
-                              <Text style={styles.fixtureSub}>🟢 Top 4 أبطال · 🔴 هبوط</Text>
+                              <Text style={styles.fixtureSub}>{L("🟢 Top 4 أبطال · 🔴 هبوط", "🟢 Top 4 UCL · 🔴 Relegation")}</Text>
                             )}
                             <Text style={styles.sectionMiniTitle}>
-                              {LEAGUE_LABELS_AR[viewingLeague] || "الدوري"} ({worldDetails.clubs.length} نادٍ)
+                              {en
+                                ? `${viewingLeague.replace("_", " ").toUpperCase()} (${worldDetails.clubs.length} Clubs)`
+                                : `${LEAGUE_LABELS_AR[viewingLeague] || "الدوري"} (${worldDetails.clubs.length} نادٍ)`}
                             </Text>
                           </View>
 
@@ -2400,13 +2509,15 @@ export default function OnlineWorldsModal({
                                   isMe && styles.standingRowMe,
                                 ]}
                               >
-                                <Text style={styles.standingPts}>{c.points} نق</Text>
+                                <Text style={styles.standingPts}>{c.points} {L("نق", "pts")}</Text>
                                 <Text style={styles.standingStat}>
-                                  {c.played}ل · {c.won}ف · {gd >= 0 ? `+${gd}` : gd}
+                                  {en
+                                    ? `${c.played}P · ${c.won}W · ${gd >= 0 ? `+${gd}` : gd}`
+                                    : `${c.played}ل · ${c.won}ف · ${gd >= 0 ? `+${gd}` : gd}`}
                                 </Text>
                                 <View style={{ flex: 1, alignItems: "flex-end" }}>
                                   <Text style={styles.standingClub}>
-                                    #{idx + 1} {c.club_name_ar} {isMe ? "(أنت)" : "🔍"}
+                                    #{idx + 1} {c.club_name_ar} {isMe ? L("(أنت)", "(You)") : "🔍"}
                                   </Text>
                                   <Text style={styles.standingOwner}>
                                     {c.owner_is_dev
@@ -2441,7 +2552,7 @@ export default function OnlineWorldsModal({
                           style={[styles.marketSubBtn, marketSubTab === "free" && styles.marketSubBtnActive]}
                         >
                           <Text style={[styles.marketSubTxt, marketSubTab === "free" && styles.marketSubTxtActive]}>
-                            🆓 الأحرار ({marketData?.freeAgents?.length ?? 0})
+                            {L(`🆓 الأحرار (${marketData?.freeAgents?.length ?? 0})`, `🆓 Free (${marketData?.freeAgents?.length ?? 0})`)}
                           </Text>
                         </TouchableOpacity>
                         <TouchableOpacity
@@ -2452,7 +2563,7 @@ export default function OnlineWorldsModal({
                           style={[styles.marketSubBtn, marketSubTab === "p2p" && styles.marketSubBtnActive]}
                         >
                           <Text style={[styles.marketSubTxt, marketSubTab === "p2p" && styles.marketSubTxtActive]}>
-                            🤝 الرؤساء ({marketData?.listings.length ?? 0})
+                            {L(`🤝 الرؤساء (${marketData?.listings.length ?? 0})`, `🤝 P2P (${marketData?.listings.length ?? 0})`)}
                             {(marketData?.incomingOffers.length ?? 0) > 0 ? ` · 📩${marketData?.incomingOffers.length}` : ""}
                           </Text>
                         </TouchableOpacity>
@@ -2461,7 +2572,7 @@ export default function OnlineWorldsModal({
                           style={[styles.marketSubBtn, marketSubTab === "auctions" && styles.marketSubBtnActive]}
                         >
                           <Text style={[styles.marketSubTxt, marketSubTab === "auctions" && styles.marketSubTxtActive]}>
-                            🔨 المزاد ({worldDetails.auctions.length})
+                            {L(`🔨 المزاد (${worldDetails.auctions.length})`, `🔨 Auctions (${worldDetails.auctions.length})`)}
                           </Text>
                         </TouchableOpacity>
                       </View>
@@ -2470,16 +2581,19 @@ export default function OnlineWorldsModal({
                         <View style={{ gap: 8 }}>
                           <View style={styles.claimedBanner}>
                             <Text style={styles.claimedBannerTxt}>
-                              🆓 سوق الأحرار يتجدد تلقائياً بكل المراكز + أي لاعب يبيعه رئيس للبنك — التعاقد بالسعر الحقيقي + 10% (اضغط على اللاعب لبطاقته)!
+                              {L(
+                                "🆓 سوق الأحرار يتجدد تلقائياً بكل المراكز + أي لاعب يبيعه رئيس للبنك — التعاقد بالسعر الحقيقي + 10% (اضغط على اللاعب لبطاقته)!",
+                                "🆓 Auto-stocked Free Agents covering all roles + players released to the bank — Sign at true value + 10% (tap player to view card)!"
+                              )}
                             </Text>
                           </View>
-                          <View style={{ flexDirection: "row-reverse", flexWrap: "wrap", gap: 6 }}>
+                          <View style={{ flexDirection: en ? "row" : "row-reverse", flexWrap: "wrap", gap: 6 }}>
                             {([
-                              { id: "ALL" as const, label: "🌟 الكل" },
-                              { id: "FWD" as const, label: "⚽ هجوم" },
-                              { id: "MID" as const, label: "🎯 وسط" },
-                              { id: "DEF" as const, label: "🛡️ دفاع" },
-                              { id: "GK" as const, label: "🧤 حراس" },
+                              { id: "ALL" as const, label: L("🌟 الكل", "🌟 All") },
+                              { id: "FWD" as const, label: L("⚽ هجوم", "⚽ FWD") },
+                              { id: "MID" as const, label: L("🎯 وسط", "🎯 MID") },
+                              { id: "DEF" as const, label: L("🛡️ دفاع", "🛡️ DEF") },
+                              { id: "GK" as const, label: L("🧤 حراس", "🧤 GK") },
                             ]).map((f) => (
                               <TouchableOpacity
                                 key={f.id}
@@ -2506,7 +2620,10 @@ export default function OnlineWorldsModal({
                             if (filteredFAs.length === 0) {
                               return (
                                 <Text style={styles.emptyTxt}>
-                                  لا يوجد لاعبون أحرار في هذا المركز حالياً — جرّب فلتر الكل أو استخدم 🕵️ كشّاف المركز في ناديك!
+                                  {L(
+                                    "لا يوجد لاعبون أحرار في هذا المركز حالياً — جرّب فلتر الكل أو استخدم 🕵️ كشّاف المركز في ناديك!",
+                                    "No free agents in this position right now — try All or use 🕵️ Position Scout in your Squad!"
+                                  )}
                                 </Text>
                               );
                             }
@@ -2543,7 +2660,9 @@ export default function OnlineWorldsModal({
                                       {formatPlayerName(pl.name)} · {pl.ovr} OVR ({getExactRole(pl)})
                                     </Text>
                                     <Text style={styles.rosterMeta}>
-                                      عمر {pl.age} · القيمة الحقيقية €{fa.true_value_m}M (+10%) · {fa.released_by_club}
+                                      {en
+                                        ? `Age ${pl.age} · Value €${fa.true_value_m}M (+10%) · ${fa.released_by_club}`
+                                        : `عمر ${pl.age} · القيمة الحقيقية €${fa.true_value_m}M (+10%) · ${fa.released_by_club}`}
                                     </Text>
                                   </TouchableOpacity>
                                 </View>
@@ -2555,12 +2674,18 @@ export default function OnlineWorldsModal({
                         <>
                           <View style={styles.claimedBanner}>
                             <Text style={styles.claimedBannerTxt}>
-                              🔨 الفائز بالمزاد ينضم اللاعب فوراً إلى تشكيلته الحقيقية ويسجل له الأهداف!
+                              {L(
+                                "🔨 الفائز بالمزاد ينضم اللاعب فوراً إلى تشكيلته الحقيقية ويسجل له الأهداف!",
+                                "🔨 Auction winners receive the Legend directly into their squad immediately!"
+                              )}
                             </Text>
                           </View>
                           {worldDetails.auctions.length === 0 ? (
                             <Text style={styles.emptyTxt}>
-                              لا توجد مزادات نشطة حالياً — ترقّب نزول نجوم جدد من إدارة اللعبة 👑
+                              {L(
+                                "لا توجد مزادات نشطة حالياً — ترقّب نزول نجوم جدد من إدارة اللعبة 👑",
+                                "No active auctions right now — a new Mythic Legend drops every 2 hours! 👑"
+                              )}
                             </Text>
                           ) : (
                             worldDetails.auctions.map((auc) => {
@@ -2581,7 +2706,7 @@ export default function OnlineWorldsModal({
                                   ovr: Number(auc.ovr) || 88,
                                   valueM: Number(auc.current_bid_m) || 50,
                                   wageK: Math.max(45, Math.round((Number(auc.current_bid_m) || 50) * 2.4)),
-                                  nationality: "عالمي",
+                                  nationality: L("عالمي", "World"),
                                   goals: 0,
                                   assists: 0,
                                   fitness: 100,
@@ -2605,11 +2730,12 @@ export default function OnlineWorldsModal({
                                         {auc.player_name}
                                       </Text>
                                       <Text style={styles.auctionMeta}>
-                                        {auc.position} · العمر {auc.age} · ⏱️ متبقي {minsLeft} د · أعلى مزايد:{" "}
-                                        {auc.highest_bidder_name || "لا يوجد بعد"}
+                                        {en
+                                          ? `${auc.position} · Age ${auc.age} · ⏱️ ${minsLeft}m left · Top Bid: ${auc.highest_bidder_name || "None"}`
+                                          : `${auc.position} · العمر ${auc.age} · ⏱️ متبقي ${minsLeft} د · أعلى مزايد: ${auc.highest_bidder_name || "لا يوجد بعد"}`}
                                       </Text>
                                       <Text style={styles.auctionCardHint}>
-                                        🃏 اضغط لعرض البطاقة والمهارات {auc.mythic_trait ? "· 👑 أسطوري" : ""}
+                                        {L("🃏 اضغط لعرض البطاقة والمهارات", "🃏 Tap to view Card & Skills")}{auc.mythic_trait ? L(" · 👑 أسطوري", " · 👑 Mythic") : ""}
                                       </Text>
                                     </View>
                                     <PlayerAvatar
@@ -2644,7 +2770,10 @@ export default function OnlineWorldsModal({
                         <>
                           <View style={styles.claimedBanner}>
                             <Text style={styles.claimedBannerTxt}>
-                              🤝 سوق الرؤساء المفتوح: اعرض لاعبيك من تبويب «التشكيلة» (ممنوع البيع تحت السعر الحقيقي، ومسموح بأي سعر أعلى!)
+                              {L(
+                                "🤝 سوق الرؤساء المفتوح: اعرض لاعبيك من تبويب «التشكيلة» (ممنوع البيع تحت السعر الحقيقي، ومسموح بأي سعر أعلى!)",
+                                "🤝 Open Presidents Market: List your players from the Squad tab (cannot sell below true value, any higher price allowed!)"
+                              )}
                             </Text>
                           </View>
 
@@ -2652,7 +2781,7 @@ export default function OnlineWorldsModal({
                           {(marketData?.incomingOffers.length ?? 0) > 0 && (
                             <View style={styles.devSection}>
                               <Text style={styles.devSectionTitle}>
-                                📩 عروض تفاوض واردة إليك ({marketData!.incomingOffers.length})
+                                {L(`📩 عروض تفاوض واردة إليك (${marketData!.incomingOffers.length})`, `📩 Incoming Offers (${marketData!.incomingOffers.length})`)}
                               </Text>
                               {marketData!.incomingOffers.map((off) => {
                                 let targetPl: Player | null = null;
@@ -2662,28 +2791,28 @@ export default function OnlineWorldsModal({
                                 return (
                                   <View key={off.id} style={styles.offerCard}>
                                     <Text style={styles.offerTitle}>
-                                      من {off.from_club_name} ({off.from_owner_name})
+                                      {L("من", "From")} {off.from_club_name} ({off.from_owner_name})
                                     </Text>
                                     <Text style={styles.offerBody}>
-                                      يطلب: {targetPl?.name || "لاعب"} ({targetPl?.ovr || "--"} OVR)
+                                      {L("يطلب:", "Wants:")} {targetPl?.name || L("لاعب", "Player")} ({targetPl?.ovr || "--"} OVR)
                                     </Text>
                                     <Text style={styles.offerMeta}>
-                                      يعرض عليك: {offeredPl ? `🔄 ${offeredPl.name} (${offeredPl.ovr} OVR)` : ""}
+                                      {L("يعرض عليك:", "Offers:")} {offeredPl ? `🔄 ${offeredPl.name} (${offeredPl.ovr} OVR)` : ""}
                                       {offeredPl && Number(off.cash_m) > 0 ? " + " : ""}
                                       {Number(off.cash_m) > 0 ? `💰 €${off.cash_m}M` : ""}
                                     </Text>
-                                    <View style={{ flexDirection: "row-reverse", gap: 8, marginTop: 6 }}>
+                                    <View style={{ flexDirection: en ? "row" : "row-reverse", gap: 8, marginTop: 6 }}>
                                       <TouchableOpacity
                                         onPress={() => handleRespondOffer(off.id, "accept")}
                                         style={styles.acceptOfferBtn}
                                       >
-                                        <Text style={styles.acceptOfferTxt}>✅ قبول الصفقة</Text>
+                                        <Text style={styles.acceptOfferTxt}>{L("✅ قبول الصفقة", "✅ Accept Deal")}</Text>
                                       </TouchableOpacity>
                                       <TouchableOpacity
                                         onPress={() => handleRespondOffer(off.id, "reject")}
                                         style={styles.rejectOfferBtn}
                                       >
-                                        <Text style={styles.rejectOfferTxt}>❌ رفض</Text>
+                                        <Text style={styles.rejectOfferTxt}>{L("❌ رفض", "❌ Reject")}</Text>
                                       </TouchableOpacity>
                                     </View>
                                   </View>
@@ -2695,7 +2824,10 @@ export default function OnlineWorldsModal({
                           {/* Active P2P Listings */}
                           {(marketData?.listings.length ?? 0) === 0 ? (
                             <Text style={styles.emptyTxt}>
-                              لا يوجد لاعبون معروضون للبيع حالياً — ادخل «التشكيلة» واضغط 💰 بيع على أي لاعب لعرضه هنا!
+                              {L(
+                                "لا يوجد لاعبون معروضون للبيع حالياً — ادخل «التشكيلة» واضغط 💰 بيع على أي لاعب لعرضه هنا!",
+                                "No players listed for sale right now — go to Squad and tap 💰 Sell on any player to list them here!"
+                              )}
                             </Text>
                           ) : (
                             marketData!.listings.map((lst) => {
@@ -2719,10 +2851,10 @@ export default function OnlineWorldsModal({
                                         {formatPlayerName(pl.name)}
                                       </Text>
                                       <Text style={styles.auctionMeta}>
-                                        {getExactRole(pl)} · عمر {pl.age} · البائع: {lst.seller_club_name} ({lst.seller_owner_name})
+                                        {getExactRole(pl)} · {L(`عمر ${pl.age}`, `Age ${pl.age}`)} · {L("البائع:", "Seller:")} {lst.seller_club_name} ({lst.seller_owner_name})
                                       </Text>
                                       <Text style={styles.auctionCardHint}>
-                                        القيمة الحقيقية: €{lst.min_value_m}M · 🃏 اضغط لعرض البطاقة
+                                        {L(`القيمة الحقيقية: €${lst.min_value_m}M · 🃏 اضغط لعرض البطاقة`, `True Value: €${lst.min_value_m}M · 🃏 Tap to view card`)}
                                       </Text>
                                     </View>
                                     <PlayerAvatar name={pl.name} nationality={pl.nationality} ovr={pl.ovr} size={46} />
@@ -2733,7 +2865,7 @@ export default function OnlineWorldsModal({
                                         onPress={() => handleCancelListing(lst.id)}
                                         style={styles.rejectOfferBtn}
                                       >
-                                        <Text style={styles.rejectOfferTxt}>❌ سحب من السوق</Text>
+                                        <Text style={styles.rejectOfferTxt}>{L("❌ سحب من السوق", "❌ Remove Listing")}</Text>
                                       </TouchableOpacity>
                                     ) : (
                                       <View style={{ flexDirection: "row", gap: 6 }}>
@@ -2741,7 +2873,7 @@ export default function OnlineWorldsModal({
                                           onPress={() => handleBuyListing(lst)}
                                           style={styles.bidBtn}
                                         >
-                                          <Text style={styles.bidBtnTxt}>💰 شراء €{lst.asking_price_m}M</Text>
+                                          <Text style={styles.bidBtnTxt}>{L(`💰 شراء €${lst.asking_price_m}M`, `💰 Buy €${lst.asking_price_m}M`)}</Text>
                                         </TouchableOpacity>
                                         <TouchableOpacity
                                           onPress={() => {
@@ -2751,7 +2883,7 @@ export default function OnlineWorldsModal({
                                           }}
                                           style={[styles.bidBtn, { backgroundColor: "#38BDF8" }]}
                                         >
-                                          <Text style={styles.bidBtnTxt}>🔄 تبادل/عرض</Text>
+                                          <Text style={styles.bidBtnTxt}>{L("🔄 تبادل/عرض", "🔄 Swap/Offer")}</Text>
                                         </TouchableOpacity>
                                       </View>
                                     )}
@@ -2780,7 +2912,7 @@ export default function OnlineWorldsModal({
                             style={[styles.marketSubBtn, chatSubTab === "news" && styles.marketSubBtnActive]}
                           >
                             <Text style={[styles.marketSubTxt, chatSubTab === "news" && styles.marketSubTxtActive]}>
-                              📰 أخبار السيرفر ({newsItems.length})
+                              {L(`📰 أخبار السيرفر (${newsItems.length})`, `📰 Server News (${newsItems.length})`)}
                             </Text>
                           </TouchableOpacity>
                           <TouchableOpacity
@@ -2788,29 +2920,31 @@ export default function OnlineWorldsModal({
                             style={[styles.marketSubBtn, chatSubTab === "chat" && styles.marketSubBtnActive]}
                           >
                             <Text style={[styles.marketSubTxt, chatSubTab === "chat" && styles.marketSubTxtActive]}>
-                              💬 الدردشة العامة ({chatMessages.length})
+                              {L(`💬 الدردشة العامة (${chatMessages.length})`, `💬 Global Chat (${chatMessages.length})`)}
                             </Text>
                           </TouchableOpacity>
                         </View>
 
                         {!myClaimedClub && (
                           <TouchableOpacity onPress={() => setWorldSubTab("claim")} style={styles.primaryBtn}>
-                            <Text style={styles.primaryBtnTxt}>✍️ لم تحجز ناديك بعد — اختر ناديك الأوروبي الآن</Text>
+                            <Text style={styles.primaryBtnTxt}>
+                              {L("✍️ لم تحجز ناديك بعد — اختر ناديك الأوروبي الآن", "✍️ No club yet — Claim your European club now")}
+                            </Text>
                           </TouchableOpacity>
                         )}
 
                         {chatSubTab === "chat" && (
                           <View style={styles.chatInputRow}>
                             <TouchableOpacity onPress={handleSendChat} style={styles.sendBtn}>
-                              <Text style={styles.sendBtnTxt}>إرسال</Text>
+                              <Text style={styles.sendBtnTxt}>{L("إرسال", "Send")}</Text>
                             </TouchableOpacity>
                             <TextInput
                               value={chatText}
                               onChangeText={setChatText}
                               onSubmitEditing={handleSendChat}
-                              placeholder="تحدث مع جميع الرؤساء في الدردشة العامة..."
+                              placeholder={L("تحدث مع جميع الرؤساء في الدردشة العامة...", "Chat with all presidents in Global Chat...")}
                               placeholderTextColor="#64748B"
-                              style={[styles.input, { flex: 1, marginBottom: 0 }]}
+                              style={[styles.input, en && { textAlign: "left" }, { flex: 1, marginBottom: 0 }]}
                             />
                           </View>
                         )}
@@ -2818,8 +2952,8 @@ export default function OnlineWorldsModal({
                         {shownList.length === 0 ? (
                           <Text style={styles.emptyTxt}>
                             {chatSubTab === "chat"
-                              ? "لا توجد رسائل بعد — ابدأ المحادثة مع الرؤساء الآن! 💬"
-                              : "لا توجد أخبار بعد في السيرفر."}
+                              ? L("لا توجد رسائل بعد — ابدأ المحادثة مع الرؤساء الآن! 💬", "No messages yet — start chatting with presidents! 💬")
+                              : L("لا توجد أخبار بعد في السيرفر.", "No server news yet.")}
                           </Text>
                         ) : (
                           shownList.map((f) => {
@@ -2840,7 +2974,9 @@ export default function OnlineWorldsModal({
                                       onPress={() => handleReportChat(f)}
                                       style={{ paddingHorizontal: 6, paddingVertical: 2 }}
                                     >
-                                      <Text style={{ color: "#94A3B8", fontSize: 10, fontWeight: "700" }}>🚩 إبلاغ</Text>
+                                      <Text style={{ color: "#94A3B8", fontSize: 10, fontWeight: "700" }}>
+                                        {L("🚩 إبلاغ", "🚩 Report")}
+                                      </Text>
                                     </TouchableOpacity>
                                   ) : (
                                     <View />
@@ -2862,13 +2998,18 @@ export default function OnlineWorldsModal({
                       {myClaimedClub ? (
                         <View style={styles.claimedBanner}>
                           <Text style={styles.claimedBannerTxt}>
-                            ✅ أنت الرئيس الحصري لنادي {myClaimedClub.club_name_ar} في {LEAGUE_LABELS_AR[myClaimedClub.league_id]}!
+                            {en
+                              ? `✅ You are the exclusive President of ${myClaimedClub.club_name_ar}!`
+                              : `✅ أنت الرئيس الحصري لنادي ${myClaimedClub.club_name_ar} في ${LEAGUE_LABELS_AR[myClaimedClub.league_id]}!`}
                           </Text>
                         </View>
                       ) : (
                         <View style={styles.claimedBanner}>
                           <Text style={styles.claimedBannerTxt}>
-                            🇪🇺 اختر ناديك الحصري من الدوريات الأوروبية الـ 5 الكبرى (96 نادٍ حقيقي)
+                            {L(
+                              "🇪🇺 اختر ناديك الحصري من الدوريات الأوروبية الـ 5 الكبرى (96 نادٍ حقيقي)",
+                              "🇪🇺 Claim your exclusive club from the Big-5 European Leagues (96 real clubs)"
+                            )}
                           </Text>
                         </View>
                       )}
@@ -2876,7 +3017,7 @@ export default function OnlineWorldsModal({
                         horizontal
                         showsHorizontalScrollIndicator={false}
                         style={{ flexGrow: 0, flexShrink: 0 }}
-                        contentContainerStyle={{ gap: 6, flexDirection: "row-reverse" }}
+                        contentContainerStyle={{ gap: 6, flexDirection: en ? "row" : "row-reverse" }}
                       >
                         {LEAGUES.filter((lg) => ONLINE_BIG5_IDS.includes(lg.id)).map((lg) => (
                           <TouchableOpacity
@@ -2885,7 +3026,7 @@ export default function OnlineWorldsModal({
                             style={[styles.leagueChip, claimLeagueId === lg.id && styles.leagueChipActive]}
                           >
                             <Text style={styles.leagueChipTxt}>
-                              {lg.flag} {lg.shortAr}
+                              {lg.flag} {en ? lg.id.replace("_", " ").toUpperCase() : lg.shortAr}
                             </Text>
                           </TouchableOpacity>
                         ))}
@@ -2906,13 +3047,13 @@ export default function OnlineWorldsModal({
                                 onPress={() => handleClaimClub(club)}
                                 style={[styles.claimBtn, !!myClaimedClub && { opacity: 0.4 }]}
                               >
-                                <Text style={styles.claimBtnTxt}>✍️ حجز</Text>
+                                <Text style={styles.claimBtnTxt}>{L("✍️ حجز", "✍️ Claim")}</Text>
                               </TouchableOpacity>
                             )}
                             <View style={{ flex: 1, alignItems: "flex-end", marginHorizontal: 10 }}>
-                              <Text style={styles.clubPickName}>{club.nameAr}</Text>
+                              <Text style={styles.clubPickName}>{en ? (club.nameEn || club.nameAr) : club.nameAr}</Text>
                               <Text style={styles.clubPickMeta}>
-                                OVR {ovr} · 💰 €{club.budgetM}M · 👥 {club.players.length} لاعب
+                                OVR {ovr} · 💰 €{club.budgetM}M · 👥 {club.players.length} {L("لاعب", "players")}
                               </Text>
                             </View>
                             <ClubCrest
@@ -2931,13 +3072,13 @@ export default function OnlineWorldsModal({
                 </ScrollView>
 
                 {/* Fixed 5-Tab Bottom Navigation Bar (matches offline game UX, never squishes!) */}
-                <View style={styles.bottomNav}>
+                <View style={[styles.bottomNav, en && { flexDirection: "row" }]}>
                   {[
-                    { id: "chat" as const, icon: "💬", label: "الأخبار" },
-                    { id: "auctions" as const, icon: "🔨", label: `المزادات (${worldDetails.auctions.length})` },
-                    { id: "leagues" as const, icon: "🏆", label: "الدوريات" },
-                    { id: "squad" as const, icon: "👥", label: "التشكيلة" },
-                    { id: "matches" as const, icon: "⚽", label: "المباريات" },
+                    { id: "chat" as const, icon: "💬", label: L("الأخبار", "Chat") },
+                    { id: "auctions" as const, icon: "🔨", label: L(`المزادات (${worldDetails.auctions.length})`, `Market (${worldDetails.auctions.length})`) },
+                    { id: "leagues" as const, icon: "🏆", label: L("الدوريات", "Leagues") },
+                    { id: "squad" as const, icon: "👥", label: L("التشكيلة", "Squad") },
+                    { id: "matches" as const, icon: "⚽", label: L("المباريات", "Matches") },
                   ].map((item) => {
                     const active = worldSubTab === item.id;
                     return (
@@ -2965,15 +3106,23 @@ export default function OnlineWorldsModal({
               <ScrollView contentContainerStyle={styles.scroll}>
                 <View style={styles.cloudCard}>
                   <Text style={styles.authEmoji}>☁️💾</Text>
-                  <Text style={styles.cloudTitle}>الحفظ السحابي المرتبط بحساب Gmail</Text>
+                  <Text style={styles.cloudTitle}>
+                    {L("الحفظ السحابي المرتبط بحساب Gmail", "Cloud Save Linked to Your Account")}
+                  </Text>
                   <Text style={styles.cloudDesc}>
-                    احفظ مسيرتك الفردية على حسابك ({auth.user.email}) لتستعيدها على أي هاتف آخر في أي وقت.
+                    {en
+                      ? `Save your offline career to your account (${auth.user.email}) and restore it on any device anytime.`
+                      : `احفظ مسيرتك الفردية على حسابك (${auth.user.email}) لتستعيدها على أي هاتف آخر في أي وقت.`}
                   </Text>
                   <TouchableOpacity onPress={handleCloudUpload} disabled={busy} style={styles.primaryBtn}>
-                    <Text style={styles.primaryBtnTxt}>☁️ رفع وحفظ المسيرة الحالية</Text>
+                    <Text style={styles.primaryBtnTxt}>
+                      {L("☁️ رفع وحفظ المسيرة الحالية", "☁️ Upload & Save Career")}
+                    </Text>
                   </TouchableOpacity>
                   <TouchableOpacity onPress={handleCloudDownload} disabled={busy} style={styles.secondaryBtn}>
-                    <Text style={styles.secondaryBtnTxt}>📥 استعادة المسيرة من السحابة</Text>
+                    <Text style={styles.secondaryBtnTxt}>
+                      {L("📥 استعادة المسيرة من السحابة", "📥 Restore Career from Cloud")}
+                    </Text>
                   </TouchableOpacity>
                 </View>
               </ScrollView>
@@ -3160,24 +3309,28 @@ export default function OnlineWorldsModal({
       >
         <View style={styles.popupOverlay}>
           <View style={styles.popupCard}>
-            <Text style={styles.popupTitle}>💰 عرض لاعب للبيع في سوق الرؤساء</Text>
+            <Text style={styles.popupTitle}>
+              {L("💰 عرض لاعب للبيع في سوق الرؤساء", "💰 List Player on Presidents Market")}
+            </Text>
             {sellModalPlayer && (
               <>
                 <Text style={styles.popupSub}>
                   {formatPlayerName(sellModalPlayer.name)} ({sellModalPlayer.ovr} OVR)
                 </Text>
                 <Text style={styles.popupRule}>
-                  🔒 الحد الأدنى المسموح (السعر الحقيقي): €{getMinPlayerValueM(sellModalPlayer)}M — يمكنك طلب سعر أعلى بحرية!
+                  {en
+                    ? `🔒 Minimum allowed (True Value): €${getMinPlayerValueM(sellModalPlayer)}M — you can ask any higher price!`
+                    : `🔒 الحد الأدنى المسموح (السعر الحقيقي): €${getMinPlayerValueM(sellModalPlayer)}M — يمكنك طلب سعر أعلى بحرية!`}
                 </Text>
                 <TextInput
                   value={sellPriceInput}
                   onChangeText={setSellPriceInput}
                   keyboardType="numeric"
-                  placeholder="السعر المطلوب بالمليون (€M)"
+                  placeholder={L("السعر المطلوب بالمليون (€M)", "Asking price in millions (€M)")}
                   placeholderTextColor="#64748B"
-                  style={styles.input}
+                  style={[styles.input, en && { textAlign: "left" }]}
                 />
-                <View style={{ flexDirection: "row-reverse", gap: 6 }}>
+                <View style={{ flexDirection: en ? "row" : "row-reverse", gap: 6 }}>
                   {[0, 10, 25, 50].map((bump) => {
                     const v = Math.round((getMinPlayerValueM(sellModalPlayer) + bump) * 10) / 10;
                     return (
@@ -3199,16 +3352,18 @@ export default function OnlineWorldsModal({
                 style={[styles.acceptOfferBtn, { backgroundColor: "#F5C451", flex: 0 }]}
               >
                 <Text style={styles.acceptOfferTxt}>
-                  🏦 بيع فوري للبنك (€{getMinPlayerValueM(sellModalPlayer)}M) وإزالة من التشكيلة
+                  {en
+                    ? `🏦 Instant Sell to Bank (€${getMinPlayerValueM(sellModalPlayer)}M) & Release`
+                    : `🏦 بيع فوري للبنك (€${getMinPlayerValueM(sellModalPlayer)}M) وإزالة من التشكيلة`}
                 </Text>
               </TouchableOpacity>
             )}
-            <View style={{ flexDirection: "row-reverse", gap: 8, marginTop: 2 }}>
+            <View style={{ flexDirection: en ? "row" : "row-reverse", gap: 8, marginTop: 2 }}>
               <TouchableOpacity onPress={handleSubmitListPlayer} style={styles.acceptOfferBtn}>
-                <Text style={styles.acceptOfferTxt}>📢 عرض للرؤساء في السوق</Text>
+                <Text style={styles.acceptOfferTxt}>{L("📢 عرض للرؤساء في السوق", "📢 List on P2P Market")}</Text>
               </TouchableOpacity>
               <TouchableOpacity onPress={() => setSellModalPlayer(null)} style={styles.rejectOfferBtn}>
-                <Text style={styles.rejectOfferTxt}>إلغاء</Text>
+                <Text style={styles.rejectOfferTxt}>{L("إلغاء", "Cancel")}</Text>
               </TouchableOpacity>
             </View>
           </View>
@@ -3224,7 +3379,7 @@ export default function OnlineWorldsModal({
       >
         <View style={styles.popupOverlay}>
           <View style={styles.popupCard}>
-            <Text style={styles.popupTitle}>🔄 إرسال عرض شراء أو تبادل</Text>
+            <Text style={styles.popupTitle}>{L("🔄 إرسال عرض شراء أو تبادل", "🔄 Send Transfer / Swap Offer")}</Text>
             {offerModalListing && (() => {
               let tPl: Player | null = null;
               try { tPl = JSON.parse(offerModalListing.player_json); } catch {}
@@ -3237,21 +3392,21 @@ export default function OnlineWorldsModal({
               return (
                 <>
                   <Text style={styles.popupSub}>
-                    المطلوب: {tPl ? formatPlayerName(tPl.name) : "لاعب"} ({tPl?.ovr} OVR) · من {offerModalListing.seller_club_name}
+                    {L("المطلوب:", "Target:")} {tPl ? formatPlayerName(tPl.name) : L("لاعب", "Player")} ({tPl?.ovr} OVR) · {L("من", "from")} {offerModalListing.seller_club_name}
                   </Text>
                   <Text style={styles.popupRule}>
-                    🔒 السعر الحقيقي للاعب: €{minRequired}M · قيمة عرضك الحالية:{" "}
+                    {L(`🔒 السعر الحقيقي للاعب: €${minRequired}M · قيمة عرضك الحالية: `, `🔒 True Player Value: €${minRequired}M · Your Offer: `)}
                     <Text style={{ color: meetsMin ? "#34D399" : "#F87171" }}>€{totalVal}M</Text>
                   </Text>
 
-                  <Text style={styles.popupLabel}>اختر لاعباً للتبادل (اختياري):</Text>
+                  <Text style={styles.popupLabel}>{L("اختر لاعباً للتبادل (اختياري):", "Select a player to swap (optional):")}</Text>
                   <ScrollView horizontal showsHorizontalScrollIndicator={false} style={{ maxHeight: 54 }}>
-                    <View style={{ flexDirection: "row-reverse", gap: 6, alignItems: "center" }}>
+                    <View style={{ flexDirection: en ? "row" : "row-reverse", gap: 6, alignItems: "center" }}>
                       <TouchableOpacity
                         onPress={() => setOfferSwapPlayerId(null)}
                         style={[styles.swapChip, !offerSwapPlayerId && styles.swapChipActive]}
                       >
-                        <Text style={styles.swapChipTxt}>بدون لاعب (مال فقط)</Text>
+                        <Text style={styles.swapChipTxt}>{L("بدون لاعب (مال فقط)", "Cash Only")}</Text>
                       </TouchableOpacity>
                       {onlineSquad.map((p) => {
                         const sel = offerSwapPlayerId === p.id;
@@ -3275,31 +3430,31 @@ export default function OnlineWorldsModal({
                     </View>
                   </ScrollView>
 
-                  <Text style={styles.popupLabel}>المبلغ المالي المضاف (€M):</Text>
+                  <Text style={styles.popupLabel}>{L("المبلغ المالي المضاف (€M):", "Added Cash (€M):")}</Text>
                   <TextInput
                     value={offerCashInput}
                     onChangeText={setOfferCashInput}
                     keyboardType="numeric"
-                    placeholder="المبلغ بالمليون (€M)"
+                    placeholder={L("المبلغ بالمليون (€M)", "Amount in millions (€M)")}
                     placeholderTextColor="#64748B"
-                    style={styles.input}
+                    style={[styles.input, en && { textAlign: "left" }]}
                   />
                 </>
               );
             })()}
-            <View style={{ flexDirection: "row-reverse", gap: 8, marginTop: 4 }}>
+            <View style={{ flexDirection: en ? "row" : "row-reverse", gap: 8, marginTop: 4 }}>
               <TouchableOpacity onPress={handleSubmitTradeOffer} style={styles.acceptOfferBtn}>
-                <Text style={styles.acceptOfferTxt}>📩 إرسال العرض</Text>
+                <Text style={styles.acceptOfferTxt}>{L("📩 إرسال العرض", "📩 Send Offer")}</Text>
               </TouchableOpacity>
               <TouchableOpacity onPress={() => setOfferModalListing(null)} style={styles.rejectOfferBtn}>
-                <Text style={styles.rejectOfferTxt}>إلغاء</Text>
+                <Text style={styles.rejectOfferTxt}>{L("إلغاء", "Cancel")}</Text>
               </TouchableOpacity>
             </View>
           </View>
         </View>
       </Modal>
 
-      {/* Inspect Rival Club & President Modal (OVR, Budget, Trophies, Full Squad, & Instant Wager Challenge) */}
+      {/* Inspect Rival Club & President Modal (OVR, Budget, Trophies, Full Squad, & Instant Prize Challenge) */}
       <Modal
         visible={!!inspectedClub}
         transparent
@@ -3315,20 +3470,24 @@ export default function OnlineWorldsModal({
                 </Text>
                 <Text style={styles.popupSub}>
                   {inspectedClub.club.owner_is_dev ? "👑 " : inspectedClub.club.is_ai ? "🤖 " : "👤 "}
-                  الرئيس: {inspectedClub.club.owner_name}
+                  {L("الرئيس:", "President:")} {inspectedClub.club.owner_name}
                 </Text>
                 <Text style={styles.popupRule}>
-                  💰 الميزانية: €{Math.round(inspectedClub.club.budget_m)}M · 🏆 الدوري: {inspectedClub.club.trophies} · ⭐ الأبطال: {inspectedClub.club.ucl_trophies || 0}
+                  {en
+                    ? `💰 Budget: €${Math.round(inspectedClub.club.budget_m)}M · 🏆 League: ${inspectedClub.club.trophies} · ⭐ UCL: ${inspectedClub.club.ucl_trophies || 0}`
+                    : `💰 الميزانية: €${Math.round(inspectedClub.club.budget_m)}M · 🏆 الدوري: ${inspectedClub.club.trophies} · ⭐ الأبطال: ${inspectedClub.club.ucl_trophies || 0}`}
                 </Text>
                 <Text style={styles.popupRule}>
-                  📋 الخطة: {inspectedClub.club.formation || "4-3-3"} ({inspectedClub.club.play_style || "متوازن"}) · 🏟️ Lv{inspectedClub.club.stadium_level || 1} · 📣 Lv{inspectedClub.club.marketing_level || 1} · 🏋️ Lv{inspectedClub.club.training_level || 1}
+                  {L("📋 الخطة:", "📋 Formation:")} {inspectedClub.club.formation || "4-3-3"} · 🏟️ Lv{inspectedClub.club.stadium_level || 1} · 📣 Lv{inspectedClub.club.marketing_level || 1} · 🏋️ Lv{inspectedClub.club.training_level || 1}
                 </Text>
 
-                {/* Instant Wager Challenge Buttons if real human rival */}
+                {/* Instant Prize Challenge Buttons if real human rival */}
                 {!inspectedClub.club.is_ai && inspectedClub.club.user_id && inspectedClub.club.user_id !== auth?.user.id && (
                   <View style={{ gap: 6 }}>
-                    <Text style={styles.popupLabel}>⚔️ تحدّي جائزة فوري ضد هذا الرئيس:</Text>
-                    <View style={{ flexDirection: "row-reverse", flexWrap: "wrap", gap: 5 }}>
+                    <Text style={styles.popupLabel}>
+                      {L("⚔️ تحدّي جائزة فوري ضد هذا الرئيس:", "⚔️ Instant Prize Challenge vs this President:")}
+                    </Text>
+                    <View style={{ flexDirection: en ? "row" : "row-reverse", flexWrap: "wrap", gap: 5 }}>
                       {[5, 15, 30, 50, 100, 500].map((st) => (
                         <TouchableOpacity
                           key={st}
@@ -3347,12 +3506,16 @@ export default function OnlineWorldsModal({
                 )}
 
                 <Text style={styles.popupLabel}>
-                  👥 تشكيلة الفريق ({inspectedClub.squad.length} لاعب — اضغط على أي لاعب لبطاقته):
+                  {en
+                    ? `👥 Club Squad (${inspectedClub.squad.length} players — tap any player for Card):`
+                    : `👥 تشكيلة الفريق (${inspectedClub.squad.length} لاعب — اضغط على أي لاعب لبطاقته):`}
                 </Text>
                 <ScrollView style={{ maxHeight: 260 }} showsVerticalScrollIndicator={false}>
                   <View style={{ gap: 6 }}>
                     {inspectedClub.squad.length === 0 ? (
-                      <Text style={styles.emptyTxt}>تشكيلة افتراضية (لم يفتح الرئيس التشكيلة بعد).</Text>
+                      <Text style={styles.emptyTxt}>
+                        {L("تشكيلة افتراضية (لم يفتح الرئيس التشكيلة بعد).", "Default squad (President hasn't opened squad yet).")}
+                      </Text>
                     ) : (
                       [...inspectedClub.squad]
                         .sort((a, b) => Number(b.ovr || 0) - Number(a.ovr || 0))
@@ -3375,7 +3538,7 @@ export default function OnlineWorldsModal({
                                 {formatPlayerName(p.name)}
                               </Text>
                               <Text style={styles.rosterMeta}>
-                                {getExactRole(p)} · عمر {p.age} · ⚽ {p.goals || 0} · 🎯 {p.assists || 0}
+                                {getExactRole(p)} · {L(`عمر ${p.age}`, `Age ${p.age}`)} · ⚽ {p.goals || 0} · 🎯 {p.assists || 0}
                               </Text>
                             </View>
                             <PlayerAvatar name={p.name} nationality={p.nationality} ovr={p.ovr} size={34} />
@@ -3386,7 +3549,7 @@ export default function OnlineWorldsModal({
                 </ScrollView>
 
                 <TouchableOpacity onPress={() => setInspectedClub(null)} style={styles.rejectOfferBtn}>
-                  <Text style={styles.rejectOfferTxt}>إغلاق</Text>
+                  <Text style={styles.rejectOfferTxt}>{L("إغلاق", "Close")}</Text>
                 </TouchableOpacity>
               </>
             )}

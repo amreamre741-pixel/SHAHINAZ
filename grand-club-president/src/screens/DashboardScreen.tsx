@@ -16,7 +16,7 @@ import {
   getSquadMorale,
   getWeeklyWagesM,
 } from "../engine/gameEngine";
-import { t } from "../i18n";
+import { clubLabel, isEn, L, t, useLocale } from "../i18n";
 import { computeTacticalEdge, getClubLineRatings } from "../engine/tacticalMatchEngine";
 import { formatPlayerName } from "../utils/playerNames";
 import type { CareerState } from "../types/game";
@@ -54,6 +54,8 @@ export default function DashboardScreen({
   onDeclineJobOffer,
   onTeamTalk,
 }: DashboardScreenProps) {
+  useLocale();
+  const en = isEn();
   const [bigMatchOpen, setBigMatchOpen] = useState(false);
   const [liveOpen, setLiveOpen] = useState(false);
   const [awardsOpen, setAwardsOpen] = useState(false);
@@ -96,7 +98,7 @@ export default function DashboardScreen({
         <View style={styles.topRow}>
           <View style={{ flexDirection: "row", gap: 6, alignItems: "center" }}>
             <TouchableOpacity onPress={onBackToMenu} style={styles.menuBtn}>
-              <Text style={styles.menuBtnText}>القائمة</Text>
+              <Text style={styles.menuBtnText}>{L("القائمة", "Menu")}</Text>
             </TouchableOpacity>
             <TouchableOpacity
               onPress={onOpenOnline}
@@ -105,7 +107,7 @@ export default function DashboardScreen({
                 { borderColor: "#38BDF8", backgroundColor: "rgba(56,189,248,0.16)" },
               ]}
             >
-              <Text style={[styles.menuBtnText, { color: "#7DD3FC" }]}>🌐 أونلاين</Text>
+              <Text style={[styles.menuBtnText, { color: "#7DD3FC" }]}>{L("🌐 أونلاين", "🌐 Online")}</Text>
             </TouchableOpacity>
             {isDevLoggedIn && onOpenDevCenter && (
               <TouchableOpacity
@@ -151,32 +153,34 @@ export default function DashboardScreen({
                   {presRank.titleAr}
                 </Text>
               </View>
-              <Text style={styles.clubName}>{club.nameAr}</Text>
+              <Text style={styles.clubName}>{clubLabel(club)}</Text>
             </View>
             <Text style={styles.clubMeta}>
               🏟️ {club.stadiumNameAr} · 👔 {club.coach.name}
             </Text>
             <Text style={styles.trophyLine}>
-              🏆 الدوري: {career.trophiesLeague} · 🌟 الأبطال: {career.trophiesUcl || 0} · 🌍 المونديال: {career.trophiesCwc || 0}
+              {en
+                ? `🏆 League: ${career.trophiesLeague} · 🌟 UCL: ${career.trophiesUcl || 0} · 🌍 CWC: ${career.trophiesCwc || 0}`
+                : `🏆 الدوري: ${career.trophiesLeague} · 🌟 الأبطال: ${career.trophiesUcl || 0} · 🌍 المونديال: ${career.trophiesCwc || 0}`}
             </Text>
           </View>
         </View>
 
         <View style={styles.statsRow}>
           <View style={styles.statBox}>
-            <Text style={styles.statLabel}>الميزانية</Text>
+            <Text style={styles.statLabel}>{L("الميزانية", "Budget")}</Text>
             <Text style={[styles.statVal, { color: club.budgetM >= 0 ? "#34D399" : "#F87171" }]}>
               {formatMoneyM(club.budgetM)}
             </Text>
           </View>
           <View style={styles.statBox}>
-            <Text style={styles.statLabel}>الترتيب</Text>
+            <Text style={styles.statLabel}>{L("الترتيب", "Rank")}</Text>
             <Text style={[styles.statVal, { color: "#F5C451" }]}>
               #{rank} ({myRow?.points ?? 0})
             </Text>
           </View>
           <View style={styles.statBox}>
-            <Text style={styles.statLabel}>الجماهير / المجلس</Text>
+            <Text style={styles.statLabel}>{L("الجماهير / المجلس", "Fans / Board")}</Text>
             <View style={{ flexDirection: "row", alignItems: "center", gap: 4, marginTop: 2 }}>
               <Text style={{ color: fans >= 70 ? "#34D399" : fans >= 45 ? "#FACC15" : "#F87171", fontSize: 10, fontWeight: "900" }}>
                 ❤️{fans}%
@@ -187,7 +191,7 @@ export default function DashboardScreen({
             </View>
           </View>
           <View style={styles.statBox}>
-            <Text style={styles.statLabel}>قوة / رواتب</Text>
+            <Text style={styles.statLabel}>{L("قوة / رواتب", "OVR / Wages")}</Text>
             <Text style={styles.statVal}>{ovr} · {formatMoneyM(wages)}</Text>
           </View>
         </View>
@@ -200,7 +204,7 @@ export default function DashboardScreen({
             style={[styles.dressingBar, { flex: 1.15, justifyContent: "center", gap: 6 }]}
           >
             <Text style={{ color: "#7DD3FC", fontWeight: "900", fontSize: 11 }}>
-              📅 المباريات {analytics.winStreak >= 2 ? `· 🔥${analytics.winStreak}` : ""}
+              {L("📅 المباريات", "📅 Fixtures")} {analytics.winStreak >= 2 ? `· 🔥${analytics.winStreak}` : ""}
             </Text>
           </TouchableOpacity>
           <TouchableOpacity

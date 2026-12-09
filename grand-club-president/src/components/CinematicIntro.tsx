@@ -9,13 +9,20 @@ import {
   View,
 } from "react-native";
 import { LinearGradient } from "expo-linear-gradient";
+import { L, useLocale } from "../i18n";
 
 const STADIUM_HERO_IMG = require("../../assets/art/stadium_night.jpg");
 
-const HYPE_LINES = [
+const HYPE_LINES_AR = [
   "🇪🇺 5 دوريات أوروبية كبرى",
   "⭐ دوري أبطال أوروبا · ⚔️ كأس الرؤساء",
   "🔨 مزادات الأساطير · 🟡 الكرة الذهبية",
+];
+
+const HYPE_LINES_EN = [
+  "🇪🇺 5 Major European Leagues",
+  "⭐ Champions League · ⚔️ Presidents Cup",
+  "🔨 Legend Auctions · 🟡 Ballon d'Or",
 ];
 
 interface CinematicIntroProps {
@@ -23,6 +30,7 @@ interface CinematicIntroProps {
 }
 
 export default function CinematicIntro({ onFinish }: CinematicIntroProps) {
+  const locale = useLocale();
   const finishedRef = useRef(false);
 
   const rootOpacity = useRef(new Animated.Value(1)).current;
@@ -144,6 +152,7 @@ export default function CinematicIntro({ onFinish }: CinematicIntroProps) {
     inputRange: [0, 1],
     outputRange: ["0%", "100%"],
   });
+  const hypeLines = locale === "en" ? HYPE_LINES_EN : HYPE_LINES_AR;
 
   return (
     <Animated.View style={[styles.root, { opacity: rootOpacity }]}>
@@ -157,7 +166,7 @@ export default function CinematicIntro({ onFinish }: CinematicIntroProps) {
       >
         {/* Top Skip Button */}
         <TouchableOpacity onPress={finishNow} style={styles.skipBtn} activeOpacity={0.8}>
-          <Text style={styles.skipTxt}>تخطي ⏭</Text>
+          <Text style={styles.skipTxt}>{L("تخطي ⏭", "Skip ⏭")}</Text>
         </TouchableOpacity>
 
         {/* Center Hero Choreography */}
@@ -183,22 +192,24 @@ export default function CinematicIntro({ onFinish }: CinematicIntroProps) {
             }}
           >
             <Text style={styles.enTitle}>GRAND CLUB PRESIDENT</Text>
-            <Text style={styles.arTitle}>رئيس النادي الأعظم</Text>
+            <Text style={styles.arTitle}>{L("رئيس النادي الأعظم", "FOOTBALL EMPIRE SIMULATOR")}</Text>
           </Animated.View>
 
           <Animated.View style={[styles.goldLine, { transform: [{ scaleX: lineScaleX }] }]} />
 
           <Animated.View style={{ opacity: subOpacity, alignItems: "center", marginTop: 14 }}>
             <View style={styles.hypePill}>
-              <Text style={styles.hypeTxt}>{HYPE_LINES[hypeIdx]}</Text>
+              <Text style={styles.hypeTxt}>{hypeLines[hypeIdx]}</Text>
             </View>
-            <Text style={styles.editionTxt}>CHAMPIONS EDITION · v20.0</Text>
+            <Text style={styles.editionTxt}>CHAMPIONS EDITION · v20.7</Text>
           </Animated.View>
         </View>
 
         {/* Bottom Cinematic Progress Bar */}
         <View style={styles.bottomWrap}>
-          <Text style={styles.loadingLbl}>جارٍ تجهيز الملاعب والأندية...</Text>
+          <Text style={styles.loadingLbl}>
+            {L("جارٍ تجهيز الملاعب والأندية...", "Preparing stadiums & clubs...")}
+          </Text>
           <View style={styles.progressTrack}>
             <Animated.View style={[styles.progressFill, { width: barWidth }]} />
           </View>

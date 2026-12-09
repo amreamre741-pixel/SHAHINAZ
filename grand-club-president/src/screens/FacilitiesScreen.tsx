@@ -7,7 +7,7 @@ import {
   getFacilityUpgradeCostM,
   MAX_FACILITY_LEVEL,
 } from "../engine/gameEngine";
-import { t } from "../i18n";
+import { L, t, useLocale } from "../i18n";
 import type { CareerState, FacilityLevels } from "../types/game";
 
 const FACILITY_ART: Record<keyof FacilityLevels, number> = {
@@ -39,6 +39,7 @@ export default function FacilitiesScreen({
   onRenameStadium,
   onSignSponsor,
 }: FacilitiesScreenProps) {
+  useLocale();
   const club = career.clubs.find((c) => c.id === career.userClubId)!;
   const [renameOpen, setRenameOpen] = useState(false);
   const [draftName, setDraftName] = useState(club.stadiumNameAr);
@@ -66,14 +67,14 @@ export default function FacilitiesScreen({
               }}
               style={styles.renameBtn}
             >
-              <Text style={styles.renameBtnTxt}>✏️ تسمية الملعب</Text>
+              <Text style={styles.renameBtnTxt}>{L("✏️ تسمية الملعب", "✏️ Rename Stadium")}</Text>
             </TouchableOpacity>
             <View style={{ flex: 1, alignItems: "flex-end" }}>
               <Text style={styles.headerTitle}>🏟️ {club.stadiumNameAr}</Text>
               <Text style={styles.headerSub}>
-                السعة: {club.stadiumCapacity.toLocaleString("en-US")} / 120,000 متفرج
+                {L("السعة:", "Capacity:")} {club.stadiumCapacity.toLocaleString("en-US")} / 120,000 {L("متفرج", "seats")}
               </Text>
-              <Text style={styles.headerBudget}>الميزانية: {formatMoneyM(club.budgetM)}</Text>
+              <Text style={styles.headerBudget}>{L("الميزانية:", "Budget:")} {formatMoneyM(club.budgetM)}</Text>
             </View>
           </View>
         </LinearGradient>
@@ -118,7 +119,7 @@ export default function FacilitiesScreen({
                       !canAfford && !max && { color: "#64748B" },
                     ]}
                   >
-                    {max ? "الأسطوري ★" : `تطوير ${formatMoneyM(cost)}`}
+                    {max ? L("الأسطوري ★", "MAX ★") : `${L("تطوير", "Upgrade")} ${formatMoneyM(cost)}`}
                   </Text>
                 </TouchableOpacity>
 
@@ -127,7 +128,7 @@ export default function FacilitiesScreen({
                     {item.emoji} {meta.name}
                   </Text>
                   <Text style={[styles.lvlTag, isLegTier && { color: "#F5C451" }]}>
-                    {isLegTier ? "👑 أسطوري · " : ""}المستوى {lvl} / {MAX_FACILITY_LEVEL}
+                    {isLegTier ? L("👑 أسطوري · ", "👑 Legendary · ") : ""}{L("المستوى", "Level")} {lvl} / {MAX_FACILITY_LEVEL}
                   </Text>
                 </View>
               </View>
@@ -153,9 +154,9 @@ export default function FacilitiesScreen({
 
       {/* 3 Competing World Sponsor Offers */}
       <View style={styles.sponsorSection}>
-        <Text style={styles.secTitle}>🤝 عروض الرعاية العالمية (اختر راعيك)</Text>
+        <Text style={styles.secTitle}>{L("🤝 عروض الرعاية العالمية (اختر راعيك)", "🤝 Global Sponsor Offers")}</Text>
         <Text style={styles.secSub}>
-          الراعي الحالي: {career.sponsor.name} ({formatMoneyM(career.sponsor.weeklyIncomeM)}/أسبوع · مكافأة الدوري {formatMoneyM(career.sponsor.titleBonusM)})
+          {L("الراعي الحالي:", "Current Sponsor:")} {career.sponsor.name} ({formatMoneyM(career.sponsor.weeklyIncomeM)}/{L("أسبوع", "wk")} · {L("مكافأة الدوري", "Title Bonus")} {formatMoneyM(career.sponsor.titleBonusM)})
         </Text>
         {sponsorOffers.map((off) => {
           const isCurrent = career.sponsor.name === off.name;
@@ -167,7 +168,7 @@ export default function FacilitiesScreen({
                 style={[styles.spBtn, isCurrent && styles.spBtnCurrent]}
               >
                 <Text style={[styles.spBtnTxt, isCurrent && { color: "#34D399" }]}>
-                  {isCurrent ? "✅ الحالي" : `توقيع (+${formatMoneyM(off.signingBonusM)})`}
+                  {isCurrent ? L("✅ الحالي", "✅ Active") : `${L("توقيع", "Sign")} (+${formatMoneyM(off.signingBonusM)})`}
                 </Text>
               </TouchableOpacity>
 
@@ -175,7 +176,7 @@ export default function FacilitiesScreen({
                 <Text style={styles.spName}>{off.name}</Text>
                 <Text style={styles.spTag}>{off.tagAr}</Text>
                 <Text style={styles.spMeta}>
-                  أسبوعي: {formatMoneyM(off.weeklyIncomeM)} · لقب الدوري: {formatMoneyM(off.titleBonusM)}
+                  {L("أسبوعي:", "Weekly:")} {formatMoneyM(off.weeklyIncomeM)} · {L("لقب الدوري:", "League Title:")} {formatMoneyM(off.titleBonusM)}
                 </Text>
               </View>
             </View>
@@ -188,11 +189,11 @@ export default function FacilitiesScreen({
     <Modal visible={renameOpen} transparent animationType="fade" onRequestClose={() => setRenameOpen(false)}>
       <View style={styles.modalOverlay}>
         <View style={styles.modalCard}>
-          <Text style={styles.modalTitle}>🏟️ تسمية ملعبك الخاص</Text>
+          <Text style={styles.modalTitle}>{L("🏟️ تسمية ملعبك الخاص", "🏟️ Rename Your Stadium")}</Text>
           <TextInput
             value={draftName}
             onChangeText={setDraftName}
-            placeholder="اكتب اسم الملعب الجديد..."
+            placeholder={L("اكتب اسم الملعب الجديد...", "Enter new stadium name...")}
             placeholderTextColor="#64748B"
             style={styles.modalInput}
           />
@@ -203,10 +204,10 @@ export default function FacilitiesScreen({
             }}
             style={styles.modalSaveBtn}
           >
-            <Text style={styles.modalSaveTxt}>حفظ الاسم الجديد ✅</Text>
+            <Text style={styles.modalSaveTxt}>{L("حفظ الاسم الجديد ✅", "Save Stadium Name ✅")}</Text>
           </TouchableOpacity>
           <TouchableOpacity onPress={() => setRenameOpen(false)} style={{ paddingVertical: 6, alignItems: "center" }}>
-            <Text style={{ color: "#94A3B8", fontWeight: "800", fontSize: 12 }}>إلغاء</Text>
+            <Text style={{ color: "#94A3B8", fontWeight: "800", fontSize: 12 }}>{L("إلغاء", "Cancel")}</Text>
           </TouchableOpacity>
         </View>
       </View>

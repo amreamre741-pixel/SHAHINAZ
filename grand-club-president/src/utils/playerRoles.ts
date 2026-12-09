@@ -1,4 +1,5 @@
 import type { Player, PlayerPosition, PlayerRole, TacticalFormation } from "../types/game";
+import { isEn } from "../i18n";
 
 export const ROLE_AR_LABELS: Record<PlayerRole, string> = {
   GK: "حارس مرمى",
@@ -12,6 +13,23 @@ export const ROLE_AR_LABELS: Record<PlayerRole, string> = {
   CF: "رأس حربة",
   RW: "جناح أيمن",
 };
+
+export const ROLE_EN_LABELS: Record<PlayerRole, string> = {
+  GK: "Goalkeeper",
+  LB: "Left Back",
+  CB: "Center Back",
+  RB: "Right Back",
+  CDM: "Defensive Mid",
+  CM: "Central Mid",
+  CAM: "Attacking Mid",
+  LW: "Left Winger",
+  CF: "Striker",
+  RW: "Right Winger",
+};
+
+export function getRoleLabel(role: PlayerRole): string {
+  return isEn() ? ROLE_EN_LABELS[role] || role : ROLE_AR_LABELS[role] || role;
+}
 
 export const ROLE_COLORS: Record<PlayerRole, string> = {
   GK: "#F59E0B",

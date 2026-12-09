@@ -3,7 +3,7 @@ import { Alert, ImageBackground, Linking, Modal, ScrollView, StyleSheet, Text, T
 import AsyncStorage from "@react-native-async-storage/async-storage";
 import { LinearGradient } from "expo-linear-gradient";
 import ClubCrest from "../components/ClubCrest";
-import { t } from "../i18n";
+import { clubLabel, isEn, L, t, toggleEnglish, useLocale } from "../i18n";
 import { GCP_PRIVACY_URL, getStoredAuth, submitGameFeedback } from "../services/onlineApi";
 import type { CareerState } from "../types/game";
 import {
@@ -35,6 +35,8 @@ export default function MainMenuScreen({
   onOpenDevCenter,
   isDevLoggedIn,
 }: MainMenuScreenProps) {
+  useLocale();
+  const en = isEn();
   const [whatsNewOpen, setWhatsNewOpen] = useState(false);
   const [feedbackOpen, setFeedbackOpen] = useState(false);
   const [fbCategory, setFbCategory] = useState<"bug" | "suggestion" | "complaint" | "other">("bug");
@@ -65,7 +67,10 @@ export default function MainMenuScreen({
   const handleSendFeedback = async () => {
     const clean = fbMessage.trim();
     if (clean.length < 4) {
-      Alert.alert("تنبيه", "اكتب تفاصيل العطل أو الاقتراح أولاً (4 أحرف على الأقل).");
+      Alert.alert(
+        L("تنبيه", "Notice"),
+        L("اكتب تفاصيل العطل أو الاقتراح أولاً (4 أحرف على الأقل).", "Please describe the bug or suggestion first (at least 4 characters).")
+      );
       return;
     }
     try {
@@ -75,13 +80,19 @@ export default function MainMenuScreen({
         stored?.token || null,
         fbCategory,
         clean,
-        stored?.user?.displayName || (savedCareer ? "رئيس نادٍ" : "لاعب")
+        stored?.user?.displayName || (savedCareer ? L("رئيس نادٍ", "Club President") : L("لاعب", "Player"))
       );
       setFbMessage("");
       setFeedbackOpen(false);
-      Alert.alert("📩 تم الإرسال", msg);
+      Alert.alert(
+        L("📩 تم الإرسال", "📩 Sent"),
+        en ? "Your message has been delivered to the developer inbox. Thank you!" : msg
+      );
     } catch (e: any) {
-      Alert.alert("خطأ", e?.message || "تعذر إرسال الرسالة، تأكد من اتصالك بالإنترنت.");
+      Alert.alert(
+        L("خطأ", "Error"),
+        e?.message || L("تعذر إرسال الرسالة، تأكد من اتصالك بالإنترنت.", "Could not send message. Please check your internet connection.")
+      );
     } finally {
       setFbSending(false);
     }
@@ -110,13 +121,33 @@ export default function MainMenuScreen({
         <ScrollView contentContainerStyle={styles.scroll} showsVerticalScrollIndicator={false}>
           {/* Executive Emblem Hero */}
           <View style={styles.heroWrap}>
-            <TouchableOpacity
-              activeOpacity={0.85}
-              onPress={() => setWhatsNewOpen(true)}
-              style={styles.badge}
-            >
-              <Text style={styles.badgeText}>✨ v20.0 · الدوريات الأوروبية والأبطال · ما الجديد؟</Text>
-            </TouchableOpacity>
+            <View style={{ flexDirection: "row", alignItems: "center", gap: 8, marginBottom: 14, flexWrap: "wrap", justifyContent: "center" }}>
+              <TouchableOpacity
+                activeOpacity={0.85}
+                onPress={() => setWhatsNewOpen(true)}
+                style={[styles.badge, { marginBottom: 0 }]}
+              >
+                <Text style={styles.badgeText}>
+                  {L("✨ v20.7 · الدوريات الأوروبية والأبطال · ما الجديد؟", "✨ v20.7 · European Leagues & UCL · What's New?")}
+                </Text>
+              </TouchableOpacity>
+              <TouchableOpacity
+                activeOpacity={0.85}
+                onPress={() => toggleEnglish()}
+                style={{
+                  backgroundColor: "rgba(56,189,248,0.16)",
+                  borderColor: "rgba(56,189,248,0.5)",
+                  borderWidth: 1,
+                  borderRadius: 999,
+                  paddingHorizontal: 11,
+                  paddingVertical: 5,
+                }}
+              >
+                <Text style={{ color: "#7DD3FC", fontSize: 11, fontWeight: "900" }}>
+                  {en ? "🌐 العربية" : "🌐 English"}
+                </Text>
+              </TouchableOpacity>
+            </View>
 
           <View style={styles.crestShowcase}>
             <View style={styles.crestBubble}>
@@ -147,9 +178,9 @@ export default function MainMenuScreen({
               <View style={[styles.clubStripe, { backgroundColor: savedClub.primaryColor === "#FFFFFF" ? "#F5C451" : savedClub.primaryColor }]} />
               <View style={styles.continueTop}>
                 <View style={styles.playBadge}>
-                  <Text style={styles.playBadgeText}>متابعة ▶</Text>
+                  <Text style={styles.playBadgeText}>{L("متابعة ▶", "Play ▶")}</Text>
                 </View>
-                <View style={{ flex: 1, alignItems: "flex-end", marginHorizontal: 10 }}>
+                <View style={{ flex: 1, alignItems: en ? "flex-start" : "flex-end", marginHorizontal: 10 }}>
                   <View style={{ flexDirection: "row", alignItems: "center", gap: 6 }}>
                     <View style={[styles.rankMini, { borderColor: savedRank.badgeColor }]}>
                       <Text style={[styles.rankMiniTxt, { color: savedRank.badgeColor }]}>
@@ -158,7 +189,7 @@ export default function MainMenuScreen({
                     </View>
                     <Text style={styles.continueLabel}>{t.mainMenu.continueCareer}</Text>
                   </View>
-                  <Text style={styles.continueClub}>{savedClub.nameAr}</Text>
+                  <Text style={styles.continueClub}>{clubLabel(savedClub)}</Text>
                   <Text style={styles.continueMeta}>
                     📅 {formatSeasonDate(savedCareer.season, savedCareer.dayOfSeason)} · {savedCareer.season}/{savedCareer.season + 1}
                   </Text>
@@ -174,24 +205,24 @@ export default function MainMenuScreen({
               </View>
 
               {/* Quick Career Stats Strip */}
-              <View style={styles.careerMiniStats}>
+              <View style={[styles.careerMiniStats, en && { flexDirection: "row" }]}>
                 <View style={styles.miniStat}>
                   <Text style={[styles.miniStatVal, { color: "#34D399" }]}>{formatMoneyM(savedClub.budgetM)}</Text>
-                  <Text style={styles.miniStatLbl}>الميزانية</Text>
+                  <Text style={styles.miniStatLbl}>{L("الميزانية", "Budget")}</Text>
                 </View>
                 <View style={styles.miniStat}>
                   <Text style={[styles.miniStatVal, { color: "#F5C451" }]}>🏆 {savedTrophies}</Text>
-                  <Text style={styles.miniStatLbl}>الألقاب</Text>
+                  <Text style={styles.miniStatLbl}>{L("الألقاب", "Trophies")}</Text>
                 </View>
                 <View style={styles.miniStat}>
                   <Text style={styles.miniStatVal}>{getClubOvr(savedClub, savedCareer.startingXIIds)}</Text>
-                  <Text style={styles.miniStatLbl}>قوة الفريق</Text>
+                  <Text style={styles.miniStatLbl}>{L("قوة الفريق", "Squad OVR")}</Text>
                 </View>
                 <View style={styles.miniStat}>
                   <Text style={[styles.miniStatVal, { color: "#38BDF8" }]}>
                     🎖️ {(savedCareer.unlockedAchievements || []).length}/12
                   </Text>
-                  <Text style={styles.miniStatLbl}>الأوسمة</Text>
+                  <Text style={styles.miniStatLbl}>{L("الأوسمة", "Badges")}</Text>
                 </View>
               </View>
             </LinearGradient>
@@ -212,7 +243,7 @@ export default function MainMenuScreen({
               <Text style={styles.livePillTxt}>LIVE</Text>
             </View>
             <Text style={[styles.primaryBtnText, { color: "#FFFFFF" }]}>
-              🌐 العوالم الأونلاين · مزادات وتحديات
+              {L("🌐 العوالم الأونلاين · مزادات وتحديات", "🌐 Online Worlds · Auctions & Challenges")}
             </Text>
           </LinearGradient>
         </TouchableOpacity>
@@ -221,7 +252,7 @@ export default function MainMenuScreen({
           <TouchableOpacity activeOpacity={0.9} onPress={onOpenDevCenter}>
             <LinearGradient colors={["#92400E", "#D97706", "#F5C451"]} style={styles.primaryBtn}>
               <Text style={[styles.primaryBtnText, { color: "#090704" }]}>
-                👑 مركز قيادة المطور · GOD MODE v20.0
+                {L("👑 مركز قيادة المطور · GOD MODE v20.7", "👑 Developer Command Center · GOD MODE v20.7")}
               </Text>
             </LinearGradient>
           </TouchableOpacity>
@@ -237,31 +268,35 @@ export default function MainMenuScreen({
           onPress={() => setFeedbackOpen(true)}
           style={[styles.secondaryBtn, { borderColor: "rgba(56,189,248,0.35)" }]}
         >
-          <Text style={[styles.secondaryBtnText, { color: "#7DD3FC" }]}>📩 الإبلاغ عن عطل أو اقتراح للمطور</Text>
-          <Text style={styles.secondaryBtnSub}>أرسل شكوى أو فكرة جديدة مباشرة لصندوق المطور</Text>
+          <Text style={[styles.secondaryBtnText, { color: "#7DD3FC" }]}>
+            {L("📩 الإبلاغ عن عطل أو اقتراح للمطور", "📩 Report a Bug or Suggestion")}
+          </Text>
+          <Text style={styles.secondaryBtnSub}>
+            {L("أرسل شكوى أو فكرة جديدة مباشرة لصندوق المطور", "Send feedback, bug reports, or ideas directly to the developer")}
+          </Text>
         </TouchableOpacity>
 
         {/* Feature Highlights Grid */}
-        <View style={styles.featuresGrid}>
+        <View style={[styles.featuresGrid, en && { flexDirection: "row" }]}>
           <View style={styles.featCard}>
             <Text style={styles.featEmoji}>🇪🇺</Text>
-            <Text style={styles.featTitle}>الدوريات الأوروبية + الأبطال</Text>
-            <Text style={styles.featSub}>166 نادٍ و9 دوريات أوروبية</Text>
+            <Text style={styles.featTitle}>{L("الدوريات الأوروبية + الأبطال", "European Leagues + UCL")}</Text>
+            <Text style={styles.featSub}>{L("166 نادٍ و9 دوريات أوروبية", "166 Clubs & 9 European Leagues")}</Text>
           </View>
           <View style={styles.featCard}>
             <Text style={styles.featEmoji}>⚔️</Text>
-            <Text style={styles.featTitle}>التحديات الودية بجائزة والمزادات</Text>
-            <Text style={styles.featSub}>جوائز حتى €500M وسوق الرؤساء</Text>
+            <Text style={styles.featTitle}>{L("التحديات الودية بجائزة والمزادات", "Prize Challenges & Auctions")}</Text>
+            <Text style={styles.featSub}>{L("جوائز حتى €500M وسوق الرؤساء", "Prizes up to €500M & P2P Market")}</Text>
           </View>
           <View style={styles.featCard}>
             <Text style={styles.featEmoji}>📺</Text>
-            <Text style={styles.featTitle}>مباريات 2D مباشرة</Text>
-            <Text style={styles.featSub}>رادار حي وتكتيك وتبديلات</Text>
+            <Text style={styles.featTitle}>{L("مباريات 2D مباشرة", "Live 2D Matches")}</Text>
+            <Text style={styles.featSub}>{L("رادار حي وتكتيك وتبديلات", "Live Radar, Tactics & Subs")}</Text>
           </View>
           <View style={styles.featCard}>
             <Text style={styles.featEmoji}>⭐</Text>
-            <Text style={styles.featTitle}>بطاقات FUT ومراكز دقيقة</Text>
-            <Text style={styles.featSub}>CF · LW · CAM · CB + أفاتار</Text>
+            <Text style={styles.featTitle}>{L("بطاقات FUT ومراكز دقيقة", "FUT Cards & Exact Roles")}</Text>
+            <Text style={styles.featSub}>{L("CF · LW · CAM · CB + أفاتار", "CF · LW · CAM · CB + Avatars")}</Text>
           </View>
         </View>
 
@@ -280,7 +315,7 @@ export default function MainMenuScreen({
           }}
         >
           <Text style={{ color: "#94A3B8", fontWeight: "800", fontSize: 12 }}>
-            ⚖️📜 الشؤون القانونية وسياسة الخصوصية
+            {L("⚖️📜 الشؤون القانونية وسياسة الخصوصية", "⚖️📜 Legal Notice & Privacy Policy")}
           </Text>
         </TouchableOpacity>
       </ScrollView>
@@ -290,17 +325,49 @@ export default function MainMenuScreen({
       <Modal visible={whatsNewOpen} transparent animationType="fade" onRequestClose={() => setWhatsNewOpen(false)}>
         <View style={styles.newsOverlay}>
           <View style={styles.newsCard}>
-            <Text style={styles.newsTitle}>✨ ما الجديد في v20.0 الأسطوري</Text>
+            <Text style={styles.newsTitle}>
+              {L("✨ ما الجديد في v20.7 الأسطوري", "✨ What's New in v20.7")}
+            </Text>
             <View style={{ gap: 7 }}>
-              <Text style={styles.newsItemTxt}>🟡 حفل الكرة الذهبية + 🏛️ قاعة الخالدين لحفظ تاريخ الأبطال والكرة الذهبية في كل موسم!</Text>
-              <Text style={styles.newsItemTxt}>⚔️🏆 كأس الرؤساء الحقيقيين: بطولة خروج مغلوب حصرية بين الرؤساء الحقيقيين (+€25M للبطل)!</Text>
-              <Text style={styles.newsItemTxt}>👑 نظام رتب الرؤساء: شارات فخرية (🥉 صاعد ← 💎 نخبة ← 👑 إمبراطور أوروبا) في الشات والترتيب.</Text>
-              <Text style={styles.newsItemTxt}>🆓 سوق اللاعبين الأحرار الممتلئ تلقائياً بكل المراكز + 🕵️ كشّاف المركز (صفقتان في الموسم).</Text>
-              <Text style={styles.newsItemTxt}>💰 اقتصاد متوازن: بداية موحّدة €100M للجميع، رواتب حقيقية، عمولة الاتحاد 10%، وضريبة FFP!</Text>
-              <Text style={styles.newsItemTxt}>🔨 34 أسطورة جاهزة للمزادات + تطور طبيعي وتجديد أجيال لأكثر من 50 موسماً!</Text>
+              <Text style={[styles.newsItemTxt, en && { textAlign: "left" }]}>
+                {L(
+                  "🌐 دعم كامل للغة الإنجليزية مع زر تبديل فوري بين العربية والإنجليزية!",
+                  "🌐 Full English language support with instant AR/EN switching!"
+                )}
+              </Text>
+              <Text style={[styles.newsItemTxt, en && { textAlign: "left" }]}>
+                {L(
+                  "🟡 حفل الكرة الذهبية + 🏛️ قاعة الخالدين لحفظ تاريخ الأبطال والكرة الذهبية في كل موسم!",
+                  "🟡 Ballon d'Or Ceremony + 🏛️ Hall of Fame tracking champions & awards every season!"
+                )}
+              </Text>
+              <Text style={[styles.newsItemTxt, en && { textAlign: "left" }]}>
+                {L(
+                  "⚔️🏆 كأس الرؤساء الحقيقيين: بطولة خروج مغلوب حصرية بين الرؤساء الحقيقيين (+€25M للبطل)!",
+                  "⚔️🏆 Presidents Cup: Exclusive knockout tournament between real presidents (+€25M prize)!"
+                )}
+              </Text>
+              <Text style={[styles.newsItemTxt, en && { textAlign: "left" }]}>
+                {L(
+                  "👑 نظام رتب الرؤساء: شارات فخرية (🥉 صاعد ← 💎 نخبة ← 👑 إمبراطور أوروبا) في الشات والترتيب.",
+                  "👑 President Ranks: Prestige badges (🥉 Rookie → 💎 Elite → 👑 Emperor of Europe) in Chat & Standings."
+                )}
+              </Text>
+              <Text style={[styles.newsItemTxt, en && { textAlign: "left" }]}>
+                {L(
+                  "🆓 سوق اللاعبين الأحرار الممتلئ تلقائياً بكل المراكز + 🕵️ كشّاف المركز (صفقتان في الموسم).",
+                  "🆓 Auto-stocked Free Agents covering all positions + 🕵️ Position Scout (2 signings/season)."
+                )}
+              </Text>
+              <Text style={[styles.newsItemTxt, en && { textAlign: "left" }]}>
+                {L(
+                  "🔨 مزادات الأساطير التلقائية كل ساعتين (34 أسطورة) + تقدم العوالم 24/7!",
+                  "🔨 Auto Legend Auctions every 2 hours (34 Legends) + 24/7 world progression!"
+                )}
+              </Text>
             </View>
             <TouchableOpacity onPress={() => setWhatsNewOpen(false)} style={styles.newsCloseBtn}>
-              <Text style={styles.newsCloseTxt}>حماس! إغلاق 🔥</Text>
+              <Text style={styles.newsCloseTxt}>{L("حماس! إغلاق 🔥", "Awesome! Close 🔥")}</Text>
             </TouchableOpacity>
           </View>
         </View>
@@ -310,13 +377,15 @@ export default function MainMenuScreen({
       <Modal visible={feedbackOpen} transparent animationType="fade" onRequestClose={() => setFeedbackOpen(false)}>
         <View style={styles.newsOverlay}>
           <View style={styles.newsCard}>
-            <Text style={styles.newsTitle}>📩 تواصل مع المطور (بلاغ / اقتراح)</Text>
-            <View style={{ flexDirection: "row-reverse", flexWrap: "wrap", gap: 6, justifyContent: "center" }}>
+            <Text style={styles.newsTitle}>
+              {L("📩 تواصل مع المطور (بلاغ / اقتراح)", "📩 Contact Developer (Bug / Idea)")}
+            </Text>
+            <View style={{ flexDirection: en ? "row" : "row-reverse", flexWrap: "wrap", gap: 6, justifyContent: "center" }}>
               {([
-                { id: "bug" as const, label: "🐛 عطل / مشكلة" },
-                { id: "suggestion" as const, label: "💡 اقتراح" },
-                { id: "complaint" as const, label: "⚖️ شكوى" },
-                { id: "other" as const, label: "💬 أخرى" },
+                { id: "bug" as const, label: L("🐛 عطل / مشكلة", "🐛 Bug / Issue") },
+                { id: "suggestion" as const, label: L("💡 اقتراح", "💡 Suggestion") },
+                { id: "complaint" as const, label: L("⚖️ شكوى", "⚖️ Complaint") },
+                { id: "other" as const, label: L("💬 أخرى", "💬 Other") },
               ]).map((cat) => (
                 <TouchableOpacity
                   key={cat.id}
@@ -339,7 +408,7 @@ export default function MainMenuScreen({
             <TextInput
               value={fbMessage}
               onChangeText={setFbMessage}
-              placeholder="اكتب وصف العطل أو الاقتراح أو الشكوى هنا..."
+              placeholder={L("اكتب وصف العطل أو الاقتراح أو الشكوى هنا...", "Describe your bug report, idea, or complaint here...")}
               placeholderTextColor="#64748B"
               multiline
               numberOfLines={4}
@@ -351,7 +420,7 @@ export default function MainMenuScreen({
                 borderRadius: 12,
                 padding: 12,
                 color: "#F8FAFC",
-                textAlign: "right",
+                textAlign: en ? "left" : "right",
                 textAlignVertical: "top",
                 minHeight: 100,
                 fontSize: 13,
@@ -362,14 +431,16 @@ export default function MainMenuScreen({
                 onPress={() => setFeedbackOpen(false)}
                 style={[styles.newsCloseBtn, { flex: 1, backgroundColor: "rgba(148,163,184,0.2)" }]}
               >
-                <Text style={[styles.newsCloseTxt, { color: "#CBD5E1" }]}>إلغاء</Text>
+                <Text style={[styles.newsCloseTxt, { color: "#CBD5E1" }]}>{L("إلغاء", "Cancel")}</Text>
               </TouchableOpacity>
               <TouchableOpacity
                 disabled={fbSending}
                 onPress={handleSendFeedback}
                 style={[styles.newsCloseBtn, { flex: 1.4, opacity: fbSending ? 0.6 : 1 }]}
               >
-                <Text style={styles.newsCloseTxt}>{fbSending ? "جارٍ الإرسال..." : "📤 إرسال للمطور"}</Text>
+                <Text style={styles.newsCloseTxt}>
+                  {fbSending ? L("جارٍ الإرسال...", "Sending...") : L("📤 إرسال للمطور", "📤 Send to Developer")}
+                </Text>
               </TouchableOpacity>
             </View>
           </View>
@@ -387,16 +458,47 @@ export default function MainMenuScreen({
       >
         <View style={styles.newsOverlay}>
           <View style={[styles.newsCard, { maxHeight: "82%" }]}>
-            <Text style={styles.newsTitle}>⚖️📜 الشؤون القانونية وسياسة الخصوصية</Text>
+            <View style={{ flexDirection: "row", justifyContent: "space-between", alignItems: "center", gap: 8 }}>
+              <Text style={[styles.newsTitle, { flex: 1, fontSize: 15 }]}>
+                {L("⚖️📜 الشؤون القانونية وسياسة الخصوصية", "⚖️📜 Legal Notice & Privacy Policy")}
+              </Text>
+              <TouchableOpacity
+                onPress={() => toggleEnglish()}
+                style={{
+                  backgroundColor: "rgba(56,189,248,0.18)",
+                  borderWidth: 1,
+                  borderColor: "rgba(56,189,248,0.5)",
+                  borderRadius: 999,
+                  paddingHorizontal: 10,
+                  paddingVertical: 4,
+                }}
+              >
+                <Text style={{ color: "#7DD3FC", fontWeight: "900", fontSize: 11 }}>
+                  {en ? "عربي" : "EN"}
+                </Text>
+              </TouchableOpacity>
+            </View>
             <ScrollView style={{ maxHeight: 340 }} contentContainerStyle={{ gap: 10 }}>
-              <Text style={styles.newsItemTxt}>
-                🔒 <Text style={{ fontWeight: "900", color: "#FDE68A" }}>سياسة الخصوصية والبيانات:</Text> نجمع فقط البريد الإلكتروني والاسم المعروض لتشغيل حساب الأونلاين والحفظ السحابي. لا نجمع موقعك أو جهات اتصالك أو أي بيانات مالية، ويمكنك حذف حسابك نهائياً في أي وقت من شاشة الأونلاين.
+              <Text style={[styles.newsItemTxt, en && { textAlign: "left" }]}>
+                🔒 <Text style={{ fontWeight: "900", color: "#FDE68A" }}>{L("سياسة الخصوصية والبيانات:", "Privacy & Data Policy:")}</Text>{" "}
+                {L(
+                  "نجمع فقط البريد الإلكتروني والاسم المعروض لتشغيل حساب الأونلاين والحفظ السحابي. لا نجمع موقعك أو جهات اتصالك أو أي بيانات مالية، ويمكنك حذف حسابك نهائياً في أي وقت من شاشة الأونلاين.",
+                  "We only collect your email and display name to power your online account and cloud saves. We do not collect location, contacts, or financial data, and you can permanently delete your account at any time from the Online screen."
+                )}
               </Text>
-              <Text style={styles.newsItemTxt}>
-                🤝 <Text style={{ fontWeight: "900", color: "#FDE68A" }}>قواعد المجتمع والدردشة:</Text> يُمنع السب أو الإساءة أو الغش في الانتقالات. يتوفر فلتر تلقائي وزر 🚩 إبلاغ داخل الدردشة العامة، وتحتفظ إدارة اللعبة بحق حظر المخالفين حفاظاً على بيئة محترمة.
+              <Text style={[styles.newsItemTxt, en && { textAlign: "left" }]}>
+                🤝 <Text style={{ fontWeight: "900", color: "#FDE68A" }}>{L("قواعد المجتمع والدردشة:", "Community & Chat Rules:")}</Text>{" "}
+                {L(
+                  "يُمنع السب أو الإساءة أو الغش في الانتقالات. يتوفر فلتر تلقائي وزر 🚩 إبلاغ داخل الدردشة العامة، وتحتفظ إدارة اللعبة بحق حظر المخالفين حفاظاً على بيئة محترمة.",
+                  "Abusive language, harassment, or transfer cheating is prohibited. An automatic filter and a 🚩 Report button are available in Global Chat, and moderators may suspend accounts that violate fair play."
+                )}
               </Text>
-              <Text style={styles.newsItemTxt}>
-                ⚖️ <Text style={{ fontWeight: "900", color: "#FDE68A" }}>إخلاء المسؤولية القانونية:</Text> لعبة Grand Club President هي لعبة محاكاة ترفيهية مستقلة لإدارة كرة القدم، وجميع الأموال والميزانيات والجوائز داخل اللعبة افتراضية بالكامل وليست أموالاً حقيقية.
+              <Text style={[styles.newsItemTxt, en && { textAlign: "left" }]}>
+                ⚖️ <Text style={{ fontWeight: "900", color: "#FDE68A" }}>{L("إخلاء المسؤولية القانونية:", "Legal Disclaimer:")}</Text>{" "}
+                {L(
+                  "لعبة Grand Club President هي لعبة محاكاة ترفيهية مستقلة لإدارة كرة القدم، وجميع الأموال والميزانيات والجوائز داخل اللعبة افتراضية بالكامل وليست أموالاً حقيقية.",
+                  "Grand Club President is an independent football management simulation game. All budgets, currencies, and in-game prizes are 100% virtual with no real-world monetary value."
+                )}
               </Text>
               <TouchableOpacity
                 onPress={() => Linking.openURL(GCP_PRIVACY_URL).catch(() => {})}
@@ -411,13 +513,15 @@ export default function MainMenuScreen({
                 }}
               >
                 <Text style={{ color: "#7DD3FC", fontWeight: "800", fontSize: 12 }}>
-                  🌐 قراءة السياسة الكاملة عبر الويب
+                  {L("🌐 قراءة السياسة الكاملة عبر الويب", "🌐 Read Full Policy on Web")}
                 </Text>
               </TouchableOpacity>
             </ScrollView>
             <TouchableOpacity onPress={handleAcceptLegal} style={styles.newsCloseBtn}>
               <Text style={styles.newsCloseTxt}>
-                {legalAccepted ? "إغلاق ✓" : "✅ أوافق على الشروط وأبدأ اللعب"}
+                {legalAccepted
+                  ? L("إغلاق ✓", "Close ✓")
+                  : L("✅ أوافق على الشروط وأبدأ اللعب", "✅ Accept & Start Playing")}
               </Text>
             </TouchableOpacity>
           </View>

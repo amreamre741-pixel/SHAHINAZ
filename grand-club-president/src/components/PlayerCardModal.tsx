@@ -6,7 +6,8 @@ import PlayerAvatar from "./PlayerAvatar";
 import { formatMoneyM } from "../engine/gameEngine";
 import { formatPlayerName } from "../utils/playerNames";
 import { getPlayerMythicTrait, getPlayerPlayStyles } from "../utils/playStyles";
-import { getExactRole, ROLE_AR_LABELS } from "../utils/playerRoles";
+import { getExactRole, getRoleLabel } from "../utils/playerRoles";
+import { clubLabel, isEn, L, useLocale } from "../i18n";
 import type { Club, Player } from "../types/game";
 
 interface PlayerCardModalProps {
@@ -38,41 +39,41 @@ function computeAttributes(pl: Player) {
 
   if (pl.position === "GK") {
     return [
-      { key: "DIV", label: "ارتماء", val: clampStat(o + 2 + jitter(1)) },
-      { key: "HAN", label: "إمساك", val: clampStat(o + 1 + jitter(3)) },
-      { key: "KIC", label: "ركل", val: clampStat(o - 3 + jitter(5)) },
-      { key: "REF", label: "ردة فعل", val: clampStat(o + 3 + jitter(7)) },
-      { key: "SPD", label: "سرعة", val: clampStat(52 + jitter(9)) },
-      { key: "POS", label: "تمركز", val: clampStat(o + 1 + jitter(11)) },
+      { key: "DIV", label: L("ارتماء", "Diving"), val: clampStat(o + 2 + jitter(1)) },
+      { key: "HAN", label: L("إمساك", "Handling"), val: clampStat(o + 1 + jitter(3)) },
+      { key: "KIC", label: L("ركل", "Kicking"), val: clampStat(o - 3 + jitter(5)) },
+      { key: "REF", label: L("ردة فعل", "Reflexes"), val: clampStat(o + 3 + jitter(7)) },
+      { key: "SPD", label: L("سرعة", "Speed"), val: clampStat(52 + jitter(9)) },
+      { key: "POS", label: L("تمركز", "Position"), val: clampStat(o + 1 + jitter(11)) },
     ];
   }
   if (pl.position === "FWD") {
     return [
-      { key: "PAC", label: "السرعة", val: clampStat(o + 2 + ageSpeedMod + jitter(1)) },
-      { key: "SHO", label: "التسديد", val: clampStat(o + 3 + jitter(3)) },
-      { key: "PAS", label: "التمرير", val: clampStat(o - 5 + jitter(5)) },
-      { key: "DRI", label: "المراوغة", val: clampStat(o + 1 + jitter(7)) },
-      { key: "DEF", label: "الدفاع", val: clampStat(o - 34 + jitter(9)) },
-      { key: "PHY", label: "البدنية", val: clampStat(o - 6 + jitter(11)) },
+      { key: "PAC", label: L("السرعة", "Pace"), val: clampStat(o + 2 + ageSpeedMod + jitter(1)) },
+      { key: "SHO", label: L("التسديد", "Shooting"), val: clampStat(o + 3 + jitter(3)) },
+      { key: "PAS", label: L("التمرير", "Passing"), val: clampStat(o - 5 + jitter(5)) },
+      { key: "DRI", label: L("المراوغة", "Dribbling"), val: clampStat(o + 1 + jitter(7)) },
+      { key: "DEF", label: L("الدفاع", "Defending"), val: clampStat(o - 34 + jitter(9)) },
+      { key: "PHY", label: L("البدنية", "Physical"), val: clampStat(o - 6 + jitter(11)) },
     ];
   }
   if (pl.position === "MID") {
     return [
-      { key: "PAC", label: "السرعة", val: clampStat(o - 2 + ageSpeedMod + jitter(1)) },
-      { key: "SHO", label: "التسديد", val: clampStat(o - 4 + jitter(3)) },
-      { key: "PAS", label: "التمرير", val: clampStat(o + 4 + jitter(5)) },
-      { key: "DRI", label: "المراوغة", val: clampStat(o + 2 + jitter(7)) },
-      { key: "DEF", label: "الدفاع", val: clampStat(o - 9 + jitter(9)) },
-      { key: "PHY", label: "البدنية", val: clampStat(o - 3 + jitter(11)) },
+      { key: "PAC", label: L("السرعة", "Pace"), val: clampStat(o - 2 + ageSpeedMod + jitter(1)) },
+      { key: "SHO", label: L("التسديد", "Shooting"), val: clampStat(o - 4 + jitter(3)) },
+      { key: "PAS", label: L("التمرير", "Passing"), val: clampStat(o + 4 + jitter(5)) },
+      { key: "DRI", label: L("المراوغة", "Dribbling"), val: clampStat(o + 2 + jitter(7)) },
+      { key: "DEF", label: L("الدفاع", "Defending"), val: clampStat(o - 9 + jitter(9)) },
+      { key: "PHY", label: L("البدنية", "Physical"), val: clampStat(o - 3 + jitter(11)) },
     ];
   }
   return [
-    { key: "PAC", label: "السرعة", val: clampStat(o - 4 + ageSpeedMod + jitter(1)) },
-    { key: "SHO", label: "التسديد", val: clampStat(o - 24 + jitter(3)) },
-    { key: "PAS", label: "التمرير", val: clampStat(o - 6 + jitter(5)) },
-    { key: "DRI", label: "المراوغة", val: clampStat(o - 11 + jitter(7)) },
-    { key: "DEF", label: "الدفاع", val: clampStat(o + 4 + jitter(9)) },
-    { key: "PHY", label: "البدنية", val: clampStat(o + 3 + jitter(11)) },
+    { key: "PAC", label: L("السرعة", "Pace"), val: clampStat(o - 4 + ageSpeedMod + jitter(1)) },
+    { key: "SHO", label: L("التسديد", "Shooting"), val: clampStat(o - 24 + jitter(3)) },
+    { key: "PAS", label: L("التمرير", "Passing"), val: clampStat(o - 6 + jitter(5)) },
+    { key: "DRI", label: L("المراوغة", "Dribbling"), val: clampStat(o - 11 + jitter(7)) },
+    { key: "DEF", label: L("الدفاع", "Defending"), val: clampStat(o + 4 + jitter(9)) },
+    { key: "PHY", label: L("البدنية", "Physical"), val: clampStat(o + 3 + jitter(11)) },
   ];
 }
 
@@ -84,7 +85,7 @@ function getCardTier(ovr: number): {
 } {
   if (ovr >= 90) {
     return {
-      label: "👑 ICON · أسطورة عالمية",
+      label: L("👑 ICON · أسطورة عالمية", "👑 ICON · World Legend"),
       colors: ["#1E3A8A", "#0F172A", "#92400E"],
       border: "#F5C451",
       text: "#FDE68A",
@@ -92,7 +93,7 @@ function getCardTier(ovr: number): {
   }
   if (ovr >= 85) {
     return {
-      label: "✨ GOLD RARE · نجم سوبر",
+      label: L("✨ GOLD RARE · نجم سوبر", "✨ GOLD RARE · Superstar"),
       colors: ["#78350F", "#451A03", "#1E1B18"],
       border: "#F5C451",
       text: "#FEF08A",
@@ -100,7 +101,7 @@ function getCardTier(ovr: number): {
   }
   if (ovr >= 80) {
     return {
-      label: "⚡ GOLD · لاعب أساسي",
+      label: L("⚡ GOLD · لاعب أساسي", "⚡ GOLD · Key Starter"),
       colors: ["#422006", "#1C1917", "#0F172A"],
       border: "#D97706",
       text: "#FDE68A",
@@ -108,14 +109,14 @@ function getCardTier(ovr: number): {
   }
   if (ovr >= 75) {
     return {
-      label: "🥈 SILVER · موهبة صاعدة",
+      label: L("🥈 SILVER · موهبة صاعدة", "🥈 SILVER · Rising Talent"),
       colors: ["#334155", "#1E293B", "#0F172A"],
       border: "#94A3B8",
       text: "#E2E8F0",
     };
   }
   return {
-    label: "🥉 BRONZE · لاعب شاب",
+    label: L("🥉 BRONZE · لاعب شاب", "🥉 BRONZE · Young Prospect"),
     colors: ["#431407", "#1C1917", "#0F172A"],
     border: "#B45309",
     text: "#FDBA74",
@@ -124,10 +125,10 @@ function getCardTier(ovr: number): {
 
 export function getMoraleInfo(morale?: number): { emoji: string; label: string; color: string } {
   const m = typeof morale === "number" ? morale : 78;
-  if (m >= 85) return { emoji: "🔥", label: "متألق", color: "#34D399" };
-  if (m >= 65) return { emoji: "🙂", label: "سعيد", color: "#38BDF8" };
-  if (m >= 45) return { emoji: "😐", label: "عادي", color: "#F59E0B" };
-  return { emoji: "😠", label: "غاضب", color: "#F43F5E" };
+  if (m >= 85) return { emoji: "🔥", label: L("متألق", "On Fire"), color: "#34D399" };
+  if (m >= 65) return { emoji: "🙂", label: L("سعيد", "Happy"), color: "#38BDF8" };
+  if (m >= 45) return { emoji: "😐", label: L("عادي", "Normal"), color: "#F59E0B" };
+  return { emoji: "😠", label: L("غاضب", "Unhappy"), color: "#F43F5E" };
 }
 
 export default function PlayerCardModal({
@@ -140,6 +141,8 @@ export default function PlayerCardModal({
   onLoan,
   onCompare,
 }: PlayerCardModalProps) {
+  useLocale();
+  const en = isEn();
   if (!player) return null;
   const mythic = getPlayerMythicTrait(player);
   const baseTier = getCardTier(player.ovr);
@@ -180,7 +183,7 @@ export default function PlayerCardModal({
                 <Text style={[styles.bigOvr, { color: tier.text }]}>{player.ovr}</Text>
                 <Text style={styles.bigPos}>{getExactRole(player)}</Text>
                 <Text style={{ color: "#CBD5E1", fontSize: 10, fontWeight: "800" }}>
-                  {ROLE_AR_LABELS[getExactRole(player)]}
+                  {getRoleLabel(getExactRole(player))}
                 </Text>
                 {player.potential && player.potential > player.ovr && (
                   <View style={styles.potBadge}>
@@ -201,8 +204,8 @@ export default function PlayerCardModal({
             {/* Name & Bio */}
             <Text style={styles.playerName}>{formatPlayerName(player.name)}</Text>
             <Text style={styles.playerBio}>
-              {club ? `${club.nameAr} · ` : ""}
-              {player.nationality} · {player.age} سنة
+              {club ? `${clubLabel(club)} · ` : ""}
+              {player.nationality} · {player.age} {L("سنة", "yrs")}
             </Text>
 
             {/* Morale & Contract Strip */}
@@ -215,13 +218,15 @@ export default function PlayerCardModal({
               {player.onLoanTo ? (
                 <View style={[styles.infoPill, { borderColor: "#38BDF8" }]}>
                   <Text style={[styles.infoPillText, { color: "#7DD3FC" }]}>
-                    ✈️ معار: {player.onLoanTo}
+                    {L("✈️ معار:", "✈️ On Loan:")} {player.onLoanTo}
                   </Text>
                 </View>
               ) : (
                 <View style={[styles.infoPill, { borderColor: yearsLeft <= 1 ? "#F59E0B" : "rgba(255,255,255,0.2)" }]}>
                   <Text style={styles.infoPillText}>
-                    📝 عقد: {yearsLeft} {yearsLeft === 1 ? "سنة" : "سنوات"}
+                    {en
+                      ? `📝 Contract: ${yearsLeft} ${yearsLeft === 1 ? "yr" : "yrs"}`
+                      : `📝 عقد: ${yearsLeft} ${yearsLeft === 1 ? "سنة" : "سنوات"}`}
                   </Text>
                 </View>
               )}
@@ -240,11 +245,13 @@ export default function PlayerCardModal({
                   marginTop: 2,
                 }}
               >
-                <Text style={{ color: "#F5C451", fontWeight: "900", fontSize: 12, textAlign: "right" }}>
-                  {mythic.emoji} خاصية نادرة: {mythic.nameAr}
+                <Text style={{ color: "#F5C451", fontWeight: "900", fontSize: 12, textAlign: en ? "left" : "right" }}>
+                  {mythic.emoji} {L("خاصية نادرة:", "Mythic Trait:")} {en ? mythic.nameEn : mythic.nameAr}
                 </Text>
-                <Text style={{ color: "#F5D0FE", fontWeight: "800", fontSize: 10, textAlign: "right" }}>
-                  {mythic.effectAr}
+                <Text style={{ color: "#F5D0FE", fontWeight: "800", fontSize: 10, textAlign: en ? "left" : "right" }}>
+                  {en
+                    ? `Mythic Boost · Goals x${mythic.goalMult} · Assists x${mythic.assistMult} · Team Aura +${mythic.teamOvrAura} · 99 OVR Cap`
+                    : mythic.effectAr}
                 </Text>
               </LinearGradient>
             )}
@@ -255,8 +262,8 @@ export default function PlayerCardModal({
               if (stylesList.length === 0) return null;
               return (
                 <View style={{ gap: 5, marginTop: 2 }}>
-                  <Text style={{ color: "#FDE68A", fontWeight: "900", fontSize: 10.5, textAlign: "right" }}>
-                    ✨ المهارات الخاصة (PlayStyles)
+                  <Text style={{ color: "#FDE68A", fontWeight: "900", fontSize: 10.5, textAlign: en ? "left" : "right" }}>
+                    {L("✨ المهارات الخاصة (PlayStyles)", "✨ Special Skills (PlayStyles)")}
                   </Text>
                   <View style={{ gap: 5 }}>
                     {stylesList.map((ps) => {
@@ -265,7 +272,7 @@ export default function PlayerCardModal({
                         <View
                           key={ps.meta.id}
                           style={{
-                            flexDirection: "row-reverse",
+                            flexDirection: en ? "row" : "row-reverse",
                             alignItems: "center",
                             gap: 8,
                             backgroundColor: isGold ? "rgba(245,196,81,0.16)" : "rgba(148,163,184,0.12)",
@@ -288,7 +295,7 @@ export default function PlayerCardModal({
                           >
                             <Text style={{ fontSize: 14 }}>{ps.meta.emoji}</Text>
                           </View>
-                          <View style={{ flex: 1, alignItems: "flex-end" }}>
+                          <View style={{ flex: 1, alignItems: en ? "flex-start" : "flex-end" }}>
                             <Text
                               style={{
                                 color: isGold ? "#FDE68A" : "#E2E8F0",
@@ -296,12 +303,14 @@ export default function PlayerCardModal({
                                 fontSize: 11.5,
                               }}
                             >
-                              {ps.meta.nameAr} · {ps.meta.nameEn}
+                              {en ? ps.meta.nameEn : `${ps.meta.nameAr} · ${ps.meta.nameEn}`}
                               {isGold ? " +" : ""}
                             </Text>
-                            <Text style={{ color: "#CBD5E1", fontWeight: "700", fontSize: 9.5, textAlign: "right" }}>
-                              {ps.meta.effectAr}
-                            </Text>
+                            {!en && (
+                              <Text style={{ color: "#CBD5E1", fontWeight: "700", fontSize: 9.5, textAlign: "right" }}>
+                                {ps.meta.effectAr}
+                              </Text>
+                            )}
                           </View>
                         </View>
                       );
@@ -405,19 +414,19 @@ export default function PlayerCardModal({
             <View style={styles.statsRow}>
               <View style={styles.statItem}>
                 <Text style={styles.statVal}>⚽ {player.goals}</Text>
-                <Text style={styles.statLbl}>أهداف</Text>
+                <Text style={styles.statLbl}>{L("أهداف", "Goals")}</Text>
               </View>
               <View style={styles.statItem}>
                 <Text style={styles.statVal}>🎯 {player.assists}</Text>
-                <Text style={styles.statLbl}>صناعة</Text>
+                <Text style={styles.statLbl}>{L("صناعة", "Assists")}</Text>
               </View>
               <View style={styles.statItem}>
                 <Text style={styles.statVal}>{formatMoneyM(player.valueM)}</Text>
-                <Text style={styles.statLbl}>القيمة</Text>
+                <Text style={styles.statLbl}>{L("القيمة", "Value")}</Text>
               </View>
               <View style={styles.statItem}>
                 <Text style={styles.statVal}>€{player.wageK}K</Text>
-                <Text style={styles.statLbl}>أسبوعي</Text>
+                <Text style={styles.statLbl}>{L("أسبوعي", "Weekly")}</Text>
               </View>
             </View>
 
@@ -429,7 +438,7 @@ export default function PlayerCardModal({
                     onPress={() => onPraise(player.id)}
                     style={[styles.actBtn, { backgroundColor: "rgba(52,211,153,0.2)", borderColor: "#34D399" }]}
                   >
-                    <Text style={[styles.actTxt, { color: "#6EE7B7" }]}>💬 تحفيز اللاعب</Text>
+                    <Text style={[styles.actTxt, { color: "#6EE7B7" }]}>{L("💬 تحفيز اللاعب", "💬 Praise")}</Text>
                   </TouchableOpacity>
                 )}
                 {onRenew && (
@@ -437,7 +446,7 @@ export default function PlayerCardModal({
                     onPress={() => onRenew(player.id)}
                     style={[styles.actBtn, { backgroundColor: "rgba(245,196,81,0.2)", borderColor: "#F5C451" }]}
                   >
-                    <Text style={[styles.actTxt, { color: "#FDE68A" }]}>📝 تجديد +3س</Text>
+                    <Text style={[styles.actTxt, { color: "#FDE68A" }]}>{L("📝 تجديد +3س", "📝 Renew +3y")}</Text>
                   </TouchableOpacity>
                 )}
                 {onLoan && player.age <= 23 && (
@@ -445,7 +454,7 @@ export default function PlayerCardModal({
                     onPress={() => onLoan(player.id)}
                     style={[styles.actBtn, { backgroundColor: "rgba(56,189,248,0.2)", borderColor: "#38BDF8" }]}
                   >
-                    <Text style={[styles.actTxt, { color: "#7DD3FC" }]}>✈️ إعارة</Text>
+                    <Text style={[styles.actTxt, { color: "#7DD3FC" }]}>{L("✈️ إعارة", "✈️ Loan Out")}</Text>
                   </TouchableOpacity>
                 )}
               </View>
@@ -455,7 +464,9 @@ export default function PlayerCardModal({
                 onPress={() => onCompare(player)}
                 style={[styles.actBtn, { backgroundColor: "rgba(56,189,248,0.2)", borderColor: "#38BDF8" }]}
               >
-                <Text style={[styles.actTxt, { color: "#7DD3FC" }]}>⚖️ مقارنة مع لاعبي فريقي (FUT Compare)</Text>
+                <Text style={[styles.actTxt, { color: "#7DD3FC" }]}>
+                  {L("⚖️ مقارنة مع لاعبي فريقي (FUT Compare)", "⚖️ Compare with Squad (FUT Compare)")}
+                </Text>
               </TouchableOpacity>
             )}
           </LinearGradient>

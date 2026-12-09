@@ -5,7 +5,7 @@ import ClubCrest from "../components/ClubCrest";
 import CreateClubModal from "../components/CreateClubModal";
 import { createClubsForLeague, getLeagueMeta, LEAGUES } from "../data/leagues";
 import { type CustomClubOptions, formatMoneyM, getClubOvr } from "../engine/gameEngine";
-import { t } from "../i18n";
+import { clubLabel, isEn, L, leagueLabel, t, useLocale } from "../i18n";
 import { formatPlayerName } from "../utils/playerNames";
 import type { Club, LeagueId, PlayerPosition } from "../types/game";
 
@@ -29,6 +29,8 @@ export default function ClubSelectScreen({
   onSelectClub,
   onCreateCustomClub,
 }: ClubSelectScreenProps) {
+  useLocale();
+  const en = isEn();
   const [leagueId, setLeagueId] = useState<LeagueId>("la_liga");
   const [createOpen, setCreateOpen] = useState(false);
   const clubs = useMemo(() => createClubsForLeague(leagueId), [leagueId]);
@@ -83,12 +85,12 @@ export default function ClubSelectScreen({
             accentColor={club.accentColor}
             size={isFeatured ? 58 : 46}
           />
-          <View style={{ flex: 1, alignItems: "flex-end", marginRight: 10 }}>
+          <View style={{ flex: 1, alignItems: en ? "flex-start" : "flex-end", marginRight: 10 }}>
             <View style={styles.nameRow}>
               <View style={styles.ovrBadge}>
                 <Text style={styles.ovrText}>{ovr} OVR</Text>
               </View>
-              <Text style={[styles.clubName, isFeatured && { fontSize: 16.5 }]}>{club.nameAr}</Text>
+              <Text style={[styles.clubName, isFeatured && { fontSize: 16.5 }]}>{clubLabel(club)}</Text>
             </View>
 
             {/* Line Ratings Mini Pills */}
@@ -121,10 +123,10 @@ export default function ClubSelectScreen({
         <TouchableOpacity onPress={onBack} style={styles.backBtn}>
           <Text style={styles.backText}>✕ {t.clubSelect.back}</Text>
         </TouchableOpacity>
-        <View style={{ alignItems: "flex-end" }}>
+        <View style={{ alignItems: en ? "flex-start" : "flex-end" }}>
           <Text style={styles.headerTitle}>{t.clubSelect.title}</Text>
           <Text style={styles.headerSub}>
-            {meta.flag} {meta.nameAr} · {meta.clubCount} نادياً
+            {meta.flag} {leagueLabel(meta)} · {meta.clubCount} {L("نادياً", "Clubs")}
           </Text>
         </View>
       </View>
@@ -147,7 +149,7 @@ export default function ClubSelectScreen({
               >
                 <Text style={styles.leagueFlag}>{lg.flag}</Text>
                 <Text style={[styles.leagueName, active && styles.leagueNameActive]}>
-                  {lg.shortAr}
+                  {leagueLabel(lg, true)}
                 </Text>
               </TouchableOpacity>
             );
@@ -171,23 +173,25 @@ export default function ClubSelectScreen({
             }}
           >
             <View style={{ backgroundColor: "#38BDF8", borderRadius: 10, paddingHorizontal: 10, paddingVertical: 6 }}>
-              <Text style={{ color: "#082F49", fontWeight: "900", fontSize: 11.5 }}>تأسيس ◀</Text>
+              <Text style={{ color: "#082F49", fontWeight: "900", fontSize: 11.5 }}>{L("تأسيس ◀", "Create ▶")}</Text>
             </View>
-            <View style={{ flex: 1, alignItems: "flex-end", marginLeft: 10 }}>
+            <View style={{ flex: 1, alignItems: en ? "flex-start" : "flex-end", marginLeft: 10 }}>
               <Text style={{ color: "#7DD3FC", fontWeight: "900", fontSize: 14 }}>
-                🏗️ أسّس ناديك الخاص (Create Your Club)
+                {L("🏗️ أسّس ناديك الخاص (Create Your Club)", "🏗️ Create Your Own Club")}
               </Text>
               <Text style={{ color: "#CBD5E1", fontWeight: "700", fontSize: 10.5, marginTop: 2 }}>
-                اختر الاسم، الألوان، الشعار، الملعب، وابدأ من الصفر!
+                {L("اختر الاسم، الألوان، الشعار، الملعب، وابدأ من الصفر!", "Pick name, colors, crest, stadium & start from scratch!")}
               </Text>
             </View>
           </LinearGradient>
         </TouchableOpacity>
 
-        <Text style={styles.sectionTitle}>👑 {t.clubSelect.featured} ({meta.shortAr})</Text>
+        <Text style={[styles.sectionTitle, en && { textAlign: "left" }]}>
+          👑 {t.clubSelect.featured} ({leagueLabel(meta, true)})
+        </Text>
         {featured.map((c) => renderClubCard(c, true))}
 
-        <Text style={[styles.sectionTitle, { marginTop: 10 }]}>
+        <Text style={[styles.sectionTitle, en && { textAlign: "left" }, { marginTop: 10 }]}>
           {meta.flag} {t.clubSelect.allClubs} ({rest.length})
         </Text>
         {rest.map((c) => renderClubCard(c, false))}
@@ -206,7 +210,7 @@ export default function ClubSelectScreen({
       <View style={styles.footer}>
         <TouchableOpacity activeOpacity={0.9} onPress={() => onSelectClub(leagueId, selectedClub.id)}>
           <LinearGradient colors={["#FDE047", "#F5C451", "#D97706"]} style={styles.confirmBtn}>
-            <View style={{ flexDirection: "row-reverse", alignItems: "center", gap: 10 }}>
+            <View style={{ flexDirection: en ? "row" : "row-reverse", alignItems: "center", gap: 10 }}>
               <ClubCrest
                 clubId={selectedClub.id}
                 shortName={selectedClub.shortName}
@@ -216,7 +220,7 @@ export default function ClubSelectScreen({
                 size={28}
               />
               <Text style={styles.confirmBtnText}>
-                👑 {t.clubSelect.startBtn}: {selectedClub.nameAr}
+                👑 {t.clubSelect.startBtn}: {clubLabel(selectedClub)}
               </Text>
             </View>
           </LinearGradient>

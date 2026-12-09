@@ -9,6 +9,7 @@ import {
   getTeamPlayStyleBonus,
 } from "../utils/playStyles";
 import { getExactRole, getFormationRowRoles, ROLE_COLORS } from "../utils/playerRoles";
+import { L } from "../i18n";
 import type { Player, PlayerRole, TacticalFormation } from "../types/game";
 
 interface PitchViewProps {
@@ -263,9 +264,11 @@ export default function PitchView({
     <View style={styles.wrap}>
       <View style={styles.headerRow}>
         <TouchableOpacity onPress={onAutoPick} style={styles.autoBtn}>
-          <Text style={styles.autoBtnText}>⚡ تلقائي</Text>
+          <Text style={styles.autoBtnText}>{L("⚡ تلقائي", "⚡ Auto XI")}</Text>
         </TouchableOpacity>
-        <Text style={styles.title}>🟩 التشكيلة ({formation}) · اضغط للتبديل</Text>
+        <Text style={styles.title}>
+          {L(`🟩 التشكيلة (${formation}) · اضغط للتبديل`, `🟩 Lineup (${formation}) · Tap to swap`)}
+        </Text>
       </View>
 
       {/* Chemistry & PlayStyles+ Live Strip */}
@@ -286,7 +289,7 @@ export default function PitchView({
           🏅 {psBonus.goldCount} PlayStyle+ ({psBonus.totalOvrBonus > 0 ? `+${psBonus.totalOvrBonus}` : "0"} OVR)
         </Text>
         <Text style={{ color: chem.score >= 85 ? "#F5C451" : "#34D399", fontWeight: "900", fontSize: 10.5 }}>
-          ⚡ التناغم {chem.score}/100 {chem.ovrBonus > 0 ? `(+${chem.ovrBonus} OVR)` : ""}
+          {L("⚡ التناغم", "⚡ Chemistry")} {chem.score}/100 {chem.ovrBonus > 0 ? `(+${chem.ovrBonus} OVR)` : ""}
         </Text>
       </View>
 
@@ -306,7 +309,10 @@ export default function PitchView({
               }}
             >
               <Text style={{ color: "#F5C451", fontWeight: "900", fontSize: 11 }}>
-                🔥👑 ثلاثي القرن مكتمل! (La Pulga · CR7 · Maestro — GOAT TRIO)
+                {L(
+                  "🔥👑 ثلاثي القرن مكتمل! (La Pulga · CR7 · Maestro — GOAT TRIO)",
+                  "🔥👑 GOAT TRIO COMPLETE! (La Pulga · CR7 · Maestro)"
+                )}
               </Text>
             </View>
           );
@@ -372,7 +378,7 @@ export default function PitchView({
       {selectedStarterId && (
         <View style={styles.swapTray}>
           <Text style={styles.swapTitle}>
-            🔄 اختر بديلاً مكان {formatPlayerName(playerMap.get(selectedStarterId)?.name || "")}:
+            {L("🔄 اختر بديلاً مكان", "🔄 Pick substitute for")} {formatPlayerName(playerMap.get(selectedStarterId)?.name || "")}:
           </Text>
           <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ gap: 6 }}>
             {bench.map((bp) => {

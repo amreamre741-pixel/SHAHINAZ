@@ -57,7 +57,7 @@ import OnlineWorldsModal from "./src/components/OnlineWorldsModal";
 import DevCommandCenterModal from "./src/components/DevCommandCenterModal";
 import CinematicIntro from "./src/components/CinematicIntro";
 import { getStoredAuth, warmUpOnlineServer, type StoredAuth } from "./src/services/onlineApi";
-import { getLocale, loadSavedLocale, setLocale, t } from "./src/i18n";
+import { getLocale, isEn, L, loadSavedLocale, setLocale, t, useLocale } from "./src/i18n";
 import {
   isRealPhotosEnabled,
   loadPhotoPreferences,
@@ -92,7 +92,8 @@ function AppContent() {
   const [onlineOpen, setOnlineOpen] = useState(false);
   const [devCenterOpen, setDevCenterOpen] = useState(false);
   const [onlineAuth, setOnlineAuth] = useState<StoredAuth | null>(null);
-  const [locale, setLocaleState] = useState<SupportedLocale>(getLocale());
+  const locale = useLocale();
+  const [, setLocaleState] = useState<SupportedLocale>(getLocale());
   const [realPhotosOn, setRealPhotosOn] = useState<boolean>(isRealPhotosEnabled());
 
   useEffect(() => {
@@ -442,7 +443,7 @@ function AppContent() {
             ).length;
             return (
               <View style={styles.tabBarWrap}>
-                <View style={[styles.tabBar, { borderColor: `${accent}66` }]}>
+                <View style={[styles.tabBar, isEn() && { flexDirection: "row" }, { borderColor: `${accent}66` }]}>
                   {TABS.map((tab) => {
                     const active = activeTab === tab.id;
                     const badgeCount =
@@ -539,11 +540,12 @@ function AppContent() {
                   textAlign: "center",
                 }}
               >
-                📸 صور اللاعبين الحقيقيين: {realPhotosOn ? "مفعّل ✅" : "وجوه اللعبة فقط"}
+                {L("📸 صور اللاعبين الحقيقيين:", "📸 Real Player Photos:")}{" "}
+                {realPhotosOn ? L("مفعّل ✅", "Enabled ✅") : L("وجوه اللعبة فقط", "Game Avatars Only")}
               </Text>
             </TouchableOpacity>
             <TouchableOpacity onPress={() => setSettingsOpen(false)} style={styles.modalCloseBtn}>
-              <Text style={styles.modalCloseText}>OK / إغلاق</Text>
+              <Text style={styles.modalCloseText}>{L("إغلاق ✓", "Done ✓")}</Text>
             </TouchableOpacity>
           </View>
         </View>
