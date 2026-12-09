@@ -3,9 +3,16 @@ import type { PrismaClient } from "@prisma/client";
 import bcrypt from "bcryptjs";
 import jwt from "jsonwebtoken";
 import crypto from "crypto";
+import {
+  AUCTION_STAR_POOL,
+  EUROPE_BIG5_CLUBS,
+  EUROPE_BIG5_LEAGUES,
+  LEAGUE_NAMES_AR,
+} from "./gcpEuropeCatalog";
 
 const DEV_EMAIL = "amreamre741@gmail.com";
 const GCP_JWT_SECRET = process.env.JWT_SECRET || "gcp_online_secret_key_2026";
+const WORLD_SCHEMA_VERSION = 18;
 
 interface GcpAuthUser {
   id: string;
@@ -94,6 +101,7 @@ async function ensureGcpOnlineTablesInner(prisma: PrismaClient): Promise<void> {
       current_season INT NOT NULL DEFAULT 1,
       current_round INT NOT NULL DEFAULT 1,
       status TEXT NOT NULL DEFAULT 'open',
+      schema_version INT NOT NULL DEFAULT 1,
       last_tick_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
       next_round_at TIMESTAMPTZ NOT NULL DEFAULT (NOW() + INTERVAL '114 minutes'),
       created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
@@ -101,6 +109,9 @@ async function ensureGcpOnlineTablesInner(prisma: PrismaClient): Promise<void> {
   `);
   await prisma.$executeRawUnsafe(`
     ALTER TABLE gcp_worlds ADD COLUMN IF NOT EXISTS next_round_at TIMESTAMPTZ NOT NULL DEFAULT (NOW() + INTERVAL '114 minutes');
+  `);
+  await prisma.$executeRawUnsafe(`
+    ALTER TABLE gcp_worlds ADD COLUMN IF NOT EXISTS schema_version INT NOT NULL DEFAULT 1;
   `);
   await prisma.$executeRawUnsafe(`
     UPDATE gcp_worlds
@@ -121,6 +132,9 @@ async function ensureGcpOnlineTablesInner(prisma: PrismaClient): Promise<void> {
       formation TEXT NOT NULL DEFAULT '4-3-3',
       play_style TEXT NOT NULL DEFAULT 'متوازن',
       is_ai BOOLEAN NOT NULL DEFAULT FALSE,
+      squad_json TEXT,
+      starting_xi_json TEXT,
+      ucl_trophies INT NOT NULL DEFAULT 0,
       points INT NOT NULL DEFAULT 0,
       played INT NOT NULL DEFAULT 0,
       won INT NOT NULL DEFAULT 0,
@@ -139,6 +153,9 @@ async function ensureGcpOnlineTablesInner(prisma: PrismaClient): Promise<void> {
   await prisma.$executeRawUnsafe(`ALTER TABLE gcp_world_clubs ADD COLUMN IF NOT EXISTS formation TEXT NOT NULL DEFAULT '4-3-3';`);
   await prisma.$executeRawUnsafe(`ALTER TABLE gcp_world_clubs ADD COLUMN IF NOT EXISTS play_style TEXT NOT NULL DEFAULT 'متوازن';`);
   await prisma.$executeRawUnsafe(`ALTER TABLE gcp_world_clubs ADD COLUMN IF NOT EXISTS is_ai BOOLEAN NOT NULL DEFAULT FALSE;`);
+  await prisma.$executeRawUnsafe(`ALTER TABLE gcp_world_clubs ADD COLUMN IF NOT EXISTS squad_json TEXT;`);
+  await prisma.$executeRawUnsafe(`ALTER TABLE gcp_world_clubs ADD COLUMN IF NOT EXISTS starting_xi_json TEXT;`);
+  await prisma.$executeRawUnsafe(`ALTER TABLE gcp_world_clubs ADD COLUMN IF NOT EXISTS ucl_trophies INT NOT NULL DEFAULT 0;`);
 
   await prisma.$executeRawUnsafe(`
     CREATE TABLE IF NOT EXISTS gcp_world_fixtures (
@@ -146,6 +163,8 @@ async function ensureGcpOnlineTablesInner(prisma: PrismaClient): Promise<void> {
       world_id TEXT NOT NULL REFERENCES gcp_worlds(id) ON DELETE CASCADE,
       season INT NOT NULL,
       round INT NOT NULL,
+      league_id TEXT NOT NULL DEFAULT 'la_liga',
+      competition TEXT NOT NULL DEFAULT 'league',
       home_club_id TEXT NOT NULL,
       home_club_name TEXT NOT NULL,
       away_club_id TEXT NOT NULL,
@@ -157,8 +176,13 @@ async function ensureGcpOnlineTablesInner(prisma: PrismaClient): Promise<void> {
       played_at TIMESTAMPTZ
     );
   `);
+  await prisma.$executeRawUnsafe(`ALTER TABLE gcp_world_fixtures ADD COLUMN IF NOT EXISTS league_id TEXT NOT NULL DEFAULT 'la_liga';`);
+  await prisma.$executeRawUnsafe(`ALTER TABLE gcp_world_fixtures ADD COLUMN IF NOT EXISTS competition TEXT NOT NULL DEFAULT 'league';`);
   await prisma.$executeRawUnsafe(`
     CREATE INDEX IF NOT EXISTS idx_gcp_fixtures_world_sr ON gcp_world_fixtures(world_id, season, round);
+  `);
+  await prisma.$executeRawUnsafe(`
+    CREATE INDEX IF NOT EXISTS idx_gcp_fixtures_world_comp ON gcp_world_fixtures(world_id, season, competition, league_id, round);
   `);
 
   await prisma.$executeRawUnsafe(`
@@ -205,14 +229,15 @@ async function ensureGcpOnlineTablesInner(prisma: PrismaClient): Promise<void> {
   const existing: any[] = await prisma.$queryRawUnsafe(`SELECT id FROM gcp_worlds LIMIT 1`);
   if (!existing || existing.length === 0) {
     await prisma.$executeRawUnsafe(
-      `INSERT INTO gcp_worlds (id, name, max_players, max_seasons, season_days, current_season, current_round, status)
-       VALUES ($1, $2, 100, 30, 3, 1, 1, 'open')`,
+      `INSERT INTO gcp_worlds (id, name, max_players, max_seasons, season_days, current_season, current_round, status, schema_version)
+       VALUES ($1, $2, 96, 30, 3, 1, 1, 'open', $3)`,
       "world_1",
-      "🌍 العالم الأسطوري #1 (أوروبا والعالم)"
+      "🇪🇺 العالم الأوروبي #1 (الدوريات الـ 5 + الأبطال)",
+      WORLD_SCHEMA_VERSION
     );
     await prisma.$executeRawUnsafe(
       `INSERT INTO gcp_world_feed (id, world_id, author_name, message, kind)
-       VALUES ($1, 'world_1', 'إدارة اللعبة 👑', 'انطلق العالم الأونلاين #1! اختر ناديك الحصري الآن قبل أن يحجزه غيرك (30 موسماً · موسم كل 3 أيام).', 'system')`,
+       VALUES ($1, 'world_1', 'إدارة اللعبة 👑', 'انطلق العالم الأوروبي #1! 5 دوريات أوروبية كبرى + دوري أبطال أوروبا ⭐ اختر ناديك الحصري الآن.', 'system')`,
       `feed_init_${Date.now()}`
     );
     // Seed 2 starter live auctions
@@ -228,44 +253,47 @@ async function ensureGcpOnlineTablesInner(prisma: PrismaClient): Promise<void> {
   }
 }
 
-const STARTER_AI_CLUBS: { clubId: string; nameAr: string; leagueId: string; ovr: number; budgetM: number }[] = [
-  { clubId: "real_madrid", nameAr: "ريال مدريد", leagueId: "la_liga", ovr: 89, budgetM: 220 },
-  { clubId: "barcelona", nameAr: "برشلونة", leagueId: "la_liga", ovr: 87, budgetM: 155 },
-  { clubId: "man_city", nameAr: "مانشستر سيتي", leagueId: "premier_league", ovr: 89, budgetM: 250 },
-  { clubId: "liverpool", nameAr: "ليفربول", leagueId: "premier_league", ovr: 87, budgetM: 175 },
-  { clubId: "arsenal", nameAr: "أرسنال", leagueId: "premier_league", ovr: 86, budgetM: 165 },
-  { clubId: "bayern", nameAr: "بايرن ميونخ", leagueId: "bundesliga", ovr: 88, budgetM: 195 },
-  { clubId: "psg", nameAr: "باريس سان جيرمان", leagueId: "ligue_1", ovr: 87, budgetM: 240 },
-  { clubId: "inter", nameAr: "إنتر ميلان", leagueId: "serie_a", ovr: 86, budgetM: 135 },
-  { clubId: "ac_milan", nameAr: "إي سي ميلان", leagueId: "serie_a", ovr: 84, budgetM: 120 },
-  { clubId: "juventus", nameAr: "يوفنتوس", leagueId: "serie_a", ovr: 84, budgetM: 125 },
-  { clubId: "atletico", nameAr: "أتلتيكو مدريد", leagueId: "la_liga", ovr: 85, budgetM: 130 },
-  { clubId: "chelsea", nameAr: "تشيلسي", leagueId: "premier_league", ovr: 84, budgetM: 170 },
-  { clubId: "dortmund", nameAr: "بوروسيا دورتموند", leagueId: "bundesliga", ovr: 83, budgetM: 115 },
-  { clubId: "napoli", nameAr: "نابولي", leagueId: "serie_a", ovr: 83, budgetM: 110 },
-  { clubId: "al_hilal", nameAr: "الهلال السعودي", leagueId: "saudi_pro", ovr: 83, budgetM: 210 },
-  { clubId: "al_nassr", nameAr: "النصر السعودي", leagueId: "saudi_pro", ovr: 82, budgetM: 195 },
-  { clubId: "inter_miami", nameAr: "إنتر ميامي", leagueId: "mls", ovr: 81, budgetM: 120 },
-  { clubId: "benfica", nameAr: "بنفيكا", leagueId: "liga_portugal", ovr: 81, budgetM: 95 },
-  { clubId: "fc_porto", nameAr: "بورتو", leagueId: "liga_portugal", ovr: 80, budgetM: 90 },
-  { clubId: "ajax", nameAr: "أياكس أمستردام", leagueId: "eredivisie", ovr: 80, budgetM: 88 },
-];
-
 const STAR_SCORERS: Record<string, string[]> = {
   barcelona: ["Lamine Yamal", "Raphinha", "Pedri", "Robert Lewandowski", "Dani Olmo"],
   real_madrid: ["Kylian Mbappe", "Vinicius Jr", "Jude Bellingham", "Rodrygo", "Federico Valverde"],
+  atletico: ["Julian Alvarez", "Antoine Griezmann", "Alexander Sorloth", "Marcos Llorente"],
   man_city: ["Erling Haaland", "Phil Foden", "Kevin De Bruyne", "Rodri", "Bernardo Silva"],
   liverpool: ["Mohamed Salah", "Luis Diaz", "Alexis Mac Allister", "Cody Gakpo"],
   arsenal: ["Bukayo Saka", "Martin Odegaard", "Kai Havertz", "Gabriel Martinelli"],
+  chelsea: ["Cole Palmer", "Nicolas Jackson", "Pedro Neto", "Enzo Fernandez"],
+  man_utd: ["Bruno Fernandes", "Alejandro Garnacho", "Rasmus Hojlund", "Kobbie Mainoo"],
   bayern: ["Harry Kane", "Jamal Musiala", "Michael Olise", "Leroy Sane"],
+  dortmund: ["Serhou Guirassy", "Karim Adeyemi", "Julian Brandt", "Jamie Gittens"],
+  leverkusen: ["Florian Wirtz", "Victor Boniface", "Jeremie Frimpong", "Granit Xhaka"],
   psg: ["Ousmane Dembele", "Bradley Barcola", "Vitinha", "Achraf Hakimi"],
   inter: ["Lautaro Martinez", "Marcus Thuram", "Nicolo Barella", "Hakan Calhanoglu"],
-  al_hilal: ["Aleksandar Mitrovic", "Salem Al-Dawsari", "Malcom", "Sergej Milinkovic-Savic"],
-  al_nassr: ["Cristiano Ronaldo", "Sadio Mane", "Anderson Talisca", "Otavio"],
-  inter_miami: ["Lionel Messi", "Luis Suarez", "Jordi Alba", "Sergio Busquets"],
+  ac_milan: ["Rafael Leao", "Christian Pulisic", "Tijjani Reijnders", "Alvaro Morata"],
+  juventus: ["Dusan Vlahovic", "Kenan Yildiz", "Teun Koopmeiners", "Francisco Conceicao"],
+  napoli: ["Romelu Lukaku", "Khvicha Kvaratskhelia", "Scott McTominay", "David Neres"],
 };
 
-function pickScorer(clubId: string, clubNameAr: string): string {
+function pickScorer(club: any, clubId: string, clubNameAr: string, parsedSquads: Map<string, any[]>): string {
+  if (club && parsedSquads.has(club.id)) {
+    const sq = parsedSquads.get(club.id)!;
+    const attackers = sq.filter((p) => p && p.position !== "GK");
+    if (attackers.length > 0) {
+      const weights = attackers.map((p) =>
+        (p.position === "FWD" ? 5 : p.position === "MID" ? 2.2 : 0.4) * Math.max(1, (Number(p.ovr) || 75) - 60)
+      );
+      const total = weights.reduce((a, b) => a + b, 0);
+      let r = Math.random() * total;
+      let picked = attackers[0];
+      for (let i = 0; i < attackers.length; i++) {
+        r -= weights[i];
+        if (r <= 0) {
+          picked = attackers[i];
+          break;
+        }
+      }
+      picked.goals = (Number(picked.goals) || 0) + 1;
+      return String(picked.name || "مهاجم الفريق");
+    }
+  }
   const list = STAR_SCORERS[clubId];
   if (list && list.length > 0) return list[Math.floor(Math.random() * list.length)];
   const generic = ["مهاجم الفريق", "صانع الألعاب", "الجناح السريع", "قائد الوسط"];
@@ -283,102 +311,200 @@ function getStyleBonus(a: string, b: string): number {
 const seededWorldSeasons = new Set<string>();
 const nextAuctionExpiryByWorld = new Map<string, number>();
 
-async function ensureWorldLeagueSeeded(prisma: PrismaClient, worldId: string, knownSeason?: number): Promise<void> {
-  if (knownSeason !== undefined && seededWorldSeasons.has(`${worldId}_s${knownSeason}`)) {
-    return;
-  }
-  let season = knownSeason;
-  if (season === undefined) {
-    const wRows: any[] = await prisma.$queryRawUnsafe(`SELECT current_season FROM gcp_worlds WHERE id = $1 LIMIT 1`, worldId);
-    if (wRows.length === 0) return;
-    season = Number(wRows[0].current_season || 1);
-  }
-  const cacheKey = `${worldId}_s${season}`;
-  if (seededWorldSeasons.has(cacheKey)) return;
+const sqlEsc = (s: string) => String(s).replace(/'/g, "''");
 
-  const existingRows: any[] = await prisma.$queryRawUnsafe(
-    `SELECT club_id FROM gcp_world_clubs WHERE world_id = $1`,
+async function ensureActiveAuctions(prisma: PrismaClient, worldId: string): Promise<void> {
+  const active: any[] = await prisma.$queryRawUnsafe(
+    `SELECT player_name FROM gcp_auctions WHERE world_id = $1 AND status = 'active' AND ends_at > NOW()`,
     worldId
   );
-  const existing = new Set(existingRows.map((r) => String(r.club_id)));
-  let slots = 20 - existing.size;
-  if (slots > 0) {
-    for (const c of STARTER_AI_CLUBS) {
-      if (slots <= 0) break;
-      if (existing.has(c.clubId)) continue;
-      slots -= 1;
-      await prisma.$executeRawUnsafe(
-        `INSERT INTO gcp_world_clubs (id, world_id, user_id, club_id, club_name_ar, league_id, budget_m, ovr, is_ai)
-         VALUES ($1, $2, NULL, $3, $4, $5, $6, $7, TRUE)
-         ON CONFLICT (world_id, club_id) DO NOTHING`,
-        `ai_${worldId}_${c.clubId}`,
-        worldId,
-        c.clubId,
-        c.nameAr,
-        c.leagueId,
-        c.budgetM,
-        c.ovr
-      );
-    }
+  const need = 3 - active.length;
+  if (need <= 0) return;
+  const activeNames = new Set(active.map((a) => String(a.player_name)));
+  const pool = AUCTION_STAR_POOL.filter((p) => !activeNames.has(p.playerName)).sort(() => Math.random() - 0.5);
+  for (let i = 0; i < Math.min(need, pool.length); i++) {
+    const p = pool[i];
+    const endsAt = new Date(Date.now() + (120 + Math.floor(Math.random() * 120)) * 60 * 1000).toISOString();
+    const id = `auc_${Date.now().toString(36)}_${i}_${Math.random().toString(36).slice(2, 5)}`;
+    await prisma.$executeRawUnsafe(
+      `INSERT INTO gcp_auctions (id, world_id, player_name, position, ovr, age, mythic_trait, current_bid_m, ends_at, status)
+       VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9::timestamptz, 'active')`,
+      id,
+      worldId,
+      p.playerName,
+      p.position,
+      p.ovr,
+      p.age,
+      p.mythicTrait,
+      p.startBidM,
+      endsAt
+    );
   }
+  nextAuctionExpiryByWorld.delete(worldId);
+}
 
-  const fixCount: any[] = await prisma.$queryRawUnsafe(
-    `SELECT COUNT(*)::int AS c FROM gcp_world_fixtures WHERE world_id = $1 AND season = $2`,
+async function seedUclRound16(prisma: PrismaClient, worldId: string, season: number): Promise<void> {
+  const existing: any[] = await prisma.$queryRawUnsafe(
+    `SELECT COUNT(*)::int AS c FROM gcp_world_fixtures WHERE world_id = $1 AND season = $2 AND competition LIKE 'ucl_%'`,
     worldId,
     season
   );
-  if ((fixCount[0]?.c || 0) > 0) {
-    seededWorldSeasons.add(cacheKey);
-    return;
+  if ((existing[0]?.c || 0) > 0) return;
+
+  const quotas: Record<string, number> = {
+    la_liga: 4,
+    premier_league: 4,
+    serie_a: 3,
+    bundesliga: 3,
+    ligue_1: 2,
+  };
+  const qualified: { club_id: string; club_name_ar: string }[] = [];
+  for (const lg of EUROPE_BIG5_LEAGUES) {
+    const rows: any[] = await prisma.$queryRawUnsafe(
+      `SELECT club_id, club_name_ar FROM gcp_world_clubs
+       WHERE world_id = $1 AND league_id = $2
+       ORDER BY is_ai ASC, points DESC, ovr DESC
+       LIMIT $3`,
+      worldId,
+      lg,
+      quotas[lg]
+    );
+    qualified.push(...rows);
   }
-
-  // Build 38-round balanced schedule including ALL clubs in world (Berger circle method)
-  const allClubs: any[] = await prisma.$queryRawUnsafe(
-    `SELECT club_id, club_name_ar FROM gcp_world_clubs WHERE world_id = $1 ORDER BY is_ai ASC, ovr DESC`,
-    worldId
-  );
-  if (allClubs.length < 2) return;
-  const teams =
-    allClubs.length % 2 === 0
-      ? [...allClubs]
-      : [...allClubs, { club_id: "__BYE__", club_name_ar: "BYE" }];
-  const n = teams.length;
-  const half = n / 2;
-  const rotating = teams.slice(1);
-  const values: string[] = [];
-  const totalRounds = n <= 20 ? (n - 1) * 2 : 38;
-
-  const esc = (s: string) => s.replace(/'/g, "''");
-
-  for (let round = 1; round <= totalRounds; round++) {
-    const legIdx = Math.floor((round - 1) / (n - 1));
-    const roundInLeg = ((round - 1) % (n - 1)) + 1;
-    const line = [teams[0], ...rotating];
-    for (let i = 0; i < half; i++) {
-      const t1 = line[i];
-      const t2 = line[n - 1 - i];
-      if (t1.club_id === "__BYE__" || t2.club_id === "__BYE__") continue;
-      let home = roundInLeg % 2 === 0 ? t1 : t2;
-      let away = roundInLeg % 2 === 0 ? t2 : t1;
-      if (legIdx % 2 === 1) {
-        const tmp = home;
-        home = away;
-        away = tmp;
-      }
-      const id = `fx_${worldId}_s${season}_r${round}_${i}`;
-      values.push(
-        `('${esc(id)}','${esc(worldId)}',${season},${round},'${esc(home.club_id)}','${esc(home.club_name_ar)}','${esc(away.club_id)}','${esc(away.club_name_ar)}',FALSE)`
-      );
-    }
-    rotating.unshift(rotating.pop()!);
-  }
-
-  if (values.length > 0) {
-    await prisma.$executeRawUnsafe(
-      `INSERT INTO gcp_world_fixtures (id, world_id, season, round, home_club_id, home_club_name, away_club_id, away_club_name, played)
-       VALUES ${values.join(",")} ON CONFLICT (id) DO NOTHING`
+  if (qualified.length < 16) return;
+  const shuffled = [...qualified.slice(0, 16)].sort(() => Math.random() - 0.5);
+  const vals: string[] = [];
+  for (let i = 0; i < 8; i++) {
+    const h = shuffled[i * 2];
+    const a = shuffled[i * 2 + 1];
+    const id = `ucl_${worldId}_s${season}_r16_${i}`;
+    vals.push(
+      `('${sqlEsc(id)}','${sqlEsc(worldId)}',${season},10,'ucl','ucl_r16','${sqlEsc(h.club_id)}','${sqlEsc(h.club_name_ar)}','${sqlEsc(a.club_id)}','${sqlEsc(a.club_name_ar)}',FALSE)`
     );
   }
+  await prisma.$executeRawUnsafe(
+    `INSERT INTO gcp_world_fixtures (id, world_id, season, round, league_id, competition, home_club_id, home_club_name, away_club_id, away_club_name, played)
+     VALUES ${vals.join(",")} ON CONFLICT (id) DO NOTHING`
+  );
+}
+
+async function ensureWorldLeagueSeeded(prisma: PrismaClient, worldId: string, knownSeason?: number): Promise<void> {
+  if (knownSeason !== undefined && seededWorldSeasons.has(`${worldId}_s${knownSeason}_v${WORLD_SCHEMA_VERSION}`)) {
+    return;
+  }
+  const wRows: any[] = await prisma.$queryRawUnsafe(
+    `SELECT current_season, schema_version FROM gcp_worlds WHERE id = $1 LIMIT 1`,
+    worldId
+  );
+  if (wRows.length === 0) return;
+  let season = Number(wRows[0].current_season || 1);
+  const schemaVer = Number(wRows[0].schema_version || 1);
+
+  // One-time clean migration from v17 mixed league -> v18 real 5 European leagues + UCL
+  if (schemaVer < WORLD_SCHEMA_VERSION) {
+    await prisma.$executeRawUnsafe(`DELETE FROM gcp_world_clubs WHERE world_id = $1 AND is_ai = TRUE`, worldId);
+    await prisma.$executeRawUnsafe(
+      `DELETE FROM gcp_world_clubs WHERE world_id = $1 AND league_id NOT IN ('la_liga','premier_league','serie_a','bundesliga','ligue_1')`,
+      worldId
+    );
+    await prisma.$executeRawUnsafe(
+      `UPDATE gcp_world_clubs SET played = 0, won = 0, drawn = 0, lost = 0, gf = 0, ga = 0, points = 0 WHERE world_id = $1`,
+      worldId
+    );
+    await prisma.$executeRawUnsafe(`DELETE FROM gcp_world_fixtures WHERE world_id = $1`, worldId);
+    await prisma.$executeRawUnsafe(
+      `UPDATE gcp_worlds
+       SET schema_version = $2, current_season = 1, current_round = 1, status = 'open',
+           name = CASE WHEN id = 'world_1' THEN '🇪🇺 العالم الأوروبي #1 (الدوريات الخمسة + الأبطال)' ELSE name END
+       WHERE id = $1`,
+      worldId,
+      WORLD_SCHEMA_VERSION
+    );
+    season = 1;
+    for (const k of Array.from(seededWorldSeasons)) {
+      if (k.startsWith(`${worldId}_s`)) seededWorldSeasons.delete(k);
+    }
+    await prisma.$executeRawUnsafe(
+      `INSERT INTO gcp_world_feed (id, world_id, author_name, message, kind)
+       VALUES ($1, $2, 'إدارة أوروبا 🇪🇺', '🔥 تحديث v18.0: تم تفعيل الدوريات الأوروبية الخمسة الحقيقية منفصلة + بطولة دوري أبطال أوروبا ⭐ + تشكيلات اللاعبين الحقيقية!', 'admin')`,
+      `v18_mig_${Date.now()}`,
+      worldId
+    );
+  }
+
+  const cacheKey = `${worldId}_s${season}_v${WORLD_SCHEMA_VERSION}`;
+  if (seededWorldSeasons.has(cacheKey)) return;
+
+  // Bulk-insert all 96 real European Big-5 clubs (preserves existing human-claimed rows)
+  const clubVals = EUROPE_BIG5_CLUBS.map(
+    (c) =>
+      `('ai_${sqlEsc(worldId)}_${sqlEsc(c.clubId)}','${sqlEsc(worldId)}',NULL,'${sqlEsc(c.clubId)}','${sqlEsc(c.nameAr)}','${sqlEsc(c.leagueId)}',${c.budgetM},${c.ovr},TRUE)`
+  );
+  await prisma.$executeRawUnsafe(
+    `INSERT INTO gcp_world_clubs (id, world_id, user_id, club_id, club_name_ar, league_id, budget_m, ovr, is_ai)
+     VALUES ${clubVals.join(",")}
+     ON CONFLICT (world_id, club_id) DO NOTHING`
+  );
+
+  // Seed separate league fixtures for each of the 5 European leagues
+  const fixCount: any[] = await prisma.$queryRawUnsafe(
+    `SELECT COUNT(*)::int AS c FROM gcp_world_fixtures WHERE world_id = $1 AND season = $2 AND competition = 'league'`,
+    worldId,
+    season
+  );
+  if ((fixCount[0]?.c || 0) === 0) {
+    for (const lg of EUROPE_BIG5_LEAGUES) {
+      const lgClubs: any[] = await prisma.$queryRawUnsafe(
+        `SELECT club_id, club_name_ar FROM gcp_world_clubs WHERE world_id = $1 AND league_id = $2 ORDER BY ovr DESC`,
+        worldId,
+        lg
+      );
+      if (lgClubs.length < 2) continue;
+      const teams =
+        lgClubs.length % 2 === 0
+          ? [...lgClubs]
+          : [...lgClubs, { club_id: "__BYE__", club_name_ar: "BYE" }];
+      const n = teams.length;
+      const half = n / 2;
+      const rotating = teams.slice(1);
+      const totalRounds = (n - 1) * 2;
+      const values: string[] = [];
+
+      for (let round = 1; round <= totalRounds; round++) {
+        const legIdx = Math.floor((round - 1) / (n - 1));
+        const roundInLeg = ((round - 1) % (n - 1)) + 1;
+        const line = [teams[0], ...rotating];
+        for (let i = 0; i < half; i++) {
+          const t1 = line[i];
+          const t2 = line[n - 1 - i];
+          if (t1.club_id === "__BYE__" || t2.club_id === "__BYE__") continue;
+          let home = roundInLeg % 2 === 0 ? t1 : t2;
+          let away = roundInLeg % 2 === 0 ? t2 : t1;
+          if (legIdx % 2 === 1) {
+            const tmp = home;
+            home = away;
+            away = tmp;
+          }
+          const id = `fx_${worldId}_s${season}_${lg}_r${round}_${i}`;
+          values.push(
+            `('${sqlEsc(id)}','${sqlEsc(worldId)}',${season},${round},'${sqlEsc(lg)}','league','${sqlEsc(home.club_id)}','${sqlEsc(home.club_name_ar)}','${sqlEsc(away.club_id)}','${sqlEsc(away.club_name_ar)}',FALSE)`
+          );
+        }
+        rotating.unshift(rotating.pop()!);
+      }
+
+      if (values.length > 0) {
+        await prisma.$executeRawUnsafe(
+          `INSERT INTO gcp_world_fixtures (id, world_id, season, round, league_id, competition, home_club_id, home_club_name, away_club_id, away_club_name, played)
+           VALUES ${values.join(",")} ON CONFLICT (id) DO NOTHING`
+        );
+      }
+    }
+  }
+
+  // Seed UEFA Champions League Round of 16 for this season
+  await seedUclRound16(prisma, worldId, season);
+  await ensureActiveAuctions(prisma, worldId);
   seededWorldSeasons.add(cacheKey);
 }
 
@@ -387,26 +513,117 @@ async function settleExpiredAuctions(prisma: PrismaClient, worldId: string): Pro
     `UPDATE gcp_auctions
      SET status = CASE WHEN highest_bidder_id IS NOT NULL THEN 'sold' ELSE 'expired' END
      WHERE world_id = $1 AND status = 'active' AND ends_at <= NOW()
-     RETURNING id, player_name, ovr, current_bid_m, highest_bidder_id, highest_bidder_name`,
+     RETURNING id, player_name, position, ovr, age, mythic_trait, current_bid_m, highest_bidder_id, highest_bidder_name`,
     worldId
   );
   for (const row of settled) {
     if (!row.highest_bidder_id) continue;
     const ovrBoost = Number(row.ovr) >= 95 ? 3 : Number(row.ovr) >= 90 ? 2 : 1;
+    const winnerRows: any[] = await prisma.$queryRawUnsafe(
+      `SELECT id, squad_json FROM gcp_world_clubs WHERE world_id = $1 AND user_id = $2 LIMIT 1`,
+      worldId,
+      row.highest_bidder_id
+    );
+    let nextSquadJson: string | null = winnerRows[0]?.squad_json || null;
+    if (nextSquadJson) {
+      try {
+        const sq = JSON.parse(nextSquadJson);
+        if (Array.isArray(sq)) {
+          const role =
+            row.position === "GK" ? "GK" : row.position === "DEF" ? "CB" : row.position === "MID" ? "CAM" : "CF";
+          sq.unshift({
+            id: `auc_pl_${row.id}`,
+            name: row.player_name,
+            position: row.position || "FWD",
+            role,
+            age: Number(row.age || 23),
+            ovr: Number(row.ovr || 94),
+            potential: 99,
+            valueM: Number(row.current_bid_m || 120),
+            wageK: 220,
+            nationality: "أوروبا",
+            goals: 0,
+            assists: 0,
+            fitness: 100,
+            injuredDays: 0,
+            morale: 100,
+            contractYears: 5,
+            mythicTrait: row.mythic_trait || undefined,
+          });
+          nextSquadJson = JSON.stringify(sq);
+        }
+      } catch {}
+    }
+
     await prisma.$executeRawUnsafe(
       `UPDATE gcp_world_clubs
-       SET budget_m = GREATEST(5, budget_m - $1), ovr = LEAST(99, ovr + $2), last_active_at = NOW()
+       SET budget_m = GREATEST(5, budget_m - $1),
+           ovr = LEAST(99, ovr + $2),
+           squad_json = COALESCE($5, squad_json),
+           last_active_at = NOW()
        WHERE world_id = $3 AND user_id = $4`,
       Number(row.current_bid_m || 0),
       ovrBoost,
       worldId,
-      row.highest_bidder_id
+      row.highest_bidder_id,
+      nextSquadJson
     );
     await prisma.$executeRawUnsafe(
       `INSERT INTO gcp_world_feed (id, world_id, author_name, message, kind) VALUES ($1, $2, 'سوق المزادات 🏆', $3, 'auction')`,
       `auc_win_${Date.now()}_${Math.random().toString(36).slice(2, 6)}`,
       worldId,
-      `🏆 حُسم المزاد! فاز ${row.highest_bidder_name} بالأسطورة ${row.player_name} (${row.ovr} OVR) مقابل €${row.current_bid_m}M (+${ovrBoost} OVR للفريق)!`
+      `🏆 حُسم المزاد! انضم ${row.player_name} (${row.ovr} OVR) إلى تشكيلة ${row.highest_bidder_name} مقابل €${row.current_bid_m}M!`
+    );
+  }
+  if (settled.length > 0) {
+    await ensureActiveAuctions(prisma, worldId);
+  }
+}
+
+async function advanceUclBracket(
+  prisma: PrismaClient,
+  worldId: string,
+  season: number,
+  fromComp: string,
+  toComp: string,
+  toRound: number
+): Promise<void> {
+  const already: any[] = await prisma.$queryRawUnsafe(
+    `SELECT COUNT(*)::int AS c FROM gcp_world_fixtures WHERE world_id = $1 AND season = $2 AND competition = $3`,
+    worldId,
+    season,
+    toComp
+  );
+  if ((already[0]?.c || 0) > 0) return;
+
+  const done: any[] = await prisma.$queryRawUnsafe(
+    `SELECT home_club_id, home_club_name, away_club_id, away_club_name, home_goals, away_goals
+     FROM gcp_world_fixtures
+     WHERE world_id = $1 AND season = $2 AND competition = $3 AND played = TRUE
+     ORDER BY id ASC`,
+    worldId,
+    season,
+    fromComp
+  );
+  const winners = done.map((m) =>
+    Number(m.home_goals || 0) >= Number(m.away_goals || 0)
+      ? { club_id: m.home_club_id, club_name_ar: m.home_club_name }
+      : { club_id: m.away_club_id, club_name_ar: m.away_club_name }
+  );
+  if (winners.length < 2) return;
+  const vals: string[] = [];
+  for (let i = 0; i + 1 < winners.length; i += 2) {
+    const h = winners[i];
+    const a = winners[i + 1];
+    const id = `ucl_${worldId}_s${season}_${toComp}_${i / 2}`;
+    vals.push(
+      `('${sqlEsc(id)}','${sqlEsc(worldId)}',${season},${toRound},'ucl','${sqlEsc(toComp)}','${sqlEsc(h.club_id)}','${sqlEsc(h.club_name_ar)}','${sqlEsc(a.club_id)}','${sqlEsc(a.club_name_ar)}',FALSE)`
+    );
+  }
+  if (vals.length > 0) {
+    await prisma.$executeRawUnsafe(
+      `INSERT INTO gcp_world_fixtures (id, world_id, season, round, league_id, competition, home_club_id, home_club_name, away_club_id, away_club_name, played)
+       VALUES ${vals.join(",")} ON CONFLICT (id) DO NOTHING`
     );
   }
 }
@@ -441,7 +658,17 @@ async function simulateOneWorldRound(prisma: PrismaClient, worldId: string): Pro
 
     const clubs: any[] = await prisma.$queryRawUnsafe(`SELECT * FROM gcp_world_clubs WHERE world_id = $1`, worldId);
     const clubById = new Map<string, any>();
-    for (const c of clubs) clubById.set(c.club_id, c);
+    const parsedSquads = new Map<string, any[]>();
+    const dirtySquadClubIds = new Set<string>();
+    for (const c of clubs) {
+      clubById.set(c.club_id, c);
+      if (c.squad_json) {
+        try {
+          const parsed = JSON.parse(c.squad_json);
+          if (Array.isArray(parsed) && parsed.length > 0) parsedSquads.set(c.id, parsed);
+        } catch {}
+      }
+    }
 
     const fixtures: any[] = await prisma.$queryRawUnsafe(
       `SELECT * FROM gcp_world_fixtures WHERE world_id = $1 AND season = $2 AND round = $3 AND played = FALSE`,
@@ -453,18 +680,38 @@ async function simulateOneWorldRound(prisma: PrismaClient, worldId: string): Pro
     for (const fx of fixtures) {
       const home = clubById.get(fx.home_club_id);
       const away = clubById.get(fx.away_club_id);
+      const isUcl = String(fx.competition || "league").startsWith("ucl_");
       const hOvr = Number(home?.ovr || 80) + 1.5 + getStyleBonus(home?.play_style || "متوازن", away?.play_style || "متوازن");
       const aOvr = Number(away?.ovr || 80) + getStyleBonus(away?.play_style || "متوازن", home?.play_style || "متوازن");
       const diff = (hOvr - aOvr) * 0.08;
       const hLambda = Math.max(0.35, Math.min(3.8, 1.45 + diff + (Math.random() - 0.5) * 1.1));
       const aLambda = Math.max(0.25, Math.min(3.5, 1.25 - diff + (Math.random() - 0.5) * 1.1));
-      const hg = Math.max(0, Math.min(6, Math.round(hLambda + (Math.random() - 0.45))));
-      const ag = Math.max(0, Math.min(6, Math.round(aLambda + (Math.random() - 0.45))));
+      let hg = Math.max(0, Math.min(6, Math.round(hLambda + (Math.random() - 0.45))));
+      let ag = Math.max(0, Math.min(6, Math.round(aLambda + (Math.random() - 0.45))));
+
+      let etNote = "";
+      if (isUcl && hg === ag) {
+        const homeWinsEt = Math.random() < Math.max(0.25, Math.min(0.75, 0.5 + (hOvr - aOvr) * 0.02));
+        if (homeWinsEt) {
+          hg += 1;
+          etNote = " · ⏱️ وقت إضافي";
+        } else {
+          ag += 1;
+          etNote = " · ⏱️ وقت إضافي";
+        }
+      }
 
       const scorers: string[] = [];
-      for (let i = 0; i < hg; i++) scorers.push(`${pickScorer(fx.home_club_id, fx.home_club_name)} (${10 + Math.floor(Math.random() * 79)}')`);
-      for (let i = 0; i < ag; i++) scorers.push(`${pickScorer(fx.away_club_id, fx.away_club_name)} (${10 + Math.floor(Math.random() * 79)}')`);
-      const summary = scorers.length > 0 ? `⚽ ${scorers.slice(0, 5).join(" · ")}` : "⚔️ تعادل سلبي تكتيكي";
+      for (let i = 0; i < hg; i++) {
+        scorers.push(`${pickScorer(home, fx.home_club_id, fx.home_club_name, parsedSquads)} (${10 + Math.floor(Math.random() * 79)}')`);
+        if (home && parsedSquads.has(home.id)) dirtySquadClubIds.add(home.id);
+      }
+      for (let i = 0; i < ag; i++) {
+        scorers.push(`${pickScorer(away, fx.away_club_id, fx.away_club_name, parsedSquads)} (${10 + Math.floor(Math.random() * 79)}')`);
+        if (away && parsedSquads.has(away.id)) dirtySquadClubIds.add(away.id);
+      }
+      const summary =
+        scorers.length > 0 ? `⚽ ${scorers.slice(0, 5).join(" · ")}${etNote}` : "⚔️ تعادل سلبي تكتيكي";
 
       const claimed: number = await prisma.$executeRawUnsafe(
         `UPDATE gcp_world_fixtures SET home_goals = $1, away_goals = $2, played = TRUE, summary = $3, played_at = NOW() WHERE id = $4 AND played = FALSE`,
@@ -475,53 +722,108 @@ async function simulateOneWorldRound(prisma: PrismaClient, worldId: string): Pro
       );
       if (!claimed) continue;
 
-      const hPts = hg > ag ? 3 : hg === ag ? 1 : 0;
-      const aPts = ag > hg ? 3 : hg === ag ? 1 : 0;
-      const hCash = hg > ag ? 5 : hg === ag ? 2.5 : 1.5;
-      const aCash = ag > hg ? 5 : hg === ag ? 2.5 : 1.5;
+      if (isUcl) {
+        const hCash = hg > ag ? 8 : 3;
+        const aCash = ag > hg ? 8 : 3;
+        if (home) {
+          await prisma.$executeRawUnsafe(`UPDATE gcp_world_clubs SET budget_m = budget_m + $1 WHERE id = $2`, hCash, home.id);
+        }
+        if (away) {
+          await prisma.$executeRawUnsafe(`UPDATE gcp_world_clubs SET budget_m = budget_m + $1 WHERE id = $2`, aCash, away.id);
+        }
+        if (fx.competition === "ucl_final") {
+          const champ = hg > ag ? home : away;
+          if (champ) {
+            await prisma.$executeRawUnsafe(
+              `UPDATE gcp_world_clubs SET ucl_trophies = ucl_trophies + 1, trophies = trophies + 1, budget_m = budget_m + 40 WHERE id = $1`,
+              champ.id
+            );
+            await prisma.$executeRawUnsafe(
+              `INSERT INTO gcp_world_feed (id, world_id, author_name, message, kind) VALUES ($1, $2, 'دوري أبطال أوروبا 🏆⭐', $3, 'admin')`,
+              `ucl_champ_${Date.now()}`,
+              worldId,
+              `👑🏆 تُوّج ${champ.club_name_ar} بطلاً لدوري أبطال أوروبا (موسم #${curSeason}) بعد فوزه ${fx.home_club_name} ${hg} - ${ag} ${fx.away_club_name}! (+€40M)`
+            );
+          }
+        } else if ((home && !home.is_ai) || (away && !away.is_ai)) {
+          await prisma.$executeRawUnsafe(
+            `INSERT INTO gcp_world_feed (id, world_id, author_name, message, kind) VALUES ($1, $2, 'دوري أبطال أوروبا ⭐', $3, 'system')`,
+            `ucl_feed_${Date.now()}_${Math.random().toString(36).slice(2, 5)}`,
+            worldId,
+            `${fx.home_club_name} ${hg} - ${ag} ${fx.away_club_name} | ${summary}`
+          );
+        }
+      } else {
+        const hPts = hg > ag ? 3 : hg === ag ? 1 : 0;
+        const aPts = ag > hg ? 3 : hg === ag ? 1 : 0;
+        const hCash = hg > ag ? 5 : hg === ag ? 2.5 : 1.5;
+        const aCash = ag > hg ? 5 : hg === ag ? 2.5 : 1.5;
 
-      if (home) {
-        await prisma.$executeRawUnsafe(
-          `UPDATE gcp_world_clubs SET played = played + 1, won = won + $1, drawn = drawn + $2, lost = lost + $3,
-           gf = gf + $4, ga = ga + $5, points = points + $6, budget_m = budget_m + $7 WHERE id = $8`,
-          hg > ag ? 1 : 0, hg === ag ? 1 : 0, hg < ag ? 1 : 0, hg, ag, hPts, hCash, home.id
-        );
+        if (home) {
+          await prisma.$executeRawUnsafe(
+            `UPDATE gcp_world_clubs SET played = played + 1, won = won + $1, drawn = drawn + $2, lost = lost + $3,
+             gf = gf + $4, ga = ga + $5, points = points + $6, budget_m = budget_m + $7 WHERE id = $8`,
+            hg > ag ? 1 : 0, hg === ag ? 1 : 0, hg < ag ? 1 : 0, hg, ag, hPts, hCash, home.id
+          );
+        }
+        if (away) {
+          await prisma.$executeRawUnsafe(
+            `UPDATE gcp_world_clubs SET played = played + 1, won = won + $1, drawn = drawn + $2, lost = lost + $3,
+             gf = gf + $4, ga = ga + $5, points = points + $6, budget_m = budget_m + $7 WHERE id = $8`,
+            ag > hg ? 1 : 0, hg === ag ? 1 : 0, ag < hg ? 1 : 0, ag, hg, aPts, aCash, away.id
+          );
+        }
+        if ((home && !home.is_ai) || (away && !away.is_ai)) {
+          const lgLabel = LEAGUE_NAMES_AR[fx.league_id] || "الدوري";
+          await prisma.$executeRawUnsafe(
+            `INSERT INTO gcp_world_feed (id, world_id, author_name, message, kind) VALUES ($1, $2, $3, $4, 'system')`,
+            `fx_feed_${Date.now()}_${Math.random().toString(36).slice(2, 5)}`,
+            worldId,
+            `⚽ ${lgLabel}`,
+            `جولة ${curRound}: ${fx.home_club_name} ${hg} - ${ag} ${fx.away_club_name} | ${summary}`
+          );
+        }
       }
-      if (away) {
-        await prisma.$executeRawUnsafe(
-          `UPDATE gcp_world_clubs SET played = played + 1, won = won + $1, drawn = drawn + $2, lost = lost + $3,
-           gf = gf + $4, ga = ga + $5, points = points + $6, budget_m = budget_m + $7 WHERE id = $8`,
-          ag > hg ? 1 : 0, hg === ag ? 1 : 0, ag < hg ? 1 : 0, ag, hg, aPts, aCash, away.id
-        );
-      }
+    }
 
-      // Highlight human-involved matches in World Feed
-      if ((home && !home.is_ai) || (away && !away.is_ai)) {
+    // Persist updated player goal counts for human clubs
+    for (const cid of dirtySquadClubIds) {
+      const sq = parsedSquads.get(cid);
+      if (sq) {
         await prisma.$executeRawUnsafe(
-          `INSERT INTO gcp_world_feed (id, world_id, author_name, message, kind) VALUES ($1, $2, 'نتائج الجولة ⚽', $3, 'system')`,
-          `fx_feed_${Date.now()}_${Math.random().toString(36).slice(2, 5)}`,
-          worldId,
-          `جولة ${curRound}: ${fx.home_club_name} ${hg} - ${ag} ${fx.away_club_name} | ${summary}`
+          `UPDATE gcp_world_clubs SET squad_json = $1 WHERE id = $2`,
+          JSON.stringify(sq),
+          cid
         );
       }
     }
 
+    // Advance UEFA Champions League knockout bracket on milestone rounds
+    if (curRound === 10) await advanceUclBracket(prisma, worldId, curSeason, "ucl_r16", "ucl_qf", 20);
+    if (curRound === 20) await advanceUclBracket(prisma, worldId, curSeason, "ucl_qf", "ucl_sf", 28);
+    if (curRound === 28) await advanceUclBracket(prisma, worldId, curSeason, "ucl_sf", "ucl_final", 36);
+
     let nextRound = curRound + 1;
     let nextSeason = curSeason;
     if (nextRound > 38) {
-      const top: any[] = await prisma.$queryRawUnsafe(
-        `SELECT id, club_name_ar FROM gcp_world_clubs WHERE world_id = $1 ORDER BY points DESC, (gf - ga) DESC LIMIT 1`,
-        worldId
-      );
-      if (top.length > 0) {
-        await prisma.$executeRawUnsafe(`UPDATE gcp_world_clubs SET trophies = trophies + 1 WHERE id = $1`, top[0].id);
+      const champNames: string[] = [];
+      for (const lg of EUROPE_BIG5_LEAGUES) {
+        const top: any[] = await prisma.$queryRawUnsafe(
+          `SELECT id, club_name_ar FROM gcp_world_clubs WHERE world_id = $1 AND league_id = $2 ORDER BY points DESC, (gf - ga) DESC LIMIT 1`,
+          worldId,
+          lg
+        );
+        if (top.length > 0) {
+          await prisma.$executeRawUnsafe(`UPDATE gcp_world_clubs SET trophies = trophies + 1, budget_m = budget_m + 30 WHERE id = $1`, top[0].id);
+          champNames.push(`${LEAGUE_NAMES_AR[lg]}: ${top[0].club_name_ar}`);
+        }
+      }
+      if (champNames.length > 0) {
         await prisma.$executeRawUnsafe(
-          `INSERT INTO gcp_world_feed (id, world_id, author_name, message, kind) VALUES ($1, $2, 'إدارة العالم 🏆', $3, 'system')`,
+          `INSERT INTO gcp_world_feed (id, world_id, author_name, message, kind) VALUES ($1, $2, 'أبطال الموسم 🏆', $3, 'admin')`,
           `feed_champ_${Date.now()}`,
           worldId,
-          curSeason >= maxSeasons
-            ? `👑 تُوّج ${top[0].club_name_ar} بطلاً للموسم الأخير #${curSeason}!`
-            : `👑 تُوّج ${top[0].club_name_ar} بطلاً للموسم #${curSeason}! انطلاق الموسم #${curSeason + 1}!`
+          `👑 أبطال الدوريات الأوروبية (موسم #${curSeason}): ${champNames.join(" · ")}`
         );
       }
 
@@ -531,7 +833,7 @@ async function simulateOneWorldRound(prisma: PrismaClient, worldId: string): Pro
           worldId
         );
         const grand: any[] = await prisma.$queryRawUnsafe(
-          `SELECT club_name_ar, trophies, points FROM gcp_world_clubs WHERE world_id = $1 ORDER BY trophies DESC, points DESC, (gf - ga) DESC LIMIT 1`,
+          `SELECT club_name_ar, trophies, ucl_trophies FROM gcp_world_clubs WHERE world_id = $1 ORDER BY trophies DESC, ucl_trophies DESC, points DESC LIMIT 1`,
           worldId
         );
         if (grand.length > 0) {
@@ -539,7 +841,7 @@ async function simulateOneWorldRound(prisma: PrismaClient, worldId: string): Pro
             `INSERT INTO gcp_world_feed (id, world_id, author_name, message, kind) VALUES ($1, $2, 'البطولة الكبرى 👑', $3, 'admin')`,
             `feed_grand_${Date.now()}`,
             worldId,
-            `🏁 انتهى السيرفر بعد ${maxSeasons} موسماً! البطل التاريخي للعالم: ${grand[0].club_name_ar} برصيد ${grand[0].trophies} لقب! 🏆`
+            `🏁 انتهى السيرفر بعد ${maxSeasons} موسماً! النادي الأعظم في أوروبا: ${grand[0].club_name_ar} (${grand[0].trophies} لقب · ⭐ ${grand[0].ucl_trophies} أبطال)!`
           );
         }
         return { season: curSeason, round: 38 };
@@ -565,7 +867,7 @@ async function simulateOneWorldRound(prisma: PrismaClient, worldId: string): Pro
     );
 
     if (nextRound === 1) {
-      await ensureWorldLeagueSeeded(prisma, worldId);
+      await ensureWorldLeagueSeeded(prisma, worldId, nextSeason);
     }
     return { season: nextSeason, round: nextRound };
   } finally {
@@ -778,7 +1080,7 @@ export function mountGcpOnlineRoutes(app: Express, rawPrisma: PrismaClient): voi
     }
   });
 
-  // 6. Get single World details (AI-filled 20-club table, tailored fixtures, live countdown, auctions, feed)
+  // 6. Get single World details (v18: separate Big-5 European leagues + UCL bracket + myClub with real squad + live auctions)
   app.get("/api/gcp/worlds/:worldId", async (req: Request, res: Response) => {
     try {
       const worldId = String(req.params.worldId);
@@ -786,9 +1088,12 @@ export function mountGcpOnlineRoutes(app: Express, rawPrisma: PrismaClient): voi
       if (wRows.length === 0) return res.status(404).json({ error: "السيرفر غير موجود" });
       let world = wRows[0];
       const curSeason = Number(world.current_season || 1);
+      const curSchemaVer = Number(world.schema_version || 17);
 
-      if (!seededWorldSeasons.has(`${worldId}_s${curSeason}`)) {
+      if (curSchemaVer < WORLD_SCHEMA_VERSION || !seededWorldSeasons.has(`${worldId}_s${curSeason}_v${WORLD_SCHEMA_VERSION}`)) {
         await ensureWorldLeagueSeeded(prisma, worldId, curSeason);
+        const refreshed: any[] = await prisma.$queryRawUnsafe(`SELECT * FROM gcp_worlds WHERE id = $1 LIMIT 1`, worldId);
+        if (refreshed[0]) world = refreshed[0];
       }
 
       if (world.status === "open") {
@@ -823,59 +1128,106 @@ export function mountGcpOnlineRoutes(app: Express, rawPrisma: PrismaClient): voi
         } catch {}
       }
 
+      const myClubRows: any[] = authUserId
+        ? await prisma.$queryRawUnsafe<any[]>(
+            `SELECT wc.*,
+                    COALESCE(u.display_name, '') AS owner_name,
+                    COALESCE(u.is_dev, FALSE) AS owner_is_dev
+             FROM gcp_world_clubs wc
+             LEFT JOIN gcp_users u ON u.id = wc.user_id
+             WHERE wc.world_id = $1 AND wc.user_id = $2
+             LIMIT 1`,
+            worldId,
+            authUserId
+          )
+        : [];
+      const myClub = myClubRows[0] || null;
+
+      const reqLeague = String(req.query.league || "").trim();
+      const activeLeague = (EUROPE_BIG5_LEAGUES as readonly string[]).includes(reqLeague)
+        ? reqLeague
+        : myClub && (EUROPE_BIG5_LEAGUES as readonly string[]).includes(myClub.league_id)
+        ? myClub.league_id
+        : "la_liga";
+
       const seasonNum = Number(world.current_season || 1);
       const curRound = Number(world.current_round || 1);
       const wantFull = req.query.full === "1";
 
+      // Explicit column list EXCLUDING squad_json & starting_xi_json to keep response fast & light
       const clubsPromise = prisma.$queryRawUnsafe<any[]>(
-        `SELECT wc.*,
+        `SELECT wc.id, wc.world_id, wc.user_id, wc.club_id, wc.club_name_ar, wc.league_id,
+                wc.budget_m, wc.ovr, wc.formation, wc.play_style, wc.is_ai,
+                wc.points, wc.played, wc.won, wc.drawn, wc.lost, wc.gf, wc.ga,
+                wc.trophies, wc.ucl_trophies,
                 COALESCE(u.display_name, 'ذكاء اصطناعي 🤖') AS owner_name,
                 COALESCE(u.is_dev, FALSE) AS owner_is_dev
          FROM gcp_world_clubs wc
          LEFT JOIN gcp_users u ON u.id = wc.user_id
-         WHERE wc.world_id = $1
+         WHERE wc.world_id = $1 AND wc.league_id = $2
          ORDER BY wc.points DESC, (wc.gf - wc.ga) DESC, wc.ovr DESC`,
+        worldId,
+        activeLeague
+      );
+
+      const allClaimedPromise = prisma.$queryRawUnsafe<any[]>(
+        `SELECT wc.club_id, wc.league_id, wc.club_name_ar,
+                COALESCE(u.display_name, '') AS owner_name,
+                COALESCE(u.is_dev, FALSE) AS owner_is_dev
+         FROM gcp_world_clubs wc
+         JOIN gcp_users u ON u.id = wc.user_id
+         WHERE wc.world_id = $1 AND wc.is_ai = FALSE`,
         worldId
       );
 
+      const myClubId = myClub?.club_id || "";
       const fixturesPromise = wantFull
         ? prisma.$queryRawUnsafe<any[]>(
-            `SELECT id, world_id, season, round, home_club_id, home_club_name, away_club_id, away_club_name, home_goals, away_goals, played, summary
+            `SELECT id, world_id, season, round, league_id, competition, home_club_id, home_club_name, away_club_id, away_club_name, home_goals, away_goals, played, summary
              FROM gcp_world_fixtures
-             WHERE world_id = $1 AND season = $2::int
+             WHERE world_id = $1 AND season = $2::int AND competition = 'league' AND league_id = $3
              ORDER BY round ASC, id ASC`,
             worldId,
-            seasonNum
+            seasonNum,
+            activeLeague
           )
-        : authUserId
+        : myClubId
         ? prisma.$queryRawUnsafe<any[]>(
-            `WITH my_club AS (
-               SELECT club_id FROM gcp_world_clubs WHERE world_id = $1 AND user_id = $4 LIMIT 1
-             )
-             SELECT id, world_id, season, round, home_club_id, home_club_name, away_club_id, away_club_name, home_goals, away_goals, played, summary
+            `SELECT id, world_id, season, round, league_id, competition, home_club_id, home_club_name, away_club_id, away_club_name, home_goals, away_goals, played, summary
              FROM gcp_world_fixtures
-             WHERE world_id = $1 AND season = $2::int
+             WHERE world_id = $1 AND season = $2::int AND competition = 'league'
                AND (
-                 round IN (GREATEST(1, $3::int - 1), $3::int)
-                 OR home_club_id = (SELECT club_id FROM my_club)
-                 OR away_club_id = (SELECT club_id FROM my_club)
+                 (league_id = $3 AND round IN (GREATEST(1, $4::int - 1), $4::int))
+                 OR home_club_id = $5
+                 OR away_club_id = $5
                )
              ORDER BY round ASC, id ASC`,
             worldId,
             seasonNum,
+            activeLeague,
             curRound,
-            authUserId
+            myClubId
           )
         : prisma.$queryRawUnsafe<any[]>(
-            `SELECT id, world_id, season, round, home_club_id, home_club_name, away_club_id, away_club_name, home_goals, away_goals, played, summary
+            `SELECT id, world_id, season, round, league_id, competition, home_club_id, home_club_name, away_club_id, away_club_name, home_goals, away_goals, played, summary
              FROM gcp_world_fixtures
-             WHERE world_id = $1 AND season = $2::int
-               AND round BETWEEN GREATEST(1, $3::int - 1) AND LEAST(38, $3::int + 2)
+             WHERE world_id = $1 AND season = $2::int AND competition = 'league' AND league_id = $3
+               AND round BETWEEN GREATEST(1, $4::int - 1) AND LEAST(38, $4::int + 2)
              ORDER BY round ASC, id ASC`,
             worldId,
             seasonNum,
+            activeLeague,
             curRound
           );
+
+      const uclFixturesPromise = prisma.$queryRawUnsafe<any[]>(
+        `SELECT id, world_id, season, round, league_id, competition, home_club_id, home_club_name, away_club_id, away_club_name, home_goals, away_goals, played, summary
+         FROM gcp_world_fixtures
+         WHERE world_id = $1 AND season = $2::int AND competition LIKE 'ucl_%'
+         ORDER BY round ASC, id ASC`,
+        worldId,
+        seasonNum
+      );
 
       const auctionsPromise = prisma.$queryRawUnsafe<any[]>(
         `SELECT * FROM gcp_auctions WHERE world_id = $1 AND status = 'active' ORDER BY ends_at ASC LIMIT 12`,
@@ -886,12 +1238,22 @@ export function mountGcpOnlineRoutes(app: Express, rawPrisma: PrismaClient): voi
         worldId
       );
 
-      const [clubs, fixtures, auctions, feed] = await Promise.all([
+      let [clubs, allClaimed, fixtures, uclFixtures, auctions, feed] = await Promise.all([
         clubsPromise,
+        allClaimedPromise,
         fixturesPromise,
+        uclFixturesPromise,
         auctionsPromise,
         feedPromise,
       ]);
+
+      if (auctions.length < 3) {
+        await ensureActiveAuctions(prisma, worldId);
+        auctions = await prisma.$queryRawUnsafe<any[]>(
+          `SELECT * FROM gcp_auctions WHERE world_id = $1 AND status = 'active' ORDER BY ends_at ASC LIMIT 12`,
+          worldId
+        );
+      }
 
       if (auctions.length > 0) {
         nextAuctionExpiryByWorld.set(
@@ -902,13 +1264,24 @@ export function mountGcpOnlineRoutes(app: Express, rawPrisma: PrismaClient): voi
         nextAuctionExpiryByWorld.set(worldId, Date.now() + 5 * 60_000);
       }
 
-      return res.json({ ok: true, world, clubs, fixtures, auctions, feed });
+      return res.json({
+        ok: true,
+        world,
+        myClub,
+        activeLeague,
+        clubs,
+        allClaimed,
+        fixtures,
+        uclFixtures,
+        auctions,
+        feed,
+      });
     } catch (e: any) {
       return res.status(500).json({ error: e?.message || "تعذر تحميل بيانات العالم" });
     }
   });
 
-  // 7. Claim an exclusive club in an Online World (takes over AI slot seamlessly if present)
+  // 7. Claim an exclusive European Big-5 club in an Online World (takes over AI slot seamlessly)
   app.post("/api/gcp/worlds/:worldId/claim", requireGcpAuth, async (req: GcpAuthedRequest, res: Response) => {
     try {
       const u = req.gcpUser!;
@@ -918,8 +1291,13 @@ export function mountGcpOnlineRoutes(app: Express, rawPrisma: PrismaClient): voi
       const leagueId = String(req.body?.leagueId || "la_liga").trim();
       const budgetM = Math.max(20, Math.min(350, Number(req.body?.budgetM || 120)));
       const ovr = Math.max(68, Math.min(92, Number(req.body?.ovr || 80)));
+      const squadJson = typeof req.body?.squadJson === "string" ? req.body.squadJson : null;
+      const startingXiJson = typeof req.body?.startingXiJson === "string" ? req.body.startingXiJson : null;
 
       if (!clubId) return res.status(400).json({ error: "اختر نادياً أولاً" });
+      if (!(EUROPE_BIG5_LEAGUES as readonly string[]).includes(leagueId)) {
+        return res.status(400).json({ error: "يمكن حجز أندية الدوريات الأوروبية الـ 5 الكبرى فقط 🇪🇺" });
+      }
       await ensureWorldLeagueSeeded(prisma, worldId);
 
       // Check if user already owns a club in this world
@@ -948,15 +1326,22 @@ export function mountGcpOnlineRoutes(app: Express, rawPrisma: PrismaClient): voi
 
       if (existingSlot.length > 0 && existingSlot[0].is_ai) {
         await prisma.$executeRawUnsafe(
-          `UPDATE gcp_world_clubs SET user_id = $1, is_ai = FALSE, last_active_at = NOW() WHERE id = $2`,
+          `UPDATE gcp_world_clubs
+           SET user_id = $1, is_ai = FALSE,
+               squad_json = COALESCE($2, squad_json),
+               starting_xi_json = COALESCE($3, starting_xi_json),
+               last_active_at = NOW()
+           WHERE id = $4`,
           u.id,
+          squadJson,
+          startingXiJson,
           existingSlot[0].id
         );
       } else {
         const id = `wc_${crypto.randomBytes(6).toString("hex")}`;
         await prisma.$executeRawUnsafe(
-          `INSERT INTO gcp_world_clubs (id, world_id, user_id, club_id, club_name_ar, league_id, budget_m, ovr, is_ai)
-           VALUES ($1, $2, $3, $4, $5, $6, $7, $8, FALSE)`,
+          `INSERT INTO gcp_world_clubs (id, world_id, user_id, club_id, club_name_ar, league_id, budget_m, ovr, is_ai, squad_json, starting_xi_json)
+           VALUES ($1, $2, $3, $4, $5, $6, $7, $8, FALSE, $9, $10)`,
           id,
           worldId,
           u.id,
@@ -964,42 +1349,23 @@ export function mountGcpOnlineRoutes(app: Express, rawPrisma: PrismaClient): voi
           clubNameAr,
           leagueId,
           budgetM,
-          ovr
+          ovr,
+          squadJson,
+          startingXiJson
         );
-        // Swap into an AI club's remaining unplayed fixtures so this new club immediately plays every round
-        const aiDonor: any[] = await prisma.$queryRawUnsafe(
-          `SELECT id, club_id FROM gcp_world_clubs WHERE world_id = $1 AND is_ai = TRUE ORDER BY ovr ASC LIMIT 1`,
-          worldId
-        );
-        if (aiDonor.length > 0) {
-          await prisma.$executeRawUnsafe(
-            `UPDATE gcp_world_fixtures SET home_club_id = $1, home_club_name = $2 WHERE world_id = $3 AND played = FALSE AND home_club_id = $4`,
-            clubId,
-            clubNameAr,
-            worldId,
-            aiDonor[0].club_id
-          );
-          await prisma.$executeRawUnsafe(
-            `UPDATE gcp_world_fixtures SET away_club_id = $1, away_club_name = $2 WHERE world_id = $3 AND played = FALSE AND away_club_id = $4`,
-            clubId,
-            clubNameAr,
-            worldId,
-            aiDonor[0].club_id
-          );
-          await prisma.$executeRawUnsafe(`DELETE FROM gcp_world_clubs WHERE id = $1`, aiDonor[0].id);
-        }
       }
 
+      const lgLabel = LEAGUE_NAMES_AR[leagueId] || "الدوري الأوروبي";
       await prisma.$executeRawUnsafe(
         `INSERT INTO gcp_world_feed (id, world_id, author_name, message, kind)
          VALUES ($1, $2, $3, $4, 'system')`,
         `feed_${Date.now()}_${Math.random().toString(36).slice(2, 6)}`,
         worldId,
         u.displayName,
-        `✍️ تولّى ${u.displayName}${u.isDev ? " 👑" : ""} رئاسة نادي ${clubNameAr} رسمياً في هذا العالم!`
+        `✍️ تولّى ${u.displayName}${u.isDev ? " 👑" : ""} رئاسة نادي ${clubNameAr} في ${lgLabel}!`
       );
 
-      return res.json({ ok: true, message: `مبروك! أصبحت الرئيس الرسمي لنادي ${clubNameAr} في السيرفر! 🎉` });
+      return res.json({ ok: true, message: `مبروك! أصبحت الرئيس الرسمي لنادي ${clubNameAr} في ${lgLabel}! 🎉` });
     } catch (e: any) {
       return res.status(500).json({ error: e?.message || "تعذر حجز النادي" });
     }
@@ -1022,6 +1388,103 @@ export function mountGcpOnlineRoutes(app: Express, rawPrisma: PrismaClient): voi
       return res.json({ ok: true, message: `تم حفظ التكتيك: ${formation} · ${playStyle} ✅` });
     } catch (e: any) {
       return res.status(500).json({ error: e?.message || "تعذر حفظ التكتيك" });
+    }
+  });
+
+  // 7b-2. Save online squad, starting XI, formation & playStyle
+  app.post("/api/gcp/worlds/:worldId/squad", requireGcpAuth, async (req: GcpAuthedRequest, res: Response) => {
+    try {
+      const u = req.gcpUser!;
+      const worldId = String(req.params.worldId);
+      const squadJson = typeof req.body?.squadJson === "string" ? req.body.squadJson : null;
+      const startingXiJson = typeof req.body?.startingXiJson === "string" ? req.body.startingXiJson : null;
+      const formation = req.body?.formation ? String(req.body.formation).slice(0, 12) : null;
+      const playStyle = req.body?.playStyle ? String(req.body.playStyle).slice(0, 20) : null;
+      const ovr = req.body?.ovr !== undefined ? Math.max(60, Math.min(99, Math.round(Number(req.body.ovr)))) : null;
+
+      await prisma.$executeRawUnsafe(
+        `UPDATE gcp_world_clubs
+         SET squad_json = COALESCE($1, squad_json),
+             starting_xi_json = COALESCE($2, starting_xi_json),
+             formation = COALESCE($3, formation),
+             play_style = COALESCE($4, play_style),
+             ovr = COALESCE($5, ovr),
+             last_active_at = NOW()
+         WHERE world_id = $6 AND user_id = $7`,
+        squadJson,
+        startingXiJson,
+        formation,
+        playStyle,
+        ovr,
+        worldId,
+        u.id
+      );
+      return res.json({ ok: true, message: "تم حفظ التشكيلة والتكتيك في السيرفر ✅" });
+    } catch (e: any) {
+      return res.status(500).json({ error: e?.message || "تعذر حفظ التشكيلة" });
+    }
+  });
+
+  // 7b-3. Train a specific player in the online squad (+1 OVR for €15M)
+  app.post("/api/gcp/worlds/:worldId/train-player", requireGcpAuth, async (req: GcpAuthedRequest, res: Response) => {
+    try {
+      const u = req.gcpUser!;
+      const worldId = String(req.params.worldId);
+      const playerId = String(req.body?.playerId || "").trim();
+      const costM = 15;
+      if (!playerId) return res.status(400).json({ error: "اختر لاعباً لتدريبه" });
+
+      const rows: any[] = await prisma.$queryRawUnsafe(
+        `SELECT * FROM gcp_world_clubs WHERE world_id = $1 AND user_id = $2 LIMIT 1`,
+        worldId,
+        u.id
+      );
+      if (rows.length === 0) return res.status(404).json({ error: "لم تحجز نادياً في هذا السيرفر بعد" });
+      const club = rows[0];
+      if (Number(club.budget_m) < costM) {
+        return res.status(400).json({ error: `تحتاج €${costM}M وميزانيتك الحالية €${Math.round(club.budget_m)}M` });
+      }
+      if (!club.squad_json) {
+        return res.status(400).json({ error: "افتح تبويب التشكيلة أولاً لمزامنة قائمة اللاعبين" });
+      }
+
+      const squad: any[] = JSON.parse(club.squad_json);
+      const target = squad.find((p) => p && p.id === playerId);
+      if (!target) return res.status(404).json({ error: "اللاعب غير موجود في تشكيلتك" });
+      if (Number(target.ovr) >= 99) {
+        return res.status(400).json({ error: `${target.name} وصل بالفعل إلى أقصى تقييم (99 OVR) 👑` });
+      }
+
+      target.ovr = Math.min(99, Number(target.ovr || 75) + 1);
+      if (typeof target.potential === "number" && target.potential < target.ovr) {
+        target.potential = target.ovr;
+      }
+
+      const top11 = [...squad].sort((a, b) => Number(b.ovr || 0) - Number(a.ovr || 0)).slice(0, 11);
+      const avgOvr =
+        top11.length > 0
+          ? Math.round(top11.reduce((s, p) => s + Number(p.ovr || 75), 0) / top11.length)
+          : Number(club.ovr || 80);
+      const nextSquadJson = JSON.stringify(squad);
+      const nextBudgetM = Number(club.budget_m) - costM;
+
+      await prisma.$executeRawUnsafe(
+        `UPDATE gcp_world_clubs SET squad_json = $1, ovr = $2, budget_m = $3, last_active_at = NOW() WHERE id = $4`,
+        nextSquadJson,
+        avgOvr,
+        nextBudgetM,
+        club.id
+      );
+
+      return res.json({
+        ok: true,
+        message: `🏋️ تطوّر ${target.name} إلى ${target.ovr} OVR! (تقييم الفريق: ${avgOvr})`,
+        squadJson: nextSquadJson,
+        ovr: avgOvr,
+        budgetM: nextBudgetM,
+      });
+    } catch (e: any) {
+      return res.status(500).json({ error: e?.message || "تعذر تدريب اللاعب" });
     }
   });
 
@@ -1183,14 +1646,15 @@ export function mountGcpOnlineRoutes(app: Express, rawPrisma: PrismaClient): voi
       const id = `world_${Date.now().toString(36)}`;
 
       await prisma.$executeRawUnsafe(
-        `INSERT INTO gcp_worlds (id, name, max_players, max_seasons, season_days, current_season, current_round, status, next_round_at)
-         VALUES ($1, $2, $3, $4, $5, 1, 1, 'open', NOW() + ($6 * INTERVAL '1 minute'))`,
+        `INSERT INTO gcp_worlds (id, name, max_players, max_seasons, season_days, current_season, current_round, status, next_round_at, schema_version)
+         VALUES ($1, $2, $3, $4, $5, 1, 1, 'open', NOW() + ($6 * INTERVAL '1 minute'), $7)`,
         id,
         name,
         maxPlayers,
         maxSeasons,
         seasonDays,
-        roundIntervalMin
+        roundIntervalMin,
+        WORLD_SCHEMA_VERSION
       );
       await ensureWorldLeagueSeeded(prisma, id);
       await prisma.$executeRawUnsafe(
@@ -1421,13 +1885,14 @@ export function mountGcpOnlineRoutes(app: Express, rawPrisma: PrismaClient): voi
       await prisma.$executeRawUnsafe(
         `UPDATE gcp_worlds
          SET status = 'open', current_season = 1, current_round = 1, last_tick_at = NOW(),
-             next_round_at = NOW() + ($2 * INTERVAL '1 minute')
+             next_round_at = NOW() + ($2 * INTERVAL '1 minute'), schema_version = $3
          WHERE id = $1`,
         worldId,
-        roundIntervalMin
+        roundIntervalMin,
+        WORLD_SCHEMA_VERSION
       );
       await prisma.$executeRawUnsafe(
-        `UPDATE gcp_world_clubs SET played = 0, won = 0, drawn = 0, lost = 0, gf = 0, ga = 0, points = 0, trophies = 0 WHERE world_id = $1`,
+        `UPDATE gcp_world_clubs SET played = 0, won = 0, drawn = 0, lost = 0, gf = 0, ga = 0, points = 0, trophies = 0, ucl_trophies = 0 WHERE world_id = $1`,
         worldId
       );
       await prisma.$executeRawUnsafe(`DELETE FROM gcp_world_fixtures WHERE world_id = $1`, worldId);

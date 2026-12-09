@@ -458,7 +458,7 @@ export default function DevCommandCenterModal({
             <Text style={styles.closeBtnTxt}>✕ إغلاق</Text>
           </TouchableOpacity>
           <View style={{ alignItems: "flex-end" }}>
-            <Text style={styles.headerTitle}>👑 مركز قيادة المطور · GOD MODE v17.2</Text>
+            <Text style={styles.headerTitle}>👑 مركز قيادة المطور · GOD MODE v18.0</Text>
             <Text style={styles.headerSub}>صلاحيات كاملة حصرية لـ {auth.user.email}</Text>
           </View>
         </View>

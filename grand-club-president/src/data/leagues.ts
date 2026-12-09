@@ -112,28 +112,6 @@ export const LEAGUES: LeagueMeta[] = [
     clubCount: 16,
     featuredIds: ["club_brugge", "anderlecht", "union_sg"],
   },
-  {
-    id: "saudi_pro",
-    nameAr: "دوري روشن السعودي للمحترفين",
-    shortAr: "السعودي",
-    cupNameAr: "كأس خادم الحرمين الشريفين",
-    superCupNameAr: "كأس السوبر السعودي",
-    countryAr: "السعودية",
-    flag: "🇸🇦",
-    clubCount: 18,
-    featuredIds: ["al_hilal", "al_nassr", "al_ittihad", "al_ahli_sa"],
-  },
-  {
-    id: "mls",
-    nameAr: "الدوري الأمريكي الممتاز (MLS)",
-    shortAr: "الأمريكي",
-    cupNameAr: "كأس أمريكا المفتوحة",
-    superCupNameAr: "كأس الدوريات (Leagues Cup)",
-    countryAr: "أمريكا",
-    flag: "🇺🇸",
-    clubCount: 18,
-    featuredIds: ["inter_miami", "lafc", "la_galaxy"],
-  },
 ];
 
 export function getLeagueMeta(leagueId: LeagueId): LeagueMeta {

@@ -12,10 +12,12 @@ import {
 } from "react-native";
 import { LinearGradient } from "expo-linear-gradient";
 import ClubCrest from "./ClubCrest";
+import PitchView from "./PitchView";
 import { createClubsForLeague, LEAGUES } from "../data/leagues";
-import { getClubOvr } from "../engine/gameEngine";
+import { autoPickStartingXI, getClubOvr } from "../engine/gameEngine";
 import { formatPlayerName } from "../utils/playerNames";
-import type { CareerState, LeagueId, MythicTraitId } from "../types/game";
+import { getExactRole, ROLE_COLORS } from "../utils/playerRoles";
+import type { CareerState, LeagueId, MythicTraitId, Player, TacticalFormation } from "../types/game";
 import {
   claimClubInWorld,
   createOnlineWorld,
@@ -30,8 +32,10 @@ import {
   placeAuctionBid,
   refreshMe,
   registerGcp,
+  saveOnlineSquad,
   sendWorldChat,
   tickWorldRound,
+  trainOnlinePlayer,
   updateOnlineClubTactics,
   upgradeOnlineClubOvr,
   uploadCloudSave,
@@ -51,10 +55,32 @@ interface OnlineWorldsModalProps {
 }
 
 type ModalTab = "worlds" | "cloud" | "dev";
-type WorldSubTab = "matches" | "myClub" | "standings" | "claim" | "auctions" | "chat";
+type WorldSubTab = "matches" | "squad" | "leagues" | "auctions" | "chat" | "claim";
 
-const ONLINE_FORMATIONS = ["4-3-3", "4-2-3-1", "3-5-2", "4-4-2", "5-3-2"];
+const ONLINE_BIG5_IDS: LeagueId[] = ["la_liga", "premier_league", "serie_a", "bundesliga", "ligue_1"];
+const ONLINE_LEAGUE_TABS: { id: string; label: string }[] = [
+  { id: "la_liga", label: "🇪🇸 الإسباني" },
+  { id: "premier_league", label: "🏴󠁧󠁢󠁥󠁮󠁧󠁿 الإنجليزي" },
+  { id: "serie_a", label: "🇮🇹 الإيطالي" },
+  { id: "bundesliga", label: "🇩🇪 الألماني" },
+  { id: "ligue_1", label: "🇫🇷 الفرنسي" },
+  { id: "ucl", label: "⭐ دوري الأبطال" },
+];
+const LEAGUE_LABELS_AR: Record<string, string> = {
+  la_liga: "🇪🇸 الدوري الإسباني",
+  premier_league: "🏴󠁧󠁢󠁥󠁮󠁧󠁿 الدوري الإنجليزي",
+  serie_a: "🇮🇹 الدوري الإيطالي",
+  bundesliga: "🇩🇪 الدوري الألماني",
+  ligue_1: "🇫🇷 الدوري الفرنسي",
+  ucl: "⭐ دوري أبطال أوروبا",
+};
+
+const ONLINE_FORMATIONS: TacticalFormation[] = ["4-3-3", "4-2-3-1", "3-5-2", "4-4-2", "5-3-2"];
 const ONLINE_STYLES = ["هجومي", "استحواذ", "متوازن", "مرتدات", "دفاعي"];
+
+function pickBestXI(players: Player[], formation: TacticalFormation): string[] {
+  return autoPickStartingXI({ players } as any, formation);
+}
 
 const MYTHIC_TRAITS: { id: MythicTraitId; label: string; emoji: string }[] = [
   { id: "goat_pulga", label: "البرغوث (ميسي)", emoji: "🐐" },
@@ -144,13 +170,18 @@ export default function OnlineWorldsModal({
   const [activeWorldId, setActiveWorldId] = useState<string | null>(null);
   const [worldDetails, setWorldDetails] = useState<WorldDetailsResponse | null>(null);
   const [worldSubTab, setWorldSubTab] = useState<WorldSubTab>("matches");
+  const [viewingLeague, setViewingLeague] = useState<string>("la_liga");
   const [claimLeagueId, setClaimLeagueId] = useState<LeagueId>("la_liga");
   const [chatText, setChatText] = useState("");
+  const [onlineSquad, setOnlineSquad] = useState<Player[]>([]);
+  const [onlineXI, setOnlineXI] = useState<string[]>([]);
+  const [trainingPlayerId, setTrainingPlayerId] = useState<string | null>(null);
+  const syncedSquadClubRef = useRef<string | null>(null);
 
   // Dev panel states
   const [adminStats, setAdminStats] = useState<AdminStatsResponse | null>(null);
-  const [newWorldName, setNewWorldName] = useState("🌍 العالم الأسطوري #2 (تحدي النخبة)");
-  const [newWorldMaxPlayers, setNewWorldMaxPlayers] = useState("100");
+  const [newWorldName, setNewWorldName] = useState("🇪🇺 العالم الأوروبي #2 (الدوريات الـ 5 + الأبطال)");
+  const [newWorldMaxPlayers, setNewWorldMaxPlayers] = useState("96");
   const [newWorldMaxSeasons, setNewWorldMaxSeasons] = useState("30");
   const [newWorldSeasonDays, setNewWorldSeasonDays] = useState("3");
   const [devTargetPlayerId, setDevTargetPlayerId] = useState<string | null>(null);
@@ -219,7 +250,9 @@ export default function OnlineWorldsModal({
       const details = await getWorldDetails(worldId, auth?.token);
       setActiveWorldId(worldId);
       setWorldDetails(details);
-      setWorldSubTab("matches");
+      const targetLg = details.activeLeague || details.myClub?.league_id || "la_liga";
+      setViewingLeague(targetLg);
+      setWorldSubTab(details.myClub ? "matches" : "claim");
     } catch (e: any) {
       Alert.alert("تنبيه", e?.message || "تعذر فتح السيرفر");
     } finally {
@@ -227,12 +260,27 @@ export default function OnlineWorldsModal({
     }
   };
 
-  const refreshActiveWorld = async () => {
+  const refreshActiveWorld = async (overrideLeague?: string) => {
     if (!activeWorldId) return;
+    const lg = overrideLeague ?? (viewingLeague === "ucl" ? worldDetails?.activeLeague || "la_liga" : viewingLeague);
     try {
-      const details = await getWorldDetails(activeWorldId, auth?.token);
+      const details = await getWorldDetails(activeWorldId, auth?.token, lg);
       setWorldDetails(details);
     } catch {}
+  };
+
+  const switchViewingLeague = async (nextLg: string) => {
+    setViewingLeague(nextLg);
+    if (nextLg === "ucl" || !activeWorldId) return;
+    try {
+      setBusy(true);
+      const details = await getWorldDetails(activeWorldId, auth?.token, nextLg);
+      setWorldDetails(details);
+    } catch (e: any) {
+      Alert.alert("تنبيه", e?.message || "تعذر تحميل جدول الدوري");
+    } finally {
+      setBusy(false);
+    }
   };
 
   const handleAuthSubmit = async () => {
@@ -275,15 +323,19 @@ export default function OnlineWorldsModal({
     if (!auth || !activeWorldId) return;
     try {
       setBusy(true);
+      const initialXI = pickBestXI(club.players, "4-3-3");
       const msg = await claimClubInWorld(auth.token, activeWorldId, {
         clubId: club.id,
         clubNameAr: club.nameAr,
         leagueId: claimLeagueId,
         budgetM: club.budgetM,
         ovr: getClubOvr(club),
+        squadJson: JSON.stringify(club.players),
+        startingXiJson: JSON.stringify(initialXI),
       });
       Alert.alert("🎉 تم حجز النادي!", msg);
-      await refreshActiveWorld();
+      setViewingLeague(claimLeagueId);
+      await refreshActiveWorld(claimLeagueId);
       loadWorldsList();
       setWorldSubTab("matches");
     } catch (e: any) {
@@ -518,12 +570,76 @@ export default function OnlineWorldsModal({
 
   const myClaimedClub = useMemo(() => {
     if (!auth || !worldDetails) return null;
-    return worldDetails.clubs.find((c) => c.user_id === auth.user.id) || null;
+    return worldDetails.myClub || worldDetails.clubs.find((c) => c.user_id === auth.user.id) || null;
   }, [auth, worldDetails]);
+
+  const myClubTemplate = useMemo(() => {
+    if (!myClaimedClub) return null;
+    const lg = ONLINE_BIG5_IDS.includes(myClaimedClub.league_id as LeagueId)
+      ? (myClaimedClub.league_id as LeagueId)
+      : "la_liga";
+    const list = createClubsForLeague(lg);
+    return list.find((c) => c.id === myClaimedClub.club_id) || null;
+  }, [myClaimedClub?.club_id, myClaimedClub?.league_id]);
+
+  // Hydrate real players for user's online club (from server squad_json or local real catalog -> auto-sync once)
+  useEffect(() => {
+    if (!myClaimedClub) {
+      setOnlineSquad([]);
+      setOnlineXI([]);
+      return;
+    }
+    const fm = (ONLINE_FORMATIONS.includes(myClaimedClub.formation as TacticalFormation)
+      ? myClaimedClub.formation
+      : "4-3-3") as TacticalFormation;
+
+    let players: Player[] = [];
+    let needsSync = false;
+    if (myClaimedClub.squad_json) {
+      try {
+        const parsed = JSON.parse(myClaimedClub.squad_json);
+        if (Array.isArray(parsed) && parsed.length > 0) players = parsed;
+      } catch {}
+    }
+    if (players.length === 0 && myClubTemplate) {
+      players = myClubTemplate.players;
+      needsSync = true;
+    }
+
+    let xi: string[] = [];
+    if (myClaimedClub.starting_xi_json) {
+      try {
+        const parsed = JSON.parse(myClaimedClub.starting_xi_json);
+        if (Array.isArray(parsed) && parsed.length >= 11) xi = parsed;
+      } catch {}
+    }
+    if (xi.length < 11 && players.length > 0) {
+      xi = pickBestXI(players, fm);
+      needsSync = true;
+    }
+
+    setOnlineSquad(players);
+    setOnlineXI(xi);
+
+    const syncKey = `${activeWorldId}_${myClaimedClub.id}`;
+    if (needsSync && players.length > 0 && auth && activeWorldId && syncedSquadClubRef.current !== syncKey) {
+      syncedSquadClubRef.current = syncKey;
+      saveOnlineSquad(auth.token, activeWorldId, {
+        squadJson: JSON.stringify(players),
+        startingXiJson: JSON.stringify(xi),
+      }).catch(() => {});
+    }
+  }, [myClaimedClub?.id, myClaimedClub?.squad_json, myClaimedClub?.starting_xi_json, myClubTemplate]);
 
   const claimedClubMap = useMemo(() => {
     const map = new Map<string, string>();
     if (!worldDetails) return map;
+    if (worldDetails.allClaimed && worldDetails.allClaimed.length > 0) {
+      for (const c of worldDetails.allClaimed) {
+        map.set(c.club_id, c.owner_name);
+      }
+      return map;
+    }
     for (const c of worldDetails.clubs) {
       if (!c.is_ai && c.user_id) map.set(c.club_id, c.owner_name);
     }
@@ -531,40 +647,91 @@ export default function OnlineWorldsModal({
   }, [worldDetails]);
 
   const matchSummary = useMemo(() => {
-    const allFx = worldDetails?.fixtures || [];
+    const leagueFx = worldDetails?.fixtures || [];
+    const uclFx = worldDetails?.uclFixtures || [];
+    const combinedFx = [...leagueFx, ...uclFx].sort((a, b) => a.round - b.round);
     const myClubId = myClaimedClub?.club_id;
     const myNextMatch = myClubId
-      ? allFx.find((f) => !f.played && (f.home_club_id === myClubId || f.away_club_id === myClubId)) || null
+      ? combinedFx.find((f) => !f.played && (f.home_club_id === myClubId || f.away_club_id === myClubId)) || null
       : null;
     const myUpcoming = myClubId
-      ? allFx
+      ? combinedFx
           .filter((f) => !f.played && (f.home_club_id === myClubId || f.away_club_id === myClubId))
-          .slice(0, 6)
-      : [];
-    const myPlayed = myClubId
-      ? allFx
-          .filter((f) => f.played && (f.home_club_id === myClubId || f.away_club_id === myClubId))
-          .reverse()
           .slice(0, 8)
       : [];
-    const lastPlayedRound = allFx.reduce((mx, f) => (f.played && f.round > mx ? f.round : mx), 0);
-    const roundMatches = lastPlayedRound > 0
-      ? allFx.filter((f) => f.round === lastPlayedRound && f.played)
+    const myPlayed = myClubId
+      ? combinedFx
+          .filter((f) => f.played && (f.home_club_id === myClubId || f.away_club_id === myClubId))
+          .reverse()
+          .slice(0, 10)
       : [];
+    const lastPlayedRound = leagueFx.reduce((mx, f) => (f.played && f.round > mx ? f.round : mx), 0);
+    const roundMatches =
+      lastPlayedRound > 0 ? leagueFx.filter((f) => f.round === lastPlayedRound && f.played) : [];
     return { myNextMatch, myUpcoming, myPlayed, lastPlayedRound, roundMatches };
-  }, [worldDetails?.fixtures, myClaimedClub?.club_id]);
+  }, [worldDetails?.fixtures, worldDetails?.uclFixtures, myClaimedClub?.club_id]);
 
-  const handleSaveOnlineTactics = async (formation: string, playStyle: string) => {
+  const handleSaveOnlineTactics = async (formation: TacticalFormation, playStyle: string) => {
     if (!auth || !activeWorldId) return;
     try {
       setBusy(true);
-      const msg = await updateOnlineClubTactics(auth.token, activeWorldId, formation, playStyle);
-      Alert.alert("📋 التكتيك", msg);
+      const nextXI = onlineSquad.length > 0 ? pickBestXI(onlineSquad, formation) : onlineXI;
+      if (nextXI.length >= 11) setOnlineXI(nextXI);
+      const msg = await saveOnlineSquad(auth.token, activeWorldId, {
+        formation,
+        playStyle,
+        startingXiJson: nextXI.length >= 11 ? JSON.stringify(nextXI) : undefined,
+      });
+      Alert.alert("📋 التكتيك", `${msg} (${formation} · ${playStyle})`);
       await refreshActiveWorld();
     } catch (e: any) {
       Alert.alert("تنبيه", e?.message || "تعذر حفظ التكتيك");
     } finally {
       setBusy(false);
+    }
+  };
+
+  const handleSwapOnlineStarter = async (outPlayerId: string, inPlayerId: string) => {
+    if (!auth || !activeWorldId) return;
+    const nextXI = onlineXI.map((id) => (id === outPlayerId ? inPlayerId : id));
+    setOnlineXI(nextXI);
+    try {
+      await saveOnlineSquad(auth.token, activeWorldId, {
+        startingXiJson: JSON.stringify(nextXI),
+      });
+    } catch {}
+  };
+
+  const handleAutoPickOnlineXI = async () => {
+    if (!auth || !activeWorldId || onlineSquad.length === 0) return;
+    const fm = (ONLINE_FORMATIONS.includes(myClaimedClub?.formation as TacticalFormation)
+      ? myClaimedClub?.formation
+      : "4-3-3") as TacticalFormation;
+    const nextXI = pickBestXI(onlineSquad, fm);
+    setOnlineXI(nextXI);
+    try {
+      await saveOnlineSquad(auth.token, activeWorldId, {
+        startingXiJson: JSON.stringify(nextXI),
+      });
+      Alert.alert("⚡ التشكيلة المثالية", "تم اختيار أقوى 11 لاعباً وحفظهم في السيرفر!");
+    } catch {}
+  };
+
+  const handleTrainOnlinePlayer = async (player: Player) => {
+    if (!auth || !activeWorldId) return;
+    try {
+      setTrainingPlayerId(player.id);
+      const res = await trainOnlinePlayer(auth.token, activeWorldId, player.id);
+      try {
+        const parsed = JSON.parse(res.squadJson);
+        if (Array.isArray(parsed)) setOnlineSquad(parsed);
+      } catch {}
+      Alert.alert("🏋️ تدريب ناجح", res.message);
+      await refreshActiveWorld();
+    } catch (e: any) {
+      Alert.alert("تنبيه", e?.message || "تعذر تدريب اللاعب");
+    } finally {
+      setTrainingPlayerId(null);
     }
   };
 
@@ -591,7 +758,7 @@ export default function OnlineWorldsModal({
             <Text style={styles.closeBtnTxt}>✕ إغلاق</Text>
           </TouchableOpacity>
           <View style={{ alignItems: "flex-end" }}>
-            <Text style={styles.headerTitle}>🌐 العوالم الأونلاين · v17.2</Text>
+            <Text style={styles.headerTitle}>🌐 العوالم الأوروبية · v18.0</Text>
             {auth && (
               <Text style={styles.headerSub}>
                 {auth.user.isDev ? "👑 المطور الرسمي · " : "👤 "}
@@ -748,9 +915,10 @@ export default function OnlineWorldsModal({
               </ScrollView>
             )}
 
-            {/* ==================== INSIDE AN ONLINE WORLD ==================== */}
+            {/* ==================== INSIDE AN ONLINE WORLD (v18.0) ==================== */}
             {tab === "worlds" && activeWorldId && worldDetails && (
               <View style={{ flex: 1 }}>
+                {/* Compact World Banner */}
                 <View style={styles.worldBanner}>
                   <TouchableOpacity
                     onPress={() => {
@@ -763,68 +931,64 @@ export default function OnlineWorldsModal({
                     <Text style={styles.backChipTxt}>← السيرفرات</Text>
                   </TouchableOpacity>
                   <View style={{ flex: 1, alignItems: "flex-end" }}>
-                    <Text style={styles.worldBannerTitle}>{worldDetails.world.name}</Text>
-                    <Text style={styles.worldBannerSub}>
+                    <Text style={styles.worldBannerTitle} numberOfLines={1}>
+                      {worldDetails.world.name}
+                    </Text>
+                    <Text style={styles.worldBannerSub} numberOfLines={1}>
                       موسم {worldDetails.world.current_season}/{worldDetails.world.max_seasons} · جولة {worldDetails.world.current_round}/38
-                      {myClaimedClub ? ` · ناديك: ${myClaimedClub.club_name_ar} (€${myClaimedClub.budget_m}M)` : " · لم تحجز نادياً بعد"}
+                      {myClaimedClub
+                        ? ` · ${myClaimedClub.club_name_ar} (€${Math.round(myClaimedClub.budget_m)}M)`
+                        : " · لم تحجز نادياً بعد"}
                     </Text>
                   </View>
                 </View>
 
                 {/* Live Countdown Strip */}
                 <View style={styles.countdownStrip}>
-                  <TouchableOpacity onPress={refreshActiveWorld} style={styles.refreshMiniBtn}>
+                  <TouchableOpacity onPress={() => refreshActiveWorld()} style={styles.refreshMiniBtn}>
                     <Text style={styles.refreshMiniTxt}>🔄 تحديث</Text>
                   </TouchableOpacity>
                   <Text style={styles.countdownTxt}>
-                    ⏱️ الجولة القادمة ({worldDetails.world.current_round}/38) بعد:{" "}
+                    ⏱️ الجولة ({worldDetails.world.current_round}/38) بعد:{" "}
                     <WorldCountdownText
                       visible={visible}
                       nextRoundAt={worldDetails.world.next_round_at}
                       status={worldDetails.world.status}
-                      onElapsed={refreshActiveWorld}
+                      onElapsed={() => refreshActiveWorld()}
                       style={{ color: "#FDE68A", fontWeight: "900" }}
                     />
                   </Text>
                 </View>
 
-                <ScrollView
-                  horizontal
-                  showsHorizontalScrollIndicator={false}
-                  contentContainerStyle={styles.subTabsScroll}
-                >
-                  {[
-                    { id: "matches" as const, label: "⚽ المباريات" },
-                    { id: "myClub" as const, label: "📋 ناديك" },
-                    { id: "standings" as const, label: "🏆 الترتيب" },
-                    { id: "claim" as const, label: myClaimedClub ? "✅ الأندية" : "✍️ احجز ناديك" },
-                    { id: "auctions" as const, label: `🔨 المزادات (${worldDetails.auctions.length})` },
-                    { id: "chat" as const, label: "💬 الأخبار" },
-                  ].map((st) => (
-                    <TouchableOpacity
-                      key={st.id}
-                      onPress={() => setWorldSubTab(st.id)}
-                      style={[styles.subTabChip, worldSubTab === st.id && styles.subTabActive]}
-                    >
-                      <Text style={[styles.subTabTxt, worldSubTab === st.id && styles.subTabTxtActive]}>
-                        {st.label}
-                      </Text>
-                    </TouchableOpacity>
-                  ))}
-                </ScrollView>
-
-                <ScrollView contentContainerStyle={styles.scroll}>
-                  {/* ==================== SUB-TAB: MATCHES & SCHEDULE ==================== */}
+                {/* Main Scrollable Content Area */}
+                <ScrollView style={{ flex: 1 }} contentContainerStyle={[styles.scroll, { paddingBottom: 24 }]}>
+                  {/* ==================== SUB-TAB 1: MATCHES & SCHEDULE ==================== */}
                   {worldSubTab === "matches" && (() => {
                     const { myNextMatch, myUpcoming, myPlayed, lastPlayedRound, roundMatches } = matchSummary;
+                    const compLabel = (comp?: string, lg?: string) => {
+                      if (comp === "ucl_r16") return "⭐ دوري الأبطال · دور الـ 16";
+                      if (comp === "ucl_qf") return "⭐ دوري الأبطال · ربع النهائي";
+                      if (comp === "ucl_sf") return "⭐ دوري الأبطال · نصف النهائي";
+                      if (comp === "ucl_final") return "🏆 نهائي دوري أبطال أوروبا";
+                      return LEAGUE_LABELS_AR[lg || ""] || "⚽ الدوري الأوروبي";
+                    };
 
                     return (
                       <View style={{ gap: 12 }}>
-                        {/* Next Match Hero Card */}
                         {myNextMatch ? (
-                          <LinearGradient colors={["#1B2A4A", "#0F172A"]} style={styles.nextMatchCard}>
+                          <LinearGradient
+                            colors={
+                              myNextMatch.competition?.startsWith("ucl_")
+                                ? ["#172554", "#0B132B"]
+                                : ["#1B2A4A", "#0F172A"]
+                            }
+                            style={[
+                              styles.nextMatchCard,
+                              myNextMatch.competition?.startsWith("ucl_") && { borderColor: "#60A5FA" },
+                            ]}
+                          >
                             <Text style={styles.nextMatchBadge}>
-                              🔥 مباراتك القادمة · الجولة {myNextMatch.round}/38
+                              {compLabel(myNextMatch.competition, myNextMatch.league_id)} · الجولة {myNextMatch.round}/38
                             </Text>
                             <View style={styles.matchVersusRow}>
                               <Text style={styles.matchTeamName}>{myNextMatch.away_club_name}</Text>
@@ -844,17 +1008,17 @@ export default function OnlineWorldsModal({
                             </Text>
                             <View style={{ flexDirection: "row", gap: 8, justifyContent: "center", marginTop: 4 }}>
                               <TouchableOpacity
-                                onPress={() => setWorldSubTab("myClub")}
+                                onPress={() => setWorldSubTab("squad")}
                                 style={styles.secondaryMiniBtn}
                               >
-                                <Text style={styles.secondaryMiniTxt}>📋 تجهيز التكتيك</Text>
+                                <Text style={styles.secondaryMiniTxt}>👥 التشكيلة والملعب</Text>
                               </TouchableOpacity>
                               {auth.user.isDev && (
                                 <TouchableOpacity
                                   onPress={() => devTickWorld(worldDetails.world.id)}
                                   style={styles.playNowDevBtn}
                                 >
-                                  <Text style={styles.playNowDevTxt}>⏩ العب الجولة الآن (DEV)</Text>
+                                  <Text style={styles.playNowDevTxt}>⏩ العب الجولة الآن</Text>
                                 </TouchableOpacity>
                               )}
                             </View>
@@ -864,60 +1028,71 @@ export default function OnlineWorldsModal({
                             <Text style={styles.emptyTxt}>
                               {myClaimedClub
                                 ? "لا توجد مباريات متبقية في هذا الموسم — اضغط تحديث!"
-                                : "احجز ناديك الحصري أولاً لتظهر مباراتك القادمة هنا!"}
+                                : "احجز ناديك الأوروبي الحصري أولاً لتظهر مباراتك وتشكيلتك هنا!"}
                             </Text>
                             {!myClaimedClub && (
                               <TouchableOpacity onPress={() => setWorldSubTab("claim")} style={styles.primaryBtn}>
-                                <Text style={styles.primaryBtnTxt}>✍️ اختر ناديك الآن</Text>
+                                <Text style={styles.primaryBtnTxt}>✍️ اختر ناديك الأوروبي الآن</Text>
                               </TouchableOpacity>
                             )}
                           </View>
                         )}
 
-                        {/* My Recent Played Matches */}
                         {myPlayed.length > 0 && (
                           <View style={{ gap: 6 }}>
                             <Text style={styles.sectionMiniTitle}>📜 نتائج مبارياتك الأخيرة</Text>
-                            {myPlayed.map((fx) => (
-                              <View key={fx.id} style={styles.fixtureCard}>
-                                <View style={styles.fixtureRow}>
-                                  <Text style={styles.fixtureTeam}>{fx.away_club_name}</Text>
-                                  <View style={styles.scoreBadge}>
-                                    <Text style={styles.scoreTxt}>
-                                      {fx.away_goals} - {fx.home_goals}
-                                    </Text>
+                            {myPlayed.map((fx) => {
+                              const isUcl = fx.competition?.startsWith("ucl_");
+                              return (
+                                <View
+                                  key={fx.id}
+                                  style={[styles.fixtureCard, isUcl && { borderColor: "rgba(96,165,250,0.45)" }]}
+                                >
+                                  <View style={styles.fixtureRow}>
+                                    <Text style={styles.fixtureTeam}>{fx.away_club_name}</Text>
+                                    <View style={styles.scoreBadge}>
+                                      <Text style={styles.scoreTxt}>
+                                        {fx.away_goals} - {fx.home_goals}
+                                      </Text>
+                                    </View>
+                                    <Text style={styles.fixtureTeam}>{fx.home_club_name}</Text>
                                   </View>
-                                  <Text style={styles.fixtureTeam}>{fx.home_club_name}</Text>
+                                  <Text style={styles.fixtureSub}>
+                                    {isUcl ? `${compLabel(fx.competition)} · ` : ""}جولة {fx.round} · {fx.summary || "انتهت المباراة"}
+                                  </Text>
                                 </View>
-                                <Text style={styles.fixtureSub}>
-                                  جولة {fx.round} · {fx.summary || "انتهت المباراة"}
-                                </Text>
-                              </View>
-                            ))}
+                              );
+                            })}
                           </View>
                         )}
 
-                        {/* My Upcoming Schedule */}
                         {myUpcoming.length > 0 && (
                           <View style={{ gap: 6 }}>
                             <Text style={styles.sectionMiniTitle}>📅 جدول مبارياتك القادمة</Text>
-                            {myUpcoming.map((fx) => (
-                              <View key={fx.id} style={styles.fixtureCard}>
-                                <View style={styles.fixtureRow}>
-                                  <Text style={styles.fixtureTeam}>{fx.away_club_name}</Text>
-                                  <Text style={styles.roundTag}>جولة {fx.round}</Text>
-                                  <Text style={styles.fixtureTeam}>{fx.home_club_name}</Text>
+                            {myUpcoming.map((fx) => {
+                              const isUcl = fx.competition?.startsWith("ucl_");
+                              return (
+                                <View
+                                  key={fx.id}
+                                  style={[styles.fixtureCard, isUcl && { borderColor: "rgba(96,165,250,0.45)" }]}
+                                >
+                                  <View style={styles.fixtureRow}>
+                                    <Text style={styles.fixtureTeam}>{fx.away_club_name}</Text>
+                                    <Text style={[styles.roundTag, isUcl && { color: "#93C5FD" }]}>
+                                      {isUcl ? "⭐ أبطال · " : ""}جولة {fx.round}
+                                    </Text>
+                                    <Text style={styles.fixtureTeam}>{fx.home_club_name}</Text>
+                                  </View>
                                 </View>
-                              </View>
-                            ))}
+                              );
+                            })}
                           </View>
                         )}
 
-                        {/* Last Round League Results */}
                         {roundMatches.length > 0 && (
                           <View style={{ gap: 6 }}>
                             <Text style={styles.sectionMiniTitle}>
-                              🌍 نتائج الجولة {lastPlayedRound} في السيرفر
+                              {LEAGUE_LABELS_AR[worldDetails.activeLeague || "la_liga"]} · نتائج الجولة {lastPlayedRound}
                             </Text>
                             {roundMatches.slice(0, 10).map((fx) => (
                               <View key={fx.id} style={styles.fixtureCard}>
@@ -938,33 +1113,63 @@ export default function OnlineWorldsModal({
                     );
                   })()}
 
-                  {/* ==================== SUB-TAB: MY ONLINE CLUB (TACTICS & UPGRADES) ==================== */}
-                  {worldSubTab === "myClub" && (
+                  {/* ==================== SUB-TAB 2: SQUAD & INTERACTIVE PITCH ==================== */}
+                  {worldSubTab === "squad" && (
                     <View style={{ gap: 12 }}>
                       {!myClaimedClub ? (
                         <View style={styles.emptyBox}>
-                          <Text style={styles.emptyTxt}>لم تحجز نادياً في هذا السيرفر بعد!</Text>
+                          <Text style={styles.emptyTxt}>لم تحجز نادياً أوروبياً في هذا السيرفر بعد!</Text>
                           <TouchableOpacity onPress={() => setWorldSubTab("claim")} style={styles.primaryBtn}>
-                            <Text style={styles.primaryBtnTxt}>✍️ احجز ناديك الآن</Text>
+                            <Text style={styles.primaryBtnTxt}>✍️ اختر ناديك الآن</Text>
                           </TouchableOpacity>
                         </View>
                       ) : (
                         <>
-                          <LinearGradient colors={["#1E293B", "#0F172A"]} style={styles.nextMatchCard}>
-                            <Text style={styles.nextMatchBadge}>👑 ناديك الأونلاين الحصري</Text>
-                            <Text style={[styles.matchTeamName, { fontSize: 20, marginVertical: 4 }]}>
-                              {myClaimedClub.club_name_ar}
-                            </Text>
-                            <Text style={styles.nextMatchTimer}>
-                              ⭐ القوة: {myClaimedClub.ovr} OVR · 💰 الميزانية: €{Math.round(myClaimedClub.budget_m)}M · 🏆 {myClaimedClub.trophies}
-                            </Text>
-                            <Text style={[styles.fixtureSub, { textAlign: "center", marginTop: 4 }]}>
-                              الخطة الحالية: {myClaimedClub.formation || "4-3-3"} · الأسلوب: {myClaimedClub.play_style || "متوازن"}
-                            </Text>
+                          {/* Club Identity Header Card */}
+                          <LinearGradient colors={["#1E293B", "#0F172A"]} style={styles.clubHeroCard}>
+                            <View style={{ flex: 1, alignItems: "flex-end", gap: 3 }}>
+                              <Text style={styles.nextMatchBadge}>
+                                {LEAGUE_LABELS_AR[myClaimedClub.league_id] || "🇪🇺 ناديك الأوروبي"}
+                              </Text>
+                              <Text style={[styles.matchTeamName, { textAlign: "right", fontSize: 19 }]}>
+                                {myClaimedClub.club_name_ar}
+                              </Text>
+                              <Text style={styles.nextMatchTimer}>
+                                ⭐ القوة {myClaimedClub.ovr} · 💰 €{Math.round(myClaimedClub.budget_m)}M · 🏆 {myClaimedClub.trophies} · ⭐ {myClaimedClub.ucl_trophies || 0} أبطال
+                              </Text>
+                            </View>
+                            {myClubTemplate && (
+                              <ClubCrest
+                                clubId={myClubTemplate.id}
+                                shortName={myClubTemplate.shortName}
+                                primaryColor={myClubTemplate.primaryColor}
+                                secondaryColor={myClubTemplate.secondaryColor}
+                                accentColor={myClubTemplate.accentColor}
+                                size={50}
+                              />
+                            )}
                           </LinearGradient>
 
+                          {/* Interactive 2D Pitch Formation */}
+                          {onlineSquad.length > 0 && (
+                            <PitchView
+                              formation={
+                                (ONLINE_FORMATIONS.includes(myClaimedClub.formation as TacticalFormation)
+                                  ? myClaimedClub.formation
+                                  : "4-3-3") as TacticalFormation
+                              }
+                              allPlayers={onlineSquad}
+                              startingXIIds={onlineXI}
+                              jerseyColor={myClubTemplate?.primaryColor || "#1D4ED8"}
+                              jerseyAccent={myClubTemplate?.accentColor || "#F5C451"}
+                              onSwapStarter={handleSwapOnlineStarter}
+                              onAutoPick={handleAutoPickOnlineXI}
+                            />
+                          )}
+
+                          {/* Formation & Play Style Controls */}
                           <View style={styles.devSection}>
-                            <Text style={styles.devSectionTitle}>📋 اختر خطة اللعب (Formation)</Text>
+                            <Text style={styles.devSectionTitle}>📋 الخطة التكتيكية (Formation)</Text>
                             <View style={styles.traitsGrid}>
                               {ONLINE_FORMATIONS.map((fm) => {
                                 const active = (myClaimedClub.formation || "4-3-3") === fm;
@@ -981,13 +1186,7 @@ export default function OnlineWorldsModal({
                                 );
                               })}
                             </View>
-                          </View>
-
-                          <View style={styles.devSection}>
-                            <Text style={styles.devSectionTitle}>⚔️ أسلوب اللعب التكتيكي</Text>
-                            <Text style={styles.fixtureSub}>
-                              هجومي يتفوق على دفاعي · مرتدات تتفوق على هجومي · استحواذ يتفوق على مرتدات · دفاعي يتفوق على استحواذ
-                            </Text>
+                            <Text style={[styles.devSectionTitle, { marginTop: 8 }]}>⚔️ أسلوب اللعب</Text>
                             <View style={styles.traitsGrid}>
                               {ONLINE_STYLES.map((st) => {
                                 const active = (myClaimedClub.play_style || "متوازن") === st;
@@ -995,7 +1194,12 @@ export default function OnlineWorldsModal({
                                   <TouchableOpacity
                                     key={st}
                                     onPress={() =>
-                                      handleSaveOnlineTactics(myClaimedClub.formation || "4-3-3", st)
+                                      handleSaveOnlineTactics(
+                                        (ONLINE_FORMATIONS.includes(myClaimedClub.formation as TacticalFormation)
+                                          ? myClaimedClub.formation
+                                          : "4-3-3") as TacticalFormation,
+                                        st
+                                      )
                                     }
                                     style={[styles.leagueChip, active && styles.leagueChipActive]}
                                   >
@@ -1006,121 +1210,223 @@ export default function OnlineWorldsModal({
                             </View>
                           </View>
 
+                          {/* Full Real Squad Roster with Per-Player Training */}
                           <View style={styles.devSection}>
-                            <Text style={styles.devSectionTitle}>💎 تطوير قوة الفريق بميزانيتك الأونلاين</Text>
-                            <View style={{ flexDirection: "row", gap: 8 }}>
-                              <TouchableOpacity
-                                onPress={() => handleUpgradeOnlineOvr(1)}
-                                style={[styles.primaryBtn, { flex: 1 }]}
-                              >
-                                <Text style={styles.primaryBtnTxt}>⬆️ +1 OVR (€25M)</Text>
-                              </TouchableOpacity>
-                              <TouchableOpacity
-                                onPress={() => handleUpgradeOnlineOvr(3)}
-                                style={[styles.secondaryBtn, { flex: 1 }]}
-                              >
-                                <Text style={styles.secondaryBtnTxt}>🔥 +3 OVR (€60M)</Text>
-                              </TouchableOpacity>
-                            </View>
+                            <Text style={styles.devSectionTitle}>
+                              👥 قائمة لاعبيك الحقيقية ({onlineSquad.length} لاعب) · اضغط تدريب للتطوير
+                            </Text>
+                            {(() => {
+                              const xiSet = new Set(onlineXI);
+                              const sorted = [...onlineSquad].sort((a, b) => {
+                                const aS = xiSet.has(a.id) ? 1 : 0;
+                                const bS = xiSet.has(b.id) ? 1 : 0;
+                                if (aS !== bS) return bS - aS;
+                                return b.ovr - a.ovr;
+                              });
+                              return sorted.map((p) => {
+                                const role = getExactRole(p);
+                                const roleColor = ROLE_COLORS[role] || "#38BDF8";
+                                const isStarter = xiSet.has(p.id);
+                                const isTraining = trainingPlayerId === p.id;
+                                return (
+                                  <View key={p.id} style={styles.rosterRow}>
+                                    <TouchableOpacity
+                                      disabled={isTraining || p.ovr >= 99 || myClaimedClub.budget_m < 15}
+                                      onPress={() => handleTrainOnlinePlayer(p)}
+                                      style={[
+                                        styles.trainBtn,
+                                        (p.ovr >= 99 || myClaimedClub.budget_m < 15) && { opacity: 0.35 },
+                                      ]}
+                                    >
+                                      <Text style={styles.trainBtnTxt}>
+                                        {isTraining ? "..." : p.ovr >= 99 ? "MAX" : "⬆️ +1 (€15M)"}
+                                      </Text>
+                                    </TouchableOpacity>
+                                    <View style={styles.rosterOvrBox}>
+                                      <Text style={styles.rosterOvrTxt}>{p.ovr}</Text>
+                                    </View>
+                                    <View style={{ flex: 1, alignItems: "flex-end", marginHorizontal: 8 }}>
+                                      <Text style={styles.rosterName} numberOfLines={1}>
+                                        {p.mythicTrait ? "👑 " : ""}
+                                        {formatPlayerName(p.name)}
+                                      </Text>
+                                      <Text style={styles.rosterMeta}>
+                                        {isStarter ? "⭐ أساسي" : "بديل"} · عمر {p.age}
+                                        {(p.goals || 0) > 0 ? ` · ⚽ ${p.goals} هدف` : ""}
+                                      </Text>
+                                    </View>
+                                    <View style={[styles.rolePill, { backgroundColor: roleColor }]}>
+                                      <Text style={styles.rolePillTxt}>{role}</Text>
+                                    </View>
+                                  </View>
+                                );
+                              });
+                            })()}
                           </View>
                         </>
                       )}
                     </View>
                   )}
 
-                  {worldSubTab === "standings" && (
-                    <View style={{ gap: 8 }}>
-                      {worldDetails.clubs.map((c, idx) => {
-                        const isMe = c.user_id === auth.user.id;
-                        return (
-                          <View
-                            key={c.id}
-                            style={[styles.standingRow, isMe && styles.standingRowMe]}
-                          >
-                            <Text style={styles.standingPts}>{c.points} نق</Text>
-                            <Text style={styles.standingStat}>
-                              {c.played}ل · {c.won}ف · {c.gf - c.ga >= 0 ? `+${c.gf - c.ga}` : c.gf - c.ga}
-                            </Text>
-                            <View style={{ flex: 1, alignItems: "flex-end" }}>
-                              <Text style={styles.standingClub}>
-                                #{idx + 1} {c.club_name_ar} {isMe ? "(أنت)" : ""}
-                              </Text>
-                              <Text style={styles.standingOwner}>
-                                {c.owner_is_dev ? "👑 " : c.is_ai ? "🤖 " : "👤 "}
-                                {c.owner_name} · OVR {c.ovr} · €{Math.round(c.budget_m)}M
-                              </Text>
-                            </View>
-                          </View>
-                        );
-                      })}
-                    </View>
-                  )}
-
-                  {worldSubTab === "claim" && (
+                  {/* ==================== SUB-TAB 3: EUROPEAN LEAGUES & UEFA CHAMPIONS LEAGUE ==================== */}
+                  {worldSubTab === "leagues" && (
                     <View style={{ gap: 10 }}>
-                      {myClaimedClub && (
-                        <View style={styles.claimedBanner}>
-                          <Text style={styles.claimedBannerTxt}>
-                            ✅ أنت الرئيس الحصري لنادي {myClaimedClub.club_name_ar} في هذا العالم!
-                          </Text>
-                        </View>
-                      )}
-                      <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ gap: 6 }}>
-                        {LEAGUES.map((lg) => (
-                          <TouchableOpacity
-                            key={lg.id}
-                            onPress={() => setClaimLeagueId(lg.id)}
-                            style={[styles.leagueChip, claimLeagueId === lg.id && styles.leagueChipActive]}
-                          >
-                            <Text style={styles.leagueChipTxt}>
-                              {lg.flag} {lg.shortAr}
-                            </Text>
-                          </TouchableOpacity>
-                        ))}
+                      {/* Fixed-height European Leagues + UCL Pill Switcher */}
+                      <ScrollView
+                        horizontal
+                        showsHorizontalScrollIndicator={false}
+                        style={{ flexGrow: 0, flexShrink: 0 }}
+                        contentContainerStyle={{ gap: 6, flexDirection: "row-reverse", paddingVertical: 2 }}
+                      >
+                        {ONLINE_LEAGUE_TABS.map((lt) => {
+                          const active = viewingLeague === lt.id;
+                          const isUcl = lt.id === "ucl";
+                          return (
+                            <TouchableOpacity
+                              key={lt.id}
+                              onPress={() => switchViewingLeague(lt.id)}
+                              style={[
+                                styles.leagueChip,
+                                isUcl && { borderColor: "#60A5FA" },
+                                active && (isUcl ? styles.uclChipActive : styles.leagueChipActive),
+                              ]}
+                            >
+                              <Text style={[styles.leagueChipTxt, active && { color: "#FFFFFF" }]}>
+                                {lt.label}
+                              </Text>
+                            </TouchableOpacity>
+                          );
+                        })}
                       </ScrollView>
 
-                      {leagueClubs.map((club) => {
-                        const takenBy = claimedClubMap.get(club.id);
-                        const ovr = getClubOvr(club);
+                      {/* UEFA CHAMPIONS LEAGUE KNOCKOUT BRACKET */}
+                      {viewingLeague === "ucl" ? (() => {
+                        const uclList = worldDetails.uclFixtures || [];
+                        const stages: { key: string; title: string; round: number }[] = [
+                          { key: "ucl_final", title: "🏆 النهائي الكبير (جولة 36)", round: 36 },
+                          { key: "ucl_sf", title: "🔥 نصف النهائي (جولة 28)", round: 28 },
+                          { key: "ucl_qf", title: "⚡ ربع النهائي (جولة 20)", round: 20 },
+                          { key: "ucl_r16", title: "⭐ دور الـ 16 (جولة 10)", round: 10 },
+                        ];
                         return (
-                          <View key={club.id} style={styles.clubPickRow}>
-                            {takenBy ? (
-                              <View style={styles.lockedBadge}>
-                                <Text style={styles.lockedBadgeTxt}>🔒 {takenBy}</Text>
-                              </View>
-                            ) : (
-                              <TouchableOpacity
-                                disabled={!!myClaimedClub || busy}
-                                onPress={() => handleClaimClub(club)}
-                                style={[styles.claimBtn, !!myClaimedClub && { opacity: 0.4 }]}
-                              >
-                                <Text style={styles.claimBtnTxt}>✍️ حجز</Text>
-                              </TouchableOpacity>
-                            )}
-                            <View style={{ flex: 1, alignItems: "flex-end", marginHorizontal: 10 }}>
-                              <Text style={styles.clubPickName}>{club.nameAr}</Text>
-                              <Text style={styles.clubPickMeta}>
-                                OVR {ovr} · 💰 €{club.budgetM}M
+                          <View style={{ gap: 10 }}>
+                            <LinearGradient colors={["#172554", "#090E1D"]} style={styles.uclHero}>
+                              <Text style={styles.uclHeroTitle}>⭐ دوري أبطال أوروبا · موسم #{worldDetails.world.current_season}</Text>
+                              <Text style={styles.uclHeroSub}>
+                                أقوى 16 نادياً من الدوريات الأوروبية الخمس الكبرى يتنافسون على الكأس ذات الأذنين (€40M للبطل)
                               </Text>
-                            </View>
-                            <ClubCrest
-                              clubId={club.id}
-                              shortName={club.shortName}
-                              primaryColor={club.primaryColor}
-                              secondaryColor={club.secondaryColor}
-                              accentColor={club.accentColor}
-                              size={36}
-                            />
+                            </LinearGradient>
+
+                            {stages.map((st) => {
+                              const items = uclList.filter((f) => f.competition === st.key);
+                              if (items.length === 0) {
+                                return (
+                                  <View key={st.key} style={styles.uclLockedStage}>
+                                    <Text style={styles.uclStageTitle}>{st.title}</Text>
+                                    <Text style={styles.fixtureSub}>
+                                      يتحدد المتأهلون تلقائياً بعد انتهاء الدور السابق
+                                    </Text>
+                                  </View>
+                                );
+                              }
+                              return (
+                                <View key={st.key} style={{ gap: 6 }}>
+                                  <Text style={styles.uclStageTitle}>{st.title}</Text>
+                                  {items.map((fx) => (
+                                    <View key={fx.id} style={styles.uclMatchCard}>
+                                      <View style={styles.fixtureRow}>
+                                        <Text style={styles.fixtureTeam}>{fx.away_club_name}</Text>
+                                        {fx.played ? (
+                                          <View style={[styles.scoreBadge, { borderColor: "#60A5FA", backgroundColor: "rgba(59,130,246,0.22)" }]}>
+                                            <Text style={[styles.scoreTxt, { color: "#BFDBFE" }]}>
+                                              {fx.away_goals} - {fx.home_goals}
+                                            </Text>
+                                          </View>
+                                        ) : (
+                                          <Text style={[styles.roundTag, { color: "#93C5FD" }]}>جولة {fx.round}</Text>
+                                        )}
+                                        <Text style={styles.fixtureTeam}>{fx.home_club_name}</Text>
+                                      </View>
+                                      {fx.played && fx.summary ? (
+                                        <Text style={styles.fixtureSub}>{fx.summary}</Text>
+                                      ) : null}
+                                    </View>
+                                  ))}
+                                </View>
+                              );
+                            })}
                           </View>
                         );
-                      })}
+                      })() : (
+                        /* REAL EUROPEAN LEAGUE STANDINGS TABLE */
+                        <View style={{ gap: 7 }}>
+                          <View style={styles.sectionHeader}>
+                            {!myClaimedClub ? (
+                              <TouchableOpacity
+                                onPress={() => {
+                                  if (ONLINE_BIG5_IDS.includes(viewingLeague as LeagueId)) {
+                                    setClaimLeagueId(viewingLeague as LeagueId);
+                                  }
+                                  setWorldSubTab("claim");
+                                }}
+                                style={styles.refreshBtn}
+                              >
+                                <Text style={styles.refreshBtnTxt}>✍️ احجز نادياً</Text>
+                              </TouchableOpacity>
+                            ) : (
+                              <Text style={styles.fixtureSub}>🟢 Top 4 أبطال · 🔴 هبوط</Text>
+                            )}
+                            <Text style={styles.sectionMiniTitle}>
+                              {LEAGUE_LABELS_AR[viewingLeague] || "الدوري"} ({worldDetails.clubs.length} نادٍ)
+                            </Text>
+                          </View>
+
+                          {worldDetails.clubs.map((c, idx) => {
+                            const isMe = c.user_id === auth.user.id;
+                            const isUclZone = idx < 4;
+                            const isRelZone = idx >= worldDetails.clubs.length - 3;
+                            const gd = c.gf - c.ga;
+                            return (
+                              <View
+                                key={c.id}
+                                style={[
+                                  styles.standingRow,
+                                  isUclZone && styles.standingUclBorder,
+                                  isRelZone && styles.standingRelBorder,
+                                  isMe && styles.standingRowMe,
+                                ]}
+                              >
+                                <Text style={styles.standingPts}>{c.points} نق</Text>
+                                <Text style={styles.standingStat}>
+                                  {c.played}ل · {c.won}ف · {gd >= 0 ? `+${gd}` : gd}
+                                </Text>
+                                <View style={{ flex: 1, alignItems: "flex-end" }}>
+                                  <Text style={styles.standingClub}>
+                                    #{idx + 1} {c.club_name_ar} {isMe ? "(أنت)" : ""}
+                                  </Text>
+                                  <Text style={styles.standingOwner}>
+                                    {c.owner_is_dev ? "👑 " : c.is_ai ? "🤖 " : "👤 "}
+                                    {c.owner_name} · OVR {c.ovr} · €{Math.round(c.budget_m)}M
+                                  </Text>
+                                </View>
+                              </View>
+                            );
+                          })}
+                        </View>
+                      )}
                     </View>
                   )}
 
+                  {/* ==================== SUB-TAB 4: LIVE AUCTIONS ==================== */}
                   {worldSubTab === "auctions" && (
                     <View style={{ gap: 10 }}>
+                      <View style={styles.claimedBanner}>
+                        <Text style={styles.claimedBannerTxt}>
+                          🔨 الفائز بالمزاد ينضم اللاعب فوراً إلى تشكيلته الحقيقية ويسجل له الأهداف!
+                        </Text>
+                      </View>
                       {worldDetails.auctions.length === 0 ? (
-                        <Text style={styles.emptyTxt}>لا توجد مزادات نشطة حالياً في هذا العالم.</Text>
+                        <Text style={styles.emptyTxt}>جاري تجهيز مزادات جديدة... اضغط تحديث!</Text>
                       ) : (
                         worldDetails.auctions.map((auc) => {
                           const nextMin = Math.round((Number(auc.current_bid_m) + 5) * 10) / 10;
@@ -1167,8 +1473,14 @@ export default function OnlineWorldsModal({
                     </View>
                   )}
 
+                  {/* ==================== SUB-TAB 5: CHAT & NEWS FEED ==================== */}
                   {worldSubTab === "chat" && (
                     <View style={{ gap: 10 }}>
+                      {!myClaimedClub && (
+                        <TouchableOpacity onPress={() => setWorldSubTab("claim")} style={styles.primaryBtn}>
+                          <Text style={styles.primaryBtnTxt}>✍️ لم تحجز ناديك بعد — اختر ناديك الأوروبي الآن</Text>
+                        </TouchableOpacity>
+                      )}
                       <View style={styles.chatInputRow}>
                         <TouchableOpacity onPress={handleSendChat} style={styles.sendBtn}>
                           <Text style={styles.sendBtnTxt}>إرسال</Text>
@@ -1197,7 +1509,108 @@ export default function OnlineWorldsModal({
                       ))}
                     </View>
                   )}
+
+                  {/* ==================== CLUB PICKER (BIG-5 EUROPEAN CLUBS ONLY) ==================== */}
+                  {worldSubTab === "claim" && (
+                    <View style={{ gap: 10 }}>
+                      {myClaimedClub ? (
+                        <View style={styles.claimedBanner}>
+                          <Text style={styles.claimedBannerTxt}>
+                            ✅ أنت الرئيس الحصري لنادي {myClaimedClub.club_name_ar} في {LEAGUE_LABELS_AR[myClaimedClub.league_id]}!
+                          </Text>
+                        </View>
+                      ) : (
+                        <View style={styles.claimedBanner}>
+                          <Text style={styles.claimedBannerTxt}>
+                            🇪🇺 اختر ناديك الحصري من الدوريات الأوروبية الـ 5 الكبرى (96 نادٍ حقيقي)
+                          </Text>
+                        </View>
+                      )}
+                      <ScrollView
+                        horizontal
+                        showsHorizontalScrollIndicator={false}
+                        style={{ flexGrow: 0, flexShrink: 0 }}
+                        contentContainerStyle={{ gap: 6, flexDirection: "row-reverse" }}
+                      >
+                        {LEAGUES.filter((lg) => ONLINE_BIG5_IDS.includes(lg.id)).map((lg) => (
+                          <TouchableOpacity
+                            key={lg.id}
+                            onPress={() => setClaimLeagueId(lg.id)}
+                            style={[styles.leagueChip, claimLeagueId === lg.id && styles.leagueChipActive]}
+                          >
+                            <Text style={styles.leagueChipTxt}>
+                              {lg.flag} {lg.shortAr}
+                            </Text>
+                          </TouchableOpacity>
+                        ))}
+                      </ScrollView>
+
+                      {leagueClubs.map((club) => {
+                        const takenBy = claimedClubMap.get(club.id);
+                        const ovr = getClubOvr(club);
+                        return (
+                          <View key={club.id} style={styles.clubPickRow}>
+                            {takenBy ? (
+                              <View style={styles.lockedBadge}>
+                                <Text style={styles.lockedBadgeTxt}>🔒 {takenBy}</Text>
+                              </View>
+                            ) : (
+                              <TouchableOpacity
+                                disabled={!!myClaimedClub || busy}
+                                onPress={() => handleClaimClub(club)}
+                                style={[styles.claimBtn, !!myClaimedClub && { opacity: 0.4 }]}
+                              >
+                                <Text style={styles.claimBtnTxt}>✍️ حجز</Text>
+                              </TouchableOpacity>
+                            )}
+                            <View style={{ flex: 1, alignItems: "flex-end", marginHorizontal: 10 }}>
+                              <Text style={styles.clubPickName}>{club.nameAr}</Text>
+                              <Text style={styles.clubPickMeta}>
+                                OVR {ovr} · 💰 €{club.budgetM}M · 👥 {club.players.length} لاعب
+                              </Text>
+                            </View>
+                            <ClubCrest
+                              clubId={club.id}
+                              shortName={club.shortName}
+                              primaryColor={club.primaryColor}
+                              secondaryColor={club.secondaryColor}
+                              accentColor={club.accentColor}
+                              size={36}
+                            />
+                          </View>
+                        );
+                      })}
+                    </View>
+                  )}
                 </ScrollView>
+
+                {/* Fixed 5-Tab Bottom Navigation Bar (matches offline game UX, never squishes!) */}
+                <View style={styles.bottomNav}>
+                  {[
+                    { id: "chat" as const, icon: "💬", label: "الأخبار" },
+                    { id: "auctions" as const, icon: "🔨", label: `المزادات (${worldDetails.auctions.length})` },
+                    { id: "leagues" as const, icon: "🏆", label: "الدوريات" },
+                    { id: "squad" as const, icon: "👥", label: "التشكيلة" },
+                    { id: "matches" as const, icon: "⚽", label: "المباريات" },
+                  ].map((item) => {
+                    const active = worldSubTab === item.id;
+                    return (
+                      <TouchableOpacity
+                        key={item.id}
+                        onPress={() => setWorldSubTab(item.id)}
+                        style={[styles.bottomNavItem, active && styles.bottomNavItemActive]}
+                      >
+                        <Text style={styles.bottomNavIcon}>{item.icon}</Text>
+                        <Text
+                          style={[styles.bottomNavLbl, active && styles.bottomNavLblActive]}
+                          numberOfLines={1}
+                        >
+                          {item.label}
+                        </Text>
+                      </TouchableOpacity>
+                    );
+                  })}
+                </View>
               </View>
             )}
 
@@ -1874,4 +2287,119 @@ const styles = StyleSheet.create({
   scoreTxt: { color: "#6EE7B7", fontWeight: "900", fontSize: 13 },
   roundTag: { color: "#94A3B8", fontWeight: "800", fontSize: 11 },
   fixtureSub: { color: "#94A3B8", fontWeight: "700", fontSize: 11, textAlign: "right" },
+  bottomNav: {
+    flexDirection: "row",
+    flexShrink: 0,
+    backgroundColor: "#080E1E",
+    borderTopWidth: 1,
+    borderTopColor: "rgba(245,196,81,0.28)",
+    paddingVertical: 6,
+    paddingHorizontal: 4,
+    paddingBottom: 10,
+  },
+  bottomNavItem: {
+    flex: 1,
+    alignItems: "center",
+    justifyContent: "center",
+    paddingVertical: 5,
+    borderRadius: 10,
+    gap: 2,
+  },
+  bottomNavItemActive: {
+    backgroundColor: "rgba(245,196,81,0.16)",
+    borderWidth: 1,
+    borderColor: "rgba(245,196,81,0.5)",
+  },
+  bottomNavIcon: { fontSize: 16 },
+  bottomNavLbl: { color: "#94A3B8", fontWeight: "800", fontSize: 10 },
+  bottomNavLblActive: { color: "#FDE68A", fontWeight: "900" },
+  clubHeroCard: {
+    flexDirection: "row",
+    alignItems: "center",
+    justifyContent: "space-between",
+    gap: 12,
+    borderRadius: 16,
+    padding: 14,
+    borderWidth: 1.2,
+    borderColor: "rgba(245,196,81,0.4)",
+  },
+  rosterRow: {
+    flexDirection: "row",
+    alignItems: "center",
+    backgroundColor: "rgba(9,15,30,0.85)",
+    borderRadius: 11,
+    paddingHorizontal: 10,
+    paddingVertical: 8,
+    borderWidth: 1,
+    borderColor: "rgba(255,255,255,0.07)",
+    gap: 6,
+  },
+  rolePill: {
+    minWidth: 34,
+    paddingHorizontal: 6,
+    paddingVertical: 4,
+    borderRadius: 7,
+    alignItems: "center",
+  },
+  rolePillTxt: { color: "#090B10", fontWeight: "900", fontSize: 10.5 },
+  rosterName: { color: "#F8FAFC", fontWeight: "900", fontSize: 12.5 },
+  rosterMeta: { color: "#94A3B8", fontWeight: "700", fontSize: 10.5, marginTop: 1 },
+  rosterOvrBox: {
+    backgroundColor: "rgba(245,196,81,0.18)",
+    borderWidth: 1,
+    borderColor: "#F5C451",
+    borderRadius: 8,
+    minWidth: 34,
+    paddingVertical: 4,
+    alignItems: "center",
+  },
+  rosterOvrTxt: { color: "#FDE68A", fontWeight: "900", fontSize: 12.5 },
+  trainBtn: {
+    backgroundColor: "rgba(52,211,153,0.18)",
+    borderWidth: 1,
+    borderColor: "#34D399",
+    borderRadius: 8,
+    paddingHorizontal: 8,
+    paddingVertical: 5,
+  },
+  trainBtnTxt: { color: "#6EE7B7", fontWeight: "900", fontSize: 10.5 },
+  uclChipActive: {
+    backgroundColor: "#2563EB",
+    borderColor: "#93C5FD",
+  },
+  uclHero: {
+    borderRadius: 16,
+    padding: 14,
+    borderWidth: 1.2,
+    borderColor: "rgba(96,165,250,0.5)",
+    alignItems: "center",
+    gap: 4,
+  },
+  uclHeroTitle: { color: "#DBEAFE", fontWeight: "900", fontSize: 15, textAlign: "center" },
+  uclHeroSub: { color: "#93C5FD", fontWeight: "700", fontSize: 11.5, textAlign: "center" },
+  uclStageTitle: { color: "#93C5FD", fontWeight: "900", fontSize: 13, textAlign: "right" },
+  uclLockedStage: {
+    backgroundColor: "rgba(15,23,42,0.65)",
+    borderRadius: 12,
+    padding: 12,
+    borderWidth: 1,
+    borderColor: "rgba(96,165,250,0.22)",
+    gap: 4,
+  },
+  uclMatchCard: {
+    backgroundColor: "rgba(23,37,84,0.6)",
+    borderRadius: 12,
+    padding: 11,
+    borderWidth: 1,
+    borderColor: "rgba(96,165,250,0.4)",
+    gap: 4,
+  },
+  standingUclBorder: {
+    borderRightWidth: 3,
+    borderRightColor: "#22C55E",
+  },
+  standingRelBorder: {
+    borderRightWidth: 3,
+    borderRightColor: "#EF4444",
+  },
 });

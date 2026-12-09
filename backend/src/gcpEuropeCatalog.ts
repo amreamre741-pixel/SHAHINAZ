@@ -1,0 +1,150 @@
+// Auto-synced exact Big-5 European Clubs Catalog (96 real clubs)
+export const EUROPE_BIG5_LEAGUES = [
+  "la_liga",
+  "premier_league",
+  "serie_a",
+  "bundesliga",
+  "ligue_1",
+] as const;
+
+export type EuropeBig5LeagueId = (typeof EUROPE_BIG5_LEAGUES)[number];
+
+export const LEAGUE_NAMES_AR: Record<string, string> = {
+  la_liga: "الدوري الإسباني 🇪🇸",
+  premier_league: "الدوري الإنجليزي 🏴󠁧󠁢󠁥󠁮󠁧󠁿",
+  serie_a: "الدوري الإيطالي 🇮🇹",
+  bundesliga: "الدوري الألماني 🇩🇪",
+  ligue_1: "الدوري الفرنسي 🇫🇷",
+  ucl: "دوري أبطال أوروبا ⭐",
+};
+
+export interface EuropeClubSeed {
+  clubId: string;
+  nameAr: string;
+  leagueId: EuropeBig5LeagueId;
+  ovr: number;
+  budgetM: number;
+}
+
+export const EUROPE_BIG5_CLUBS: EuropeClubSeed[] = [
+  { clubId: "real_madrid", nameAr: "ريال مدريد", leagueId: "la_liga", ovr: 93, budgetM: 220 },
+  { clubId: "barcelona", nameAr: "برشلونة", leagueId: "la_liga", ovr: 91, budgetM: 155 },
+  { clubId: "atletico", nameAr: "أتلتيكو مدريد", leagueId: "la_liga", ovr: 88, budgetM: 120 },
+  { clubId: "athletic", nameAr: "أتلتيك بلباو", leagueId: "la_liga", ovr: 83, budgetM: 68 },
+  { clubId: "villarreal", nameAr: "فياريال", leagueId: "la_liga", ovr: 79, budgetM: 66 },
+  { clubId: "real_sociedad", nameAr: "ريال سوسيداد", leagueId: "la_liga", ovr: 80, budgetM: 74 },
+  { clubId: "real_betis", nameAr: "ريال بيتيس", leagueId: "la_liga", ovr: 78, budgetM: 58 },
+  { clubId: "sevilla", nameAr: "إشبيلية", leagueId: "la_liga", ovr: 76, budgetM: 52 },
+  { clubId: "girona", nameAr: "جيرونا", leagueId: "la_liga", ovr: 76, budgetM: 55 },
+  { clubId: "valencia", nameAr: "فالنسيا", leagueId: "la_liga", ovr: 75, budgetM: 46 },
+  { clubId: "osasuna", nameAr: "أوساسونا", leagueId: "la_liga", ovr: 74, budgetM: 38 },
+  { clubId: "celta", nameAr: "سيلتا فيغو", leagueId: "la_liga", ovr: 74, budgetM: 40 },
+  { clubId: "mallorca", nameAr: "ريال مايوركا", leagueId: "la_liga", ovr: 74, budgetM: 36 },
+  { clubId: "rayo", nameAr: "رايو فاليكانو", leagueId: "la_liga", ovr: 73, budgetM: 32 },
+  { clubId: "getafe", nameAr: "خيتافي", leagueId: "la_liga", ovr: 73, budgetM: 34 },
+  { clubId: "espanyol", nameAr: "إسبانيول", leagueId: "la_liga", ovr: 70, budgetM: 34 },
+  { clubId: "alaves", nameAr: "ديبورتيفو ألافيس", leagueId: "la_liga", ovr: 71, budgetM: 30 },
+  { clubId: "las_palmas", nameAr: "لاس بالماس", leagueId: "la_liga", ovr: 71, budgetM: 30 },
+  { clubId: "leganes", nameAr: "ليغانيس", leagueId: "la_liga", ovr: 70, budgetM: 26 },
+  { clubId: "valladolid", nameAr: "ريال بلد الوليد", leagueId: "la_liga", ovr: 69, budgetM: 25 },
+  { clubId: "man_city", nameAr: "مانشستر سيتي", leagueId: "premier_league", ovr: 90, budgetM: 240 },
+  { clubId: "liverpool", nameAr: "ليفربول", leagueId: "premier_league", ovr: 91, budgetM: 190 },
+  { clubId: "arsenal", nameAr: "آرسنال", leagueId: "premier_league", ovr: 92, budgetM: 185 },
+  { clubId: "chelsea", nameAr: "تشيلسي", leagueId: "premier_league", ovr: 89, budgetM: 195 },
+  { clubId: "man_utd", nameAr: "مانشستر يونايتد", leagueId: "premier_league", ovr: 87, budgetM: 170 },
+  { clubId: "tottenham", nameAr: "توتنهام هوتسبير", leagueId: "premier_league", ovr: 87, budgetM: 155 },
+  { clubId: "aston_villa", nameAr: "أستون فيلا", leagueId: "premier_league", ovr: 82, budgetM: 125 },
+  { clubId: "newcastle", nameAr: "نيوكاسل يونايتد", leagueId: "premier_league", ovr: 82, budgetM: 165 },
+  { clubId: "brighton", nameAr: "برايتون", leagueId: "premier_league", ovr: 78, budgetM: 92 },
+  { clubId: "nottm_forest", nameAr: "نوتنغهام فورست", leagueId: "premier_league", ovr: 78, budgetM: 82 },
+  { clubId: "fulham", nameAr: "فولهام", leagueId: "premier_league", ovr: 77, budgetM: 76 },
+  { clubId: "bournemouth", nameAr: "بورنموث", leagueId: "premier_league", ovr: 77, budgetM: 75 },
+  { clubId: "brentford", nameAr: "برينتفورد", leagueId: "premier_league", ovr: 77, budgetM: 72 },
+  { clubId: "west_ham", nameAr: "وست هام يونايتد", leagueId: "premier_league", ovr: 77, budgetM: 92 },
+  { clubId: "crystal_palace", nameAr: "كريستال بالاس", leagueId: "premier_league", ovr: 76, budgetM: 70 },
+  { clubId: "everton", nameAr: "إيفرتون", leagueId: "premier_league", ovr: 76, budgetM: 68 },
+  { clubId: "wolves", nameAr: "وولفرهامبتون", leagueId: "premier_league", ovr: 74, budgetM: 65 },
+  { clubId: "leicester", nameAr: "ليستر سيتي", leagueId: "premier_league", ovr: 73, budgetM: 60 },
+  { clubId: "ipswich", nameAr: "إبسويتش تاون", leagueId: "premier_league", ovr: 72, budgetM: 54 },
+  { clubId: "southampton", nameAr: "ساوثهامبتون", leagueId: "premier_league", ovr: 72, budgetM: 52 },
+  { clubId: "inter", nameAr: "إنتر ميلان", leagueId: "serie_a", ovr: 89, budgetM: 125 },
+  { clubId: "ac_milan", nameAr: "إيه سي ميلان", leagueId: "serie_a", ovr: 87, budgetM: 125 },
+  { clubId: "juventus", nameAr: "يوفنتوس", leagueId: "serie_a", ovr: 87, budgetM: 125 },
+  { clubId: "napoli", nameAr: "نابولي", leagueId: "serie_a", ovr: 86, budgetM: 115 },
+  { clubId: "atalanta", nameAr: "أتالانتا", leagueId: "serie_a", ovr: 83, budgetM: 95 },
+  { clubId: "roma", nameAr: "روما", leagueId: "serie_a", ovr: 81, budgetM: 88 },
+  { clubId: "lazio", nameAr: "لاتسيو", leagueId: "serie_a", ovr: 79, budgetM: 76 },
+  { clubId: "fiorentina", nameAr: "فيورنتينا", leagueId: "serie_a", ovr: 78, budgetM: 72 },
+  { clubId: "bologna", nameAr: "بولونيا", leagueId: "serie_a", ovr: 77, budgetM: 64 },
+  { clubId: "torino", nameAr: "تورينو", leagueId: "serie_a", ovr: 74, budgetM: 48 },
+  { clubId: "udinese", nameAr: "أودينيزي", leagueId: "serie_a", ovr: 74, budgetM: 42 },
+  { clubId: "genoa", nameAr: "جنوى", leagueId: "serie_a", ovr: 73, budgetM: 40 },
+  { clubId: "como", nameAr: "كومو", leagueId: "serie_a", ovr: 74, budgetM: 78 },
+  { clubId: "empoli", nameAr: "إمبولي", leagueId: "serie_a", ovr: 71, budgetM: 32 },
+  { clubId: "parma", nameAr: "بارما", leagueId: "serie_a", ovr: 72, budgetM: 36 },
+  { clubId: "cagliari", nameAr: "كالياري", leagueId: "serie_a", ovr: 71, budgetM: 32 },
+  { clubId: "lecce", nameAr: "ليتشي", leagueId: "serie_a", ovr: 70, budgetM: 28 },
+  { clubId: "verona", nameAr: "هيلاس فيرونا", leagueId: "serie_a", ovr: 70, budgetM: 28 },
+  { clubId: "venezia", nameAr: "فينيزيا", leagueId: "serie_a", ovr: 69, budgetM: 25 },
+  { clubId: "monza", nameAr: "مونزا", leagueId: "serie_a", ovr: 69, budgetM: 28 },
+  { clubId: "bayern", nameAr: "بايرن ميونخ", leagueId: "bundesliga", ovr: 91, budgetM: 195 },
+  { clubId: "leverkusen", nameAr: "باير ليفركوزن", leagueId: "bundesliga", ovr: 84, budgetM: 135 },
+  { clubId: "dortmund", nameAr: "بوروسيا دورتموند", leagueId: "bundesliga", ovr: 86, budgetM: 125 },
+  { clubId: "leipzig", nameAr: "آر بي لايبزيغ", leagueId: "bundesliga", ovr: 82, budgetM: 120 },
+  { clubId: "frankfurt", nameAr: "آينتراخت فرانكفورت", leagueId: "bundesliga", ovr: 78, budgetM: 88 },
+  { clubId: "stuttgart", nameAr: "شتوتغارت", leagueId: "bundesliga", ovr: 79, budgetM: 76 },
+  { clubId: "freiburg", nameAr: "فرايبورغ", leagueId: "bundesliga", ovr: 76, budgetM: 58 },
+  { clubId: "mainz", nameAr: "ماينز 05", leagueId: "bundesliga", ovr: 75, budgetM: 48 },
+  { clubId: "wolfsburg", nameAr: "فولفسبورغ", leagueId: "bundesliga", ovr: 76, budgetM: 68 },
+  { clubId: "gladbach", nameAr: "بوروسيا مونشنغلادباخ", leagueId: "bundesliga", ovr: 75, budgetM: 56 },
+  { clubId: "werder", nameAr: "فيردر بريمن", leagueId: "bundesliga", ovr: 73, budgetM: 46 },
+  { clubId: "augsburg", nameAr: "أوغسبورغ", leagueId: "bundesliga", ovr: 72, budgetM: 42 },
+  { clubId: "union_berlin", nameAr: "يونيون برلين", leagueId: "bundesliga", ovr: 72, budgetM: 44 },
+  { clubId: "hoffenheim", nameAr: "هوفنهايم", leagueId: "bundesliga", ovr: 73, budgetM: 48 },
+  { clubId: "st_pauli", nameAr: "سانت باولي", leagueId: "bundesliga", ovr: 70, budgetM: 32 },
+  { clubId: "heidenheim", nameAr: "هايدنهايم", leagueId: "bundesliga", ovr: 70, budgetM: 30 },
+  { clubId: "bochum", nameAr: "بوخوم", leagueId: "bundesliga", ovr: 69, budgetM: 28 },
+  { clubId: "kiel", nameAr: "هولشتاين كيل", leagueId: "bundesliga", ovr: 68, budgetM: 25 },
+  { clubId: "psg", nameAr: "باريس سان جيرمان", leagueId: "ligue_1", ovr: 92, budgetM: 250 },
+  { clubId: "marseille", nameAr: "أولمبيك مارسيليا", leagueId: "ligue_1", ovr: 82, budgetM: 94 },
+  { clubId: "monaco", nameAr: "موناكو", leagueId: "ligue_1", ovr: 81, budgetM: 105 },
+  { clubId: "lyon", nameAr: "أولمبيك ليون", leagueId: "ligue_1", ovr: 80, budgetM: 84 },
+  { clubId: "lille", nameAr: "ليل", leagueId: "ligue_1", ovr: 79, budgetM: 74 },
+  { clubId: "nice", nameAr: "نيس", leagueId: "ligue_1", ovr: 76, budgetM: 68 },
+  { clubId: "lens", nameAr: "لانس", leagueId: "ligue_1", ovr: 75, budgetM: 56 },
+  { clubId: "brest", nameAr: "ستاد بريست", leagueId: "ligue_1", ovr: 74, budgetM: 46 },
+  { clubId: "strasbourg", nameAr: "ستراسبورغ", leagueId: "ligue_1", ovr: 72, budgetM: 58 },
+  { clubId: "toulouse", nameAr: "تولوز", leagueId: "ligue_1", ovr: 72, budgetM: 42 },
+  { clubId: "rennes", nameAr: "رين", leagueId: "ligue_1", ovr: 74, budgetM: 64 },
+  { clubId: "auxerre", nameAr: "أوكسير", leagueId: "ligue_1", ovr: 71, budgetM: 32 },
+  { clubId: "nantes", nameAr: "نانت", leagueId: "ligue_1", ovr: 71, budgetM: 34 },
+  { clubId: "angers", nameAr: "أنجيه", leagueId: "ligue_1", ovr: 70, budgetM: 26 },
+  { clubId: "reims", nameAr: "ريمس", leagueId: "ligue_1", ovr: 72, budgetM: 34 },
+  { clubId: "saint_etienne", nameAr: "سانت إتيان", leagueId: "ligue_1", ovr: 70, budgetM: 32 },
+  { clubId: "le_havre", nameAr: "لوهافر", leagueId: "ligue_1", ovr: 68, budgetM: 24 },
+  { clubId: "montpellier", nameAr: "مونبلييه", leagueId: "ligue_1", ovr: 69, budgetM: 25 },
+];
+
+export const AUCTION_STAR_POOL: {
+  playerName: string;
+  position: "FWD" | "MID" | "DEF" | "GK";
+  ovr: number;
+  age: number;
+  mythicTrait: string | null;
+  startBidM: number;
+}[] = [
+  { playerName: "Lamine Yamal (Prime)", position: "FWD", ovr: 95, age: 20, mythicTrait: "goat_pulga", startBidM: 145 },
+  { playerName: "Kylian Mbappe (Prime)", position: "FWD", ovr: 95, age: 26, mythicTrait: "goat_cr7", startBidM: 155 },
+  { playerName: "Erling Haaland (Prime)", position: "FWD", ovr: 95, age: 25, mythicTrait: "goat_cr7", startBidM: 150 },
+  { playerName: "Jude Bellingham", position: "MID", ovr: 93, age: 22, mythicTrait: "goat_maestro", startBidM: 125 },
+  { playerName: "Vinicius Jr", position: "FWD", ovr: 93, age: 25, mythicTrait: null, startBidM: 125 },
+  { playerName: "Jamal Musiala", position: "MID", ovr: 92, age: 22, mythicTrait: "goat_maestro", startBidM: 115 },
+  { playerName: "Rodri", position: "MID", ovr: 93, age: 28, mythicTrait: "goat_vieira", startBidM: 120 },
+  { playerName: "Bukayo Saka", position: "FWD", ovr: 91, age: 24, mythicTrait: null, startBidM: 105 },
+  { playerName: "Lionel Messi (Icon)", position: "FWD", ovr: 97, age: 23, mythicTrait: "goat_pulga", startBidM: 175 },
+  { playerName: "Cristiano Ronaldo (Icon)", position: "FWD", ovr: 97, age: 24, mythicTrait: "goat_cr7", startBidM: 175 },
+  { playerName: "Zinedine Zidane (Icon)", position: "MID", ovr: 96, age: 25, mythicTrait: "goat_maestro", startBidM: 155 },
+  { playerName: "Paolo Maldini (Icon)", position: "DEF", ovr: 95, age: 24, mythicTrait: "goat_maldini", startBidM: 135 },
+  { playerName: "Roberto Carlos (Icon)", position: "DEF", ovr: 94, age: 24, mythicTrait: "goat_carlos", startBidM: 125 },
+  { playerName: "Gianluigi Buffon (Icon)", position: "GK", ovr: 95, age: 25, mythicTrait: "goat_buffon", startBidM: 120 },
+];

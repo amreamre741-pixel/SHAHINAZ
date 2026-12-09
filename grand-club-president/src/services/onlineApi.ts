@@ -49,6 +49,17 @@ export interface OnlineWorldClub {
   gf: number;
   ga: number;
   trophies: number;
+  ucl_trophies?: number;
+  squad_json?: string | null;
+  starting_xi_json?: string | null;
+  owner_name: string;
+  owner_is_dev: boolean;
+}
+
+export interface OnlineClaimedClubSummary {
+  club_id: string;
+  league_id: string;
+  club_name_ar: string;
   owner_name: string;
   owner_is_dev: boolean;
 }
@@ -58,6 +69,8 @@ export interface OnlineFixture {
   world_id: string;
   season: number;
   round: number;
+  league_id?: string;
+  competition?: string;
   home_club_id: string;
   home_club_name: string;
   away_club_id: string;
@@ -95,8 +108,12 @@ export interface OnlineFeedEntry {
 
 export interface WorldDetailsResponse {
   world: OnlineWorldSummary;
+  myClub?: OnlineWorldClub | null;
+  activeLeague?: string;
   clubs: OnlineWorldClub[];
+  allClaimed?: OnlineClaimedClubSummary[];
   fixtures: OnlineFixture[];
+  uclFixtures?: OnlineFixture[];
   auctions: OnlineAuction[];
   feed: OnlineFeedEntry[];
 }
@@ -227,15 +244,24 @@ export async function listWorlds(): Promise<OnlineWorldSummary[]> {
   return data.worlds || [];
 }
 
-export async function getWorldDetails(worldId: string, token?: string): Promise<WorldDetailsResponse> {
+export async function getWorldDetails(
+  worldId: string,
+  token?: string,
+  leagueId?: string
+): Promise<WorldDetailsResponse> {
+  const qs = leagueId ? `?league=${encodeURIComponent(leagueId)}` : "";
   const data = await apiFetch<{ ok: boolean } & WorldDetailsResponse>(
-    `/worlds/${encodeURIComponent(worldId)}`,
+    `/worlds/${encodeURIComponent(worldId)}${qs}`,
     token ? { token } : {}
   );
   return {
     world: data.world,
+    myClub: data.myClub ?? null,
+    activeLeague: data.activeLeague,
     clubs: data.clubs || [],
+    allClaimed: data.allClaimed || [],
     fixtures: data.fixtures || [],
+    uclFixtures: data.uclFixtures || [],
     auctions: data.auctions || [],
     feed: data.feed || [],
   };
@@ -254,6 +280,48 @@ export async function updateOnlineClubTactics(
   return data.message;
 }
 
+export async function saveOnlineSquad(
+  token: string,
+  worldId: string,
+  payload: {
+    squadJson?: string;
+    startingXiJson?: string;
+    formation?: string;
+    playStyle?: string;
+    ovr?: number;
+  }
+): Promise<string> {
+  const data = await apiFetch<{ ok: boolean; message: string }>(
+    `/worlds/${encodeURIComponent(worldId)}/squad`,
+    { method: "POST", token, body: payload }
+  );
+  return data.message;
+}
+
+export async function trainOnlinePlayer(
+  token: string,
+  worldId: string,
+  playerId: string
+): Promise<{ message: string; squadJson: string; ovr: number; budgetM: number }> {
+  const data = await apiFetch<{
+    ok: boolean;
+    message: string;
+    squadJson: string;
+    ovr: number;
+    budgetM: number;
+  }>(`/worlds/${encodeURIComponent(worldId)}/train-player`, {
+    method: "POST",
+    token,
+    body: { playerId },
+  });
+  return {
+    message: data.message,
+    squadJson: data.squadJson,
+    ovr: data.ovr,
+    budgetM: data.budgetM,
+  };
+}
+
 export async function upgradeOnlineClubOvr(
   token: string,
   worldId: string,
@@ -269,7 +337,15 @@ export async function upgradeOnlineClubOvr(
 export async function claimClubInWorld(
   token: string,
   worldId: string,
-  payload: { clubId: string; clubNameAr: string; leagueId: string; budgetM: number; ovr: number }
+  payload: {
+    clubId: string;
+    clubNameAr: string;
+    leagueId: string;
+    budgetM: number;
+    ovr: number;
+    squadJson?: string;
+    startingXiJson?: string;
+  }
 ): Promise<string> {
   const data = await apiFetch<{ ok: boolean; message: string }>(
     `/worlds/${encodeURIComponent(worldId)}/claim`,
