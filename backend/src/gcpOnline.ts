@@ -425,6 +425,20 @@ async function ensureGcpOnlineTablesInner(prisma: PrismaClient): Promise<void> {
   `);
 
   await prisma.$executeRawUnsafe(`
+    CREATE TABLE IF NOT EXISTS gcp_feedback (
+      id TEXT PRIMARY KEY,
+      user_id TEXT,
+      user_email TEXT,
+      user_name TEXT NOT NULL,
+      category TEXT NOT NULL DEFAULT 'bug',
+      message TEXT NOT NULL,
+      status TEXT NOT NULL DEFAULT 'open',
+      created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+    );
+  `);
+  await prisma.$executeRawUnsafe(`CREATE INDEX IF NOT EXISTS idx_gcp_feedback_created ON gcp_feedback(created_at DESC);`);
+
+  await prisma.$executeRawUnsafe(`
     CREATE TABLE IF NOT EXISTS gcp_world_fixtures (
       id TEXT PRIMARY KEY,
       world_id TEXT NOT NULL REFERENCES gcp_worlds(id) ON DELETE CASCADE,
@@ -3794,7 +3808,84 @@ export function mountGcpOnlineRoutes(app: Express, rawPrisma: PrismaClient): voi
     }
   });
 
+  // 9b. Submit In-Game Bug Report, Suggestion, or Complaint (works both Online & Offline!)
+  app.post("/api/gcp/feedback", async (req: Request, res: Response) => {
+    try {
+      const categoryRaw = String(req.body?.category || "bug").trim();
+      const category = ["bug", "suggestion", "complaint", "other"].includes(categoryRaw) ? categoryRaw : "other";
+      const message = String(req.body?.message || "").trim().slice(0, 600);
+      if (message.length < 4) {
+        return res.status(400).json({ error: "اكتب تفاصيل رسالتك أو بلاغك (4 أحرف على الأقل)." });
+      }
+
+      let userId: string | null = null;
+      let userEmail: string | null = null;
+      let userName = String(req.body?.userName || "").trim().slice(0, 60) || "لاعب زائر";
+
+      const authHdr = req.headers.authorization || "";
+      if (authHdr.startsWith("Bearer ")) {
+        try {
+          const dec = jwt.verify(authHdr.slice(7).trim(), GCP_JWT_SECRET) as GcpAuthUser;
+          if (dec?.id) {
+            userId = dec.id;
+            userEmail = dec.email || null;
+            userName = dec.displayName || userName;
+          }
+        } catch {}
+      }
+
+      const id = `fb_${Date.now()}_${crypto.randomBytes(3).toString("hex")}`;
+      await prisma.$executeRawUnsafe(
+        `INSERT INTO gcp_feedback (id, user_id, user_email, user_name, category, message, status)
+         VALUES ($1, $2, $3, $4, $5, $6, 'open')`,
+        id,
+        userId,
+        userEmail,
+        userName,
+        category,
+        message
+      );
+      return res.json({
+        ok: true,
+        message: "📩 تم إرسال رسالتك إلى المطور بنجاح! شكراً لمساعدتنا في تطوير اللعبة ❤️",
+      });
+    } catch (e: any) {
+      return res.status(500).json({ error: e?.message || "تعذر إرسال الرسالة" });
+    }
+  });
+
   // ================= EXCLUSIVE DEVELOPER ADMIN ROUTES (amreamre741@gmail.com ONLY) =================
+
+  app.get("/api/gcp/admin/feedback", requireGcpAuth, requireGcpDev, async (_req: GcpAuthedRequest, res: Response) => {
+    try {
+      const [feedback, chatReports] = await Promise.all([
+        prisma.$queryRawUnsafe<any[]>(
+          `SELECT * FROM gcp_feedback ORDER BY CASE WHEN status = 'open' THEN 0 ELSE 1 END, created_at DESC LIMIT 100`
+        ),
+        prisma.$queryRawUnsafe<any[]>(
+          `SELECT * FROM gcp_chat_reports ORDER BY created_at DESC LIMIT 50`
+        ),
+      ]);
+      return res.json({ ok: true, feedback, chatReports });
+    } catch (e: any) {
+      return res.status(500).json({ error: e?.message || "تعذر تحميل البريد" });
+    }
+  });
+
+  app.post("/api/gcp/admin/feedback/:feedbackId", requireGcpAuth, requireGcpDev, async (req: GcpAuthedRequest, res: Response) => {
+    try {
+      const feedbackId = String(req.params.feedbackId);
+      const action = req.body?.action === "delete" ? "delete" : "resolve";
+      if (action === "delete") {
+        await prisma.$executeRawUnsafe(`DELETE FROM gcp_feedback WHERE id = $1`, feedbackId);
+        return res.json({ ok: true, message: "تم حذف الرسالة بنجاح 🗑️" });
+      }
+      await prisma.$executeRawUnsafe(`UPDATE gcp_feedback SET status = 'resolved' WHERE id = $1`, feedbackId);
+      return res.json({ ok: true, message: "تم تعليم الرسالة كمُعالَجة ✅" });
+    } catch (e: any) {
+      return res.status(500).json({ error: e?.message || "تعذر تحديث الرسالة" });
+    }
+  });
 
   app.get("/api/gcp/admin/stats", requireGcpAuth, requireGcpDev, async (_req: GcpAuthedRequest, res: Response) => {
     try {

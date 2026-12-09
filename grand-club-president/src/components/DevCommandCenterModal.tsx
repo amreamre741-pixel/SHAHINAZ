@@ -30,6 +30,7 @@ import {
   deleteOnlineAuction,
   deleteOnlineWorld,
   evictWorldClub,
+  getAdminFeedback,
   getAdminStats,
   getAdminUsers,
   getWorldDetails,
@@ -38,12 +39,15 @@ import {
   giftWorldBudget,
   launchFlashAuction,
   listWorlds,
+  manageAdminFeedback,
   resetOnlineWorld,
   sendWorldAnnouncement,
   setAdminUserBan,
   tickWorldMultiRounds,
   type AdminStatsResponse,
   type AdminUserRow,
+  type ChatReportRow,
+  type FeedbackRow,
   type OnlineWorldSummary,
   type StoredAuth,
   type WorldDetailsResponse,
@@ -57,7 +61,7 @@ interface DevCommandCenterModalProps {
   onClose: () => void;
 }
 
-type DevTab = "forge" | "steal" | "career" | "worlds" | "users";
+type DevTab = "forge" | "steal" | "career" | "worlds" | "users" | "inbox";
 
 const MYTHIC_TRAITS: { id: MythicTraitId; label: string; emoji: string }[] = [
   { id: "goat_pulga", label: "البرغوث (ميسي)", emoji: "🐐" },
@@ -186,6 +190,9 @@ export default function DevCommandCenterModal({
   const [stats, setStats] = useState<AdminStatsResponse | null>(null);
   const [users, setUsers] = useState<AdminUserRow[]>([]);
   const [userSearch, setUserSearch] = useState("");
+  // 6. Dev Inbox state (bug reports, suggestions, complaints & chat reports)
+  const [feedbackList, setFeedbackList] = useState<FeedbackRow[]>([]);
+  const [chatReports, setChatReports] = useState<ChatReportRow[]>([]);
 
   const userClub = useMemo(
     () => (career ? career.clubs.find((c) => c.id === career.userClubId) || null : null),
@@ -214,14 +221,17 @@ export default function DevCommandCenterModal({
     if (!auth?.user.isDev) return;
     try {
       setBusy(true);
-      const [wList, st, uList] = await Promise.all([
+      const [wList, st, uList, fbRes] = await Promise.all([
         listWorlds(),
         getAdminStats(auth.token),
         getAdminUsers(auth.token),
+        getAdminFeedback(auth.token).catch(() => ({ feedback: [], chatReports: [] })),
       ]);
       setWorlds(wList);
       setStats(st);
       setUsers(uList);
+      setFeedbackList(fbRes.feedback);
+      setChatReports(fbRes.chatReports);
       const targetId = wList.some((w) => w.id === selectedWorldId) ? selectedWorldId : wList[0]?.id;
       if (targetId) {
         setSelectedWorldId(targetId);
@@ -236,7 +246,7 @@ export default function DevCommandCenterModal({
   };
 
   useEffect(() => {
-    if (visible && auth?.user.isDev && (tab === "worlds" || tab === "users")) {
+    if (visible && auth?.user.isDev && (tab === "worlds" || tab === "users" || tab === "inbox")) {
       loadOnlineAdminData();
     }
   }, [visible, tab]);
@@ -506,12 +516,14 @@ export default function DevCommandCenterModal({
     }
   };
 
+  const openFeedbackCount = feedbackList.filter((f) => f.status !== "resolved").length;
   const TABS: { id: DevTab; label: string }[] = [
     { id: "forge", label: "🧬 الأساطير" },
     { id: "steal", label: "🕵️ خطف" },
     { id: "career", label: "⚡ المسيرة" },
     { id: "worlds", label: "🌐 السيرفرات" },
     { id: "users", label: "👥 اللاعبون" },
+    { id: "inbox", label: `📩 البريد${openFeedbackCount > 0 ? ` (${openFeedbackCount})` : ""}` },
   ];
 
   return (
@@ -1568,6 +1580,113 @@ export default function DevCommandCenterModal({
               </View>
             );
           })()}
+
+          {/* ==================== TAB 6: DEV INBOX (BUG REPORTS, SUGGESTIONS & CHAT REPORTS) ==================== */}
+          {tab === "inbox" && (
+            <View style={{ gap: 12 }}>
+              <View style={styles.card}>
+                <View style={{ flexDirection: "row", justifyContent: "space-between", alignItems: "center" }}>
+                  <TouchableOpacity onPress={loadOnlineAdminData} style={styles.chip}>
+                    <Text style={styles.chipTxt}>🔄 تحديث</Text>
+                  </TouchableOpacity>
+                  <Text style={styles.cardTitle}>
+                    📩 رسائل وشكاوى واقتراحات اللاعبين ({feedbackList.length})
+                  </Text>
+                </View>
+
+                {feedbackList.length === 0 ? (
+                  <Text style={styles.emptyTxt}>لا توجد رسائل أو بلاغات من اللاعبين حتى الآن.</Text>
+                ) : (
+                  feedbackList.map((fb) => {
+                    const catLabel =
+                      fb.category === "bug"
+                        ? "🐛 عطل"
+                        : fb.category === "suggestion"
+                        ? "💡 اقتراح"
+                        : fb.category === "complaint"
+                        ? "⚖️ شكوى"
+                        : "💬 أخرى";
+                    const isResolved = fb.status === "resolved";
+                    return (
+                      <View
+                        key={fb.id}
+                        style={[
+                          styles.rowItem,
+                          {
+                            flexDirection: "column",
+                            alignItems: "stretch",
+                            opacity: isResolved ? 0.6 : 1,
+                            borderColor: isResolved ? "rgba(16,185,129,0.35)" : "rgba(245,196,81,0.35)",
+                          },
+                        ]}
+                      >
+                        <View style={{ flexDirection: "row", justifyContent: "space-between", alignItems: "center" }}>
+                          <View style={{ flexDirection: "row", gap: 6 }}>
+                            {!isResolved && (
+                              <TouchableOpacity
+                                onPress={() =>
+                                  runOnlineAction(() => manageAdminFeedback(auth.token, fb.id, "resolve"))
+                                }
+                                style={[styles.stealBtn, { backgroundColor: "#10B981" }]}
+                              >
+                                <Text style={[styles.stealBtnTxt, { color: "#FFF" }]}>✅ تم الحل</Text>
+                              </TouchableOpacity>
+                            )}
+                            <TouchableOpacity
+                              onPress={() =>
+                                runOnlineAction(() => manageAdminFeedback(auth.token, fb.id, "delete"))
+                              }
+                              style={[styles.stealBtn, { backgroundColor: "#F43F5E" }]}
+                            >
+                              <Text style={[styles.stealBtnTxt, { color: "#FFF" }]}>🗑️</Text>
+                            </TouchableOpacity>
+                          </View>
+                          <Text style={[styles.rowMain, { color: "#FDE68A" }]}>
+                            {catLabel} · {fb.user_name} {isResolved ? "✅" : ""}
+                          </Text>
+                        </View>
+                        {fb.user_email ? (
+                          <Text style={[styles.rowSub, { textAlign: "right" }]}>{fb.user_email}</Text>
+                        ) : null}
+                        <Text style={[styles.rowMain, { textAlign: "right", fontWeight: "700", marginTop: 4 }]}>
+                          {fb.message}
+                        </Text>
+                      </View>
+                    );
+                  })
+                )}
+              </View>
+
+              <View style={styles.card}>
+                <Text style={styles.cardTitle}>🚩 بلاغات الدردشة العامة ({chatReports.length})</Text>
+                {chatReports.length === 0 ? (
+                  <Text style={styles.emptyTxt}>لا توجد بلاغات على الدردشة العامة — المجتمع محترم! ✅</Text>
+                ) : (
+                  chatReports.map((rep) => (
+                    <View
+                      key={rep.id}
+                      style={[
+                        styles.rowItem,
+                        {
+                          flexDirection: "column",
+                          alignItems: "flex-end",
+                          borderColor: "rgba(244,63,94,0.4)",
+                        },
+                      ]}
+                    >
+                      <Text style={[styles.rowMain, { color: "#FDA4AF" }]}>
+                        🚩 المُبلّغ عنه: {rep.reported_author}
+                      </Text>
+                      <Text style={[styles.rowSub, { textAlign: "right", color: "#E2E8F0" }]}>
+                        "{rep.message_text}"
+                      </Text>
+                      <Text style={styles.rowSub}>السبب: {rep.reason}</Text>
+                    </View>
+                  ))
+                )}
+              </View>
+            </View>
+          )}
         </ScrollView>
       </LinearGradient>
 

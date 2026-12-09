@@ -1,8 +1,9 @@
 import React, { useState } from "react";
-import { ImageBackground, Modal, ScrollView, StyleSheet, Text, TouchableOpacity, View } from "react-native";
+import { Alert, ImageBackground, Modal, ScrollView, StyleSheet, Text, TextInput, TouchableOpacity, View } from "react-native";
 import { LinearGradient } from "expo-linear-gradient";
 import ClubCrest from "../components/ClubCrest";
 import { t } from "../i18n";
+import { getStoredAuth, submitGameFeedback } from "../services/onlineApi";
 import type { CareerState } from "../types/game";
 import {
   formatMoneyM,
@@ -33,6 +34,35 @@ export default function MainMenuScreen({
   isDevLoggedIn,
 }: MainMenuScreenProps) {
   const [whatsNewOpen, setWhatsNewOpen] = useState(false);
+  const [feedbackOpen, setFeedbackOpen] = useState(false);
+  const [fbCategory, setFbCategory] = useState<"bug" | "suggestion" | "complaint" | "other">("bug");
+  const [fbMessage, setFbMessage] = useState("");
+  const [fbSending, setFbSending] = useState(false);
+
+  const handleSendFeedback = async () => {
+    const clean = fbMessage.trim();
+    if (clean.length < 4) {
+      Alert.alert("تنبيه", "اكتب تفاصيل العطل أو الاقتراح أولاً (4 أحرف على الأقل).");
+      return;
+    }
+    try {
+      setFbSending(true);
+      const stored = await getStoredAuth().catch(() => null);
+      const msg = await submitGameFeedback(
+        stored?.token || null,
+        fbCategory,
+        clean,
+        stored?.user?.displayName || (savedCareer ? "رئيس نادٍ" : "لاعب")
+      );
+      setFbMessage("");
+      setFeedbackOpen(false);
+      Alert.alert("📩 تم الإرسال", msg);
+    } catch (e: any) {
+      Alert.alert("خطأ", e?.message || "تعذر إرسال الرسالة، تأكد من اتصالك بالإنترنت.");
+    } finally {
+      setFbSending(false);
+    }
+  };
 
   const savedClub = savedCareer
     ? savedCareer.clubs.find((c) => c.id === savedCareer.userClubId)
@@ -179,6 +209,15 @@ export default function MainMenuScreen({
           <Text style={styles.secondaryBtnSub}>{t.mainMenu.languageNote}</Text>
         </TouchableOpacity>
 
+        <TouchableOpacity
+          activeOpacity={0.85}
+          onPress={() => setFeedbackOpen(true)}
+          style={[styles.secondaryBtn, { borderColor: "rgba(56,189,248,0.35)" }]}
+        >
+          <Text style={[styles.secondaryBtnText, { color: "#7DD3FC" }]}>📩 الإبلاغ عن عطل أو اقتراح للمطور</Text>
+          <Text style={styles.secondaryBtnSub}>أرسل شكوى أو فكرة جديدة مباشرة لصندوق المطور</Text>
+        </TouchableOpacity>
+
         {/* Feature Highlights Grid */}
         <View style={styles.featuresGrid}>
           <View style={styles.featCard}>
@@ -189,7 +228,7 @@ export default function MainMenuScreen({
           <View style={styles.featCard}>
             <Text style={styles.featEmoji}>⚔️</Text>
             <Text style={styles.featTitle}>التحديات الودية بجائزة والمزادات</Text>
-            <Text style={styles.featSub}>جائزةات حتى €500M وسوق الرؤساء</Text>
+            <Text style={styles.featSub}>جوائز حتى €500M وسوق الرؤساء</Text>
           </View>
           <View style={styles.featCard}>
             <Text style={styles.featEmoji}>📺</Text>
@@ -221,6 +260,76 @@ export default function MainMenuScreen({
             <TouchableOpacity onPress={() => setWhatsNewOpen(false)} style={styles.newsCloseBtn}>
               <Text style={styles.newsCloseTxt}>حماس! إغلاق 🔥</Text>
             </TouchableOpacity>
+          </View>
+        </View>
+      </Modal>
+
+      {/* Bug Report / Suggestion Modal */}
+      <Modal visible={feedbackOpen} transparent animationType="fade" onRequestClose={() => setFeedbackOpen(false)}>
+        <View style={styles.newsOverlay}>
+          <View style={styles.newsCard}>
+            <Text style={styles.newsTitle}>📩 تواصل مع المطور (بلاغ / اقتراح)</Text>
+            <View style={{ flexDirection: "row-reverse", flexWrap: "wrap", gap: 6, justifyContent: "center" }}>
+              {([
+                { id: "bug" as const, label: "🐛 عطل / مشكلة" },
+                { id: "suggestion" as const, label: "💡 اقتراح" },
+                { id: "complaint" as const, label: "⚖️ شكوى" },
+                { id: "other" as const, label: "💬 أخرى" },
+              ]).map((cat) => (
+                <TouchableOpacity
+                  key={cat.id}
+                  onPress={() => setFbCategory(cat.id)}
+                  style={{
+                    paddingHorizontal: 10,
+                    paddingVertical: 6,
+                    borderRadius: 10,
+                    backgroundColor: fbCategory === cat.id ? "rgba(245,196,81,0.22)" : "rgba(15,23,42,0.85)",
+                    borderWidth: 1,
+                    borderColor: fbCategory === cat.id ? "#F5C451" : "rgba(148,163,184,0.25)",
+                  }}
+                >
+                  <Text style={{ color: fbCategory === cat.id ? "#FDE68A" : "#CBD5E1", fontWeight: "800", fontSize: 11.5 }}>
+                    {cat.label}
+                  </Text>
+                </TouchableOpacity>
+              ))}
+            </View>
+            <TextInput
+              value={fbMessage}
+              onChangeText={setFbMessage}
+              placeholder="اكتب وصف العطل أو الاقتراح أو الشكوى هنا..."
+              placeholderTextColor="#64748B"
+              multiline
+              numberOfLines={4}
+              maxLength={600}
+              style={{
+                backgroundColor: "#070B14",
+                borderWidth: 1,
+                borderColor: "rgba(56,189,248,0.35)",
+                borderRadius: 12,
+                padding: 12,
+                color: "#F8FAFC",
+                textAlign: "right",
+                textAlignVertical: "top",
+                minHeight: 100,
+                fontSize: 13,
+              }}
+            />
+            <View style={{ flexDirection: "row", gap: 8 }}>
+              <TouchableOpacity
+                onPress={() => setFeedbackOpen(false)}
+                style={[styles.newsCloseBtn, { flex: 1, backgroundColor: "rgba(148,163,184,0.2)" }]}
+              >
+                <Text style={[styles.newsCloseTxt, { color: "#CBD5E1" }]}>إلغاء</Text>
+              </TouchableOpacity>
+              <TouchableOpacity
+                disabled={fbSending}
+                onPress={handleSendFeedback}
+                style={[styles.newsCloseBtn, { flex: 1.4, opacity: fbSending ? 0.6 : 1 }]}
+              >
+                <Text style={styles.newsCloseTxt}>{fbSending ? "جارٍ الإرسال..." : "📤 إرسال للمطور"}</Text>
+              </TouchableOpacity>
+            </View>
           </View>
         </View>
       </Modal>

@@ -989,3 +989,64 @@ export async function deleteOnlineWorld(token: string, worldId: string): Promise
   return data.message;
 }
 
+export interface FeedbackRow {
+  id: string;
+  user_id?: string | null;
+  user_email?: string | null;
+  user_name: string;
+  category: "bug" | "suggestion" | "complaint" | "other" | string;
+  message: string;
+  status: "open" | "resolved" | string;
+  created_at: string;
+}
+
+export interface ChatReportRow {
+  id: string;
+  world_id: string;
+  feed_id: string;
+  reporter_user_id: string;
+  reported_author: string;
+  message_text: string;
+  reason: string;
+  created_at: string;
+}
+
+export interface AdminFeedbackResponse {
+  feedback: FeedbackRow[];
+  chatReports: ChatReportRow[];
+}
+
+export async function submitGameFeedback(
+  token: string | null,
+  category: "bug" | "suggestion" | "complaint" | "other",
+  message: string,
+  userName?: string
+): Promise<string> {
+  const data = await apiFetch<{ ok: boolean; message: string }>(`/feedback`, {
+    method: "POST",
+    token: token || undefined,
+    body: { category, message, userName },
+  });
+  return data.message;
+}
+
+export async function getAdminFeedback(token: string): Promise<AdminFeedbackResponse> {
+  const data = await apiFetch<{ ok: boolean; feedback: FeedbackRow[]; chatReports: ChatReportRow[] }>(
+    `/admin/feedback`,
+    { token }
+  );
+  return { feedback: data.feedback || [], chatReports: data.chatReports || [] };
+}
+
+export async function manageAdminFeedback(
+  token: string,
+  feedbackId: string,
+  action: "resolve" | "delete"
+): Promise<string> {
+  const data = await apiFetch<{ ok: boolean; message: string }>(
+    `/admin/feedback/${encodeURIComponent(feedbackId)}`,
+    { method: "POST", token, body: { action } }
+  );
+  return data.message;
+}
+
