@@ -14,11 +14,12 @@ import { LinearGradient } from "expo-linear-gradient";
 import ClubCrest from "./ClubCrest";
 import PitchView from "./PitchView";
 import PlayerAvatar from "./PlayerAvatar";
+import PlayerCardModal from "./PlayerCardModal";
 import { createClubsForLeague, LEAGUES } from "../data/leagues";
 import { autoPickStartingXI, getClubOvr } from "../engine/gameEngine";
 import { formatPlayerName } from "../utils/playerNames";
-import { getExactRole, ROLE_COLORS } from "../utils/playerRoles";
-import type { CareerState, LeagueId, MythicTraitId, Player, TacticalFormation } from "../types/game";
+import { getExactRole, ROLE_AR_LABELS, ROLE_COLORS } from "../utils/playerRoles";
+import type { CareerState, LeagueId, MythicTraitId, Player, PlayerPosition, PlayerRole, TacticalFormation } from "../types/game";
 import {
   claimClubInWorld,
   createOnlineWorld,
@@ -78,6 +79,18 @@ const LEAGUE_LABELS_AR: Record<string, string> = {
 
 const ONLINE_FORMATIONS: TacticalFormation[] = ["4-3-3", "4-2-3-1", "3-5-2", "4-4-2", "5-3-2"];
 const ONLINE_STYLES = ["هجومي", "استحواذ", "متوازن", "مرتدات", "دفاعي"];
+const ONLINE_ROLE_ORDER: PlayerRole[] = [
+  "CF",
+  "LW",
+  "RW",
+  "CAM",
+  "CM",
+  "CDM",
+  "LB",
+  "CB",
+  "RB",
+  "GK",
+];
 
 function pickBestXI(players: Player[], formation: TacticalFormation): string[] {
   return autoPickStartingXI({ players } as any, formation);
@@ -177,6 +190,7 @@ export default function OnlineWorldsModal({
   const [onlineSquad, setOnlineSquad] = useState<Player[]>([]);
   const [onlineXI, setOnlineXI] = useState<string[]>([]);
   const [trainingPlayerId, setTrainingPlayerId] = useState<string | null>(null);
+  const [inspectPlayer, setInspectPlayer] = useState<Player | null>(null);
   const syncedSquadClubRef = useRef<string | null>(null);
 
   // Dev panel states
@@ -1211,64 +1225,94 @@ export default function OnlineWorldsModal({
                             </View>
                           </View>
 
-                          {/* Full Real Squad Roster with Per-Player Training */}
+                          {/* Full Real Squad Roster Grouped by Role Order (CF -> Wingers -> Midfield -> Defense -> GK) */}
                           <View style={styles.devSection}>
                             <Text style={styles.devSectionTitle}>
-                              👥 قائمة لاعبيك الحقيقية ({onlineSquad.length} لاعب) · اضغط تدريب للتطوير
+                              👥 قائمة لاعبيك المرتبة حسب المراكز ({onlineSquad.length} لاعب) · اضغط على أي لاعب لعرض بطاقته
                             </Text>
                             {(() => {
                               const xiSet = new Set(onlineXI);
-                              const sorted = [...onlineSquad].sort((a, b) => {
-                                const aS = xiSet.has(a.id) ? 1 : 0;
-                                const bS = xiSet.has(b.id) ? 1 : 0;
-                                if (aS !== bS) return bS - aS;
-                                return b.ovr - a.ovr;
-                              });
-                              return sorted.map((p) => {
-                                const role = getExactRole(p);
-                                const roleColor = ROLE_COLORS[role] || "#38BDF8";
-                                const isStarter = xiSet.has(p.id);
-                                const isTraining = trainingPlayerId === p.id;
+                              const grouped = ONLINE_ROLE_ORDER.map((role) => ({
+                                role,
+                                players: onlineSquad
+                                  .filter((p) => getExactRole(p) === role)
+                                  .sort((a, b) => {
+                                    const aS = xiSet.has(a.id) ? 1 : 0;
+                                    const bS = xiSet.has(b.id) ? 1 : 0;
+                                    if (aS !== bS) return bS - aS;
+                                    return b.ovr - a.ovr;
+                                  }),
+                              })).filter((g) => g.players.length > 0);
+
+                              return grouped.map((group) => {
+                                const roleColor = ROLE_COLORS[group.role] || "#38BDF8";
                                 return (
-                                  <View key={p.id} style={styles.rosterRow}>
-                                    <TouchableOpacity
-                                      disabled={isTraining || p.ovr >= 99 || myClaimedClub.budget_m < 15}
-                                      onPress={() => handleTrainOnlinePlayer(p)}
-                                      style={[
-                                        styles.trainBtn,
-                                        (p.ovr >= 99 || myClaimedClub.budget_m < 15) && { opacity: 0.35 },
-                                      ]}
-                                    >
-                                      <Text style={styles.trainBtnTxt}>
-                                        {isTraining ? "..." : p.ovr >= 99 ? "MAX" : "⬆️ +1 (€15M)"}
-                                      </Text>
-                                    </TouchableOpacity>
-                                    <View style={styles.rosterOvrBox}>
-                                      <Text style={styles.rosterOvrTxt}>{p.ovr}</Text>
-                                    </View>
-                                    <View style={{ flex: 1, alignItems: "flex-end", marginHorizontal: 6 }}>
-                                      <View style={{ flexDirection: "row", alignItems: "center", gap: 5 }}>
-                                        <Text style={styles.rosterName} numberOfLines={1}>
-                                          {p.mythicTrait ? "👑 " : ""}
-                                          {formatPlayerName(p.name)}
+                                  <View key={group.role} style={{ gap: 6, marginTop: 6 }}>
+                                    <View style={styles.roleGroupHeader}>
+                                      <Text style={styles.roleGroupCount}>{group.players.length}</Text>
+                                      <View style={{ flexDirection: "row", alignItems: "center", gap: 6 }}>
+                                        <Text style={styles.roleGroupTitle}>
+                                          {ROLE_AR_LABELS[group.role]}
                                         </Text>
-                                        <View style={[styles.rolePill, { backgroundColor: roleColor, minWidth: 28, paddingVertical: 2 }]}>
-                                          <Text style={[styles.rolePillTxt, { fontSize: 9.5 }]}>{role}</Text>
+                                        <View style={[styles.rolePill, { backgroundColor: roleColor, minWidth: 32, paddingVertical: 2 }]}>
+                                          <Text style={[styles.rolePillTxt, { fontSize: 9.5 }]}>{group.role}</Text>
                                         </View>
                                       </View>
-                                      <Text style={styles.rosterMeta}>
-                                        {isStarter ? "⭐ أساسي" : "بديل"} · عمر {p.age}
-                                        {(p.goals || 0) > 0 ? ` · ⚽ ${p.goals} هدف` : ""}
-                                      </Text>
                                     </View>
-                                    <PlayerAvatar
-                                      name={p.name}
-                                      nationality={p.nationality}
-                                      ovr={p.ovr}
-                                      jerseyColor={myClubTemplate?.primaryColor || "#1D4ED8"}
-                                      jerseyAccent={myClubTemplate?.accentColor || "#F5C451"}
-                                      size={42}
-                                    />
+                                    {group.players.map((p) => {
+                                      const isStarter = xiSet.has(p.id);
+                                      const isTraining = trainingPlayerId === p.id;
+                                      return (
+                                        <TouchableOpacity
+                                          key={p.id}
+                                          activeOpacity={0.82}
+                                          onPress={() => setInspectPlayer(p)}
+                                          style={styles.rosterRow}
+                                        >
+                                          <TouchableOpacity
+                                            disabled={isTraining || p.ovr >= 99 || myClaimedClub.budget_m < 15}
+                                            onPress={(e) => {
+                                              e.stopPropagation();
+                                              handleTrainOnlinePlayer(p);
+                                            }}
+                                            style={[
+                                              styles.trainBtn,
+                                              (p.ovr >= 99 || myClaimedClub.budget_m < 15) && { opacity: 0.35 },
+                                            ]}
+                                          >
+                                            <Text style={styles.trainBtnTxt}>
+                                              {isTraining ? "..." : p.ovr >= 99 ? "MAX" : "⬆️ +1 (€15M)"}
+                                            </Text>
+                                          </TouchableOpacity>
+                                          <View style={styles.rosterOvrBox}>
+                                            <Text style={styles.rosterOvrTxt}>{p.ovr}</Text>
+                                          </View>
+                                          <View style={{ flex: 1, alignItems: "flex-end", marginHorizontal: 6 }}>
+                                            <View style={{ flexDirection: "row", alignItems: "center", gap: 5 }}>
+                                              <Text style={styles.rosterName} numberOfLines={1}>
+                                                {p.mythicTrait ? "👑 " : ""}
+                                                {formatPlayerName(p.name)}
+                                              </Text>
+                                              <View style={[styles.rolePill, { backgroundColor: roleColor, minWidth: 28, paddingVertical: 2 }]}>
+                                                <Text style={[styles.rolePillTxt, { fontSize: 9.5 }]}>{group.role}</Text>
+                                              </View>
+                                            </View>
+                                            <Text style={styles.rosterMeta}>
+                                              {isStarter ? "⭐ أساسي" : "بديل"} · عمر {p.age}
+                                              {(p.goals || 0) > 0 ? ` · ⚽ ${p.goals} هدف` : ""}
+                                            </Text>
+                                          </View>
+                                          <PlayerAvatar
+                                            name={p.name}
+                                            nationality={p.nationality}
+                                            ovr={p.ovr}
+                                            jerseyColor={myClubTemplate?.primaryColor || "#1D4ED8"}
+                                            jerseyAccent={myClubTemplate?.accentColor || "#F5C451"}
+                                            size={42}
+                                          />
+                                        </TouchableOpacity>
+                                      );
+                                    })}
                                   </View>
                                 );
                               });
@@ -1445,9 +1489,35 @@ export default function OnlineWorldsModal({
                           const nextMin = Math.round((Number(auc.current_bid_m) + 5) * 10) / 10;
                           const nextJump = Math.round((Number(auc.current_bid_m) + 15) * 10) / 10;
                           const minsLeft = Math.max(0, Math.ceil((new Date(auc.ends_at).getTime() - Date.now()) / 60000));
+                          const cleanName = auc.player_name.replace(/\s*\([^)]*\)\s*/g, "").trim();
+                          const posNorm: PlayerPosition =
+                            auc.position === "GK" || auc.position === "DEF" || auc.position === "MID" || auc.position === "FWD"
+                              ? auc.position
+                              : "FWD";
+                          const openAuctionCard = () => {
+                            setInspectPlayer({
+                              id: auc.id,
+                              name: cleanName,
+                              position: posNorm,
+                              age: Number(auc.age) || 24,
+                              ovr: Number(auc.ovr) || 88,
+                              valueM: Number(auc.current_bid_m) || 50,
+                              wageK: Math.max(45, Math.round((Number(auc.current_bid_m) || 50) * 2.4)),
+                              nationality: "عالمي",
+                              goals: 0,
+                              assists: 0,
+                              fitness: 100,
+                              injuredDays: 0,
+                              mythicTrait: (auc.mythic_trait || undefined) as MythicTraitId | undefined,
+                            });
+                          };
                           return (
                             <LinearGradient key={auc.id} colors={["#1C1838", "#0F172A"]} style={styles.auctionCard}>
-                              <View style={styles.auctionTop}>
+                              <TouchableOpacity
+                                activeOpacity={0.8}
+                                onPress={openAuctionCard}
+                                style={styles.auctionTop}
+                              >
                                 <View style={styles.ovrBadge}>
                                   <Text style={styles.ovrBadgeTxt}>{auc.ovr}</Text>
                                 </View>
@@ -1460,13 +1530,16 @@ export default function OnlineWorldsModal({
                                     {auc.position} · العمر {auc.age} · ⏱️ متبقي {minsLeft} د · أعلى مزايد:{" "}
                                     {auc.highest_bidder_name || "لا يوجد بعد"}
                                   </Text>
+                                  <Text style={styles.auctionCardHint}>
+                                    🃏 اضغط لعرض البطاقة والمهارات {auc.mythic_trait ? "· 👑 أسطوري" : ""}
+                                  </Text>
                                 </View>
                                 <PlayerAvatar
-                                  name={auc.player_name.replace(/\s*\([^)]*\)\s*/g, "").trim()}
+                                  name={cleanName}
                                   ovr={auc.ovr}
                                   size={48}
                                 />
-                              </View>
+                              </TouchableOpacity>
                               <View style={styles.auctionFooter}>
                                 <View style={{ flexDirection: "row", gap: 6 }}>
                                   <TouchableOpacity
@@ -1816,12 +1889,32 @@ export default function OnlineWorldsModal({
           </View>
         )}
       </LinearGradient>
+
+      <PlayerCardModal
+        player={inspectPlayer}
+        club={myClubTemplate || undefined}
+        onClose={() => setInspectPlayer(null)}
+      />
     </Modal>
   );
 }
 
 const styles = StyleSheet.create({
   root: { flex: 1 },
+  roleGroupHeader: {
+    flexDirection: "row",
+    alignItems: "center",
+    justifyContent: "space-between",
+    paddingHorizontal: 8,
+    paddingVertical: 5,
+    borderRadius: 9,
+    backgroundColor: "rgba(15,23,42,0.85)",
+    borderWidth: 1,
+    borderColor: "rgba(255,255,255,0.08)",
+  },
+  roleGroupTitle: { color: "#F8FAFC", fontWeight: "900", fontSize: 12 },
+  roleGroupCount: { color: "#94A3B8", fontWeight: "900", fontSize: 11 },
+  auctionCardHint: { color: "#FDE68A", fontWeight: "800", fontSize: 10.5, marginTop: 3 },
   header: {
     flexDirection: "row",
     alignItems: "center",
