@@ -55,6 +55,18 @@ export interface OnlineWorldClub {
   stadium_level?: number;
   marketing_level?: number;
   training_level?: number;
+  debt_rounds?: number;
+  sponsor_id?: "safe" | "ambitious" | "champions" | string | null;
+  sponsor_season?: number;
+  round_wages_m?: number;
+  round_maintenance_m?: number;
+  last_round_finance_parsed?: {
+    round: number;
+    incomeM: number;
+    wagesM: number;
+    maintenanceM: number;
+    netM: number;
+  } | null;
   owner_name: string;
   owner_is_dev: boolean;
 }
@@ -389,6 +401,18 @@ export async function upgradeOnlineFacility(
     { method: "POST", token, body: { facility } }
   );
   return { message: data.message, level: data.level, budgetM: data.budgetM };
+}
+
+export async function signOnlineSponsor(
+  token: string,
+  worldId: string,
+  sponsorId: "safe" | "ambitious" | "champions"
+): Promise<{ message: string; sponsorId: string; budgetM: number }> {
+  const data = await apiFetch<{ ok: boolean; message: string; sponsorId: string; budgetM: number }>(
+    `/worlds/${encodeURIComponent(worldId)}/sponsor`,
+    { method: "POST", token, body: { sponsorId } }
+  );
+  return { message: data.message, sponsorId: data.sponsorId, budgetM: data.budgetM };
 }
 
 export async function getOnlineMarket(

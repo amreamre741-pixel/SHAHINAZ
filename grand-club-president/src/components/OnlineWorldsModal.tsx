@@ -49,6 +49,7 @@ import {
   sendTradeOffer,
   sendWagerChallenge,
   sendWorldChat,
+  signOnlineSponsor,
   tickWorldRound,
   updateOnlineClubTactics,
   upgradeOnlineClubOvr,
@@ -217,6 +218,7 @@ export default function OnlineWorldsModal({
   const [offerCashInput, setOfferCashInput] = useState("0");
   const [offerSwapPlayerId, setOfferSwapPlayerId] = useState<string | null>(null);
   const [upgradingFacility, setUpgradingFacility] = useState<string | null>(null);
+  const [signingSponsor, setSigningSponsor] = useState<string | null>(null);
   const [matchesSubTab, setMatchesSubTab] = useState<"official" | "challenges" | "leaders">("official");
   const [chatSubTab, setChatSubTab] = useState<"chat" | "news">("chat");
   const [liveChatMessages, setLiveChatMessages] = useState<OnlineFeedEntry[]>([]);
@@ -796,6 +798,20 @@ export default function OnlineWorldsModal({
       Alert.alert("تنبيه", e?.message || "تعذر تطوير المنشأة");
     } finally {
       setUpgradingFacility(null);
+    }
+  };
+
+  const handleSignSponsor = async (sponsorId: "safe" | "ambitious" | "champions") => {
+    if (!auth || !activeWorldId) return;
+    try {
+      setSigningSponsor(sponsorId);
+      const res = await signOnlineSponsor(auth.token, activeWorldId, sponsorId);
+      Alert.alert("🏢 عقد الرعاية", res.message);
+      await refreshActiveWorld();
+    } catch (e: any) {
+      Alert.alert("تنبيه", e?.message || "تعذر توقيع عقد الرعاية");
+    } finally {
+      setSigningSponsor(null);
     }
   };
 
@@ -1685,25 +1701,202 @@ export default function OnlineWorldsModal({
                             </View>
                           </View>
 
+                          {/* Online Club Financial Report (Wages, Maintenance, Debt Warning & Last Round Net) */}
+                          {(() => {
+                            const budgetVal = Math.round(Number(myClaimedClub.budget_m || 0) * 10) / 10;
+                            const isInDebt = budgetVal < 0;
+                            const debtRounds = Number(myClaimedClub.debt_rounds || 0);
+                            const wagesM = Number(myClaimedClub.round_wages_m ?? 0);
+                            const maintM = Number(myClaimedClub.round_maintenance_m ?? 0);
+                            const lastFin = myClaimedClub.last_round_finance_parsed;
+                            const curSeasonNum = Number(worldDetails?.world?.current_season || 1);
+                            const signedSponsorId =
+                              Number(myClaimedClub.sponsor_season || 0) >= curSeasonNum
+                                ? myClaimedClub.sponsor_id
+                                : null;
+
+                            return (
+                              <>
+                                <View style={styles.devSection}>
+                                  <Text style={styles.devSectionTitle}>
+                                    📊 التقرير المالي للنادي (الدخل والمصاريف)
+                                  </Text>
+                                  {isInDebt && (
+                                    <View
+                                      style={{
+                                        backgroundColor: "rgba(244,63,94,0.18)",
+                                        borderWidth: 1,
+                                        borderColor: "#F43F5E",
+                                        borderRadius: 10,
+                                        padding: 8,
+                                      }}
+                                    >
+                                      <Text style={{ color: "#FDA4AF", fontWeight: "900", fontSize: 11.5, textAlign: "right" }}>
+                                        🚨 تحذير إفلاس! رصيدك سالب (€{budgetVal}M) · جولات الدين: {debtRounds}/3
+                                      </Text>
+                                      <Text style={{ color: "#FECDD3", fontWeight: "700", fontSize: 10.5, textAlign: "right", marginTop: 2 }}>
+                                        ممنوع الشراء والمزادات والتطوير! بعد 3 جولات في الدين سيبيع بنك الفيفا أغلى نجم لديك تلقائياً.
+                                      </Text>
+                                    </View>
+                                  )}
+
+                                  <View style={{ flexDirection: "row", gap: 6 }}>
+                                    <View
+                                      style={{
+                                        flex: 1,
+                                        backgroundColor: "rgba(15,23,42,0.85)",
+                                        borderRadius: 10,
+                                        padding: 8,
+                                        alignItems: "center",
+                                        borderWidth: 1,
+                                        borderColor: isInDebt ? "#F43F5E" : "rgba(245,196,81,0.35)",
+                                      }}
+                                    >
+                                      <Text style={{ color: isInDebt ? "#FB7185" : "#F5C451", fontWeight: "900", fontSize: 14 }}>
+                                        €{budgetVal}M
+                                      </Text>
+                                      <Text style={{ color: "#94A3B8", fontWeight: "700", fontSize: 10 }}>الميزانية</Text>
+                                    </View>
+                                    <View
+                                      style={{
+                                        flex: 1,
+                                        backgroundColor: "rgba(15,23,42,0.85)",
+                                        borderRadius: 10,
+                                        padding: 8,
+                                        alignItems: "center",
+                                        borderWidth: 1,
+                                        borderColor: "rgba(244,63,94,0.35)",
+                                      }}
+                                    >
+                                      <Text style={{ color: "#FB7185", fontWeight: "900", fontSize: 14 }}>
+                                        -€{wagesM}M
+                                      </Text>
+                                      <Text style={{ color: "#94A3B8", fontWeight: "700", fontSize: 10 }}>رواتب/جولة</Text>
+                                    </View>
+                                    <View
+                                      style={{
+                                        flex: 1,
+                                        backgroundColor: "rgba(15,23,42,0.85)",
+                                        borderRadius: 10,
+                                        padding: 8,
+                                        alignItems: "center",
+                                        borderWidth: 1,
+                                        borderColor: "rgba(251,146,60,0.35)",
+                                      }}
+                                    >
+                                      <Text style={{ color: "#FDBA74", fontWeight: "900", fontSize: 14 }}>
+                                        -€{maintM}M
+                                      </Text>
+                                      <Text style={{ color: "#94A3B8", fontWeight: "700", fontSize: 10 }}>صيانة/جولة</Text>
+                                    </View>
+                                  </View>
+
+                                  {lastFin && (
+                                    <Text style={[styles.rosterMeta, { textAlign: "right", color: lastFin.netM >= 0 ? "#34D399" : "#FB7185" }]}>
+                                      📈 آخر جولة (#{lastFin.round}): دخل +€{lastFin.incomeM}M · رواتب -€{lastFin.wagesM}M · صيانة -€{lastFin.maintenanceM}M · الصافي:{" "}
+                                      {lastFin.netM >= 0 ? `+€${lastFin.netM}M` : `-€${Math.abs(lastFin.netM)}M`}
+                                    </Text>
+                                  )}
+                                  <Text style={[styles.rosterMeta, { textAlign: "right" }]}>
+                                    ⚖️ قواعد الاقتصاد: عمولة الفيفا 10% على الانتقالات · رسوم الرهانات 5% · ضريبة اللعب المالي النظيف 15% على ما يزيد عن €250M نهاية الموسم.
+                                  </Text>
+                                </View>
+
+                                {/* Seasonal Sponsor Contracts (Once per season) */}
+                                <View style={styles.devSection}>
+                                  <Text style={styles.devSectionTitle}>
+                                    🏢 عقود الرعاية الموسمية (موسم #{curSeasonNum})
+                                  </Text>
+                                  {signedSponsorId ? (
+                                    <Text style={[styles.naturalGrowNote, { color: "#34D399" }]}>
+                                      ✅ تم توقيع عقد هذا الموسم:{" "}
+                                      {signedSponsorId === "safe"
+                                        ? "راعي آمن 🛡️ (€25M مضمونة)"
+                                        : signedSponsorId === "ambitious"
+                                        ? "راعي طموح 🎯 (+€30M عند إنهاء الموسم Top 4)"
+                                        : "راعي الأبطال 👑 (+€60M عند التتويج بالدوري أو الأبطال)"}
+                                    </Text>
+                                  ) : (
+                                    <Text style={styles.naturalGrowNote}>
+                                      اختر راعياً واحداً لهذا الموسم للحصول على تمويل فوري ومكافأة نهاية الموسم!
+                                    </Text>
+                                  )}
+
+                                  {([
+                                    {
+                                      id: "safe" as const,
+                                      title: "🛡️ راعي آمن",
+                                      desc: "+€25M مضمونة فوراً بلا أي شروط",
+                                      btn: "توقيع (+€25M)",
+                                    },
+                                    {
+                                      id: "ambitious" as const,
+                                      title: "🎯 راعي طموح",
+                                      desc: "+€15M فوراً + €30M عند إنهاء الموسم في أول 4 مراكز",
+                                      btn: "توقيع (+€15M)",
+                                    },
+                                    {
+                                      id: "champions" as const,
+                                      title: "👑 راعي الأبطال",
+                                      desc: "+€5M فوراً + €60M عند الفوز بالدوري أو دوري الأبطال",
+                                      btn: "توقيع (+€5M)",
+                                    },
+                                  ]).map((sp) => {
+                                    const isChosen = signedSponsorId === sp.id;
+                                    const isSigning = signingSponsor === sp.id;
+                                    const disabled = Boolean(signedSponsorId) || Boolean(signingSponsor);
+                                    return (
+                                      <View
+                                        key={sp.id}
+                                        style={[
+                                          styles.facilityRow,
+                                          isChosen && { borderColor: "#10B981", backgroundColor: "rgba(16,185,129,0.12)" },
+                                        ]}
+                                      >
+                                        <TouchableOpacity
+                                          disabled={disabled}
+                                          onPress={() => handleSignSponsor(sp.id)}
+                                          style={[
+                                            styles.facUpgradeBtn,
+                                            isChosen && { backgroundColor: "#10B981" },
+                                            disabled && !isChosen && { opacity: 0.4 },
+                                          ]}
+                                        >
+                                          <Text style={styles.facUpgradeTxt}>
+                                            {isChosen ? "مُفعّل ✓" : isSigning ? "..." : sp.btn}
+                                          </Text>
+                                        </TouchableOpacity>
+                                        <View style={{ flex: 1, alignItems: "flex-end", marginLeft: 8 }}>
+                                          <Text style={styles.rosterName}>{sp.title}</Text>
+                                          <Text style={styles.rosterMeta}>{sp.desc}</Text>
+                                        </View>
+                                      </View>
+                                    );
+                                  })}
+                                </View>
+                              </>
+                            );
+                          })()}
+
                           {/* Online Club Facilities (Stadium, Marketing, Training Lv 1..5) */}
                           <View style={styles.devSection}>
                             <Text style={styles.devSectionTitle}>
                               🏟️ منشآت النادي الأونلاين (المستوى 1 → 5)
                             </Text>
                             <Text style={styles.naturalGrowNote}>
-                              ⚡ التطوير بالمال مُلغى — يتطور اللاعبون تلقائياً حسب المشاركة والعمر ومركز التدريب!
+                              ⚡ التطوير بالمال مُلغى — يتطور اللاعبون تلقائياً حسب المشاركة والعمر ومركز التدريب! (صيانة €0.5M/جولة لكل مستوى تطوير)
                             </Text>
                             {([
                               {
                                 key: "stadium" as const,
                                 label: "🏟️ الملعب",
-                                desc: "+€1.4M دخل تذاكر إضافي لكل مستوى على أرضك",
+                                desc: "+€1.25M دخل تذاكر إضافي لكل مستوى (حتى €6M على أرضك)",
                                 lvl: Math.max(1, Number(myClaimedClub.stadium_level || 1)),
                               },
                               {
                                 key: "marketing" as const,
                                 label: "📣 التسويق والرعاة",
-                                desc: "+€1.1M دخل رعاة ثابت لكل مستوى في كل جولة",
+                                desc: "+€1.0M دخل رعاة ثابت لكل مستوى (حتى €5M كل جولة)",
                                 lvl: Math.max(1, Number(myClaimedClub.marketing_level || 1)),
                               },
                               {
@@ -1715,7 +1908,7 @@ export default function OnlineWorldsModal({
                             ]).map((fac) => {
                               const isMax = fac.lvl >= 5;
                               const costM = fac.lvl * 25;
-                              const canAfford = !isMax && Number(myClaimedClub.budget_m) >= costM;
+                              const canAfford = !isMax && Number(myClaimedClub.budget_m) >= costM && Number(myClaimedClub.budget_m) >= 0;
                               const isUp = upgradingFacility === fac.key;
                               return (
                                 <View key={fac.key} style={styles.facilityRow}>

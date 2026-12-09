@@ -62,6 +62,57 @@ const gcpReady: Promise<void> = new Promise<void>((resolve) => {
   gcpReadyResolve = resolve;
 });
 
+const ONLINE_STARTING_BUDGET_M = 100;
+
+const ONLINE_SPONSORS: Record<
+  string,
+  { id: "safe" | "ambitious" | "champions"; nameAr: string; upfrontM: number; bonusM: number; conditionAr: string }
+> = {
+  safe: {
+    id: "safe",
+    nameAr: "راعي آمن 🛡️",
+    upfrontM: 25,
+    bonusM: 0,
+    conditionAr: "€25M مضمونة فوراً بلا شروط",
+  },
+  ambitious: {
+    id: "ambitious",
+    nameAr: "راعي طموح 🎯",
+    upfrontM: 15,
+    bonusM: 30,
+    conditionAr: "€15M فوراً + €30M عند إنهاء الموسم في أول 4 مراكز",
+  },
+  champions: {
+    id: "champions",
+    nameAr: "راعي الأبطال 👑",
+    upfrontM: 5,
+    bonusM: 60,
+    conditionAr: "€5M فوراً + €60M عند الفوز بالدوري أو دوري الأبطال",
+  },
+};
+
+function calcSquadRoundWageM(squad: any[]): number {
+  if (!Array.isArray(squad) || squad.length === 0) return 0;
+  let total = 0;
+  for (const p of squad) {
+    if (!p) continue;
+    const ovr = Number(p.ovr || 75);
+    if (ovr >= 95) total += 1.2;
+    else if (ovr >= 91) total += 0.7;
+    else if (ovr >= 86) total += 0.35;
+    else if (ovr >= 80) total += 0.15;
+    else total += 0.05;
+  }
+  return Math.round(total * 10) / 10;
+}
+
+function calcFacilityMaintenanceM(club: any): number {
+  const s = Math.max(0, Number(club?.stadium_level || 1) - 1);
+  const m = Math.max(0, Number(club?.marketing_level || 1) - 1);
+  const t = Math.max(0, Number(club?.training_level || 1) - 1);
+  return Math.round((s + m + t) * 0.5 * 10) / 10;
+}
+
 export async function ensureGcpOnlineTables(prisma: PrismaClient): Promise<void> {
   try {
     await ensureGcpOnlineTablesInner(prisma);
@@ -127,7 +178,7 @@ async function ensureGcpOnlineTablesInner(prisma: PrismaClient): Promise<void> {
       club_id TEXT NOT NULL,
       club_name_ar TEXT NOT NULL,
       league_id TEXT NOT NULL,
-      budget_m DOUBLE PRECISION NOT NULL DEFAULT 120,
+      budget_m DOUBLE PRECISION NOT NULL DEFAULT 100,
       ovr INT NOT NULL DEFAULT 80,
       formation TEXT NOT NULL DEFAULT '4-3-3',
       play_style TEXT NOT NULL DEFAULT 'متوازن',
@@ -159,6 +210,10 @@ async function ensureGcpOnlineTablesInner(prisma: PrismaClient): Promise<void> {
   await prisma.$executeRawUnsafe(`ALTER TABLE gcp_world_clubs ADD COLUMN IF NOT EXISTS stadium_level INT NOT NULL DEFAULT 1;`);
   await prisma.$executeRawUnsafe(`ALTER TABLE gcp_world_clubs ADD COLUMN IF NOT EXISTS marketing_level INT NOT NULL DEFAULT 1;`);
   await prisma.$executeRawUnsafe(`ALTER TABLE gcp_world_clubs ADD COLUMN IF NOT EXISTS training_level INT NOT NULL DEFAULT 1;`);
+  await prisma.$executeRawUnsafe(`ALTER TABLE gcp_world_clubs ADD COLUMN IF NOT EXISTS debt_rounds INT NOT NULL DEFAULT 0;`);
+  await prisma.$executeRawUnsafe(`ALTER TABLE gcp_world_clubs ADD COLUMN IF NOT EXISTS sponsor_id TEXT;`);
+  await prisma.$executeRawUnsafe(`ALTER TABLE gcp_world_clubs ADD COLUMN IF NOT EXISTS sponsor_season INT NOT NULL DEFAULT 0;`);
+  await prisma.$executeRawUnsafe(`ALTER TABLE gcp_world_clubs ADD COLUMN IF NOT EXISTS last_round_finance TEXT;`);
 
   await prisma.$executeRawUnsafe(`
     CREATE TABLE IF NOT EXISTS gcp_world_fixtures (
@@ -505,7 +560,7 @@ async function ensureWorldLeagueSeeded(prisma: PrismaClient, worldId: string, kn
   // Bulk-insert all 96 real European Big-5 clubs (preserves existing human-claimed rows)
   const clubVals = EUROPE_BIG5_CLUBS.map(
     (c) =>
-      `('ai_${sqlEsc(worldId)}_${sqlEsc(c.clubId)}','${sqlEsc(worldId)}',NULL,'${sqlEsc(c.clubId)}','${sqlEsc(c.nameAr)}','${sqlEsc(c.leagueId)}',${c.budgetM},${c.ovr},TRUE)`
+      `('ai_${sqlEsc(worldId)}_${sqlEsc(c.clubId)}','${sqlEsc(worldId)}',NULL,'${sqlEsc(c.clubId)}','${sqlEsc(c.nameAr)}','${sqlEsc(c.leagueId)}',${ONLINE_STARTING_BUDGET_M},${c.ovr},TRUE)`
   );
   await prisma.$executeRawUnsafe(
     `INSERT INTO gcp_world_clubs (id, world_id, user_id, club_id, club_name_ar, league_id, budget_m, ovr, is_ai)
@@ -724,6 +779,10 @@ async function simulateOneWorldRound(prisma: PrismaClient, worldId: string): Pro
     const clubById = new Map<string, any>();
     const parsedSquads = new Map<string, any[]>();
     const dirtySquadClubIds = new Set<string>();
+    const roundIncomeByClub = new Map<string, number>();
+    const addClubIncome = (clubRowId: string, amount: number) => {
+      roundIncomeByClub.set(clubRowId, Math.round(((roundIncomeByClub.get(clubRowId) || 0) + amount) * 10) / 10);
+    };
     for (const c of clubs) {
       clubById.set(c.club_id, c);
       if (c.squad_json) {
@@ -787,26 +846,30 @@ async function simulateOneWorldRound(prisma: PrismaClient, worldId: string): Pro
       if (!claimed) continue;
 
       if (isUcl) {
-        const hCash = hg > ag ? 8 : 3;
-        const aCash = ag > hg ? 8 : 3;
+        const isFinal = fx.competition === "ucl_final";
+        const hCash = hg > ag ? (isFinal ? 5 : 13) : 0.5;
+        const aCash = ag > hg ? (isFinal ? 5 : 13) : 0.5;
         if (home) {
+          addClubIncome(home.id, hCash);
           await prisma.$executeRawUnsafe(`UPDATE gcp_world_clubs SET budget_m = budget_m + $1 WHERE id = $2`, hCash, home.id);
         }
         if (away) {
+          addClubIncome(away.id, aCash);
           await prisma.$executeRawUnsafe(`UPDATE gcp_world_clubs SET budget_m = budget_m + $1 WHERE id = $2`, aCash, away.id);
         }
-        if (fx.competition === "ucl_final") {
+        if (isFinal) {
           const champ = hg > ag ? home : away;
           if (champ) {
+            addClubIncome(champ.id, 35);
             await prisma.$executeRawUnsafe(
-              `UPDATE gcp_world_clubs SET ucl_trophies = ucl_trophies + 1, trophies = trophies + 1, budget_m = budget_m + 40 WHERE id = $1`,
+              `UPDATE gcp_world_clubs SET ucl_trophies = ucl_trophies + 1, trophies = trophies + 1, budget_m = budget_m + 35 WHERE id = $1`,
               champ.id
             );
             await prisma.$executeRawUnsafe(
               `INSERT INTO gcp_world_feed (id, world_id, author_name, message, kind) VALUES ($1, $2, 'دوري أبطال أوروبا 🏆⭐', $3, 'admin')`,
               `ucl_champ_${Date.now()}`,
               worldId,
-              `👑🏆 تُوّج ${champ.club_name_ar} بطلاً لدوري أبطال أوروبا (موسم #${curSeason}) بعد فوزه ${fx.home_club_name} ${hg} - ${ag} ${fx.away_club_name}! (+€40M)`
+              `👑🏆 تُوّج ${champ.club_name_ar} بطلاً لدوري أبطال أوروبا (موسم #${curSeason}) بعد فوزه ${fx.home_club_name} ${hg} - ${ag} ${fx.away_club_name}! (+€35M)`
             );
           }
         } else if ((home && !home.is_ai) || (away && !away.is_ai)) {
@@ -820,13 +883,18 @@ async function simulateOneWorldRound(prisma: PrismaClient, worldId: string): Pro
       } else {
         const hPts = hg > ag ? 3 : hg === ag ? 1 : 0;
         const aPts = ag > hg ? 3 : hg === ag ? 1 : 0;
-        const hStadiumBonus = home ? Math.max(0, Number(home.stadium_level || 1) - 1) * 1.4 : 0;
-        const hMktBonus = home ? Math.max(0, Number(home.marketing_level || 1) - 1) * 1.1 : 0;
-        const aMktBonus = away ? Math.max(0, Number(away.marketing_level || 1) - 1) * 1.1 : 0;
-        const hCash = Math.round(((hg > ag ? 5 : hg === ag ? 2.5 : 1.5) + hStadiumBonus + hMktBonus) * 10) / 10;
-        const aCash = Math.round(((ag > hg ? 5 : hg === ag ? 2.5 : 1.5) + aMktBonus) * 10) / 10;
+        // Home tickets: €1.0M at Lv1 up to €6.0M at Lv5
+        const hStadiumTickets = home ? 1.0 + Math.max(0, Number(home.stadium_level || 1) - 1) * 1.25 : 1.0;
+        // Marketing & sponsors: €1.0M at Lv1 up to €5.0M at Lv5
+        const hMktRev = home ? 1.0 + Math.max(0, Number(home.marketing_level || 1) - 1) * 1.0 : 1.0;
+        const aMktRev = away ? 1.0 + Math.max(0, Number(away.marketing_level || 1) - 1) * 1.0 : 1.0;
+        const hMatchPrize = hg > ag ? 2.5 : hg === ag ? 1.0 : 0.3;
+        const aMatchPrize = ag > hg ? 2.5 : hg === ag ? 1.0 : 0.3;
+        const hCash = Math.round((hMatchPrize + hStadiumTickets + hMktRev) * 10) / 10;
+        const aCash = Math.round((aMatchPrize + aMktRev) * 10) / 10;
 
         if (home) {
+          addClubIncome(home.id, hCash);
           await prisma.$executeRawUnsafe(
             `UPDATE gcp_world_clubs SET played = played + 1, won = won + $1, drawn = drawn + $2, lost = lost + $3,
              gf = gf + $4, ga = ga + $5, points = points + $6, budget_m = budget_m + $7 WHERE id = $8`,
@@ -834,6 +902,7 @@ async function simulateOneWorldRound(prisma: PrismaClient, worldId: string): Pro
           );
         }
         if (away) {
+          addClubIncome(away.id, aCash);
           await prisma.$executeRawUnsafe(
             `UPDATE gcp_world_clubs SET played = played + 1, won = won + $1, drawn = drawn + $2, lost = lost + $3,
              gf = gf + $4, ga = ga + $5, points = points + $6, budget_m = budget_m + $7 WHERE id = $8`,
@@ -916,6 +985,82 @@ async function simulateOneWorldRound(prisma: PrismaClient, worldId: string): Pro
       }
     }
 
+    // Per-round expenses for human clubs: Player Wages + Facility Maintenance + Bankruptcy Liquidation
+    for (const club of clubs) {
+      if (club.is_ai) continue;
+      const sq = parsedSquads.get(club.id) || [];
+      const wagesM = calcSquadRoundWageM(sq);
+      const maintenanceM = calcFacilityMaintenanceM(club);
+      const totalExpenseM = Math.round((wagesM + maintenanceM) * 10) / 10;
+      const incomeM = roundIncomeByClub.get(club.id) || 0;
+      const netM = Math.round((incomeM - totalExpenseM) * 10) / 10;
+
+      const freshRows: any[] = await prisma.$queryRawUnsafe(
+        `SELECT budget_m, debt_rounds, starting_xi_json FROM gcp_world_clubs WHERE id = $1 LIMIT 1`,
+        club.id
+      );
+      if (freshRows.length === 0) continue;
+      let nextBudgetM = Math.round((Number(freshRows[0].budget_m || 0) - totalExpenseM) * 10) / 10;
+      let nextDebtRounds = nextBudgetM < 0 ? Number(freshRows[0].debt_rounds || 0) + 1 : 0;
+
+      // Forced bank liquidation if club stays in debt for 3 consecutive rounds
+      if (nextDebtRounds >= 3 && nextBudgetM < 0 && sq.length > 11) {
+        let bestIdx = 0;
+        for (let i = 1; i < sq.length; i++) {
+          const curVal = Number(sq[i]?.valueM || 0) || Number(sq[i]?.ovr || 70);
+          const bestVal = Number(sq[bestIdx]?.valueM || 0) || Number(sq[bestIdx]?.ovr || 70);
+          if (curVal > bestVal) bestIdx = i;
+        }
+        const [soldPl] = sq.splice(bestIdx, 1);
+        const rawVal = Math.max(5, Number(soldPl?.valueM || Math.round(Math.max(10, (Number(soldPl?.ovr || 75) - 60) * 3))));
+        const saleM = Math.round(rawVal * 0.85 * 10) / 10;
+        nextBudgetM = Math.round((nextBudgetM + saleM) * 10) / 10;
+        nextDebtRounds = nextBudgetM < 0 ? 1 : 0;
+
+        let nextXi = freshRows[0].starting_xi_json;
+        if (nextXi && soldPl?.id) {
+          try {
+            const arr = JSON.parse(nextXi);
+            if (Array.isArray(arr)) nextXi = JSON.stringify(arr.filter((id: string) => id !== soldPl.id));
+          } catch {}
+        }
+        const top11 = [...sq].sort((a, b) => Number(b.ovr || 0) - Number(a.ovr || 0)).slice(0, 11);
+        const avgOvr =
+          top11.length > 0
+            ? Math.round(top11.reduce((s, p) => s + Number(p.ovr || 75), 0) / top11.length)
+            : Number(club.ovr || 80);
+
+        await prisma.$executeRawUnsafe(
+          `UPDATE gcp_world_clubs SET squad_json = $1, starting_xi_json = $2, ovr = $3 WHERE id = $4`,
+          JSON.stringify(sq),
+          nextXi,
+          avgOvr,
+          club.id
+        );
+        await prisma.$executeRawUnsafe(
+          `INSERT INTO gcp_world_feed (id, world_id, author_name, message, kind) VALUES ($1, $2, 'بنك الفيفا 🚨', $3, 'admin')`,
+          `debt_sell_${Date.now()}_${Math.random().toString(36).slice(2, 5)}`,
+          worldId,
+          `🚨 إفلاس مالي! بعد 3 جولات في الديون، اضطر بنك الفيفا لبيع ${soldPl?.name || "نجم الفريق"} من ${club.club_name_ar} مقابل €${saleM}M لسداد الديون!`
+        );
+      }
+
+      const financeJson = JSON.stringify({
+        round: curRound,
+        incomeM,
+        wagesM,
+        maintenanceM,
+        netM,
+      });
+      await prisma.$executeRawUnsafe(
+        `UPDATE gcp_world_clubs SET budget_m = $1, debt_rounds = $2, last_round_finance = $3 WHERE id = $4`,
+        nextBudgetM,
+        nextDebtRounds,
+        financeJson,
+        club.id
+      );
+    }
+
     // Advance UEFA Champions League knockout bracket on milestone rounds
     if (curRound === 10) await advanceUclBracket(prisma, worldId, curSeason, "ucl_r16", "ucl_qf", 20);
     if (curRound === 20) await advanceUclBracket(prisma, worldId, curSeason, "ucl_qf", "ucl_sf", 28);
@@ -925,15 +1070,35 @@ async function simulateOneWorldRound(prisma: PrismaClient, worldId: string): Pro
     let nextSeason = curSeason;
     if (nextRound > 38) {
       const champNames: string[] = [];
+      const leagueWinnerIds = new Set<string>();
+      const top4ClubIds = new Set<string>();
+      const positionPrizes = [30, 20, 15, 10];
+
       for (const lg of EUROPE_BIG5_LEAGUES) {
-        const top: any[] = await prisma.$queryRawUnsafe(
-          `SELECT id, club_name_ar FROM gcp_world_clubs WHERE world_id = $1 AND league_id = $2 ORDER BY points DESC, (gf - ga) DESC LIMIT 1`,
+        const top4: any[] = await prisma.$queryRawUnsafe(
+          `SELECT id, club_name_ar FROM gcp_world_clubs WHERE world_id = $1 AND league_id = $2 ORDER BY points DESC, (gf - ga) DESC LIMIT 4`,
           worldId,
           lg
         );
-        if (top.length > 0) {
-          await prisma.$executeRawUnsafe(`UPDATE gcp_world_clubs SET trophies = trophies + 1, budget_m = budget_m + 30 WHERE id = $1`, top[0].id);
-          champNames.push(`${LEAGUE_NAMES_AR[lg]}: ${top[0].club_name_ar}`);
+        for (let idx = 0; idx < top4.length; idx++) {
+          const cRow = top4[idx];
+          const prizeM = positionPrizes[idx] || 0;
+          top4ClubIds.add(cRow.id);
+          if (idx === 0) {
+            leagueWinnerIds.add(cRow.id);
+            await prisma.$executeRawUnsafe(
+              `UPDATE gcp_world_clubs SET trophies = trophies + 1, budget_m = budget_m + $1 WHERE id = $2`,
+              prizeM,
+              cRow.id
+            );
+            champNames.push(`${LEAGUE_NAMES_AR[lg]}: ${cRow.club_name_ar}`);
+          } else {
+            await prisma.$executeRawUnsafe(
+              `UPDATE gcp_world_clubs SET budget_m = budget_m + $1 WHERE id = $2`,
+              prizeM,
+              cRow.id
+            );
+          }
         }
       }
       if (champNames.length > 0) {
@@ -941,8 +1106,110 @@ async function simulateOneWorldRound(prisma: PrismaClient, worldId: string): Pro
           `INSERT INTO gcp_world_feed (id, world_id, author_name, message, kind) VALUES ($1, $2, 'أبطال الموسم 🏆', $3, 'admin')`,
           `feed_champ_${Date.now()}`,
           worldId,
-          `👑 أبطال الدوريات الأوروبية (موسم #${curSeason}): ${champNames.join(" · ")}`
+          `👑 أبطال الدوريات الأوروبية (موسم #${curSeason}): ${champNames.join(" · ")} | جوائز المراكز الـ4 الأولى: €30M / €20M / €15M / €10M`
         );
+      }
+
+      // Check UCL champion for this season
+      let uclWinnerClubRowId: string | null = null;
+      const uclFinalRows: any[] = await prisma.$queryRawUnsafe(
+        `SELECT home_club_id, away_club_id, home_goals, away_goals FROM gcp_world_fixtures
+         WHERE world_id = $1 AND season = $2 AND competition = 'ucl_final' AND played = TRUE LIMIT 1`,
+        worldId,
+        curSeason
+      );
+      if (uclFinalRows.length > 0) {
+        const uf = uclFinalRows[0];
+        const winClubId = Number(uf.home_goals || 0) >= Number(uf.away_goals || 0) ? uf.home_club_id : uf.away_club_id;
+        uclWinnerClubRowId = clubById.get(winClubId)?.id || null;
+      }
+
+      // Individual Server Awards: Golden Boot (+€10M) & Top Assister (+€10M)
+      let bestScorer: { name: string; goals: number; clubId: string; clubName: string } | null = null;
+      let bestAssister: { name: string; assists: number; clubId: string; clubName: string } | null = null;
+      for (const c of clubs) {
+        if (c.is_ai) continue;
+        const sq = parsedSquads.get(c.id) || [];
+        for (const p of sq) {
+          const g = Number(p?.goals || 0);
+          const a = Number(p?.assists || 0);
+          if (g > 0 && (!bestScorer || g > bestScorer.goals)) {
+            bestScorer = { name: p.name, goals: g, clubId: c.id, clubName: c.club_name_ar };
+          }
+          if (a > 0 && (!bestAssister || a > bestAssister.assists)) {
+            bestAssister = { name: p.name, assists: a, clubId: c.id, clubName: c.club_name_ar };
+          }
+        }
+      }
+      if (bestScorer) {
+        await prisma.$executeRawUnsafe(`UPDATE gcp_world_clubs SET budget_m = budget_m + 10 WHERE id = $1`, bestScorer.clubId);
+        await prisma.$executeRawUnsafe(
+          `INSERT INTO gcp_world_feed (id, world_id, author_name, message, kind) VALUES ($1, $2, 'الحذاء الذهبي 👟', $3, 'admin')`,
+          `award_g_${Date.now()}`,
+          worldId,
+          `⚽ هداف السيرفر (موسم #${curSeason}): ${bestScorer.name} (${bestScorer.clubName}) بـ ${bestScorer.goals} هدفاً! (+€10M لناديه)`
+        );
+      }
+      if (bestAssister) {
+        await prisma.$executeRawUnsafe(`UPDATE gcp_world_clubs SET budget_m = budget_m + 10 WHERE id = $1`, bestAssister.clubId);
+        await prisma.$executeRawUnsafe(
+          `INSERT INTO gcp_world_feed (id, world_id, author_name, message, kind) VALUES ($1, $2, 'أفضل صانع ألعاب 🎯', $3, 'admin')`,
+          `award_a_${Date.now()}_a`,
+          worldId,
+          `🎯 أفضل صانع ألعاب (موسم #${curSeason}): ${bestAssister.name} (${bestAssister.clubName}) بـ ${bestAssister.assists} تمريرة! (+€10M لناديه)`
+        );
+      }
+
+      // Evaluate Seasonal Sponsor Bonuses for human clubs
+      const humanClubsEnd: any[] = await prisma.$queryRawUnsafe(
+        `SELECT id, club_name_ar, budget_m, sponsor_id, sponsor_season FROM gcp_world_clubs WHERE world_id = $1 AND is_ai = FALSE`,
+        worldId
+      );
+      for (const hc of humanClubsEnd) {
+        if (Number(hc.sponsor_season || 0) === curSeason && hc.sponsor_id) {
+          let sponsorBonus = 0;
+          if (hc.sponsor_id === "ambitious" && top4ClubIds.has(hc.id)) {
+            sponsorBonus = 30;
+          } else if (hc.sponsor_id === "champions" && (leagueWinnerIds.has(hc.id) || hc.id === uclWinnerClubRowId)) {
+            sponsorBonus = 60;
+          }
+          if (sponsorBonus > 0) {
+            await prisma.$executeRawUnsafe(
+              `UPDATE gcp_world_clubs SET budget_m = budget_m + $1 WHERE id = $2`,
+              sponsorBonus,
+              hc.id
+            );
+            await prisma.$executeRawUnsafe(
+              `INSERT INTO gcp_world_feed (id, world_id, author_name, message, kind) VALUES ($1, $2, 'مكافأة الرعاية 🏢', $3, 'system')`,
+              `sp_bonus_${Date.now()}_${Math.random().toString(36).slice(2, 5)}`,
+              worldId,
+              `💰 حقّق ${hc.club_name_ar} شرط الراعي الموسمي وحصل على مكافأة +€${sponsorBonus}M!`
+            );
+          }
+        }
+      }
+
+      // FFP Luxury Tax: 15% tax on human clubs' budget exceeding €250M at end of season
+      const richClubs: any[] = await prisma.$queryRawUnsafe(
+        `SELECT id, club_name_ar, budget_m FROM gcp_world_clubs WHERE world_id = $1 AND is_ai = FALSE AND budget_m > 250`,
+        worldId
+      );
+      for (const rc of richClubs) {
+        const excess = Number(rc.budget_m) - 250;
+        const taxM = Math.round(excess * 0.15 * 10) / 10;
+        if (taxM > 0) {
+          await prisma.$executeRawUnsafe(
+            `UPDATE gcp_world_clubs SET budget_m = ROUND((budget_m - $1)::numeric, 1) WHERE id = $2`,
+            taxM,
+            rc.id
+          );
+          await prisma.$executeRawUnsafe(
+            `INSERT INTO gcp_world_feed (id, world_id, author_name, message, kind) VALUES ($1, $2, 'اللعب المالي النظيف ⚖️', $3, 'system')`,
+            `ffp_${Date.now()}_${Math.random().toString(36).slice(2, 5)}`,
+            worldId,
+            `⚖️ ضريبة الرفاهية (FFP): تم خصم €${taxM}M (15% على الفائض فوق €250M) من خزينة ${rc.club_name_ar}.`
+          );
+        }
       }
 
       if (curSeason >= maxSeasons) {
@@ -967,8 +1234,9 @@ async function simulateOneWorldRound(prisma: PrismaClient, worldId: string): Pro
 
       nextRound = 1;
       nextSeason += 1;
+      // Reset season standings & clear sponsor_id for new season (budgets carry over naturally!)
       await prisma.$executeRawUnsafe(
-        `UPDATE gcp_world_clubs SET played = 0, won = 0, drawn = 0, lost = 0, gf = 0, ga = 0, points = 0, budget_m = budget_m + 45 WHERE world_id = $1`,
+        `UPDATE gcp_world_clubs SET played = 0, won = 0, drawn = 0, lost = 0, gf = 0, ga = 0, points = 0, sponsor_id = NULL WHERE world_id = $1`,
         worldId
       );
     }
@@ -1259,7 +1527,24 @@ export function mountGcpOnlineRoutes(app: Express, rawPrisma: PrismaClient): voi
             authUserId
           )
         : [];
-      const myClub = myClubRows[0] || null;
+      const myClubRaw = myClubRows[0] || null;
+      let myClub = myClubRaw;
+      if (myClubRaw) {
+        let sqParsed: any[] = [];
+        try {
+          if (myClubRaw.squad_json) sqParsed = JSON.parse(myClubRaw.squad_json);
+        } catch {}
+        let lastFin: any = null;
+        try {
+          if (myClubRaw.last_round_finance) lastFin = JSON.parse(myClubRaw.last_round_finance);
+        } catch {}
+        myClub = {
+          ...myClubRaw,
+          round_wages_m: calcSquadRoundWageM(sqParsed),
+          round_maintenance_m: calcFacilityMaintenanceM(myClubRaw),
+          last_round_finance_parsed: lastFin,
+        };
+      }
 
       const reqLeague = String(req.query.league || "").trim();
       const activeLeague = (EUROPE_BIG5_LEAGUES as readonly string[]).includes(reqLeague)
@@ -1399,7 +1684,7 @@ export function mountGcpOnlineRoutes(app: Express, rawPrisma: PrismaClient): voi
       const clubId = String(req.body?.clubId || "").trim();
       const clubNameAr = String(req.body?.clubNameAr || clubId).trim();
       const leagueId = String(req.body?.leagueId || "la_liga").trim();
-      const budgetM = Math.max(20, Math.min(350, Number(req.body?.budgetM || 120)));
+      const budgetM = ONLINE_STARTING_BUDGET_M;
       const ovr = Math.max(68, Math.min(92, Number(req.body?.ovr || 80)));
       const squadJson = typeof req.body?.squadJson === "string" ? req.body.squadJson : null;
       const startingXiJson = typeof req.body?.startingXiJson === "string" ? req.body.startingXiJson : null;
@@ -1438,11 +1723,16 @@ export function mountGcpOnlineRoutes(app: Express, rawPrisma: PrismaClient): voi
         await prisma.$executeRawUnsafe(
           `UPDATE gcp_world_clubs
            SET user_id = $1, is_ai = FALSE,
-               squad_json = COALESCE($2, squad_json),
-               starting_xi_json = COALESCE($3, starting_xi_json),
+               budget_m = $2,
+               debt_rounds = 0,
+               sponsor_id = NULL,
+               sponsor_season = 0,
+               squad_json = COALESCE($3, squad_json),
+               starting_xi_json = COALESCE($4, starting_xi_json),
                last_active_at = NOW()
-           WHERE id = $4`,
+           WHERE id = $5`,
           u.id,
+          budgetM,
           squadJson,
           startingXiJson,
           existingSlot[0].id
@@ -1472,12 +1762,61 @@ export function mountGcpOnlineRoutes(app: Express, rawPrisma: PrismaClient): voi
         `feed_${Date.now()}_${Math.random().toString(36).slice(2, 6)}`,
         worldId,
         u.displayName,
-        `✍️ تولّى ${u.displayName}${u.isDev ? " 👑" : ""} رئاسة نادي ${clubNameAr} في ${lgLabel}!`
+        `✍️ تولّى ${u.displayName}${u.isDev ? " 👑" : ""} رئاسة نادي ${clubNameAr} في ${lgLabel} بميزانية بداية €${budgetM}M!`
       );
 
-      return res.json({ ok: true, message: `مبروك! أصبحت الرئيس الرسمي لنادي ${clubNameAr} في ${lgLabel}! 🎉` });
+      return res.json({ ok: true, message: `مبروك! أصبحت الرئيس الرسمي لنادي ${clubNameAr} بميزانية بداية €${budgetM}M! 🎉` });
     } catch (e: any) {
       return res.status(500).json({ error: e?.message || "تعذر حجز النادي" });
+    }
+  });
+
+  // 7a. Sign a seasonal sponsor contract (once per season)
+  app.post("/api/gcp/worlds/:worldId/sponsor", requireGcpAuth, async (req: GcpAuthedRequest, res: Response) => {
+    try {
+      const u = req.gcpUser!;
+      const worldId = String(req.params.worldId);
+      const sponsorId = String(req.body?.sponsorId || "").trim();
+      const sponsor = ONLINE_SPONSORS[sponsorId];
+      if (!sponsor) return res.status(400).json({ error: "عقد رعاية غير صالح" });
+
+      const [worldRows, clubRows] = await Promise.all([
+        prisma.$queryRawUnsafe<any[]>(`SELECT current_season FROM gcp_worlds WHERE id = $1 LIMIT 1`, worldId),
+        prisma.$queryRawUnsafe<any[]>(`SELECT * FROM gcp_world_clubs WHERE world_id = $1 AND user_id = $2 LIMIT 1`, worldId, u.id),
+      ]);
+      if (worldRows.length === 0) return res.status(404).json({ error: "السيرفر غير موجود" });
+      if (clubRows.length === 0) return res.status(404).json({ error: "احجز نادياً في السيرفر أولاً" });
+
+      const curSeason = Number(worldRows[0].current_season || 1);
+      const club = clubRows[0];
+      if (Number(club.sponsor_season || 0) >= curSeason && club.sponsor_id) {
+        return res.status(400).json({ error: "لقد وقّعت بالفعل عقد رعاية لهذا الموسم! يمكنك اختيار راعٍ جديد في الموسم القادم." });
+      }
+
+      const nextBudgetM = Math.round((Number(club.budget_m || 0) + sponsor.upfrontM) * 10) / 10;
+      await prisma.$executeRawUnsafe(
+        `UPDATE gcp_world_clubs SET sponsor_id = $1, sponsor_season = $2, budget_m = $3, debt_rounds = CASE WHEN $3 >= 0 THEN 0 ELSE debt_rounds END, last_active_at = NOW() WHERE id = $4`,
+        sponsor.id,
+        curSeason,
+        nextBudgetM,
+        club.id
+      );
+
+      await prisma.$executeRawUnsafe(
+        `INSERT INTO gcp_world_feed (id, world_id, author_name, message, kind) VALUES ($1, $2, 'عقود الرعاية 🏢', $3, 'system')`,
+        `feed_sp_${Date.now()}_${Math.random().toString(36).slice(2, 5)}`,
+        worldId,
+        `✍️ وقّع ${club.club_name_ar} عقد رعاية موسم #${curSeason} (${sponsor.nameAr}) وحصل فوراً على +€${sponsor.upfrontM}M!`
+      );
+
+      return res.json({
+        ok: true,
+        message: `تم توقيع عقد (${sponsor.nameAr}) بنجاح! حصلت فوراً على +€${sponsor.upfrontM}M 🏢💰`,
+        sponsorId: sponsor.id,
+        budgetM: nextBudgetM,
+      });
+    } catch (e: any) {
+      return res.status(500).json({ error: e?.message || "تعذر توقيع عقد الرعاية" });
     }
   });
 
@@ -1581,6 +1920,9 @@ export function mountGcpOnlineRoutes(app: Express, rawPrisma: PrismaClient): voi
       if (curLvl >= 5) return res.status(400).json({ error: `${meta.label} وصل للحد الأقصى (المستوى 5)!` });
 
       const costM = curLvl * 25;
+      if (Number(club.budget_m) < 0) {
+        return res.status(400).json({ error: "⛔ ناديك في حالة دين! سدّد الديون أولاً قبل تطوير المرافق." });
+      }
       if (Number(club.budget_m) < costM) {
         return res.status(400).json({ error: `تحتاج €${costM}M وميزانيتك الحالية €${Math.round(club.budget_m)}M` });
       }
@@ -1749,6 +2091,9 @@ export function mountGcpOnlineRoutes(app: Express, rawPrisma: PrismaClient): voi
       const buyer = buyerRows[0];
       const seller = sellerRows[0];
       const priceM = Number(lst.asking_price_m);
+      if (Number(buyer.budget_m) < 0) {
+        return res.status(400).json({ error: "⛔ ناديك في حالة دين! سدّد الديون أولاً قبل شراء اللاعبين." });
+      }
       if (Number(buyer.budget_m) < priceM) {
         return res.status(400).json({ error: `ميزانيتك لا تكفي! تحتاج €${priceM}M` });
       }
@@ -1770,8 +2115,10 @@ export function mountGcpOnlineRoutes(app: Express, rawPrisma: PrismaClient): voi
       const [player] = sellerSquad.splice(pIdx, 1);
       buyerSquad.unshift(player);
 
+      const fifaTaxM = Math.round(priceM * 0.1 * 10) / 10;
+      const sellerNetM = Math.round((priceM - fifaTaxM) * 10) / 10;
       const nextBuyerBudget = Math.round((Number(buyer.budget_m) - priceM) * 10) / 10;
-      const nextSellerBudget = Math.round((Number(seller.budget_m) + priceM) * 10) / 10;
+      const nextSellerBudget = Math.round((Number(seller.budget_m) + sellerNetM) * 10) / 10;
       const nextBuyerOvr = calcTop11Ovr(buyerSquad, Number(buyer.ovr || 80));
       const nextSellerOvr = calcTop11Ovr(sellerSquad, Number(seller.ovr || 80));
 
@@ -1793,7 +2140,7 @@ export function mountGcpOnlineRoutes(app: Express, rawPrisma: PrismaClient): voi
           buyer.id
         ),
         prisma.$executeRawUnsafe(
-          `UPDATE gcp_world_clubs SET squad_json = $1, starting_xi_json = $2, ovr = $3, budget_m = $4 WHERE id = $5`,
+          `UPDATE gcp_world_clubs SET squad_json = $1, starting_xi_json = $2, ovr = $3, budget_m = $4, debt_rounds = CASE WHEN $4 >= 0 THEN 0 ELSE debt_rounds END WHERE id = $5`,
           JSON.stringify(sellerSquad),
           nextSellerXi,
           nextSellerOvr,
@@ -1806,7 +2153,7 @@ export function mountGcpOnlineRoutes(app: Express, rawPrisma: PrismaClient): voi
           `INSERT INTO gcp_world_feed (id, world_id, author_name, message, kind) VALUES ($1, $2, 'صفقة رسمية ✍️', $3, 'auction')`,
           `feed_buy_${Date.now()}`,
           worldId,
-          `🤝 انتقل ${player.name} (${player.ovr} OVR) من ${seller.club_name_ar} إلى ${buyer.club_name_ar} مقابل €${priceM}M!`
+          `🤝 انتقل ${player.name} (${player.ovr} OVR) من ${seller.club_name_ar} إلى ${buyer.club_name_ar} مقابل €${priceM}M (صافي البائع €${sellerNetM}M بعد عمولة الفيفا 10%)!`
         ),
       ]);
 
@@ -1957,14 +2304,16 @@ export function mountGcpOnlineRoutes(app: Express, rawPrisma: PrismaClient): voi
       buyerSquad.unshift(targetPlayer);
       if (swappedPlayer) sellerSquad.unshift(swappedPlayer);
 
+      const fifaTaxM = cashM > 0 ? Math.round(cashM * 0.1 * 10) / 10 : 0;
+      const sellerNetCashM = Math.round((cashM - fifaTaxM) * 10) / 10;
       const nextBuyerBudget = Math.round((Number(buyer.budget_m) - cashM) * 10) / 10;
-      const nextSellerBudget = Math.round((Number(seller.budget_m) + cashM) * 10) / 10;
+      const nextSellerBudget = Math.round((Number(seller.budget_m) + sellerNetCashM) * 10) / 10;
       const nextBuyerOvr = calcTop11Ovr(buyerSquad, Number(buyer.ovr || 80));
       const nextSellerOvr = calcTop11Ovr(sellerSquad, Number(seller.ovr || 80));
 
       const feedMsg = swappedPlayer
-        ? `🔄 صفقة تبادل نارية! انتقل ${targetPlayer.name} (${targetPlayer.ovr}) إلى ${buyer.club_name_ar} مقابل ${swappedPlayer.name} (${swappedPlayer.ovr})${cashM > 0 ? ` + €${cashM}M` : ""} إلى ${seller.club_name_ar}!`
-        : `🤝 صفقة رسمية! انتقل ${targetPlayer.name} (${targetPlayer.ovr}) من ${seller.club_name_ar} إلى ${buyer.club_name_ar} مقابل €${cashM}M!`;
+        ? `🔄 صفقة تبادل نارية! انتقل ${targetPlayer.name} (${targetPlayer.ovr}) إلى ${buyer.club_name_ar} مقابل ${swappedPlayer.name} (${swappedPlayer.ovr})${cashM > 0 ? ` + €${cashM}M (عمولة الفيفا 10%)` : ""} إلى ${seller.club_name_ar}!`
+        : `🤝 صفقة رسمية! انتقل ${targetPlayer.name} (${targetPlayer.ovr}) من ${seller.club_name_ar} إلى ${buyer.club_name_ar} مقابل €${cashM}M (صافي البائع €${sellerNetCashM}M بعد عمولة الفيفا 10%)!`;
 
       await Promise.all([
         prisma.$executeRawUnsafe(
@@ -2379,10 +2728,12 @@ export function mountGcpOnlineRoutes(app: Express, rawPrisma: PrismaClient): voi
         loser = home;
       }
 
-      const summary = `⚔️ تحدي رهان €${stakeM}M: ${home.club_name_ar} ${hg} - ${ag} ${away.club_name_ar}${penNote} · الفائز: ${winner.club_name_ar} (+€${stakeM}M)!`;
+      const orgFeeM = Math.round(stakeM * 2 * 0.05 * 10) / 10;
+      const winnerNetM = Math.round((stakeM - orgFeeM) * 10) / 10;
+      const summary = `⚔️ تحدي رهان €${stakeM}M: ${home.club_name_ar} ${hg} - ${ag} ${away.club_name_ar}${penNote} · الفائز: ${winner.club_name_ar} (+€${winnerNetM}M بعد رسوم التنظيم 5%)!`;
 
       await Promise.all([
-        prisma.$executeRawUnsafe(`UPDATE gcp_world_clubs SET budget_m = budget_m + $1 WHERE id = $2`, stakeM, winner.id),
+        prisma.$executeRawUnsafe(`UPDATE gcp_world_clubs SET budget_m = budget_m + $1 WHERE id = $2`, winnerNetM, winner.id),
         prisma.$executeRawUnsafe(`UPDATE gcp_world_clubs SET budget_m = budget_m - $1 WHERE id = $2`, stakeM, loser.id),
         prisma.$executeRawUnsafe(
           `UPDATE gcp_wager_challenges SET status = 'completed', home_goals = $1, away_goals = $2, winner_club_id = $3, summary = $4 WHERE id = $5`,
@@ -2467,6 +2818,9 @@ export function mountGcpOnlineRoutes(app: Express, rawPrisma: PrismaClient): voi
       }
 
       const minNext = Math.round((Number(auc.current_bid_m) + 5) * 10) / 10;
+      if (Number(myClub.budget_m) < 0) {
+        return res.status(400).json({ error: "⛔ ناديك في حالة دين! لا يمكنك الدخول في المزادات حتى تسدد الديون." });
+      }
       if (bidM < minNext) return res.status(400).json({ error: `أقل مزايدة مسموحة هي €${minNext}M` });
       if (bidM > Number(myClub.budget_m)) {
         return res.status(400).json({ error: `ميزانية ناديك (€${myClub.budget_m}M) لا تكفي!` });
