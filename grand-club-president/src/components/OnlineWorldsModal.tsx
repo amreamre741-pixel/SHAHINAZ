@@ -13,6 +13,7 @@ import {
 import { LinearGradient } from "expo-linear-gradient";
 import ClubCrest from "./ClubCrest";
 import PitchView from "./PitchView";
+import PlayerAvatar from "./PlayerAvatar";
 import { createClubsForLeague, LEAGUES } from "../data/leagues";
 import { autoPickStartingXI, getClubOvr } from "../engine/gameEngine";
 import { formatPlayerName } from "../utils/playerNames";
@@ -1245,19 +1246,29 @@ export default function OnlineWorldsModal({
                                     <View style={styles.rosterOvrBox}>
                                       <Text style={styles.rosterOvrTxt}>{p.ovr}</Text>
                                     </View>
-                                    <View style={{ flex: 1, alignItems: "flex-end", marginHorizontal: 8 }}>
-                                      <Text style={styles.rosterName} numberOfLines={1}>
-                                        {p.mythicTrait ? "👑 " : ""}
-                                        {formatPlayerName(p.name)}
-                                      </Text>
+                                    <View style={{ flex: 1, alignItems: "flex-end", marginHorizontal: 6 }}>
+                                      <View style={{ flexDirection: "row", alignItems: "center", gap: 5 }}>
+                                        <Text style={styles.rosterName} numberOfLines={1}>
+                                          {p.mythicTrait ? "👑 " : ""}
+                                          {formatPlayerName(p.name)}
+                                        </Text>
+                                        <View style={[styles.rolePill, { backgroundColor: roleColor, minWidth: 28, paddingVertical: 2 }]}>
+                                          <Text style={[styles.rolePillTxt, { fontSize: 9.5 }]}>{role}</Text>
+                                        </View>
+                                      </View>
                                       <Text style={styles.rosterMeta}>
                                         {isStarter ? "⭐ أساسي" : "بديل"} · عمر {p.age}
                                         {(p.goals || 0) > 0 ? ` · ⚽ ${p.goals} هدف` : ""}
                                       </Text>
                                     </View>
-                                    <View style={[styles.rolePill, { backgroundColor: roleColor }]}>
-                                      <Text style={styles.rolePillTxt}>{role}</Text>
-                                    </View>
+                                    <PlayerAvatar
+                                      name={p.name}
+                                      nationality={p.nationality}
+                                      ovr={p.ovr}
+                                      jerseyColor={myClubTemplate?.primaryColor || "#1D4ED8"}
+                                      jerseyAccent={myClubTemplate?.accentColor || "#F5C451"}
+                                      size={42}
+                                    />
                                   </View>
                                 );
                               });
@@ -1440,7 +1451,7 @@ export default function OnlineWorldsModal({
                                 <View style={styles.ovrBadge}>
                                   <Text style={styles.ovrBadgeTxt}>{auc.ovr}</Text>
                                 </View>
-                                <View style={{ flex: 1, alignItems: "flex-end" }}>
+                                <View style={{ flex: 1, alignItems: "flex-end", marginHorizontal: 8 }}>
                                   <Text style={styles.auctionPlayer}>
                                     {auc.mythic_trait ? "👑 " : ""}
                                     {auc.player_name}
@@ -1450,6 +1461,11 @@ export default function OnlineWorldsModal({
                                     {auc.highest_bidder_name || "لا يوجد بعد"}
                                   </Text>
                                 </View>
+                                <PlayerAvatar
+                                  name={auc.player_name.replace(/\s*\([^)]*\)\s*/g, "").trim()}
+                                  ovr={auc.ovr}
+                                  size={48}
+                                />
                               </View>
                               <View style={styles.auctionFooter}>
                                 <View style={{ flexDirection: "row", gap: 6 }}>

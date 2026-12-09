@@ -11,6 +11,7 @@ import {
   View,
 } from "react-native";
 import { LinearGradient } from "expo-linear-gradient";
+import PlayerAvatar from "./PlayerAvatar";
 import { getAllWorldClubsSnapshot } from "../data/leagues";
 import { advanceCareerDays, autoPickStartingXI, getClubOvr } from "../engine/gameEngine";
 import { formatPlayerName } from "../utils/playerNames";
@@ -1034,7 +1035,7 @@ export default function DevCommandCenterModal({
                         >
                           <Text style={[styles.stealBtnTxt, { color: "#FFF" }]}>🗑️ حذف</Text>
                         </TouchableOpacity>
-                        <View style={{ flex: 1, alignItems: "flex-end", marginLeft: 8 }}>
+                        <View style={{ flex: 1, alignItems: "flex-end", marginHorizontal: 8 }}>
                           <Text style={styles.rowMain}>
                             {auc.mythic_trait ? "👑 " : ""}
                             {auc.player_name} ({auc.ovr} OVR)
@@ -1043,6 +1044,11 @@ export default function DevCommandCenterModal({
                             {auc.position} · العمر {auc.age} · السعر €{auc.current_bid_m}M · متبقي {minsLeft} د
                           </Text>
                         </View>
+                        <PlayerAvatar
+                          name={auc.player_name.replace(/\s*\([^)]*\)\s*/g, "").trim()}
+                          ovr={auc.ovr}
+                          size={38}
+                        />
                       </View>
                     );
                   })
