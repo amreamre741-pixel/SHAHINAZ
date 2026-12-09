@@ -163,37 +163,9 @@ export function generateYouthProspect(
   const lvlBonus = Math.min(10, Math.max(1, youthFacilityLevel));
   const isWonderkid = Math.random() < 0.16 + lvlBonus * 0.032; // up to ~48% at Lv 10
 
-  // Truly Rare Generational Phenomenon (~0.9% to ~2.2% at Lv 10), strictly locked by exact role across all 7 Mythic Legends!
-  let mythicTrait: YouthProspect["mythicTrait"] = undefined;
-  let assignedRole: PlayerRole | undefined = targetRole;
-  if (Math.random() < 0.008 + lvlBonus * 0.0014) {
-    let candidates: NonNullable<YouthProspect["mythicTrait"]>[] = [];
-    if (position === "FWD") {
-      candidates = ["goat_pulga", "goat_cr7"];
-    } else if (position === "MID") {
-      if (targetRole === "CDM") candidates = ["goat_vieira"];
-      else if (targetRole === "CM" || targetRole === "CAM") candidates = ["goat_maestro"];
-      else candidates = ["goat_maestro", "goat_vieira"];
-    } else if (position === "DEF") {
-      if (targetRole === "LB" || targetRole === "RB") candidates = ["goat_carlos"];
-      else if (targetRole === "CB") candidates = ["goat_maldini"];
-      else candidates = ["goat_maldini", "goat_carlos"];
-    } else if (position === "GK") {
-      candidates = ["goat_buffon"];
-    }
-    const available = existingMythicTraits
-      ? candidates.filter((t) => !existingMythicTraits.has(t))
-      : candidates;
-    if (available.length > 0) {
-      mythicTrait = available[Math.floor(Math.random() * available.length)];
-      if (!assignedRole) {
-        if (mythicTrait === "goat_vieira") assignedRole = "CDM";
-        else if (mythicTrait === "goat_maldini") assignedRole = "CB";
-        else if (mythicTrait === "goat_carlos") assignedRole = Math.random() < 0.5 ? "LB" : "RB";
-        else if (mythicTrait === "goat_buffon") assignedRole = "GK";
-      }
-    }
-  }
+  // Mythic traits are exclusive to dev-launched auction players only
+  const mythicTrait: YouthProspect["mythicTrait"] = undefined;
+  const assignedRole: PlayerRole | undefined = targetRole;
 
   const ovr = Math.min(
     mythicTrait ? 83 : 79,

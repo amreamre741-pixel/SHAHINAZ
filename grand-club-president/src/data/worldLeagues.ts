@@ -62,7 +62,7 @@ function buildWorldClub(
     injuredDays: 0,
     contractYears: 2 + (idx % 3),
     morale: 80,
-    ...(s[8] ? { mythicTrait: s[8], potential: 99 } : {}),
+    ...(s[8] ? { potential: 96 } : {}),
   }));
 
   const needSlots: { pos: PlayerPosition; role: PlayerRole }[] = [

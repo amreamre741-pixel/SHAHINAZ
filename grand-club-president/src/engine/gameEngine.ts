@@ -2472,46 +2472,7 @@ export function startNextSeason(prev: CareerState): CareerState {
       const wasStarter = isUser ? startingXISet.has(pl.id) : pl.ovr >= 78;
       const prevOvr = pl.ovr;
 
-      // Rare Prime Awakening (الانفجار التاريخي): all 7 Mythic Legends strictly by exact role, max 1 of each naturally per club!
-      if (
-        !pl.mythicTrait &&
-        clubMythicSet.size < 7 &&
-        pl.age <= 26 &&
-        pl.ovr >= 84
-      ) {
-        const exactRole = getExactRole(pl);
-        const explosive =
-          prevGoals >= 24 ||
-          prevAssists >= 15 ||
-          ((pl.position === "DEF" || pl.position === "GK" || exactRole === "CDM") && wasStarter && pl.ovr >= 86);
-        const chance = explosive ? (isUser ? 0.085 : 0.025) : isUser ? 0.014 : 0.003;
-        if (Math.random() < chance) {
-          let preferred: NonNullable<Player["mythicTrait"]>[] = [];
-          if (pl.position === "FWD") {
-            preferred = prevGoals >= 25 && prevAssists < 14 ? ["goat_cr7", "goat_pulga"] : ["goat_pulga", "goat_cr7"];
-          } else if (exactRole === "CDM") {
-            preferred = ["goat_vieira"];
-          } else if (pl.position === "MID") {
-            preferred = ["goat_maestro"];
-          } else if (exactRole === "LB" || exactRole === "RB") {
-            preferred = ["goat_carlos"];
-          } else if (pl.position === "DEF") {
-            preferred = ["goat_maldini"];
-          } else if (pl.position === "GK") {
-            preferred = ["goat_buffon"];
-          }
-          const chosen = preferred.find((t) => !clubMythicSet.has(t));
-          if (chosen) {
-            pl.mythicTrait = chosen;
-            pl.potential = 99;
-            clubMythicSet.add(chosen);
-            if (isUser) {
-              const mt = getPlayerMythicTrait(pl);
-              awakenedMythics.push(`${pl.name} (${mt?.shortBadge || "👑 GOAT"})`);
-            }
-          }
-        }
-      }
+      // Mythic traits are exclusive to dev-launched auction players (no automatic awakening)
 
       pl.age += 1;
       pl.goals = 0;
