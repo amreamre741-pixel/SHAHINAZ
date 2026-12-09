@@ -10,7 +10,7 @@ export const en: TranslationKeys = {
     settings: "Settings & Language",
     roadmap: "v2.0 EMPIRE Features",
     roadmapDesc: "5 Leagues (96 Clubs) · Global Negotiations · Incoming Bids · President Decisions · Club World Cup 🌍",
-    languageNote: "العربية · English · Français (Instant Switch)",
+    languageNote: "English · العربية · Français (Instant Switch)",
   },
   clubSelect: {
     title: "Choose League & Club",

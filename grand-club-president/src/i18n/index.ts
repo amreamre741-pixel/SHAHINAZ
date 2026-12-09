@@ -5,11 +5,11 @@ import { en } from "./en";
 import { fr } from "./fr";
 import type { SupportedLocale } from "../types/game";
 
-const LOCALE_KEY = "GCP_LOCALE_V1";
+const LOCALE_KEY = "GCP_LOCALE_V2";
 
 const DICTS: Record<SupportedLocale, TranslationKeys> = { ar, en, fr };
 
-let currentLocale: SupportedLocale = "ar";
+let currentLocale: SupportedLocale = "en";
 const listeners = new Set<(locale: SupportedLocale) => void>();
 
 export const t: TranslationKeys = new Proxy({} as TranslationKeys, {

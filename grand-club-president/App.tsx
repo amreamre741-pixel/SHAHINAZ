@@ -491,8 +491,8 @@ function AppContent() {
             <Text style={styles.modalTitle}>⚙️ {t.mainMenu.settings}</Text>
             <View style={{ gap: 8 }}>
               {[
+                { id: "en" as const, label: "🇬🇧 English (Default)" },
                 { id: "ar" as const, label: "🇸🇦 العربية (Arabic)" },
-                { id: "en" as const, label: "🇬🇧 English" },
                 { id: "fr" as const, label: "🇫🇷 Français" },
               ].map((item) => {
                 const active = locale === item.id;
