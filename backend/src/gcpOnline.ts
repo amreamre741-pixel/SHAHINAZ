@@ -139,6 +139,111 @@ async function addPlayerToFreeAgents(
   return priceM;
 }
 
+const ROLE_TO_POS: Record<string, "FWD" | "MID" | "DEF" | "GK"> = {
+  CF: "FWD",
+  LW: "FWD",
+  RW: "FWD",
+  CAM: "MID",
+  CM: "MID",
+  CDM: "MID",
+  LB: "DEF",
+  CB: "DEF",
+  RB: "DEF",
+  GK: "GK",
+};
+
+const POOL_FIRST_NAMES = [
+  "Karim", "Lucas", "Mateo", "Hugo", "Enzo", "Sami", "Rayan", "Diego", "Marco", "Nico",
+  "Luka", "Tariq", "Youssef", "Gabriel", "Tomas", "Julian", "Rafael", "Emilio", "Ivan", "Omar",
+];
+const POOL_LAST_NAMES = [
+  "Silva", "Moreno", "Rossi", "Laurent", "Mendes", "Costa", "Vidal", "Reyes", "Navarro", "Keller",
+  "Nouri", "Alvarez", "Benali", "Fernandez", "Bianchi", "Kovacic", "Delgado", "Sosa", "Barbosa", "Ferreira",
+];
+const POOL_FLAGS = ["🇪🇸", "🇫🇷", "🇧🇷", "🇦🇷", "🇮🇹", "🇩🇪", "🇵🇹", "🇳🇱", "🇲🇦", "🇩🇿", "🇭🇷", "🇺🇾"];
+
+function generateScoutPlayer(role: string, tier: "standard" | "elite" | "free"): any {
+  const safeRole = ROLE_TO_POS[role] ? role : "CF";
+  const pos = ROLE_TO_POS[safeRole] || "FWD";
+  const fn = POOL_FIRST_NAMES[Math.floor(Math.random() * POOL_FIRST_NAMES.length)];
+  const ln = POOL_LAST_NAMES[Math.floor(Math.random() * POOL_LAST_NAMES.length)];
+  const flag = POOL_FLAGS[Math.floor(Math.random() * POOL_FLAGS.length)];
+
+  let ovr = 79;
+  let pot = 85;
+  let age = 21;
+  if (tier === "standard") {
+    ovr = 77 + Math.floor(Math.random() * 5); // 77..81
+    pot = Math.min(90, ovr + 4 + Math.floor(Math.random() * 5));
+    age = 18 + Math.floor(Math.random() * 6); // 18..23
+  } else if (tier === "elite") {
+    ovr = 82 + Math.floor(Math.random() * 6); // 82..87
+    pot = Math.min(92, ovr + 3 + Math.floor(Math.random() * 4));
+    age = 20 + Math.floor(Math.random() * 7); // 20..26
+  } else {
+    ovr = 77 + Math.floor(Math.random() * 10); // 77..86
+    pot = Math.min(91, ovr + 2 + Math.floor(Math.random() * 5));
+    age = 19 + Math.floor(Math.random() * 11); // 19..29
+  }
+
+  const valueM = Math.max(8, Math.round(Math.pow(Math.max(1, ovr - 65), 1.45) * 0.85 * 10) / 10);
+  return {
+    id: `pl_${tier}_${Date.now()}_${crypto.randomBytes(3).toString("hex")}`,
+    name: `${fn} ${ln}`,
+    position: pos,
+    role: safeRole,
+    age,
+    ovr,
+    potential: pot,
+    valueM,
+    wageK: Math.max(35, (ovr - 65) * 8),
+    nationality: flag,
+    goals: 0,
+    assists: 0,
+    fitness: 100,
+    injuredDays: 0,
+  };
+}
+
+async function ensureFreeAgentsPool(prisma: PrismaClient, worldId: string): Promise<void> {
+  const existing: any[] = await prisma.$queryRawUnsafe(
+    `SELECT player_json FROM gcp_free_agents WHERE world_id = $1 AND status = 'available'`,
+    worldId
+  );
+  if (existing.length >= 12) return;
+
+  const roleCounts = new Map<string, number>();
+  for (const r of existing) {
+    try {
+      const p = JSON.parse(r.player_json);
+      const rl = String(p?.role || "CF");
+      roleCounts.set(rl, (roleCounts.get(rl) || 0) + 1);
+    } catch {}
+  }
+
+  // Ensure every role is represented, prioritizing CF, GK, CB, LW/RW, CM/CAM
+  const desiredRoles = ["CF", "CF", "LW", "RW", "CAM", "CM", "CDM", "LB", "CB", "CB", "RB", "GK", "GK"];
+  const toAdd: string[] = [];
+  for (const rl of desiredRoles) {
+    if (existing.length + toAdd.length >= 13) break;
+    const cur = roleCounts.get(rl) || 0;
+    const needed = rl === "CF" || rl === "CB" || rl === "GK" ? 2 : 1;
+    if (cur < needed) {
+      toAdd.push(rl);
+      roleCounts.set(rl, cur + 1);
+    }
+  }
+  while (existing.length + toAdd.length < 12) {
+    const allRoles = Object.keys(ROLE_TO_POS);
+    toAdd.push(allRoles[Math.floor(Math.random() * allRoles.length)]);
+  }
+
+  for (const rl of toAdd) {
+    const pl = generateScoutPlayer(rl, "free");
+    await addPlayerToFreeAgents(prisma, worldId, pl, "سوق الأحرار العالمي 🌍");
+  }
+}
+
 export async function ensureGcpOnlineTables(prisma: PrismaClient): Promise<void> {
   try {
     await ensureGcpOnlineTablesInner(prisma);
@@ -240,6 +345,8 @@ async function ensureGcpOnlineTablesInner(prisma: PrismaClient): Promise<void> {
   await prisma.$executeRawUnsafe(`ALTER TABLE gcp_world_clubs ADD COLUMN IF NOT EXISTS sponsor_id TEXT;`);
   await prisma.$executeRawUnsafe(`ALTER TABLE gcp_world_clubs ADD COLUMN IF NOT EXISTS sponsor_season INT NOT NULL DEFAULT 0;`);
   await prisma.$executeRawUnsafe(`ALTER TABLE gcp_world_clubs ADD COLUMN IF NOT EXISTS last_round_finance TEXT;`);
+  await prisma.$executeRawUnsafe(`ALTER TABLE gcp_world_clubs ADD COLUMN IF NOT EXISTS scout_uses_season INT NOT NULL DEFAULT 0;`);
+  await prisma.$executeRawUnsafe(`ALTER TABLE gcp_world_clubs ADD COLUMN IF NOT EXISTS scout_season INT NOT NULL DEFAULT 0;`);
 
   await prisma.$executeRawUnsafe(`
     CREATE TABLE IF NOT EXISTS gcp_free_agents (
@@ -1916,6 +2023,80 @@ export function mountGcpOnlineRoutes(app: Express, rawPrisma: PrismaClient): voi
     }
   });
 
+  // 7a-2. Targeted Position Scout (recruit a player in an exact chosen role, max 2 per season)
+  app.post("/api/gcp/worlds/:worldId/scout", requireGcpAuth, async (req: GcpAuthedRequest, res: Response) => {
+    try {
+      const u = req.gcpUser!;
+      const worldId = String(req.params.worldId);
+      const role = String(req.body?.role || "CF").trim().toUpperCase();
+      const tier = req.body?.tier === "elite" ? "elite" : "standard";
+      if (!ROLE_TO_POS[role]) {
+        return res.status(400).json({ error: "مركز غير صالح" });
+      }
+
+      const [worldRows, clubRows] = await Promise.all([
+        prisma.$queryRawUnsafe<any[]>(`SELECT current_season FROM gcp_worlds WHERE id = $1 LIMIT 1`, worldId),
+        prisma.$queryRawUnsafe<any[]>(`SELECT * FROM gcp_world_clubs WHERE world_id = $1 AND user_id = $2 LIMIT 1`, worldId, u.id),
+      ]);
+      if (worldRows.length === 0) return res.status(404).json({ error: "السيرفر غير موجود" });
+      if (clubRows.length === 0) return res.status(404).json({ error: "احجز نادياً في السيرفر أولاً" });
+
+      const curSeason = Number(worldRows[0].current_season || 1);
+      const club = clubRows[0];
+      const usedThisSeason = Number(club.scout_season || 0) === curSeason ? Number(club.scout_uses_season || 0) : 0;
+      if (usedThisSeason >= 2) {
+        return res.status(400).json({ error: "استنفدت الحد الأقصى للكشّاف هذا الموسم (صفقتان في الموسم)! جرّب سوق اللاعبين الأحرار 🆓" });
+      }
+
+      const costM = tier === "elite" ? 40 : 15;
+      if (Number(club.budget_m) < 0) {
+        return res.status(400).json({ error: "⛔ ناديك في حالة دين! سدّد الديون أولاً قبل استخدام الكشّاف." });
+      }
+      if (Number(club.budget_m) < costM) {
+        return res.status(400).json({ error: `تحتاج €${costM}M وميزانيتك الحالية €${Math.round(club.budget_m)}M` });
+      }
+
+      const newPlayer = generateScoutPlayer(role, tier);
+      const squad: any[] = JSON.parse(club.squad_json || "[]");
+      squad.unshift(newPlayer);
+      const top11 = [...squad].sort((a, b) => Number(b?.ovr || 0) - Number(a?.ovr || 0)).slice(0, 11);
+      const nextOvr =
+        top11.length > 0
+          ? Math.round(top11.reduce((s, p) => s + Number(p?.ovr || 75), 0) / top11.length)
+          : Number(club.ovr || 80);
+      const nextBudgetM = Math.round((Number(club.budget_m) - costM) * 10) / 10;
+
+      await Promise.all([
+        prisma.$executeRawUnsafe(
+          `UPDATE gcp_world_clubs SET squad_json = $1, ovr = $2, budget_m = $3, scout_season = $4, scout_uses_season = $5, last_active_at = NOW() WHERE id = $6`,
+          JSON.stringify(squad),
+          nextOvr,
+          nextBudgetM,
+          curSeason,
+          usedThisSeason + 1,
+          club.id
+        ),
+        prisma.$executeRawUnsafe(
+          `INSERT INTO gcp_world_feed (id, world_id, author_name, message, kind) VALUES ($1, $2, 'كشّاف النادي 🕵️', $3, 'system')`,
+          `scout_${Date.now()}_${Math.random().toString(36).slice(2, 5)}`,
+          worldId,
+          `🕵️ استقدم ${club.club_name_ar} اللاعب ${newPlayer.name} (${newPlayer.role} · ${newPlayer.ovr} OVR · عمر ${newPlayer.age}) عبر الكشّاف مقابل €${costM}M!`
+        ),
+      ]);
+
+      return res.json({
+        ok: true,
+        message: `🎉 انضم ${newPlayer.name} (${newPlayer.role} · ${newPlayer.ovr} OVR · عمر ${newPlayer.age}) إلى تشكيلتك!`,
+        player: newPlayer,
+        budgetM: nextBudgetM,
+        ovr: nextOvr,
+        remainingUses: 2 - (usedThisSeason + 1),
+      });
+    } catch (e: any) {
+      return res.status(500).json({ error: e?.message || "تعذر إرسال الكشّاف" });
+    }
+  });
+
   // 7b. Update online club tactics (formation & play style)
   app.post("/api/gcp/worlds/:worldId/tactics", requireGcpAuth, async (req: GcpAuthedRequest, res: Response) => {
     try {
@@ -2049,6 +2230,7 @@ export function mountGcpOnlineRoutes(app: Express, rawPrisma: PrismaClient): voi
     try {
       const u = req.gcpUser!;
       const worldId = String(req.params.worldId);
+      await ensureFreeAgentsPool(prisma, worldId);
       const [listings, incomingOffers, outgoingOffers, freeAgents] = await Promise.all([
         prisma.$queryRawUnsafe<any[]>(
           `SELECT * FROM gcp_p2p_listings WHERE world_id = $1 AND status = 'active' ORDER BY created_at DESC LIMIT 60`,

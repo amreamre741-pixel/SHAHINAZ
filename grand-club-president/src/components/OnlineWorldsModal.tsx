@@ -46,6 +46,7 @@ import {
   respondToTradeOffer,
   respondToWagerChallenge,
   saveOnlineSquad,
+  scoutOnlinePlayer,
   sendTradeOffer,
   sendWagerChallenge,
   sendWorldChat,
@@ -213,6 +214,9 @@ export default function OnlineWorldsModal({
   const [inspectPlayer, setInspectPlayer] = useState<Player | null>(null);
   const [marketSubTab, setMarketSubTab] = useState<"auctions" | "p2p" | "free">("auctions");
   const [signingFreeAgentId, setSigningFreeAgentId] = useState<string | null>(null);
+  const [freeAgentPosFilter, setFreeAgentPosFilter] = useState<"ALL" | PlayerPosition>("ALL");
+  const [scoutRole, setScoutRole] = useState<PlayerRole>("CF");
+  const [scoutingTier, setScoutingTier] = useState<"standard" | "elite" | null>(null);
   const [marketData, setMarketData] = useState<OnlineMarketResponse | null>(null);
   const [sellModalPlayer, setSellModalPlayer] = useState<Player | null>(null);
   const [sellPriceInput, setSellPriceInput] = useState("");
@@ -828,6 +832,21 @@ export default function OnlineWorldsModal({
       Alert.alert("تنبيه", e?.message || "تعذر التعاقد مع اللاعب الحر");
     } finally {
       setSigningFreeAgentId(null);
+    }
+  };
+
+  const handleScoutPlayer = async (tier: "standard" | "elite") => {
+    if (!auth || !activeWorldId) return;
+    try {
+      setScoutingTier(tier);
+      const res = await scoutOnlinePlayer(auth.token, activeWorldId, scoutRole, tier);
+      Alert.alert("🕵️ صفقة الكشّاف", res.message);
+      if (res.player) setInspectPlayer(res.player);
+      await refreshActiveWorld();
+    } catch (e: any) {
+      Alert.alert("تنبيه", e?.message || "تعذر إرسال الكشّاف");
+    } finally {
+      setScoutingTier(null);
     }
   };
 
@@ -1951,6 +1970,77 @@ export default function OnlineWorldsModal({
                             })}
                           </View>
 
+                          {/* Targeted Position Scout (Recruit exact missing role, max 2/season) */}
+                          {(() => {
+                            const curSeasonNum = Number(worldDetails?.world?.current_season || 1);
+                            const usedCount =
+                              Number(myClaimedClub.scout_season || 0) === curSeasonNum
+                                ? Number(myClaimedClub.scout_uses_season || 0)
+                                : 0;
+                            const remaining = Math.max(0, 2 - usedCount);
+                            const inDebt = Number(myClaimedClub.budget_m || 0) < 0;
+                            const canStd = remaining > 0 && !inDebt && Number(myClaimedClub.budget_m || 0) >= 15 && !scoutingTier;
+                            const canElite = remaining > 0 && !inDebt && Number(myClaimedClub.budget_m || 0) >= 40 && !scoutingTier;
+                            return (
+                              <View style={styles.devSection}>
+                                <Text style={styles.devSectionTitle}>
+                                  🕵️ كشّاف المركز — استقدم لاعباً في مركزك الناقص ({remaining}/2 متبقي هذا الموسم)
+                                </Text>
+                                <Text style={styles.naturalGrowNote}>
+                                  اختر المركز الذي ينقص فريقك (مثلاً CF أو GK) وسيجلب لك الكشّاف لاعباً فورياً بدون مواهب نادرة:
+                                </Text>
+                                <View style={{ flexDirection: "row-reverse", flexWrap: "wrap", gap: 6 }}>
+                                  {(["CF", "LW", "RW", "CAM", "CM", "CDM", "LB", "CB", "RB", "GK"] as PlayerRole[]).map((rl) => (
+                                    <TouchableOpacity
+                                      key={rl}
+                                      onPress={() => setScoutRole(rl)}
+                                      style={[
+                                        styles.leagueChip,
+                                        scoutRole === rl && styles.leagueChipActive,
+                                      ]}
+                                    >
+                                      <Text style={styles.leagueChipTxt}>{rl}</Text>
+                                    </TouchableOpacity>
+                                  ))}
+                                </View>
+                                <View style={{ flexDirection: "row", gap: 8, marginTop: 4 }}>
+                                  <TouchableOpacity
+                                    disabled={!canStd}
+                                    onPress={() => handleScoutPlayer("standard")}
+                                    style={[
+                                      styles.facUpgradeBtn,
+                                      { flex: 1, paddingVertical: 10, alignItems: "center", backgroundColor: "#38BDF8" },
+                                      !canStd && { opacity: 0.4 },
+                                    ]}
+                                  >
+                                    <Text style={styles.facUpgradeTxt}>
+                                      {scoutingTier === "standard" ? "..." : `🔍 كشّاف عادي (${scoutRole}) · €15M`}
+                                    </Text>
+                                    <Text style={{ color: "#082F49", fontSize: 9.5, fontWeight: "800" }}>
+                                      77–81 OVR · شاب (18–23)
+                                    </Text>
+                                  </TouchableOpacity>
+                                  <TouchableOpacity
+                                    disabled={!canElite}
+                                    onPress={() => handleScoutPlayer("elite")}
+                                    style={[
+                                      styles.facUpgradeBtn,
+                                      { flex: 1, paddingVertical: 10, alignItems: "center", backgroundColor: "#F5C451" },
+                                      !canElite && { opacity: 0.4 },
+                                    ]}
+                                  >
+                                    <Text style={styles.facUpgradeTxt}>
+                                      {scoutingTier === "elite" ? "..." : `🌟 كشّاف نخبوي (${scoutRole}) · €40M`}
+                                    </Text>
+                                    <Text style={{ color: "#422006", fontSize: 9.5, fontWeight: "800" }}>
+                                      82–87 OVR · نجم جاهز
+                                    </Text>
+                                  </TouchableOpacity>
+                                </View>
+                              </View>
+                            );
+                          })()}
+
                           {/* Full Real Squad Roster Grouped by Role Order (CF -> Wingers -> Midfield -> Defense -> GK) */}
                           <View style={styles.devSection}>
                             <Text style={styles.devSectionTitle}>
@@ -2237,15 +2327,47 @@ export default function OnlineWorldsModal({
                         <View style={{ gap: 8 }}>
                           <View style={styles.claimedBanner}>
                             <Text style={styles.claimedBannerTxt}>
-                              🆓 أي لاعب يبيعه رئيس نادٍ للبنك أو يُباع بسبب الديون ينتقل هنا — يمكنك التعاقد معه بسعره الحقيقي + 10% (اضغط على اللاعب لبطاقته)!
+                              🆓 سوق الأحرار يتجدد تلقائياً بكل المراكز + أي لاعب يبيعه رئيس للبنك — التعاقد بالسعر الحقيقي + 10% (اضغط على اللاعب لبطاقته)!
                             </Text>
                           </View>
-                          {(marketData?.freeAgents?.length ?? 0) === 0 ? (
-                            <Text style={styles.emptyTxt}>
-                              لا يوجد لاعبون أحرار حالياً — عندما يبيع أي نادٍ لاعباً للبنك سيظهر هنا فوراً!
-                            </Text>
-                          ) : (
-                            (marketData?.freeAgents || []).map((fa) => {
+                          <View style={{ flexDirection: "row-reverse", flexWrap: "wrap", gap: 6 }}>
+                            {([
+                              { id: "ALL" as const, label: "🌟 الكل" },
+                              { id: "FWD" as const, label: "⚽ هجوم" },
+                              { id: "MID" as const, label: "🎯 وسط" },
+                              { id: "DEF" as const, label: "🛡️ دفاع" },
+                              { id: "GK" as const, label: "🧤 حراس" },
+                            ]).map((f) => (
+                              <TouchableOpacity
+                                key={f.id}
+                                onPress={() => setFreeAgentPosFilter(f.id)}
+                                style={[
+                                  styles.leagueChip,
+                                  freeAgentPosFilter === f.id && styles.leagueChipActive,
+                                ]}
+                              >
+                                <Text style={styles.leagueChipTxt}>{f.label}</Text>
+                              </TouchableOpacity>
+                            ))}
+                          </View>
+                          {(() => {
+                            const filteredFAs = (marketData?.freeAgents || []).filter((fa) => {
+                              if (freeAgentPosFilter === "ALL") return true;
+                              try {
+                                const p = JSON.parse(fa.player_json);
+                                return p?.position === freeAgentPosFilter;
+                              } catch {
+                                return false;
+                              }
+                            });
+                            if (filteredFAs.length === 0) {
+                              return (
+                                <Text style={styles.emptyTxt}>
+                                  لا يوجد لاعبون أحرار في هذا المركز حالياً — جرّب فلتر الكل أو استخدم 🕵️ كشّاف المركز في ناديك!
+                                </Text>
+                              );
+                            }
+                            return filteredFAs.map((fa) => {
                               let pl: Player | null = null;
                               try {
                                 pl = JSON.parse(fa.player_json);
@@ -2278,13 +2400,13 @@ export default function OnlineWorldsModal({
                                       {formatPlayerName(pl.name)} · {pl.ovr} OVR ({getExactRole(pl)})
                                     </Text>
                                     <Text style={styles.rosterMeta}>
-                                      عمر {pl.age} · القيمة الحقيقية €{fa.true_value_m}M (+10%) · السابق: {fa.released_by_club}
+                                      عمر {pl.age} · القيمة الحقيقية €{fa.true_value_m}M (+10%) · {fa.released_by_club}
                                     </Text>
                                   </TouchableOpacity>
                                 </View>
                               );
-                            })
-                          )}
+                            });
+                          })()}
                         </View>
                       ) : marketSubTab === "auctions" ? (
                         <>

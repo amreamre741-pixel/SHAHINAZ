@@ -58,6 +58,8 @@ export interface OnlineWorldClub {
   debt_rounds?: number;
   sponsor_id?: "safe" | "ambitious" | "champions" | string | null;
   sponsor_season?: number;
+  scout_uses_season?: number;
+  scout_season?: number;
   round_wages_m?: number;
   round_maintenance_m?: number;
   last_round_finance_parsed?: {
@@ -426,6 +428,33 @@ export async function signOnlineSponsor(
     { method: "POST", token, body: { sponsorId } }
   );
   return { message: data.message, sponsorId: data.sponsorId, budgetM: data.budgetM };
+}
+
+export async function scoutOnlinePlayer(
+  token: string,
+  worldId: string,
+  role: string,
+  tier: "standard" | "elite"
+): Promise<{ message: string; player: any; budgetM: number; ovr: number; remainingUses: number }> {
+  const data = await apiFetch<{
+    ok: boolean;
+    message: string;
+    player: any;
+    budgetM: number;
+    ovr: number;
+    remainingUses: number;
+  }>(`/worlds/${encodeURIComponent(worldId)}/scout`, {
+    method: "POST",
+    token,
+    body: { role, tier },
+  });
+  return {
+    message: data.message,
+    player: data.player,
+    budgetM: data.budgetM,
+    ovr: data.ovr,
+    remainingUses: data.remainingUses,
+  };
 }
 
 export async function getOnlineMarket(
