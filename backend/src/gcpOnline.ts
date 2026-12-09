@@ -1331,34 +1331,7 @@ async function simulateOneWorldRound(prisma: PrismaClient, worldId: string): Pro
         );
       }
 
-      // Evaluate Seasonal Sponsor Bonuses for human clubs
-      const humanClubsEnd: any[] = await prisma.$queryRawUnsafe(
-        `SELECT id, club_name_ar, budget_m, sponsor_id, sponsor_season FROM gcp_world_clubs WHERE world_id = $1 AND is_ai = FALSE`,
-        worldId
-      );
-      for (const hc of humanClubsEnd) {
-        if (Number(hc.sponsor_season || 0) === curSeason && hc.sponsor_id) {
-          let sponsorBonus = 0;
-          if (hc.sponsor_id === "ambitious" && top4ClubIds.has(hc.id)) {
-            sponsorBonus = 30;
-          } else if (hc.sponsor_id === "champions" && (leagueWinnerIds.has(hc.id) || hc.id === uclWinnerClubRowId)) {
-            sponsorBonus = 60;
-          }
-          if (sponsorBonus > 0) {
-            await prisma.$executeRawUnsafe(
-              `UPDATE gcp_world_clubs SET budget_m = budget_m + $1 WHERE id = $2`,
-              sponsorBonus,
-              hc.id
-            );
-            await prisma.$executeRawUnsafe(
-              `INSERT INTO gcp_world_feed (id, world_id, author_name, message, kind) VALUES ($1, $2, 'مكافأة الرعاية 🏢', $3, 'system')`,
-              `sp_bonus_${Date.now()}_${Math.random().toString(36).slice(2, 5)}`,
-              worldId,
-              `💰 حقّق ${hc.club_name_ar} شرط الراعي الموسمي وحصل على مكافأة +€${sponsorBonus}M!`
-            );
-          }
-        }
-      }
+      // Seasonal sponsor contracts removed to curb inflation
 
       // FFP Luxury Tax: 15% tax on human clubs' budget exceeding €250M at end of season
       const richClubs: any[] = await prisma.$queryRawUnsafe(
@@ -1996,53 +1969,9 @@ export function mountGcpOnlineRoutes(app: Express, rawPrisma: PrismaClient): voi
     }
   });
 
-  // 7a. Sign a seasonal sponsor contract (once per season)
-  app.post("/api/gcp/worlds/:worldId/sponsor", requireGcpAuth, async (req: GcpAuthedRequest, res: Response) => {
-    try {
-      const u = req.gcpUser!;
-      const worldId = String(req.params.worldId);
-      const sponsorId = String(req.body?.sponsorId || "").trim();
-      const sponsor = ONLINE_SPONSORS[sponsorId];
-      if (!sponsor) return res.status(400).json({ error: "عقد رعاية غير صالح" });
-
-      const [worldRows, clubRows] = await Promise.all([
-        prisma.$queryRawUnsafe<any[]>(`SELECT current_season FROM gcp_worlds WHERE id = $1 LIMIT 1`, worldId),
-        prisma.$queryRawUnsafe<any[]>(`SELECT * FROM gcp_world_clubs WHERE world_id = $1 AND user_id = $2 LIMIT 1`, worldId, u.id),
-      ]);
-      if (worldRows.length === 0) return res.status(404).json({ error: "السيرفر غير موجود" });
-      if (clubRows.length === 0) return res.status(404).json({ error: "احجز نادياً في السيرفر أولاً" });
-
-      const curSeason = Number(worldRows[0].current_season || 1);
-      const club = clubRows[0];
-      if (Number(club.sponsor_season || 0) >= curSeason && club.sponsor_id) {
-        return res.status(400).json({ error: "لقد وقّعت بالفعل عقد رعاية لهذا الموسم! يمكنك اختيار راعٍ جديد في الموسم القادم." });
-      }
-
-      const nextBudgetM = Math.round((Number(club.budget_m || 0) + sponsor.upfrontM) * 10) / 10;
-      await prisma.$executeRawUnsafe(
-        `UPDATE gcp_world_clubs SET sponsor_id = $1, sponsor_season = $2, budget_m = $3, debt_rounds = CASE WHEN $3 >= 0 THEN 0 ELSE debt_rounds END, last_active_at = NOW() WHERE id = $4`,
-        sponsor.id,
-        curSeason,
-        nextBudgetM,
-        club.id
-      );
-
-      await prisma.$executeRawUnsafe(
-        `INSERT INTO gcp_world_feed (id, world_id, author_name, message, kind) VALUES ($1, $2, 'عقود الرعاية 🏢', $3, 'system')`,
-        `feed_sp_${Date.now()}_${Math.random().toString(36).slice(2, 5)}`,
-        worldId,
-        `✍️ وقّع ${club.club_name_ar} عقد رعاية موسم #${curSeason} (${sponsor.nameAr}) وحصل فوراً على +€${sponsor.upfrontM}M!`
-      );
-
-      return res.json({
-        ok: true,
-        message: `تم توقيع عقد (${sponsor.nameAr}) بنجاح! حصلت فوراً على +€${sponsor.upfrontM}M 🏢💰`,
-        sponsorId: sponsor.id,
-        budgetM: nextBudgetM,
-      });
-    } catch (e: any) {
-      return res.status(500).json({ error: e?.message || "تعذر توقيع عقد الرعاية" });
-    }
+  // 7a. Seasonal sponsor contracts removed
+  app.post("/api/gcp/worlds/:worldId/sponsor", requireGcpAuth, async (_req: GcpAuthedRequest, res: Response) => {
+    return res.status(410).json({ error: "تم إلغاء عقود الرعاية الموسمية للحفاظ على توازن الاقتصاد." });
   });
 
   // 7a-2. Targeted Position Scout (recruit a player in an exact chosen role, max 2 per season)
