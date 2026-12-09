@@ -63,6 +63,32 @@ const gcpReady: Promise<void> = new Promise<void>((resolve) => {
 });
 
 const ONLINE_STARTING_BUDGET_M = 100;
+const MAX_ONLINE_SQUAD_SIZE = 30;
+
+function sanitizeStartingXi(squad: any[], rawXiJson?: string | null): string {
+  const validIds = new Set(squad.map((p) => p?.id).filter(Boolean));
+  let xi: string[] = [];
+  if (rawXiJson) {
+    try {
+      const arr = JSON.parse(rawXiJson);
+      if (Array.isArray(arr)) {
+        xi = arr.filter((id) => typeof id === "string" && validIds.has(id));
+      }
+    } catch {}
+  }
+  const xiSet = new Set(xi);
+  if (xi.length < Math.min(11, squad.length)) {
+    const byOvr = [...squad].sort((a, b) => Number(b?.ovr || 0) - Number(a?.ovr || 0));
+    for (const p of byOvr) {
+      if (xi.length >= 11) break;
+      if (p?.id && !xiSet.has(p.id)) {
+        xi.push(p.id);
+        xiSet.add(p.id);
+      }
+    }
+  }
+  return JSON.stringify(xi.slice(0, 11));
+}
 
 const ONLINE_SPONSORS: Record<
   string,
@@ -1075,18 +1101,12 @@ async function simulateOneWorldRound(prisma: PrismaClient, worldId: string): Pro
       if (club.is_ai) continue;
       const sq = parsedSquads.get(club.id);
       if (!sq || sq.length === 0) continue;
-      let xiIds = new Set<string>();
-      try {
-        if (club.starting_xi_json) {
-          const arr = JSON.parse(club.starting_xi_json);
-          if (Array.isArray(arr)) xiIds = new Set(arr);
-        }
-      } catch {}
+      const xiIds = new Set<string>(JSON.parse(sanitizeStartingXi(sq, club.starting_xi_json)));
       const trainingLvl = Math.max(1, Math.min(5, Number(club.training_level || 1)));
       let squadChanged = false;
       for (const pl of sq) {
         if (!pl) continue;
-        const isStarter = xiIds.size === 0 ? Number(pl.ovr || 75) >= 78 : xiIds.has(pl.id);
+        const isStarter = xiIds.has(pl.id);
         const age = Number(pl.age || 24);
         const ovr = Number(pl.ovr || 75);
         const maxCap = pl.mythicTrait ? 99 : Math.min(93, Math.max(ovr, Number(pl.potential || 91)));
@@ -1393,7 +1413,7 @@ async function simulateOneWorldRound(prisma: PrismaClient, worldId: string): Pro
 
       // End-of-season squad lifecycle: reset goals/assists, age +1, and replace retiring veterans (40+) with 18yo academy talents
       const humanSquadRows: any[] = await prisma.$queryRawUnsafe(
-        `SELECT id, squad_json, ovr FROM gcp_world_clubs WHERE world_id = $1 AND is_ai = FALSE AND squad_json IS NOT NULL`,
+        `SELECT id, squad_json, starting_xi_json, ovr FROM gcp_world_clubs WHERE world_id = $1 AND is_ai = FALSE AND squad_json IS NOT NULL`,
         worldId
       );
       const regenFirstNames = ["Lucas", "Mateo", "Enzo", "Noah", "Lamine", "Hugo", "Sami", "Adam", "Rayan", "Leo", "Kilian", "Marco"];
@@ -1434,9 +1454,11 @@ async function simulateOneWorldRound(prisma: PrismaClient, worldId: string): Pro
             top11.length > 0
               ? Math.round(top11.reduce((s, p) => s + Number(p?.ovr || 75), 0) / top11.length)
               : Number(row.ovr || 80);
+          const nextXiJson = sanitizeStartingXi(nextSq, row.starting_xi_json);
           await prisma.$executeRawUnsafe(
-            `UPDATE gcp_world_clubs SET squad_json = $1, ovr = $2 WHERE id = $3`,
+            `UPDATE gcp_world_clubs SET squad_json = $1, starting_xi_json = $2, ovr = $3 WHERE id = $4`,
             JSON.stringify(nextSq),
+            nextXiJson,
             avgOvr,
             row.id
           );
@@ -2056,8 +2078,11 @@ export function mountGcpOnlineRoutes(app: Express, rawPrisma: PrismaClient): voi
         return res.status(400).json({ error: `تحتاج €${costM}M وميزانيتك الحالية €${Math.round(club.budget_m)}M` });
       }
 
-      const newPlayer = generateScoutPlayer(role, tier);
       const squad: any[] = JSON.parse(club.squad_json || "[]");
+      if (squad.length >= MAX_ONLINE_SQUAD_SIZE) {
+        return res.status(400).json({ error: `تشكيلتك ممتلئة (${MAX_ONLINE_SQUAD_SIZE} لاعباً كحد أقصى)! بِع لاعباً أولاً قبل استقدام لاعب جديد.` });
+      }
+      const newPlayer = generateScoutPlayer(role, tier);
       squad.unshift(newPlayer);
       const top11 = [...squad].sort((a, b) => Number(b?.ovr || 0) - Number(a?.ovr || 0)).slice(0, 11);
       const nextOvr =
@@ -2385,6 +2410,9 @@ export function mountGcpOnlineRoutes(app: Express, rawPrisma: PrismaClient): voi
 
       const sellerSquad: any[] = JSON.parse(seller.squad_json);
       const buyerSquad: any[] = JSON.parse(buyer.squad_json);
+      if (buyerSquad.length >= MAX_ONLINE_SQUAD_SIZE) {
+        return res.status(400).json({ error: `تشكيلتك ممتلئة (${MAX_ONLINE_SQUAD_SIZE} لاعباً كحد أقصى)! بِع لاعباً أولاً قبل الشراء.` });
+      }
       const pIdx = sellerSquad.findIndex((p) => p && p.id === lst.player_id);
       if (pIdx === -1) {
         await prisma.$executeRawUnsafe(`UPDATE gcp_p2p_listings SET status = 'cancelled' WHERE id = $1`, listingId);
@@ -2578,8 +2606,13 @@ export function mountGcpOnlineRoutes(app: Express, rawPrisma: PrismaClient): voi
           return res.status(400).json({ error: "اللاعب المقترح للتبادل لم يعد في تشكيلة المشتري" });
         }
         [swappedPlayer] = buyerSquad.splice(swapIdx, 1);
-      } else if (sellerSquad.length <= 13) {
-        return res.status(400).json({ error: "لا يمكنك بيع المزيد لأن تشكيلتك وصلت للحد الأدنى (13)" });
+      } else {
+        if (sellerSquad.length <= 13) {
+          return res.status(400).json({ error: "لا يمكنك بيع المزيد لأن تشكيلتك وصلت للحد الأدنى (13)" });
+        }
+        if (buyerSquad.length >= MAX_ONLINE_SQUAD_SIZE) {
+          return res.status(400).json({ error: `تشكيلة المشتري ممتلئة (${MAX_ONLINE_SQUAD_SIZE} لاعباً كحد أقصى)!` });
+        }
       }
 
       const [targetPlayer] = sellerSquad.splice(targetIdx, 1);
@@ -2592,6 +2625,8 @@ export function mountGcpOnlineRoutes(app: Express, rawPrisma: PrismaClient): voi
       const nextSellerBudget = Math.round((Number(seller.budget_m) + sellerNetCashM) * 10) / 10;
       const nextBuyerOvr = calcTop11Ovr(buyerSquad, Number(buyer.ovr || 80));
       const nextSellerOvr = calcTop11Ovr(sellerSquad, Number(seller.ovr || 80));
+      const nextBuyerXi = sanitizeStartingXi(buyerSquad, buyer.starting_xi_json);
+      const nextSellerXi = sanitizeStartingXi(sellerSquad, seller.starting_xi_json);
 
       const feedMsg = swappedPlayer
         ? `🔄 صفقة تبادل نارية! انتقل ${targetPlayer.name} (${targetPlayer.ovr}) إلى ${buyer.club_name_ar} مقابل ${swappedPlayer.name} (${swappedPlayer.ovr})${cashM > 0 ? ` + €${cashM}M (عمولة الفيفا 10%)` : ""} إلى ${seller.club_name_ar}!`
@@ -2599,15 +2634,17 @@ export function mountGcpOnlineRoutes(app: Express, rawPrisma: PrismaClient): voi
 
       await Promise.all([
         prisma.$executeRawUnsafe(
-          `UPDATE gcp_world_clubs SET squad_json = $1, ovr = $2, budget_m = $3 WHERE id = $4`,
+          `UPDATE gcp_world_clubs SET squad_json = $1, starting_xi_json = $2, ovr = $3, budget_m = $4 WHERE id = $5`,
           JSON.stringify(buyerSquad),
+          nextBuyerXi,
           nextBuyerOvr,
           nextBuyerBudget,
           buyer.id
         ),
         prisma.$executeRawUnsafe(
-          `UPDATE gcp_world_clubs SET squad_json = $1, ovr = $2, budget_m = $3, last_active_at = NOW() WHERE id = $4`,
+          `UPDATE gcp_world_clubs SET squad_json = $1, starting_xi_json = $2, ovr = $3, budget_m = $4, debt_rounds = CASE WHEN $4 >= 0 THEN 0 ELSE debt_rounds END, last_active_at = NOW() WHERE id = $5`,
           JSON.stringify(sellerSquad),
+          nextSellerXi,
           nextSellerOvr,
           nextSellerBudget,
           seller.id
@@ -2736,6 +2773,10 @@ export function mountGcpOnlineRoutes(app: Express, rawPrisma: PrismaClient): voi
       if (Number(buyer.budget_m) < priceM) {
         return res.status(400).json({ error: `ميزانيتك لا تكفي! تحتاج €${priceM}M للتعاقد مع هذا اللاعب الحر.` });
       }
+      const buyerSquad: any[] = JSON.parse(buyer.squad_json || "[]");
+      if (buyerSquad.length >= MAX_ONLINE_SQUAD_SIZE) {
+        return res.status(400).json({ error: `تشكيلتك ممتلئة (${MAX_ONLINE_SQUAD_SIZE} لاعباً كحد أقصى)! بِع لاعباً أولاً قبل التعاقد مع لاعب حر.` });
+      }
 
       const claimed: number = await prisma.$executeRawUnsafe(
         `UPDATE gcp_free_agents SET status = 'signed' WHERE id = $1 AND world_id = $2 AND status = 'available'`,
@@ -2747,7 +2788,6 @@ export function mountGcpOnlineRoutes(app: Express, rawPrisma: PrismaClient): voi
       }
 
       const player = JSON.parse(fa.player_json);
-      const buyerSquad: any[] = JSON.parse(buyer.squad_json || "[]");
       buyerSquad.unshift(player);
       const nextBudgetM = Math.round((Number(buyer.budget_m) - priceM) * 10) / 10;
       const nextOvr = calcTop11Ovr(buyerSquad, Number(buyer.ovr || 80));
