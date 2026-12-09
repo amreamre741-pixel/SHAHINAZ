@@ -949,6 +949,172 @@ async function settleExpiredAuctions(prisma: PrismaClient, worldId: string): Pro
       `🏆 حُسم المزاد! انضم ${row.player_name} (${row.ovr} OVR) إلى تشكيلة ${row.highest_bidder_name} مقابل €${row.current_bid_m}M!`
     );
   }
+  await ensureAutoLegendAuction(prisma, worldId);
+}
+
+const AUTO_AUCTION_LEGENDS: {
+  name: string;
+  position: "FWD" | "MID" | "DEF" | "GK";
+  role: string;
+  ovr: number;
+  age: number;
+  bidM: number;
+  mythicTrait: string;
+}[] = [
+  // الهجوم (FWD)
+  { name: "Ronaldo Nazário (Icon)", position: "FWD", role: "CF", ovr: 98, age: 21, bidM: 145, mythicTrait: "goat_cr7" },
+  { name: "Lionel Messi (Prime)", position: "FWD", role: "RW", ovr: 98, age: 22, bidM: 145, mythicTrait: "goat_pulga" },
+  { name: "Cristiano Ronaldo (Prime)", position: "FWD", role: "CF", ovr: 98, age: 23, bidM: 145, mythicTrait: "goat_cr7" },
+  { name: "Pelé (Icon)", position: "FWD", role: "CF", ovr: 98, age: 21, bidM: 145, mythicTrait: "goat_pulga" },
+  { name: "Diego Maradona (Icon)", position: "FWD", role: "RW", ovr: 98, age: 23, bidM: 145, mythicTrait: "goat_pulga" },
+  { name: "Johan Cruyff (Icon)", position: "FWD", role: "CF", ovr: 97, age: 24, bidM: 135, mythicTrait: "goat_maestro" },
+  { name: "Marco van Basten (Icon)", position: "FWD", role: "CF", ovr: 96, age: 23, bidM: 130, mythicTrait: "goat_cr7" },
+  { name: "Ronaldinho (Prime)", position: "FWD", role: "LW", ovr: 96, age: 24, bidM: 130, mythicTrait: "goat_pulga" },
+  { name: "Thierry Henry (Icon)", position: "FWD", role: "LW", ovr: 96, age: 24, bidM: 125, mythicTrait: "goat_cr7" },
+  { name: "Alessandro Del Piero (Icon)", position: "FWD", role: "LW", ovr: 95, age: 23, bidM: 120, mythicTrait: "goat_pulga" },
+  { name: "Zlatan Ibrahimović (Prime)", position: "FWD", role: "CF", ovr: 95, age: 25, bidM: 115, mythicTrait: "goat_cr7" },
+  // الوسط (MID)
+  { name: "Zinedine Zidane (Icon)", position: "MID", role: "CAM", ovr: 97, age: 25, bidM: 135, mythicTrait: "goat_maestro" },
+  { name: "Andrés Iniesta (Icon)", position: "MID", role: "CM", ovr: 96, age: 24, bidM: 125, mythicTrait: "goat_maestro" },
+  { name: "Xavi Hernández (Icon)", position: "MID", role: "CM", ovr: 96, age: 25, bidM: 125, mythicTrait: "goat_maestro" },
+  { name: "Kaká (Prime)", position: "MID", role: "CAM", ovr: 96, age: 24, bidM: 125, mythicTrait: "goat_pulga" },
+  { name: "Andrea Pirlo (Icon)", position: "MID", role: "CDM", ovr: 95, age: 25, bidM: 115, mythicTrait: "goat_maestro" },
+  { name: "Patrick Vieira (Icon)", position: "MID", role: "CDM", ovr: 95, age: 25, bidM: 115, mythicTrait: "goat_vieira" },
+  { name: "Lothar Matthäus (Icon)", position: "MID", role: "CM", ovr: 95, age: 25, bidM: 115, mythicTrait: "goat_vieira" },
+  { name: "Luka Modrić (Prime)", position: "MID", role: "CM", ovr: 95, age: 26, bidM: 110, mythicTrait: "goat_maestro" },
+  { name: "Steven Gerrard (Icon)", position: "MID", role: "CM", ovr: 94, age: 25, bidM: 105, mythicTrait: "goat_vieira" },
+  // الدفاع (DEF)
+  { name: "Paolo Maldini (Icon)", position: "DEF", role: "CB", ovr: 97, age: 24, bidM: 130, mythicTrait: "goat_maldini" },
+  { name: "Franz Beckenbauer (Icon)", position: "DEF", role: "CB", ovr: 97, age: 25, bidM: 130, mythicTrait: "goat_maldini" },
+  { name: "Sergio Ramos (Prime)", position: "DEF", role: "CB", ovr: 96, age: 25, bidM: 120, mythicTrait: "goat_maldini" },
+  { name: "Alessandro Nesta (Icon)", position: "DEF", role: "CB", ovr: 95, age: 25, bidM: 115, mythicTrait: "goat_maldini" },
+  { name: "Fabio Cannavaro (Icon)", position: "DEF", role: "CB", ovr: 95, age: 26, bidM: 115, mythicTrait: "goat_maldini" },
+  { name: "Roberto Carlos (Icon)", position: "DEF", role: "LB", ovr: 95, age: 24, bidM: 115, mythicTrait: "goat_carlos" },
+  { name: "Cafu (Icon)", position: "DEF", role: "RB", ovr: 95, age: 25, bidM: 110, mythicTrait: "goat_carlos" },
+  { name: "Philipp Lahm (Icon)", position: "DEF", role: "RB", ovr: 94, age: 25, bidM: 105, mythicTrait: "goat_carlos" },
+  // الحراس (GK)
+  { name: "Lev Yashin (Icon)", position: "GK", role: "GK", ovr: 97, age: 26, bidM: 125, mythicTrait: "goat_buffon" },
+  { name: "Oliver Kahn (Icon)", position: "GK", role: "GK", ovr: 96, age: 26, bidM: 120, mythicTrait: "goat_buffon" },
+  { name: "Gianluigi Buffon (Icon)", position: "GK", role: "GK", ovr: 96, age: 25, bidM: 120, mythicTrait: "goat_buffon" },
+  { name: "Iker Casillas (Icon)", position: "GK", role: "GK", ovr: 95, age: 24, bidM: 110, mythicTrait: "goat_buffon" },
+  { name: "Manuel Neuer (Prime)", position: "GK", role: "GK", ovr: 95, age: 25, bidM: 110, mythicTrait: "goat_buffon" },
+];
+
+const spawningAutoAuctionWorlds = new Set<string>();
+
+function normalizeLegendName(name: string): string {
+  return String(name || "")
+    .replace(/\s*\([^)]*\)\s*/g, " ")
+    .trim()
+    .toLowerCase();
+}
+
+async function ensureAutoLegendAuction(prisma: PrismaClient, worldId: string): Promise<void> {
+  if (spawningAutoAuctionWorlds.has(worldId)) return;
+  spawningAutoAuctionWorlds.add(worldId);
+  try {
+    // 1. Check if world is open & has any currently active auction
+    const [wRows, activeRows] = await Promise.all([
+      prisma.$queryRawUnsafe<any[]>(`SELECT status FROM gcp_worlds WHERE id = $1 LIMIT 1`, worldId),
+      prisma.$queryRawUnsafe<any[]>(
+        `SELECT COUNT(*)::int AS c FROM gcp_auctions WHERE world_id = $1 AND status = 'active' AND ends_at > NOW()`,
+        worldId
+      ),
+    ]);
+    if (wRows.length === 0 || wRows[0].status !== "open") return;
+    if ((activeRows[0]?.c || 0) > 0) return;
+
+    // 2. Collect all currently active/owned legend names in this world (clubs + free agents)
+    const [clubSquads, faRows, historyRows] = await Promise.all([
+      prisma.$queryRawUnsafe<any[]>(
+        `SELECT squad_json FROM gcp_world_clubs WHERE world_id = $1 AND is_ai = FALSE AND squad_json IS NOT NULL`,
+        worldId
+      ),
+      prisma.$queryRawUnsafe<any[]>(
+        `SELECT player_json FROM gcp_free_agents WHERE world_id = $1 AND status = 'available'`,
+        worldId
+      ),
+      prisma.$queryRawUnsafe<any[]>(
+        `SELECT player_name, MAX(created_at) AS last_at FROM gcp_auctions WHERE world_id = $1 GROUP BY player_name`,
+        worldId
+      ),
+    ]);
+
+    const ownedNames = new Set<string>();
+    for (const row of clubSquads) {
+      try {
+        const sq: any[] = JSON.parse(row.squad_json);
+        if (Array.isArray(sq)) {
+          for (const p of sq) {
+            if (p?.name) ownedNames.add(normalizeLegendName(p.name));
+          }
+        }
+      } catch {}
+    }
+    for (const row of faRows) {
+      try {
+        const p = JSON.parse(row.player_json);
+        if (p?.name) ownedNames.add(normalizeLegendName(p.name));
+      } catch {}
+    }
+
+    const lastSeenByNorm = new Map<string, number>();
+    for (const h of historyRows) {
+      const norm = normalizeLegendName(h.player_name);
+      const ts = new Date(h.last_at).getTime();
+      if (!Number.isNaN(ts)) {
+        const prev = lastSeenByNorm.get(norm) || 0;
+        if (ts > prev) lastSeenByNorm.set(norm, ts);
+      }
+    }
+
+    // 3. Filter to legends NOT currently owned (retired legends are no longer in any squad, so they re-enter!)
+    const eligible = AUTO_AUCTION_LEGENDS.filter((l) => !ownedNames.has(normalizeLegendName(l.name)));
+    if (eligible.length === 0) return;
+
+    // 4. Priority 1: Legends that have NEVER appeared yet; Priority 2: Unsold/retired legends sorted by oldest last_seen
+    const unseen = eligible.filter((l) => !lastSeenByNorm.has(normalizeLegendName(l.name)));
+    let chosen: (typeof AUTO_AUCTION_LEGENDS)[number];
+    if (unseen.length > 0) {
+      chosen = unseen[Math.floor(Math.random() * unseen.length)];
+    } else {
+      const sortedByOldest = [...eligible].sort(
+        (a, b) =>
+          (lastSeenByNorm.get(normalizeLegendName(a.name)) || 0) -
+          (lastSeenByNorm.get(normalizeLegendName(b.name)) || 0)
+      );
+      chosen = sortedByOldest[0];
+    }
+
+    // 5. Spawn for exactly 2 hours (120 minutes)
+    const aucId = `auto_auc_${Date.now()}_${crypto.randomBytes(3).toString("hex")}`;
+    await prisma.$executeRawUnsafe(
+      `INSERT INTO gcp_auctions (id, world_id, player_name, position, exact_role, ovr, age, mythic_trait, current_bid_m, ends_at, status)
+       VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, NOW() + INTERVAL '2 hours', 'active')`,
+      aucId,
+      worldId,
+      chosen.name,
+      chosen.position,
+      chosen.role,
+      chosen.ovr,
+      chosen.age,
+      chosen.mythicTrait,
+      chosen.bidM
+    );
+
+    await prisma.$executeRawUnsafe(
+      `INSERT INTO gcp_world_feed (id, world_id, author_name, message, kind) VALUES ($1, $2, 'المزاد الأسطوري 🔨👑', $3, 'auction')`,
+      `auto_auc_feed_${Date.now()}_${Math.random().toString(36).slice(2, 5)}`,
+      worldId,
+      `🔨👑 نزل الأسطورة ${chosen.name} (${chosen.role} · ${chosen.ovr} OVR) إلى المزاد لمدة ساعتين! السعر الابتدائي €${chosen.bidM}M`
+    );
+
+    nextAuctionExpiryByWorld.set(worldId, Date.now() + 2 * 60 * 60 * 1000);
+  } catch (e) {
+    console.error("ensureAutoLegendAuction error:", e);
+  } finally {
+    spawningAutoAuctionWorlds.delete(worldId);
+  }
 }
 
 async function advanceUclBracket(
