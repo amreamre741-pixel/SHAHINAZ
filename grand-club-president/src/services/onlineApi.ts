@@ -106,10 +106,23 @@ export interface P2POffer {
   created_at: string;
 }
 
+export interface FreeAgentRow {
+  id: string;
+  world_id: string;
+  player_id: string;
+  player_json: string;
+  true_value_m: number;
+  price_m: number;
+  released_by_club: string;
+  status: string;
+  created_at: string;
+}
+
 export interface OnlineMarketResponse {
   listings: P2PListing[];
   incomingOffers: P2POffer[];
   outgoingOffers: P2POffer[];
+  freeAgents?: FreeAgentRow[];
 }
 
 export interface OnlineClaimedClubSummary {
@@ -509,6 +522,18 @@ export async function quickSellOnlinePlayer(
     budgetM: data.budgetM,
     ovr: data.ovr,
   };
+}
+
+export async function signFreeAgent(
+  token: string,
+  worldId: string,
+  freeAgentId: string
+): Promise<string> {
+  const data = await apiFetch<{ ok: boolean; message: string }>(
+    `/worlds/${encodeURIComponent(worldId)}/market/free-agents/${encodeURIComponent(freeAgentId)}/sign`,
+    { method: "POST", token }
+  );
+  return data.message;
 }
 
 export interface InspectOnlineClubResponse {

@@ -49,6 +49,7 @@ import {
   sendTradeOffer,
   sendWagerChallenge,
   sendWorldChat,
+  signFreeAgent,
   signOnlineSponsor,
   tickWorldRound,
   updateOnlineClubTactics,
@@ -210,7 +211,8 @@ export default function OnlineWorldsModal({
   const [onlineSquad, setOnlineSquad] = useState<Player[]>([]);
   const [onlineXI, setOnlineXI] = useState<string[]>([]);
   const [inspectPlayer, setInspectPlayer] = useState<Player | null>(null);
-  const [marketSubTab, setMarketSubTab] = useState<"auctions" | "p2p">("auctions");
+  const [marketSubTab, setMarketSubTab] = useState<"auctions" | "p2p" | "free">("auctions");
+  const [signingFreeAgentId, setSigningFreeAgentId] = useState<string | null>(null);
   const [marketData, setMarketData] = useState<OnlineMarketResponse | null>(null);
   const [sellModalPlayer, setSellModalPlayer] = useState<Player | null>(null);
   const [sellPriceInput, setSellPriceInput] = useState("");
@@ -812,6 +814,20 @@ export default function OnlineWorldsModal({
       Alert.alert("تنبيه", e?.message || "تعذر توقيع عقد الرعاية");
     } finally {
       setSigningSponsor(null);
+    }
+  };
+
+  const handleSignFreeAgent = async (freeAgentId: string) => {
+    if (!auth || !activeWorldId) return;
+    try {
+      setSigningFreeAgentId(freeAgentId);
+      const msg = await signFreeAgent(auth.token, activeWorldId, freeAgentId);
+      Alert.alert("🆓 تعاقد حر ناجح", msg);
+      await Promise.all([refreshMarket(), refreshActiveWorld()]);
+    } catch (e: any) {
+      Alert.alert("تنبيه", e?.message || "تعذر التعاقد مع اللاعب الحر");
+    } finally {
+      setSigningFreeAgentId(null);
     }
   };
 
@@ -1884,7 +1900,7 @@ export default function OnlineWorldsModal({
                               🏟️ منشآت النادي الأونلاين (المستوى 1 → 5)
                             </Text>
                             <Text style={styles.naturalGrowNote}>
-                              ⚡ التطوير بالمال مُلغى — يتطور اللاعبون تلقائياً حسب المشاركة والعمر ومركز التدريب! (صيانة €0.5M/جولة لكل مستوى تطوير)
+                              ⚡ التطوير بالمال مُلغى — يتطور اللاعبون تلقائياً حسب المشاركة والعمر ومركز التدريب! (صيانة €0.2M/جولة لكل مستوى تطوير)
                             </Text>
                             {([
                               {
@@ -2182,8 +2198,19 @@ export default function OnlineWorldsModal({
                   {/* ==================== SUB-TAB 4: LIVE AUCTIONS & P2P MARKET ==================== */}
                   {worldSubTab === "auctions" && (
                     <View style={{ gap: 10 }}>
-                      {/* 2-Tab Switcher: Dev Mythic Auctions vs P2P Presidents Market */}
+                      {/* 3-Tab Switcher: Dev Mythic Auctions vs P2P Presidents Market vs Free Agents */}
                       <View style={styles.marketSubRow}>
+                        <TouchableOpacity
+                          onPress={() => {
+                            setMarketSubTab("free");
+                            refreshMarket();
+                          }}
+                          style={[styles.marketSubBtn, marketSubTab === "free" && styles.marketSubBtnActive]}
+                        >
+                          <Text style={[styles.marketSubTxt, marketSubTab === "free" && styles.marketSubTxtActive]}>
+                            🆓 الأحرار ({marketData?.freeAgents?.length ?? 0})
+                          </Text>
+                        </TouchableOpacity>
                         <TouchableOpacity
                           onPress={() => {
                             setMarketSubTab("p2p");
@@ -2192,7 +2219,7 @@ export default function OnlineWorldsModal({
                           style={[styles.marketSubBtn, marketSubTab === "p2p" && styles.marketSubBtnActive]}
                         >
                           <Text style={[styles.marketSubTxt, marketSubTab === "p2p" && styles.marketSubTxtActive]}>
-                            🤝 سوق الرؤساء ({marketData?.listings.length ?? 0})
+                            🤝 الرؤساء ({marketData?.listings.length ?? 0})
                             {(marketData?.incomingOffers.length ?? 0) > 0 ? ` · 📩${marketData?.incomingOffers.length}` : ""}
                           </Text>
                         </TouchableOpacity>
@@ -2201,12 +2228,65 @@ export default function OnlineWorldsModal({
                           style={[styles.marketSubBtn, marketSubTab === "auctions" && styles.marketSubBtnActive]}
                         >
                           <Text style={[styles.marketSubTxt, marketSubTab === "auctions" && styles.marketSubTxtActive]}>
-                            🔨 المزاد الأسطوري ({worldDetails.auctions.length})
+                            🔨 المزاد ({worldDetails.auctions.length})
                           </Text>
                         </TouchableOpacity>
                       </View>
 
-                      {marketSubTab === "auctions" ? (
+                      {marketSubTab === "free" ? (
+                        <View style={{ gap: 8 }}>
+                          <View style={styles.claimedBanner}>
+                            <Text style={styles.claimedBannerTxt}>
+                              🆓 أي لاعب يبيعه رئيس نادٍ للبنك أو يُباع بسبب الديون ينتقل هنا — يمكنك التعاقد معه بسعره الحقيقي + 10% (اضغط على اللاعب لبطاقته)!
+                            </Text>
+                          </View>
+                          {(marketData?.freeAgents?.length ?? 0) === 0 ? (
+                            <Text style={styles.emptyTxt}>
+                              لا يوجد لاعبون أحرار حالياً — عندما يبيع أي نادٍ لاعباً للبنك سيظهر هنا فوراً!
+                            </Text>
+                          ) : (
+                            (marketData?.freeAgents || []).map((fa) => {
+                              let pl: Player | null = null;
+                              try {
+                                pl = JSON.parse(fa.player_json);
+                              } catch {}
+                              if (!pl) return null;
+                              const isSigning = signingFreeAgentId === fa.id;
+                              const canAfford =
+                                Boolean(myClaimedClub) &&
+                                Number(myClaimedClub?.budget_m || 0) >= Number(fa.price_m) &&
+                                Number(myClaimedClub?.budget_m || 0) >= 0;
+                              return (
+                                <View key={fa.id} style={styles.facilityRow}>
+                                  <TouchableOpacity
+                                    disabled={!canAfford || Boolean(signingFreeAgentId)}
+                                    onPress={() => handleSignFreeAgent(fa.id)}
+                                    style={[
+                                      styles.facUpgradeBtn,
+                                      (!canAfford || Boolean(signingFreeAgentId)) && { opacity: 0.45 },
+                                    ]}
+                                  >
+                                    <Text style={styles.facUpgradeTxt}>
+                                      {isSigning ? "..." : `✍️ €${fa.price_m}M`}
+                                    </Text>
+                                  </TouchableOpacity>
+                                  <TouchableOpacity
+                                    onPress={() => setInspectPlayer(pl)}
+                                    style={{ flex: 1, alignItems: "flex-end", marginLeft: 8 }}
+                                  >
+                                    <Text style={styles.rosterName}>
+                                      {formatPlayerName(pl.name)} · {pl.ovr} OVR ({getExactRole(pl)})
+                                    </Text>
+                                    <Text style={styles.rosterMeta}>
+                                      عمر {pl.age} · القيمة الحقيقية €{fa.true_value_m}M (+10%) · السابق: {fa.released_by_club}
+                                    </Text>
+                                  </TouchableOpacity>
+                                </View>
+                              );
+                            })
+                          )}
+                        </View>
+                      ) : marketSubTab === "auctions" ? (
                         <>
                           <View style={styles.claimedBanner}>
                             <Text style={styles.claimedBannerTxt}>

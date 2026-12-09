@@ -97,11 +97,11 @@ function calcSquadRoundWageM(squad: any[]): number {
   for (const p of squad) {
     if (!p) continue;
     const ovr = Number(p.ovr || 75);
-    if (ovr >= 95) total += 1.2;
-    else if (ovr >= 91) total += 0.7;
-    else if (ovr >= 86) total += 0.35;
-    else if (ovr >= 80) total += 0.15;
-    else total += 0.05;
+    if (ovr >= 95) total += 0.75;
+    else if (ovr >= 91) total += 0.45;
+    else if (ovr >= 86) total += 0.2;
+    else if (ovr >= 80) total += 0.08;
+    else total += 0.03;
   }
   return Math.round(total * 10) / 10;
 }
@@ -110,7 +110,33 @@ function calcFacilityMaintenanceM(club: any): number {
   const s = Math.max(0, Number(club?.stadium_level || 1) - 1);
   const m = Math.max(0, Number(club?.marketing_level || 1) - 1);
   const t = Math.max(0, Number(club?.training_level || 1) - 1);
-  return Math.round((s + m + t) * 0.5 * 10) / 10;
+  return Math.round((s + m + t) * 0.2 * 10) / 10;
+}
+
+async function addPlayerToFreeAgents(
+  prisma: PrismaClient,
+  worldId: string,
+  player: any,
+  releasedByClub: string
+): Promise<number> {
+  const trueValM = Math.max(
+    5,
+    Math.round(Number(player?.valueM || Math.max(10, (Number(player?.ovr || 75) - 60) * 3)) * 10) / 10
+  );
+  const priceM = Math.round(trueValM * 1.1 * 10) / 10;
+  const faId = `fa_${crypto.randomBytes(6).toString("hex")}`;
+  await prisma.$executeRawUnsafe(
+    `INSERT INTO gcp_free_agents (id, world_id, player_id, player_json, true_value_m, price_m, released_by_club, status)
+     VALUES ($1, $2, $3, $4, $5, $6, $7, 'available')`,
+    faId,
+    worldId,
+    String(player?.id || faId),
+    JSON.stringify(player),
+    trueValM,
+    priceM,
+    releasedByClub
+  );
+  return priceM;
 }
 
 export async function ensureGcpOnlineTables(prisma: PrismaClient): Promise<void> {
@@ -214,6 +240,21 @@ async function ensureGcpOnlineTablesInner(prisma: PrismaClient): Promise<void> {
   await prisma.$executeRawUnsafe(`ALTER TABLE gcp_world_clubs ADD COLUMN IF NOT EXISTS sponsor_id TEXT;`);
   await prisma.$executeRawUnsafe(`ALTER TABLE gcp_world_clubs ADD COLUMN IF NOT EXISTS sponsor_season INT NOT NULL DEFAULT 0;`);
   await prisma.$executeRawUnsafe(`ALTER TABLE gcp_world_clubs ADD COLUMN IF NOT EXISTS last_round_finance TEXT;`);
+
+  await prisma.$executeRawUnsafe(`
+    CREATE TABLE IF NOT EXISTS gcp_free_agents (
+      id TEXT PRIMARY KEY,
+      world_id TEXT NOT NULL REFERENCES gcp_worlds(id) ON DELETE CASCADE,
+      player_id TEXT NOT NULL,
+      player_json TEXT NOT NULL,
+      true_value_m DOUBLE PRECISION NOT NULL,
+      price_m DOUBLE PRECISION NOT NULL,
+      released_by_club TEXT NOT NULL,
+      status TEXT NOT NULL DEFAULT 'available',
+      created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+    );
+  `);
+  await prisma.$executeRawUnsafe(`CREATE INDEX IF NOT EXISTS idx_gcp_fa_world ON gcp_free_agents(world_id, status);`);
 
   await prisma.$executeRawUnsafe(`
     CREATE TABLE IF NOT EXISTS gcp_world_fixtures (
@@ -888,8 +929,8 @@ async function simulateOneWorldRound(prisma: PrismaClient, worldId: string): Pro
         // Marketing & sponsors: €1.0M at Lv1 up to €5.0M at Lv5
         const hMktRev = home ? 1.0 + Math.max(0, Number(home.marketing_level || 1) - 1) * 1.0 : 1.0;
         const aMktRev = away ? 1.0 + Math.max(0, Number(away.marketing_level || 1) - 1) * 1.0 : 1.0;
-        const hMatchPrize = hg > ag ? 2.5 : hg === ag ? 1.0 : 0.3;
-        const aMatchPrize = ag > hg ? 2.5 : hg === ag ? 1.0 : 0.3;
+        const hMatchPrize = hg > ag ? 3.5 : hg === ag ? 1.2 : 0.3;
+        const aMatchPrize = ag > hg ? 3.5 : hg === ag ? 1.2 : 0.3;
         const hCash = Math.round((hMatchPrize + hStadiumTickets + hMktRev) * 10) / 10;
         const aCash = Math.round((aMatchPrize + aMktRev) * 10) / 10;
 
@@ -1037,11 +1078,14 @@ async function simulateOneWorldRound(prisma: PrismaClient, worldId: string): Pro
           avgOvr,
           club.id
         );
+        const faPriceM = soldPl
+          ? await addPlayerToFreeAgents(prisma, worldId, soldPl, club.club_name_ar)
+          : saleM;
         await prisma.$executeRawUnsafe(
           `INSERT INTO gcp_world_feed (id, world_id, author_name, message, kind) VALUES ($1, $2, 'بنك الفيفا 🚨', $3, 'admin')`,
           `debt_sell_${Date.now()}_${Math.random().toString(36).slice(2, 5)}`,
           worldId,
-          `🚨 إفلاس مالي! بعد 3 جولات في الديون، اضطر بنك الفيفا لبيع ${soldPl?.name || "نجم الفريق"} من ${club.club_name_ar} مقابل €${saleM}M لسداد الديون!`
+          `🚨 إفلاس مالي! بعد 3 جولات في الديون، باع بنك الفيفا ${soldPl?.name || "نجم الفريق"} من ${club.club_name_ar} مقابل €${saleM}M وانتقل إلى اللاعبين الأحرار بسعر €${faPriceM}M!`
         );
       }
 
@@ -1239,6 +1283,58 @@ async function simulateOneWorldRound(prisma: PrismaClient, worldId: string): Pro
         `UPDATE gcp_world_clubs SET played = 0, won = 0, drawn = 0, lost = 0, gf = 0, ga = 0, points = 0, sponsor_id = NULL WHERE world_id = $1`,
         worldId
       );
+
+      // End-of-season squad lifecycle: reset goals/assists, age +1, and replace retiring veterans (40+) with 18yo academy talents
+      const humanSquadRows: any[] = await prisma.$queryRawUnsafe(
+        `SELECT id, squad_json, ovr FROM gcp_world_clubs WHERE world_id = $1 AND is_ai = FALSE AND squad_json IS NOT NULL`,
+        worldId
+      );
+      const regenFirstNames = ["Lucas", "Mateo", "Enzo", "Noah", "Lamine", "Hugo", "Sami", "Adam", "Rayan", "Leo", "Kilian", "Marco"];
+      const regenLastNames = ["Silva", "Moreno", "Rossi", "Laurent", "Keller", "Nouri", "Costa", "Vidal", "Reyes", "Mendes", "Berg", "Navarro"];
+      for (const row of humanSquadRows) {
+        try {
+          const sq: any[] = JSON.parse(row.squad_json);
+          if (!Array.isArray(sq) || sq.length === 0) continue;
+          const nextSq = sq.map((p) => {
+            if (!p) return p;
+            const nextAge = Number(p.age || 24) + 1;
+            if (nextAge >= 40) {
+              const fn = regenFirstNames[Math.floor(Math.random() * regenFirstNames.length)];
+              const ln = regenLastNames[Math.floor(Math.random() * regenLastNames.length)];
+              const rOvr = 74 + Math.floor(Math.random() * 8); // 74..81
+              const rPot = 84 + Math.floor(Math.random() * 8); // 84..91
+              return {
+                id: `acad_${nextSeason}_${crypto.randomBytes(4).toString("hex")}`,
+                name: `${fn} ${ln}`,
+                position: p.position || "MID",
+                role: p.role || "CM",
+                age: 18,
+                ovr: rOvr,
+                potential: rPot,
+                valueM: Math.max(8, Math.round((rOvr - 62) * 2.5)),
+                wageK: 45,
+                nationality: p.nationality || "🇪🇺",
+                goals: 0,
+                assists: 0,
+                fitness: 100,
+                injuredDays: 0,
+              };
+            }
+            return { ...p, age: nextAge, goals: 0, assists: 0 };
+          });
+          const top11 = [...nextSq].sort((a, b) => Number(b?.ovr || 0) - Number(a?.ovr || 0)).slice(0, 11);
+          const avgOvr =
+            top11.length > 0
+              ? Math.round(top11.reduce((s, p) => s + Number(p?.ovr || 75), 0) / top11.length)
+              : Number(row.ovr || 80);
+          await prisma.$executeRawUnsafe(
+            `UPDATE gcp_world_clubs SET squad_json = $1, ovr = $2 WHERE id = $3`,
+            JSON.stringify(nextSq),
+            avgOvr,
+            row.id
+          );
+        } catch {}
+      }
     }
 
     await prisma.$executeRawUnsafe(
@@ -1953,7 +2049,7 @@ export function mountGcpOnlineRoutes(app: Express, rawPrisma: PrismaClient): voi
     try {
       const u = req.gcpUser!;
       const worldId = String(req.params.worldId);
-      const [listings, incomingOffers, outgoingOffers] = await Promise.all([
+      const [listings, incomingOffers, outgoingOffers, freeAgents] = await Promise.all([
         prisma.$queryRawUnsafe<any[]>(
           `SELECT * FROM gcp_p2p_listings WHERE world_id = $1 AND status = 'active' ORDER BY created_at DESC LIMIT 60`,
           worldId
@@ -1968,8 +2064,12 @@ export function mountGcpOnlineRoutes(app: Express, rawPrisma: PrismaClient): voi
           worldId,
           u.id
         ),
+        prisma.$queryRawUnsafe<any[]>(
+          `SELECT * FROM gcp_free_agents WHERE world_id = $1 AND status = 'available' ORDER BY created_at DESC LIMIT 60`,
+          worldId
+        ),
       ]);
-      return res.json({ listings, incomingOffers, outgoingOffers });
+      return res.json({ listings, incomingOffers, outgoingOffers, freeAgents });
     } catch (e: any) {
       return res.status(500).json({ error: e?.message || "تعذر تحميل سوق الانتقالات" });
     }
@@ -2388,7 +2488,7 @@ export function mountGcpOnlineRoutes(app: Express, rawPrisma: PrismaClient): voi
 
       await Promise.all([
         prisma.$executeRawUnsafe(
-          `UPDATE gcp_world_clubs SET squad_json = $1, starting_xi_json = $2, ovr = $3, budget_m = $4, last_active_at = NOW() WHERE id = $5`,
+          `UPDATE gcp_world_clubs SET squad_json = $1, starting_xi_json = $2, ovr = $3, budget_m = $4, debt_rounds = CASE WHEN $4 >= 0 THEN 0 ELSE debt_rounds END, last_active_at = NOW() WHERE id = $5`,
           JSON.stringify(squad),
           nextXi,
           nextOvr,
@@ -2403,15 +2503,95 @@ export function mountGcpOnlineRoutes(app: Express, rawPrisma: PrismaClient): voi
         ),
       ]);
 
+      const faPriceM = await addPlayerToFreeAgents(prisma, worldId, player, club.club_name_ar);
+      await prisma.$executeRawUnsafe(
+        `INSERT INTO gcp_world_feed (id, world_id, author_name, message, kind) VALUES ($1, $2, 'اللاعبون الأحرار 🆓', $3, 'system')`,
+        `fa_rel_${Date.now()}_${Math.random().toString(36).slice(2, 5)}`,
+        worldId,
+        `🆓 استغنى ${club.club_name_ar} عن ${player.name} (${player.ovr} OVR) للبنك — أصبح متاحاً الآن في اللاعبين الأحرار بسعر €${faPriceM}M (+10%)!`
+      );
+
       return res.json({
         ok: true,
-        message: `💰 تم بيع ${player.name} فوراً مقابل €${sellPriceM}M وإزالته من التشكيلة!`,
+        message: `💰 تم بيع ${player.name} للبنك مقابل €${sellPriceM}M وانتقل إلى اللاعبين الأحرار (€${faPriceM}M)!`,
         squadJson: JSON.stringify(squad),
         budgetM: nextBudgetM,
         ovr: nextOvr,
       });
     } catch (e: any) {
       return res.status(500).json({ error: e?.message || "تعذر بيع اللاعب" });
+    }
+  });
+
+  // 7b-11b. Sign a Free Agent (true market value + 10%)
+  app.post("/api/gcp/worlds/:worldId/market/free-agents/:freeAgentId/sign", requireGcpAuth, async (req: GcpAuthedRequest, res: Response) => {
+    try {
+      const u = req.gcpUser!;
+      const worldId = String(req.params.worldId);
+      const freeAgentId = String(req.params.freeAgentId);
+
+      const faRows: any[] = await prisma.$queryRawUnsafe(
+        `SELECT * FROM gcp_free_agents WHERE id = $1 AND world_id = $2 AND status = 'available' LIMIT 1`,
+        freeAgentId,
+        worldId
+      );
+      if (faRows.length === 0) {
+        return res.status(404).json({ error: "هذا اللاعب الحر تم التعاقد معه بالفعل أو غير متاح" });
+      }
+      const fa = faRows[0];
+      const priceM = Number(fa.price_m);
+
+      const clubRows: any[] = await prisma.$queryRawUnsafe(
+        `SELECT * FROM gcp_world_clubs WHERE world_id = $1 AND user_id = $2 LIMIT 1`,
+        worldId,
+        u.id
+      );
+      if (clubRows.length === 0) return res.status(404).json({ error: "احجز نادياً في السيرفر أولاً" });
+      const buyer = clubRows[0];
+      if (Number(buyer.budget_m) < 0) {
+        return res.status(400).json({ error: "⛔ ناديك في حالة دين! سدّد الديون أولاً قبل التعاقد مع اللاعبين الأحرار." });
+      }
+      if (Number(buyer.budget_m) < priceM) {
+        return res.status(400).json({ error: `ميزانيتك لا تكفي! تحتاج €${priceM}M للتعاقد مع هذا اللاعب الحر.` });
+      }
+
+      const claimed: number = await prisma.$executeRawUnsafe(
+        `UPDATE gcp_free_agents SET status = 'signed' WHERE id = $1 AND world_id = $2 AND status = 'available'`,
+        freeAgentId,
+        worldId
+      );
+      if (!claimed) {
+        return res.status(409).json({ error: "سبقك رئيس آخر بالتعاقد مع هذا اللاعب!" });
+      }
+
+      const player = JSON.parse(fa.player_json);
+      const buyerSquad: any[] = JSON.parse(buyer.squad_json || "[]");
+      buyerSquad.unshift(player);
+      const nextBudgetM = Math.round((Number(buyer.budget_m) - priceM) * 10) / 10;
+      const nextOvr = calcTop11Ovr(buyerSquad, Number(buyer.ovr || 80));
+
+      await Promise.all([
+        prisma.$executeRawUnsafe(
+          `UPDATE gcp_world_clubs SET squad_json = $1, ovr = $2, budget_m = $3, last_active_at = NOW() WHERE id = $4`,
+          JSON.stringify(buyerSquad),
+          nextOvr,
+          nextBudgetM,
+          buyer.id
+        ),
+        prisma.$executeRawUnsafe(
+          `INSERT INTO gcp_world_feed (id, world_id, author_name, message, kind) VALUES ($1, $2, 'تعاقد حر 🆓✍️', $3, 'auction')`,
+          `fa_sign_${Date.now()}_${Math.random().toString(36).slice(2, 5)}`,
+          worldId,
+          `✍️ تعاقد ${buyer.club_name_ar} مع اللاعب الحر ${player.name} (${player.ovr} OVR) مقابل €${priceM}M (سعر حقيقي + 10%)!`
+        ),
+      ]);
+
+      return res.json({
+        ok: true,
+        message: `🎉 مبروك! تم التعاقد مع اللاعب الحر ${player.name} مقابل €${priceM}M!`,
+      });
+    } catch (e: any) {
+      return res.status(500).json({ error: e?.message || "تعذر التعاقد مع اللاعب الحر" });
     }
   });
 
