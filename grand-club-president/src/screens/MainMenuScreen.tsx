@@ -1,5 +1,5 @@
-import React from "react";
-import { ImageBackground, ScrollView, StyleSheet, Text, TouchableOpacity, View } from "react-native";
+import React, { useState } from "react";
+import { ImageBackground, Modal, ScrollView, StyleSheet, Text, TouchableOpacity, View } from "react-native";
 import { LinearGradient } from "expo-linear-gradient";
 import ClubCrest from "../components/ClubCrest";
 import { t } from "../i18n";
@@ -32,6 +32,8 @@ export default function MainMenuScreen({
   onOpenDevCenter,
   isDevLoggedIn,
 }: MainMenuScreenProps) {
+  const [whatsNewOpen, setWhatsNewOpen] = useState(false);
+
   const savedClub = savedCareer
     ? savedCareer.clubs.find((c) => c.id === savedCareer.userClubId)
     : null;
@@ -55,9 +57,13 @@ export default function MainMenuScreen({
         <ScrollView contentContainerStyle={styles.scroll} showsVerticalScrollIndicator={false}>
           {/* Executive Emblem Hero */}
           <View style={styles.heroWrap}>
-            <View style={styles.badge}>
-              <Text style={styles.badgeText}>✨ v18.0 · الدوريات الأوروبية + الأبطال · 166 نادٍ</Text>
-            </View>
+            <TouchableOpacity
+              activeOpacity={0.85}
+              onPress={() => setWhatsNewOpen(true)}
+              style={styles.badge}
+            >
+              <Text style={styles.badgeText}>✨ v19.4 · الدوريات الأوروبية والأبطال · ما الجديد؟</Text>
+            </TouchableOpacity>
 
           <View style={styles.crestShowcase}>
             <View style={styles.crestBubble}>
@@ -147,9 +153,13 @@ export default function MainMenuScreen({
         </TouchableOpacity>
 
         <TouchableOpacity activeOpacity={0.9} onPress={onOpenOnline}>
-          <LinearGradient colors={["#0C4A6E", "#0369A1", "#0284C7"]} style={styles.primaryBtn}>
+          <LinearGradient colors={["#0C4A6E", "#0369A1", "#0284C7"]} style={styles.onlineBtn}>
+            <View style={styles.livePill}>
+              <View style={styles.liveDot} />
+              <Text style={styles.livePillTxt}>LIVE</Text>
+            </View>
             <Text style={[styles.primaryBtnText, { color: "#FFFFFF" }]}>
-              🌐 العوالم الأونلاين · 100 لاعب (Gmail)
+              🌐 العوالم الأونلاين · مزادات وتحديات
             </Text>
           </LinearGradient>
         </TouchableOpacity>
@@ -158,7 +168,7 @@ export default function MainMenuScreen({
           <TouchableOpacity activeOpacity={0.9} onPress={onOpenDevCenter}>
             <LinearGradient colors={["#92400E", "#D97706", "#F5C451"]} style={styles.primaryBtn}>
               <Text style={[styles.primaryBtnText, { color: "#090704" }]}>
-                👑 مركز قيادة المطور · GOD MODE v18.0
+                👑 مركز قيادة المطور · GOD MODE v19.4
               </Text>
             </LinearGradient>
           </TouchableOpacity>
@@ -173,8 +183,13 @@ export default function MainMenuScreen({
         <View style={styles.featuresGrid}>
           <View style={styles.featCard}>
             <Text style={styles.featEmoji}>🇪🇺</Text>
-            <Text style={styles.featTitle}>166 نادٍ · 9 دوريات أوروبية</Text>
-            <Text style={styles.featSub}>الدوريات الخمسة وكأس العالم</Text>
+            <Text style={styles.featTitle}>الدوريات الأوروبية + الأبطال</Text>
+            <Text style={styles.featSub}>166 نادٍ و9 دوريات أوروبية</Text>
+          </View>
+          <View style={styles.featCard}>
+            <Text style={styles.featEmoji}>⚔️</Text>
+            <Text style={styles.featTitle}>تحديات الرهان والمزادات</Text>
+            <Text style={styles.featSub}>رهانات حتى €500M وسوق الرؤساء</Text>
           </View>
           <View style={styles.featCard}>
             <Text style={styles.featEmoji}>📺</Text>
@@ -182,18 +197,33 @@ export default function MainMenuScreen({
             <Text style={styles.featSub}>رادار حي وتكتيك وتبديلات</Text>
           </View>
           <View style={styles.featCard}>
-            <Text style={styles.featEmoji}>🃏</Text>
+            <Text style={styles.featEmoji}>⭐</Text>
             <Text style={styles.featTitle}>بطاقات FUT ومراكز دقيقة</Text>
             <Text style={styles.featSub}>CF · LW · CAM · CB + أفاتار</Text>
-          </View>
-          <View style={styles.featCard}>
-            <Text style={styles.featEmoji}>🎙️</Text>
-            <Text style={styles.featTitle}>مؤتمرات وعروض رئاسة</Text>
-            <Text style={styles.featSub}>غرفة ملابس وعقود وإعارات</Text>
           </View>
         </View>
       </ScrollView>
       </LinearGradient>
+
+      {/* What's New Modal */}
+      <Modal visible={whatsNewOpen} transparent animationType="fade" onRequestClose={() => setWhatsNewOpen(false)}>
+        <View style={styles.newsOverlay}>
+          <View style={styles.newsCard}>
+            <Text style={styles.newsTitle}>✨ ما الجديد في v19.4</Text>
+            <View style={{ gap: 7 }}>
+              <Text style={styles.newsItemTxt}>🤝 سوق الرؤساء المفتوح: بيع، شراء، وصفقات تبادل (ممنوع البيع تحت السعر الحقيقي!)</Text>
+              <Text style={styles.newsItemTxt}>⚔️ تحديات الرهان الفورية بدون سقف: €5M حتى €500M ضد أي رئيس حقيقي!</Text>
+              <Text style={styles.newsItemTxt}>🏟️ منشآت أونلاين (ملعب، تسويق، مركز تدريب) وتطور طبيعي للاعبين حسب المشاركة والعمر.</Text>
+              <Text style={styles.newsItemTxt}>🏆 قاعة المتصدرين: أفضل الرؤساء، هداف السيرفر، وأفضل صانع أهداف.</Text>
+              <Text style={styles.newsItemTxt}>💬 دردشة عامة سريعة وفورية لكل اللاعبين مع تحديث تلقائي كل 3 ثوانٍ!</Text>
+              <Text style={styles.newsItemTxt}>🔍 اضغط على أي نادٍ أو لاعب في المزاد لعرض بطاقته وتفاصيله الكاملة.</Text>
+            </View>
+            <TouchableOpacity onPress={() => setWhatsNewOpen(false)} style={styles.newsCloseBtn}>
+              <Text style={styles.newsCloseTxt}>حماس! إغلاق 🔥</Text>
+            </TouchableOpacity>
+          </View>
+        </View>
+      </Modal>
     </ImageBackground>
   );
 }
@@ -348,4 +378,58 @@ const styles = StyleSheet.create({
   featEmoji: { fontSize: 22 },
   featTitle: { color: "#F8FAFC", fontWeight: "900", fontSize: 12, textAlign: "center" },
   featSub: { color: "#94A3B8", fontWeight: "700", fontSize: 10, textAlign: "center" },
+  onlineBtn: {
+    borderRadius: 16,
+    paddingVertical: 15,
+    paddingHorizontal: 14,
+    flexDirection: "row",
+    alignItems: "center",
+    justifyContent: "center",
+    gap: 8,
+  },
+  livePill: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 4,
+    backgroundColor: "rgba(5,46,22,0.85)",
+    borderWidth: 1,
+    borderColor: "#34D399",
+    borderRadius: 999,
+    paddingHorizontal: 7,
+    paddingVertical: 2,
+  },
+  liveDot: {
+    width: 6,
+    height: 6,
+    borderRadius: 999,
+    backgroundColor: "#34D399",
+  },
+  livePillTxt: { color: "#6EE7B7", fontWeight: "900", fontSize: 9.5 },
+  newsOverlay: {
+    flex: 1,
+    backgroundColor: "rgba(0,0,0,0.78)",
+    alignItems: "center",
+    justifyContent: "center",
+    padding: 20,
+  },
+  newsCard: {
+    width: "100%",
+    maxWidth: 360,
+    backgroundColor: "#0F172A",
+    borderRadius: 22,
+    padding: 18,
+    borderWidth: 1.5,
+    borderColor: "#F5C451",
+    gap: 12,
+  },
+  newsTitle: { color: "#FDE68A", fontWeight: "900", fontSize: 17, textAlign: "center" },
+  newsItemTxt: { color: "#E2E8F0", fontWeight: "700", fontSize: 12.5, textAlign: "right", lineHeight: 19 },
+  newsCloseBtn: {
+    backgroundColor: "#F5C451",
+    borderRadius: 12,
+    paddingVertical: 11,
+    alignItems: "center",
+    marginTop: 4,
+  },
+  newsCloseTxt: { color: "#090B10", fontWeight: "900", fontSize: 14 },
 });
