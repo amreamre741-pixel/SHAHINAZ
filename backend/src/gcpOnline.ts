@@ -244,7 +244,7 @@ async function ensureGcpOnlineTablesInner(prisma: PrismaClient): Promise<void> {
 
   // Developer-only auctions policy: remove any previously auto-seeded auctions
   await prisma.$executeRawUnsafe(
-    `DELETE FROM gcp_auctions WHERE id LIKE 'auc_auto_%' OR id LIKE 'auc_seed_%'`
+    `DELETE FROM gcp_auctions WHERE id LIKE 'auc_auto_%' OR id LIKE 'auc_seed_%' OR id LIKE 'auc_%_%_%'`
   );
 }
 
