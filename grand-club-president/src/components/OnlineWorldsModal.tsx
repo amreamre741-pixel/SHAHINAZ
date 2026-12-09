@@ -1437,6 +1437,40 @@ export default function OnlineWorldsModal({
                             ))}
                           </View>
                         )}
+                        {(worldDetails.pcupFixtures?.length ?? 0) > 0 && (
+                          <View style={{ gap: 6, marginTop: 4 }}>
+                            <Text style={[styles.sectionMiniTitle, { color: "#F5C451" }]}>
+                              ⚔️🏆 كأس الرؤساء الحقيقيين (خروج مغلوب · +€25M للبطل)
+                            </Text>
+                            {(worldDetails.pcupFixtures || []).map((fx) => {
+                              const stageLbl =
+                                fx.competition === "pcup_final"
+                                  ? "🏆 النهائي (جولة 34)"
+                                  : fx.competition === "pcup_sf"
+                                  ? "⚔️ نصف النهائي (جولة 24)"
+                                  : "🔥 ربع النهائي (جولة 12)";
+                              return (
+                                <View key={fx.id} style={[styles.fixtureCard, { borderColor: "rgba(245,196,81,0.4)" }]}>
+                                  <Text style={{ color: "#FDE68A", fontWeight: "900", fontSize: 10.5, textAlign: "center", marginBottom: 4 }}>
+                                    {stageLbl}
+                                  </Text>
+                                  <View style={styles.fixtureRow}>
+                                    <Text style={styles.fixtureTeam}>{fx.away_club_name}</Text>
+                                    <View style={[styles.scoreBadge, { backgroundColor: fx.played ? "rgba(245,196,81,0.22)" : "rgba(56,189,248,0.16)" }]}>
+                                      <Text style={styles.scoreTxt}>
+                                        {fx.played ? `${fx.away_goals} - ${fx.home_goals}` : "VS"}
+                                      </Text>
+                                    </View>
+                                    <Text style={styles.fixtureTeam}>{fx.home_club_name}</Text>
+                                  </View>
+                                  {fx.summary ? (
+                                    <Text style={[styles.rosterMeta, { textAlign: "center", marginTop: 3 }]}>{fx.summary}</Text>
+                                  ) : null}
+                                </View>
+                              );
+                            })}
+                          </View>
+                        )}
                           </>
                         )}
 
@@ -1633,6 +1667,52 @@ export default function OnlineWorldsModal({
                                 ))
                               )}
                             </View>
+
+                            {/* Hall of Fame & Ballon d'Or History (قاعة الخالدين والكرة الذهبية) */}
+                            <View style={styles.devSection}>
+                              <Text style={styles.devSectionTitle}>
+                                🏛️ قاعة الخالدين وحفل الكرة الذهبية ({worldDetails.hallOfFame?.length ?? 0} موسم)
+                              </Text>
+                              {(worldDetails.hallOfFame?.length ?? 0) === 0 ? (
+                                <Text style={styles.emptyTxt}>
+                                  تُحفظ هنا نتائج الكرة الذهبية وأبطال كل موسم تلقائياً عند نهاية الجولة 38! 🟡🏆
+                                </Text>
+                              ) : (
+                                (worldDetails.hallOfFame || []).map((hof) => (
+                                  <View
+                                    key={hof.id}
+                                    style={[
+                                      styles.facilityRow,
+                                      {
+                                        flexDirection: "column",
+                                        alignItems: "flex-end",
+                                        borderColor: "rgba(245,196,81,0.45)",
+                                        gap: 4,
+                                      },
+                                    ]}
+                                  >
+                                    <Text style={{ color: "#F5C451", fontWeight: "900", fontSize: 13 }}>
+                                      🏛️ سجل الموسم #{hof.season}
+                                    </Text>
+                                    {hof.ballon_dor_player && (
+                                      <Text style={[styles.rosterName, { color: "#FDE68A" }]}>
+                                        🟡 الكرة الذهبية: {formatPlayerName(hof.ballon_dor_player)} ({hof.ballon_dor_club} · {hof.ballon_dor_ovr} OVR · ⚽{hof.ballon_dor_goals ?? 0} 🎯{hof.ballon_dor_assists ?? 0})
+                                      </Text>
+                                    )}
+                                    {hof.ucl_champion_club && (
+                                      <Text style={styles.rosterMeta}>
+                                        ⭐ بطل دوري الأبطال: {hof.ucl_champion_club}
+                                      </Text>
+                                    )}
+                                    {hof.presidents_cup_winner && (
+                                      <Text style={[styles.rosterMeta, { color: "#7DD3FC" }]}>
+                                        ⚔️ بطل كأس الرؤساء: {hof.presidents_cup_winner}
+                                      </Text>
+                                    )}
+                                  </View>
+                                ))
+                              )}
+                            </View>
                           </View>
                         )}
                       </View>
@@ -1753,9 +1833,27 @@ export default function OnlineWorldsModal({
                             return (
                               <>
                                 <View style={styles.devSection}>
-                                  <Text style={styles.devSectionTitle}>
-                                    📊 التقرير المالي للنادي (الدخل والمصاريف)
-                                  </Text>
+                                  <View style={{ flexDirection: "row", justifyContent: "space-between", alignItems: "center" }}>
+                                    {myClaimedClub.president_rank && (
+                                      <View
+                                        style={{
+                                          backgroundColor: "rgba(245,196,81,0.16)",
+                                          borderWidth: 1,
+                                          borderColor: myClaimedClub.president_rank.color,
+                                          borderRadius: 999,
+                                          paddingHorizontal: 10,
+                                          paddingVertical: 3,
+                                        }}
+                                      >
+                                        <Text style={{ color: myClaimedClub.president_rank.color, fontWeight: "900", fontSize: 10.5 }}>
+                                          {myClaimedClub.president_rank.emoji} {myClaimedClub.president_rank.title}
+                                        </Text>
+                                      </View>
+                                    )}
+                                    <Text style={styles.devSectionTitle}>
+                                      📊 التقرير المالي للنادي
+                                    </Text>
+                                  </View>
                                   {isInDebt && (
                                     <View
                                       style={{
@@ -2200,8 +2298,15 @@ export default function OnlineWorldsModal({
                                     #{idx + 1} {c.club_name_ar} {isMe ? "(أنت)" : "🔍"}
                                   </Text>
                                   <Text style={styles.standingOwner}>
-                                    {c.owner_is_dev ? "👑 " : c.is_ai ? "🤖 " : "👤 "}
-                                    {c.owner_name} · OVR {c.ovr} · €{Math.round(c.budget_m)}M
+                                    {c.owner_is_dev
+                                      ? "👑 "
+                                      : c.is_ai
+                                      ? "🤖 "
+                                      : c.president_rank
+                                      ? `${c.president_rank.emoji} `
+                                      : "👤 "}
+                                    {c.owner_name}
+                                    {c.president_rank && !c.is_ai ? ` (${c.president_rank.title})` : ""} · OVR {c.ovr} · €{Math.round(c.budget_m)}M
                                   </Text>
                                 </View>
                               </TouchableOpacity>

@@ -29,6 +29,27 @@ export interface OnlineWorldSummary {
   next_round_at?: string;
 }
 
+export interface PresidentRank {
+  emoji: string;
+  title: string;
+  color: string;
+}
+
+export interface HallOfFameEntry {
+  id: string;
+  world_id: string;
+  season: number;
+  ballon_dor_player?: string | null;
+  ballon_dor_club?: string | null;
+  ballon_dor_ovr?: number | null;
+  ballon_dor_goals?: number | null;
+  ballon_dor_assists?: number | null;
+  ucl_champion_club?: string | null;
+  presidents_cup_winner?: string | null;
+  league_champions_json?: string | null;
+  created_at: string;
+}
+
 export interface OnlineWorldClub {
   id: string;
   world_id: string;
@@ -69,6 +90,7 @@ export interface OnlineWorldClub {
     maintenanceM: number;
     netM: number;
   } | null;
+  president_rank?: PresidentRank | null;
   owner_name: string;
   owner_is_dev: boolean;
 }
@@ -185,6 +207,8 @@ export interface WorldDetailsResponse {
   allClaimed?: OnlineClaimedClubSummary[];
   fixtures: OnlineFixture[];
   uclFixtures?: OnlineFixture[];
+  pcupFixtures?: OnlineFixture[];
+  hallOfFame?: HallOfFameEntry[];
   auctions: OnlineAuction[];
   feed: OnlineFeedEntry[];
 }

@@ -62,7 +62,7 @@ export default function MainMenuScreen({
               onPress={() => setWhatsNewOpen(true)}
               style={styles.badge}
             >
-              <Text style={styles.badgeText}>✨ v19.4 · الدوريات الأوروبية والأبطال · ما الجديد؟</Text>
+              <Text style={styles.badgeText}>✨ v20.0 · الدوريات الأوروبية والأبطال · ما الجديد؟</Text>
             </TouchableOpacity>
 
           <View style={styles.crestShowcase}>
@@ -168,7 +168,7 @@ export default function MainMenuScreen({
           <TouchableOpacity activeOpacity={0.9} onPress={onOpenDevCenter}>
             <LinearGradient colors={["#92400E", "#D97706", "#F5C451"]} style={styles.primaryBtn}>
               <Text style={[styles.primaryBtnText, { color: "#090704" }]}>
-                👑 مركز قيادة المطور · GOD MODE v19.4
+                👑 مركز قيادة المطور · GOD MODE v20.0
               </Text>
             </LinearGradient>
           </TouchableOpacity>
@@ -209,14 +209,14 @@ export default function MainMenuScreen({
       <Modal visible={whatsNewOpen} transparent animationType="fade" onRequestClose={() => setWhatsNewOpen(false)}>
         <View style={styles.newsOverlay}>
           <View style={styles.newsCard}>
-            <Text style={styles.newsTitle}>✨ ما الجديد في v19.4</Text>
+            <Text style={styles.newsTitle}>✨ ما الجديد في v20.0 الأسطوري</Text>
             <View style={{ gap: 7 }}>
-              <Text style={styles.newsItemTxt}>🤝 سوق الرؤساء المفتوح: بيع، شراء، وصفقات تبادل (ممنوع البيع تحت السعر الحقيقي!)</Text>
-              <Text style={styles.newsItemTxt}>⚔️ تحديات الرهان الفورية بدون سقف: €5M حتى €500M ضد أي رئيس حقيقي!</Text>
-              <Text style={styles.newsItemTxt}>🏟️ منشآت أونلاين (ملعب، تسويق، مركز تدريب) وتطور طبيعي للاعبين حسب المشاركة والعمر.</Text>
-              <Text style={styles.newsItemTxt}>🏆 قاعة المتصدرين: أفضل الرؤساء، هداف السيرفر، وأفضل صانع أهداف.</Text>
-              <Text style={styles.newsItemTxt}>💬 دردشة عامة سريعة وفورية لكل اللاعبين مع تحديث تلقائي كل 3 ثوانٍ!</Text>
-              <Text style={styles.newsItemTxt}>🔍 اضغط على أي نادٍ أو لاعب في المزاد لعرض بطاقته وتفاصيله الكاملة.</Text>
+              <Text style={styles.newsItemTxt}>🟡 حفل الكرة الذهبية + 🏛️ قاعة الخالدين لحفظ تاريخ الأبطال والكرة الذهبية في كل موسم!</Text>
+              <Text style={styles.newsItemTxt}>⚔️🏆 كأس الرؤساء الحقيقيين: بطولة خروج مغلوب حصرية بين الرؤساء الحقيقيين (+€25M للبطل)!</Text>
+              <Text style={styles.newsItemTxt}>👑 نظام رتب الرؤساء: شارات فخرية (🥉 صاعد ← 💎 نخبة ← 👑 إمبراطور أوروبا) في الشات والترتيب.</Text>
+              <Text style={styles.newsItemTxt}>🆓 سوق اللاعبين الأحرار الممتلئ تلقائياً بكل المراكز + 🕵️ كشّاف المركز (صفقتان في الموسم).</Text>
+              <Text style={styles.newsItemTxt}>💰 اقتصاد متوازن: بداية موحّدة €100M للجميع، رواتب حقيقية، عمولة الفيفا 10%، وضريبة FFP!</Text>
+              <Text style={styles.newsItemTxt}>🔨 34 أسطورة جاهزة للمزادات + تطور طبيعي وتجديد أجيال لأكثر من 50 موسماً!</Text>
             </View>
             <TouchableOpacity onPress={() => setWhatsNewOpen(false)} style={styles.newsCloseBtn}>
               <Text style={styles.newsCloseTxt}>حماس! إغلاق 🔥</Text>
