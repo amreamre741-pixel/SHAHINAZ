@@ -1,9 +1,10 @@
-import React, { useState } from "react";
-import { Alert, ImageBackground, Modal, ScrollView, StyleSheet, Text, TextInput, TouchableOpacity, View } from "react-native";
+import React, { useEffect, useState } from "react";
+import { Alert, ImageBackground, Linking, Modal, ScrollView, StyleSheet, Text, TextInput, TouchableOpacity, View } from "react-native";
+import AsyncStorage from "@react-native-async-storage/async-storage";
 import { LinearGradient } from "expo-linear-gradient";
 import ClubCrest from "../components/ClubCrest";
 import { t } from "../i18n";
-import { getStoredAuth, submitGameFeedback } from "../services/onlineApi";
+import { GCP_PRIVACY_URL, getStoredAuth, submitGameFeedback } from "../services/onlineApi";
 import type { CareerState } from "../types/game";
 import {
   formatMoneyM,
@@ -13,6 +14,7 @@ import {
 } from "../engine/gameEngine";
 
 const STADIUM_HERO_IMG = require("../../assets/art/stadium_night.jpg");
+const LEGAL_ACCEPT_KEY = "GCP_LEGAL_ACCEPTED_V1";
 
 interface MainMenuScreenProps {
   savedCareer: CareerState | null;
@@ -38,6 +40,27 @@ export default function MainMenuScreen({
   const [fbCategory, setFbCategory] = useState<"bug" | "suggestion" | "complaint" | "other">("bug");
   const [fbMessage, setFbMessage] = useState("");
   const [fbSending, setFbSending] = useState(false);
+  const [legalOpen, setLegalOpen] = useState(false);
+  const [legalAccepted, setLegalAccepted] = useState(true);
+
+  useEffect(() => {
+    AsyncStorage.getItem(LEGAL_ACCEPT_KEY)
+      .then((val) => {
+        if (!val) {
+          setLegalAccepted(false);
+          setLegalOpen(true);
+        }
+      })
+      .catch(() => {});
+  }, []);
+
+  const handleAcceptLegal = async () => {
+    try {
+      await AsyncStorage.setItem(LEGAL_ACCEPT_KEY, "1");
+    } catch {}
+    setLegalAccepted(true);
+    setLegalOpen(false);
+  };
 
   const handleSendFeedback = async () => {
     const clean = fbMessage.trim();
@@ -241,6 +264,25 @@ export default function MainMenuScreen({
             <Text style={styles.featSub}>CF · LW · CAM · CB + أفاتار</Text>
           </View>
         </View>
+
+        <TouchableOpacity
+          activeOpacity={0.8}
+          onPress={() => setLegalOpen(true)}
+          style={{
+            marginTop: 6,
+            paddingVertical: 10,
+            paddingHorizontal: 14,
+            borderRadius: 12,
+            backgroundColor: "rgba(15,23,42,0.72)",
+            borderWidth: 1,
+            borderColor: "rgba(148,163,184,0.22)",
+            alignItems: "center",
+          }}
+        >
+          <Text style={{ color: "#94A3B8", fontWeight: "800", fontSize: 12 }}>
+            ⚖️📜 الشؤون القانونية وسياسة الخصوصية
+          </Text>
+        </TouchableOpacity>
       </ScrollView>
       </LinearGradient>
 
@@ -330,6 +372,54 @@ export default function MainMenuScreen({
                 <Text style={styles.newsCloseTxt}>{fbSending ? "جارٍ الإرسال..." : "📤 إرسال للمطور"}</Text>
               </TouchableOpacity>
             </View>
+          </View>
+        </View>
+      </Modal>
+
+      {/* First-Launch & Always-Accessible Legal & Privacy Policy Modal */}
+      <Modal
+        visible={legalOpen}
+        transparent
+        animationType="fade"
+        onRequestClose={() => {
+          if (legalAccepted) setLegalOpen(false);
+        }}
+      >
+        <View style={styles.newsOverlay}>
+          <View style={[styles.newsCard, { maxHeight: "82%" }]}>
+            <Text style={styles.newsTitle}>⚖️📜 الشؤون القانونية وسياسة الخصوصية</Text>
+            <ScrollView style={{ maxHeight: 340 }} contentContainerStyle={{ gap: 10 }}>
+              <Text style={styles.newsItemTxt}>
+                🔒 <Text style={{ fontWeight: "900", color: "#FDE68A" }}>سياسة الخصوصية والبيانات:</Text> نجمع فقط البريد الإلكتروني والاسم المعروض لتشغيل حساب الأونلاين والحفظ السحابي. لا نجمع موقعك أو جهات اتصالك أو أي بيانات مالية، ويمكنك حذف حسابك نهائياً في أي وقت من شاشة الأونلاين.
+              </Text>
+              <Text style={styles.newsItemTxt}>
+                🤝 <Text style={{ fontWeight: "900", color: "#FDE68A" }}>قواعد المجتمع والدردشة:</Text> يُمنع السب أو الإساءة أو الغش في الانتقالات. يتوفر فلتر تلقائي وزر 🚩 إبلاغ داخل الدردشة العامة، وتحتفظ إدارة اللعبة بحق حظر المخالفين حفاظاً على بيئة محترمة.
+              </Text>
+              <Text style={styles.newsItemTxt}>
+                ⚖️ <Text style={{ fontWeight: "900", color: "#FDE68A" }}>إخلاء المسؤولية القانونية:</Text> لعبة Grand Club President هي لعبة محاكاة ترفيهية مستقلة لإدارة كرة القدم، وجميع الأموال والميزانيات والجوائز داخل اللعبة افتراضية بالكامل وليست أموالاً حقيقية.
+              </Text>
+              <TouchableOpacity
+                onPress={() => Linking.openURL(GCP_PRIVACY_URL).catch(() => {})}
+                style={{
+                  paddingVertical: 8,
+                  paddingHorizontal: 12,
+                  borderRadius: 10,
+                  backgroundColor: "rgba(56,189,248,0.14)",
+                  borderWidth: 1,
+                  borderColor: "rgba(56,189,248,0.4)",
+                  alignItems: "center",
+                }}
+              >
+                <Text style={{ color: "#7DD3FC", fontWeight: "800", fontSize: 12 }}>
+                  🌐 قراءة السياسة الكاملة عبر الويب
+                </Text>
+              </TouchableOpacity>
+            </ScrollView>
+            <TouchableOpacity onPress={handleAcceptLegal} style={styles.newsCloseBtn}>
+              <Text style={styles.newsCloseTxt}>
+                {legalAccepted ? "إغلاق ✓" : "✅ أوافق على الشروط وأبدأ اللعب"}
+              </Text>
+            </TouchableOpacity>
           </View>
         </View>
       </Modal>
