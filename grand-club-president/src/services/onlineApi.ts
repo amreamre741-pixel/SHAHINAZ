@@ -52,8 +52,52 @@ export interface OnlineWorldClub {
   ucl_trophies?: number;
   squad_json?: string | null;
   starting_xi_json?: string | null;
+  stadium_level?: number;
+  marketing_level?: number;
+  training_level?: number;
   owner_name: string;
   owner_is_dev: boolean;
+}
+
+export interface P2PListing {
+  id: string;
+  world_id: string;
+  seller_club_id: string;
+  seller_user_id: string;
+  seller_club_name: string;
+  seller_owner_name: string;
+  player_id: string;
+  player_json: string;
+  min_value_m: number;
+  asking_price_m: number;
+  status: string;
+  created_at: string;
+}
+
+export interface P2POffer {
+  id: string;
+  world_id: string;
+  listing_id?: string | null;
+  from_club_id: string;
+  from_user_id: string;
+  from_club_name: string;
+  from_owner_name: string;
+  to_club_id: string;
+  to_user_id: string;
+  to_club_name: string;
+  target_player_id: string;
+  target_player_json: string;
+  offered_player_id?: string | null;
+  offered_player_json?: string | null;
+  cash_m: number;
+  status: string;
+  created_at: string;
+}
+
+export interface OnlineMarketResponse {
+  listings: P2PListing[];
+  incomingOffers: P2POffer[];
+  outgoingOffers: P2POffer[];
 }
 
 export interface OnlineClaimedClubSummary {
@@ -330,6 +374,90 @@ export async function upgradeOnlineClubOvr(
   const data = await apiFetch<{ ok: boolean; message: string }>(
     `/worlds/${encodeURIComponent(worldId)}/upgrade`,
     { method: "POST", token, body: { boost } }
+  );
+  return data.message;
+}
+
+export async function upgradeOnlineFacility(
+  token: string,
+  worldId: string,
+  facility: "stadium" | "marketing" | "training"
+): Promise<{ message: string; level: number; budgetM: number }> {
+  const data = await apiFetch<{ ok: boolean; message: string; level: number; budgetM: number }>(
+    `/worlds/${encodeURIComponent(worldId)}/upgrade-facility`,
+    { method: "POST", token, body: { facility } }
+  );
+  return { message: data.message, level: data.level, budgetM: data.budgetM };
+}
+
+export async function getOnlineMarket(
+  token: string,
+  worldId: string
+): Promise<OnlineMarketResponse> {
+  return apiFetch<OnlineMarketResponse>(
+    `/worlds/${encodeURIComponent(worldId)}/market`,
+    { token }
+  );
+}
+
+export async function listPlayerForSale(
+  token: string,
+  worldId: string,
+  playerId: string,
+  askingPriceM: number
+): Promise<string> {
+  const data = await apiFetch<{ ok: boolean; message: string }>(
+    `/worlds/${encodeURIComponent(worldId)}/market/list`,
+    { method: "POST", token, body: { playerId, askingPriceM } }
+  );
+  return data.message;
+}
+
+export async function cancelPlayerListing(
+  token: string,
+  worldId: string,
+  listingId: string
+): Promise<string> {
+  const data = await apiFetch<{ ok: boolean; message: string }>(
+    `/worlds/${encodeURIComponent(worldId)}/market/list/${encodeURIComponent(listingId)}`,
+    { method: "DELETE", token }
+  );
+  return data.message;
+}
+
+export async function buyListedPlayer(
+  token: string,
+  worldId: string,
+  listingId: string
+): Promise<string> {
+  const data = await apiFetch<{ ok: boolean; message: string }>(
+    `/worlds/${encodeURIComponent(worldId)}/market/buy/${encodeURIComponent(listingId)}`,
+    { method: "POST", token }
+  );
+  return data.message;
+}
+
+export async function sendTradeOffer(
+  token: string,
+  worldId: string,
+  payload: { listingId: string; cashM: number; offeredPlayerId?: string | null }
+): Promise<string> {
+  const data = await apiFetch<{ ok: boolean; message: string }>(
+    `/worlds/${encodeURIComponent(worldId)}/market/offer`,
+    { method: "POST", token, body: payload }
+  );
+  return data.message;
+}
+
+export async function respondToTradeOffer(
+  token: string,
+  worldId: string,
+  offerId: string,
+  action: "accept" | "reject"
+): Promise<string> {
+  const data = await apiFetch<{ ok: boolean; message: string }>(
+    `/worlds/${encodeURIComponent(worldId)}/market/offers/${encodeURIComponent(offerId)}/respond`,
+    { method: "POST", token, body: { action } }
   );
   return data.message;
 }

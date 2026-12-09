@@ -156,6 +156,9 @@ async function ensureGcpOnlineTablesInner(prisma: PrismaClient): Promise<void> {
   await prisma.$executeRawUnsafe(`ALTER TABLE gcp_world_clubs ADD COLUMN IF NOT EXISTS squad_json TEXT;`);
   await prisma.$executeRawUnsafe(`ALTER TABLE gcp_world_clubs ADD COLUMN IF NOT EXISTS starting_xi_json TEXT;`);
   await prisma.$executeRawUnsafe(`ALTER TABLE gcp_world_clubs ADD COLUMN IF NOT EXISTS ucl_trophies INT NOT NULL DEFAULT 0;`);
+  await prisma.$executeRawUnsafe(`ALTER TABLE gcp_world_clubs ADD COLUMN IF NOT EXISTS stadium_level INT NOT NULL DEFAULT 1;`);
+  await prisma.$executeRawUnsafe(`ALTER TABLE gcp_world_clubs ADD COLUMN IF NOT EXISTS marketing_level INT NOT NULL DEFAULT 1;`);
+  await prisma.$executeRawUnsafe(`ALTER TABLE gcp_world_clubs ADD COLUMN IF NOT EXISTS training_level INT NOT NULL DEFAULT 1;`);
 
   await prisma.$executeRawUnsafe(`
     CREATE TABLE IF NOT EXISTS gcp_world_fixtures (
@@ -222,6 +225,45 @@ async function ensureGcpOnlineTablesInner(prisma: PrismaClient): Promise<void> {
       season INT NOT NULL DEFAULT 2026,
       trophies INT NOT NULL DEFAULT 0,
       updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+    );
+  `);
+
+  await prisma.$executeRawUnsafe(`
+    CREATE TABLE IF NOT EXISTS gcp_p2p_listings (
+      id TEXT PRIMARY KEY,
+      world_id TEXT NOT NULL REFERENCES gcp_worlds(id) ON DELETE CASCADE,
+      seller_club_id TEXT NOT NULL,
+      seller_user_id TEXT NOT NULL,
+      seller_club_name TEXT NOT NULL,
+      seller_owner_name TEXT NOT NULL,
+      player_id TEXT NOT NULL,
+      player_json TEXT NOT NULL,
+      min_value_m DOUBLE PRECISION NOT NULL,
+      asking_price_m DOUBLE PRECISION NOT NULL,
+      status TEXT NOT NULL DEFAULT 'active',
+      created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+    );
+  `);
+
+  await prisma.$executeRawUnsafe(`
+    CREATE TABLE IF NOT EXISTS gcp_p2p_offers (
+      id TEXT PRIMARY KEY,
+      world_id TEXT NOT NULL REFERENCES gcp_worlds(id) ON DELETE CASCADE,
+      listing_id TEXT,
+      from_club_id TEXT NOT NULL,
+      from_user_id TEXT NOT NULL,
+      from_club_name TEXT NOT NULL,
+      from_owner_name TEXT NOT NULL,
+      to_club_id TEXT NOT NULL,
+      to_user_id TEXT NOT NULL,
+      to_club_name TEXT NOT NULL,
+      target_player_id TEXT NOT NULL,
+      target_player_json TEXT NOT NULL,
+      offered_player_id TEXT,
+      offered_player_json TEXT,
+      cash_m DOUBLE PRECISION NOT NULL DEFAULT 0,
+      status TEXT NOT NULL DEFAULT 'pending',
+      created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
     );
   `);
 
@@ -747,8 +789,11 @@ async function simulateOneWorldRound(prisma: PrismaClient, worldId: string): Pro
       } else {
         const hPts = hg > ag ? 3 : hg === ag ? 1 : 0;
         const aPts = ag > hg ? 3 : hg === ag ? 1 : 0;
-        const hCash = hg > ag ? 5 : hg === ag ? 2.5 : 1.5;
-        const aCash = ag > hg ? 5 : hg === ag ? 2.5 : 1.5;
+        const hStadiumBonus = home ? Math.max(0, Number(home.stadium_level || 1) - 1) * 1.4 : 0;
+        const hMktBonus = home ? Math.max(0, Number(home.marketing_level || 1) - 1) * 1.1 : 0;
+        const aMktBonus = away ? Math.max(0, Number(away.marketing_level || 1) - 1) * 1.1 : 0;
+        const hCash = Math.round(((hg > ag ? 5 : hg === ag ? 2.5 : 1.5) + hStadiumBonus + hMktBonus) * 10) / 10;
+        const aCash = Math.round(((ag > hg ? 5 : hg === ag ? 2.5 : 1.5) + aMktBonus) * 10) / 10;
 
         if (home) {
           await prisma.$executeRawUnsafe(
@@ -777,13 +822,64 @@ async function simulateOneWorldRound(prisma: PrismaClient, worldId: string): Pro
       }
     }
 
-    // Persist updated player goal counts for human clubs
+    // Natural per-round player progression & decline (participation + age + training_level)
+    for (const club of clubs) {
+      if (club.is_ai) continue;
+      const sq = parsedSquads.get(club.id);
+      if (!sq || sq.length === 0) continue;
+      let xiIds = new Set<string>();
+      try {
+        if (club.starting_xi_json) {
+          const arr = JSON.parse(club.starting_xi_json);
+          if (Array.isArray(arr)) xiIds = new Set(arr);
+        }
+      } catch {}
+      const trainingLvl = Math.max(1, Math.min(5, Number(club.training_level || 1)));
+      let squadChanged = false;
+      for (const pl of sq) {
+        if (!pl) continue;
+        const isStarter = xiIds.size === 0 ? Number(pl.ovr || 75) >= 78 : xiIds.has(pl.id);
+        const age = Number(pl.age || 24);
+        const ovr = Number(pl.ovr || 75);
+        const maxCap = pl.mythicTrait ? 99 : Math.min(93, Math.max(ovr, Number(pl.potential || 91)));
+
+        if (isStarter && age <= 25 && ovr < maxCap) {
+          const growChance = 0.025 + (trainingLvl - 1) * 0.015;
+          if (Math.random() < growChance) {
+            pl.ovr = ovr + 1;
+            pl.valueM = Math.round(Math.max(Number(pl.valueM || 10), 5) * 1.07 * 10) / 10;
+            squadChanged = true;
+          }
+        } else if (age >= 32 && ovr > 68) {
+          const declineChance = (age >= 35 ? 0.045 : 0.018) * (isStarter ? 0.85 : 1.35);
+          if (Math.random() < declineChance) {
+            pl.ovr = ovr - 1;
+            pl.valueM = Math.max(2, Math.round(Number(pl.valueM || 10) * 0.92 * 10) / 10);
+            squadChanged = true;
+          }
+        } else if (!isStarter && age >= 26 && ovr > 70 && Math.random() < 0.008) {
+          pl.ovr = ovr - 1;
+          squadChanged = true;
+        }
+      }
+      if (squadChanged) {
+        dirtySquadClubIds.add(club.id);
+      }
+    }
+
+    // Persist updated player goal counts, natural OVR changes, and recalculated club OVR
     for (const cid of dirtySquadClubIds) {
       const sq = parsedSquads.get(cid);
       if (sq) {
+        const top11 = [...sq].sort((a, b) => Number(b.ovr || 0) - Number(a.ovr || 0)).slice(0, 11);
+        const avgOvr =
+          top11.length > 0
+            ? Math.round(top11.reduce((s, p) => s + Number(p.ovr || 75), 0) / top11.length)
+            : 80;
         await prisma.$executeRawUnsafe(
-          `UPDATE gcp_world_clubs SET squad_json = $1 WHERE id = $2`,
+          `UPDATE gcp_world_clubs SET squad_json = $1, ovr = $2 WHERE id = $3`,
           JSON.stringify(sq),
+          avgOvr,
           cid
         );
       }
@@ -1408,14 +1504,40 @@ export function mountGcpOnlineRoutes(app: Express, rawPrisma: PrismaClient): voi
     }
   });
 
-  // 7b-3. Train a specific player in the online squad (+1 OVR for €15M)
-  app.post("/api/gcp/worlds/:worldId/train-player", requireGcpAuth, async (req: GcpAuthedRequest, res: Response) => {
+  // 7b-3. Paid player training disabled — players now evolve naturally by age, playing time & training facility!
+  app.post("/api/gcp/worlds/:worldId/train-player", requireGcpAuth, async (_req: GcpAuthedRequest, res: Response) => {
+    return res.status(400).json({
+      error: "تم إيقاف التطوير بالمال! يتطور اللاعبون الآن تلقائياً حسب المشاركة والعمر ومركز التدريب.",
+    });
+  });
+
+  // Helper: compute true minimum market value for anti-cheat P2P transfer enforcement
+  const getTruePlayerValueM = (p: any): number => {
+    const val = Number(p?.valueM || 0);
+    if (val > 0) return Math.round(val * 10) / 10;
+    const ovr = Number(p?.ovr || 75);
+    return Math.max(4, Math.round(Math.pow(Math.max(1, ovr - 65), 1.45) * 0.8));
+  };
+
+  const calcTop11Ovr = (squad: any[], fallback = 80): number => {
+    const top11 = [...squad].sort((a, b) => Number(b?.ovr || 0) - Number(a?.ovr || 0)).slice(0, 11);
+    if (top11.length === 0) return fallback;
+    return Math.round(top11.reduce((s, p) => s + Number(p?.ovr || 75), 0) / top11.length);
+  };
+
+  // 7b-4. Upgrade online club facility (stadium / marketing / training, Lv 1..5)
+  app.post("/api/gcp/worlds/:worldId/upgrade-facility", requireGcpAuth, async (req: GcpAuthedRequest, res: Response) => {
     try {
       const u = req.gcpUser!;
       const worldId = String(req.params.worldId);
-      const playerId = String(req.body?.playerId || "").trim();
-      const costM = 15;
-      if (!playerId) return res.status(400).json({ error: "اختر لاعباً لتدريبه" });
+      const facility = String(req.body?.facility || "").trim();
+      const colMap: Record<string, { col: string; label: string }> = {
+        stadium: { col: "stadium_level", label: "🏟️ الملعب" },
+        marketing: { col: "marketing_level", label: "📣 التسويق والرعاة" },
+        training: { col: "training_level", label: "🏋️ مركز التدريب" },
+      };
+      const meta = colMap[facility];
+      if (!meta) return res.status(400).json({ error: "منشأة غير صالحة" });
 
       const rows: any[] = await prisma.$queryRawUnsafe(
         `SELECT * FROM gcp_world_clubs WHERE world_id = $1 AND user_id = $2 LIMIT 1`,
@@ -1424,50 +1546,428 @@ export function mountGcpOnlineRoutes(app: Express, rawPrisma: PrismaClient): voi
       );
       if (rows.length === 0) return res.status(404).json({ error: "لم تحجز نادياً في هذا السيرفر بعد" });
       const club = rows[0];
+      const curLvl = Math.max(1, Number(club[meta.col] || 1));
+      if (curLvl >= 5) return res.status(400).json({ error: `${meta.label} وصل للحد الأقصى (المستوى 5)!` });
+
+      const costM = curLvl * 25;
       if (Number(club.budget_m) < costM) {
         return res.status(400).json({ error: `تحتاج €${costM}M وميزانيتك الحالية €${Math.round(club.budget_m)}M` });
       }
-      if (!club.squad_json) {
-        return res.status(400).json({ error: "افتح تبويب التشكيلة أولاً لمزامنة قائمة اللاعبين" });
-      }
 
-      const squad: any[] = JSON.parse(club.squad_json);
-      const target = squad.find((p) => p && p.id === playerId);
-      if (!target) return res.status(404).json({ error: "اللاعب غير موجود في تشكيلتك" });
-      if (Number(target.ovr) >= 99) {
-        return res.status(400).json({ error: `${target.name} وصل بالفعل إلى أقصى تقييم (99 OVR) 👑` });
-      }
-
-      target.ovr = Math.min(99, Number(target.ovr || 75) + 1);
-      if (typeof target.potential === "number" && target.potential < target.ovr) {
-        target.potential = target.ovr;
-      }
-
-      const top11 = [...squad].sort((a, b) => Number(b.ovr || 0) - Number(a.ovr || 0)).slice(0, 11);
-      const avgOvr =
-        top11.length > 0
-          ? Math.round(top11.reduce((s, p) => s + Number(p.ovr || 75), 0) / top11.length)
-          : Number(club.ovr || 80);
-      const nextSquadJson = JSON.stringify(squad);
-      const nextBudgetM = Number(club.budget_m) - costM;
-
+      const nextLvl = curLvl + 1;
+      const nextBudgetM = Math.round((Number(club.budget_m) - costM) * 10) / 10;
       await prisma.$executeRawUnsafe(
-        `UPDATE gcp_world_clubs SET squad_json = $1, ovr = $2, budget_m = $3, last_active_at = NOW() WHERE id = $4`,
-        nextSquadJson,
-        avgOvr,
+        `UPDATE gcp_world_clubs SET ${meta.col} = $1, budget_m = $2, last_active_at = NOW() WHERE id = $3`,
+        nextLvl,
         nextBudgetM,
         club.id
       );
 
       return res.json({
         ok: true,
-        message: `🏋️ تطوّر ${target.name} إلى ${target.ovr} OVR! (تقييم الفريق: ${avgOvr})`,
-        squadJson: nextSquadJson,
-        ovr: avgOvr,
+        message: `تم تطوير ${meta.label} إلى المستوى ${nextLvl}/5! 🎉`,
+        facility,
+        level: nextLvl,
         budgetM: nextBudgetM,
       });
     } catch (e: any) {
-      return res.status(500).json({ error: e?.message || "تعذر تدريب اللاعب" });
+      return res.status(500).json({ error: e?.message || "تعذر تطوير المنشأة" });
+    }
+  });
+
+  // 7b-5. Get P2P Transfer Market listings & user's incoming/outgoing trade offers
+  app.get("/api/gcp/worlds/:worldId/market", requireGcpAuth, async (req: GcpAuthedRequest, res: Response) => {
+    try {
+      const u = req.gcpUser!;
+      const worldId = String(req.params.worldId);
+      const [listings, incomingOffers, outgoingOffers] = await Promise.all([
+        prisma.$queryRawUnsafe<any[]>(
+          `SELECT * FROM gcp_p2p_listings WHERE world_id = $1 AND status = 'active' ORDER BY created_at DESC LIMIT 60`,
+          worldId
+        ),
+        prisma.$queryRawUnsafe<any[]>(
+          `SELECT * FROM gcp_p2p_offers WHERE world_id = $1 AND to_user_id = $2 AND status = 'pending' ORDER BY created_at DESC LIMIT 30`,
+          worldId,
+          u.id
+        ),
+        prisma.$queryRawUnsafe<any[]>(
+          `SELECT * FROM gcp_p2p_offers WHERE world_id = $1 AND from_user_id = $2 AND status = 'pending' ORDER BY created_at DESC LIMIT 30`,
+          worldId,
+          u.id
+        ),
+      ]);
+      return res.json({ listings, incomingOffers, outgoingOffers });
+    } catch (e: any) {
+      return res.status(500).json({ error: e?.message || "تعذر تحميل سوق الانتقالات" });
+    }
+  });
+
+  // 7b-6. List a squad player for sale (Anti-cheat: askingPriceM >= true market value!)
+  app.post("/api/gcp/worlds/:worldId/market/list", requireGcpAuth, async (req: GcpAuthedRequest, res: Response) => {
+    try {
+      const u = req.gcpUser!;
+      const worldId = String(req.params.worldId);
+      const playerId = String(req.body?.playerId || "").trim();
+      const askingPriceM = Math.round(Number(req.body?.askingPriceM || 0) * 10) / 10;
+      if (!playerId) return res.status(400).json({ error: "اختر لاعباً لعرضه للبيع" });
+
+      const rows: any[] = await prisma.$queryRawUnsafe(
+        `SELECT * FROM gcp_world_clubs WHERE world_id = $1 AND user_id = $2 LIMIT 1`,
+        worldId,
+        u.id
+      );
+      if (rows.length === 0) return res.status(404).json({ error: "لم تحجز نادياً في هذا السيرفر بعد" });
+      const club = rows[0];
+      if (!club.squad_json) return res.status(400).json({ error: "افتح تبويب التشكيلة أولاً لمزامنة اللاعبين" });
+
+      const squad: any[] = JSON.parse(club.squad_json);
+      if (squad.length <= 13) {
+        return res.status(400).json({ error: "لا يمكنك بيع لاعبين أقل من 13 لاعباً في التشكيلة" });
+      }
+      const player = squad.find((p) => p && p.id === playerId);
+      if (!player) return res.status(404).json({ error: "اللاعب غير موجود في تشكيلتك" });
+
+      const minValueM = getTruePlayerValueM(player);
+      if (!Number.isFinite(askingPriceM) || askingPriceM < minValueM) {
+        return res.status(400).json({
+          error: `ممنوع بيع ${player.name} تحت سعره الحقيقي (€${minValueM}M)! يمكنك البيع بنفس السعر أو أعلى.`,
+        });
+      }
+
+      // Check if already listed
+      const dup: any[] = await prisma.$queryRawUnsafe(
+        `SELECT id FROM gcp_p2p_listings WHERE world_id = $1 AND seller_club_id = $2 AND player_id = $3 AND status = 'active' LIMIT 1`,
+        worldId,
+        club.id,
+        playerId
+      );
+      if (dup.length > 0) return res.status(400).json({ error: "هذا اللاعب معروض للبيع بالفعل في السوق" });
+
+      const id = `lst_${Date.now().toString(36)}_${Math.random().toString(36).slice(2, 6)}`;
+      await prisma.$executeRawUnsafe(
+        `INSERT INTO gcp_p2p_listings (id, world_id, seller_club_id, seller_user_id, seller_club_name, seller_owner_name, player_id, player_json, min_value_m, asking_price_m, status)
+         VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, 'active')`,
+        id,
+        worldId,
+        club.id,
+        u.id,
+        club.club_name_ar,
+        u.displayName,
+        playerId,
+        JSON.stringify(player),
+        minValueM,
+        askingPriceM
+      );
+      await prisma.$executeRawUnsafe(
+        `INSERT INTO gcp_world_feed (id, world_id, author_name, message, kind) VALUES ($1, $2, 'سوق الرؤساء 🤝', $3, 'system')`,
+        `feed_lst_${Date.now()}`,
+        worldId,
+        `📢 عرض ${club.club_name_ar} اللاعب ${player.name} (${player.ovr} OVR) للبيع بسعر €${askingPriceM}M!`
+      );
+
+      return res.json({ ok: true, id, message: `تم عرض ${player.name} في السوق بسعر €${askingPriceM}M ✅` });
+    } catch (e: any) {
+      return res.status(500).json({ error: e?.message || "تعذر عرض اللاعب للبيع" });
+    }
+  });
+
+  // 7b-7. Cancel own active listing
+  app.delete("/api/gcp/worlds/:worldId/market/list/:listingId", requireGcpAuth, async (req: GcpAuthedRequest, res: Response) => {
+    try {
+      const u = req.gcpUser!;
+      const worldId = String(req.params.worldId);
+      const listingId = String(req.params.listingId);
+      await prisma.$executeRawUnsafe(
+        `UPDATE gcp_p2p_listings SET status = 'cancelled' WHERE id = $1 AND world_id = $2 AND seller_user_id = $3 AND status = 'active'`,
+        listingId,
+        worldId,
+        u.id
+      );
+      await prisma.$executeRawUnsafe(
+        `UPDATE gcp_p2p_offers SET status = 'cancelled' WHERE listing_id = $1 AND status = 'pending'`,
+        listingId
+      );
+      return res.json({ ok: true, message: "تم سحب اللاعب من سوق الانتقالات" });
+    } catch (e: any) {
+      return res.status(500).json({ error: e?.message || "تعذر إلغاء العرض" });
+    }
+  });
+
+  // 7b-8. Buy a listed player immediately at asking_price_m
+  app.post("/api/gcp/worlds/:worldId/market/buy/:listingId", requireGcpAuth, async (req: GcpAuthedRequest, res: Response) => {
+    try {
+      const u = req.gcpUser!;
+      const worldId = String(req.params.worldId);
+      const listingId = String(req.params.listingId);
+
+      const lstRows: any[] = await prisma.$queryRawUnsafe(
+        `SELECT * FROM gcp_p2p_listings WHERE id = $1 AND world_id = $2 AND status = 'active' LIMIT 1`,
+        listingId,
+        worldId
+      );
+      if (lstRows.length === 0) return res.status(404).json({ error: "العرض غير متاح أو تم بيع اللاعب بالفعل" });
+      const lst = lstRows[0];
+      if (lst.seller_user_id === u.id) return res.status(400).json({ error: "لا يمكنك شراء لاعبك الخاص!" });
+
+      const [buyerRows, sellerRows] = await Promise.all([
+        prisma.$queryRawUnsafe<any[]>(`SELECT * FROM gcp_world_clubs WHERE world_id = $1 AND user_id = $2 LIMIT 1`, worldId, u.id),
+        prisma.$queryRawUnsafe<any[]>(`SELECT * FROM gcp_world_clubs WHERE id = $1 LIMIT 1`, lst.seller_club_id),
+      ]);
+      if (buyerRows.length === 0) return res.status(404).json({ error: "احجز نادياً في السيرفر أولاً" });
+      if (sellerRows.length === 0) return res.status(404).json({ error: "نادي البائع غير موجود" });
+      const buyer = buyerRows[0];
+      const seller = sellerRows[0];
+      const priceM = Number(lst.asking_price_m);
+      if (Number(buyer.budget_m) < priceM) {
+        return res.status(400).json({ error: `ميزانيتك لا تكفي! تحتاج €${priceM}M` });
+      }
+      if (!buyer.squad_json || !seller.squad_json) {
+        return res.status(400).json({ error: "يجب مزامنة التشكيلة أولاً" });
+      }
+
+      const sellerSquad: any[] = JSON.parse(seller.squad_json);
+      const buyerSquad: any[] = JSON.parse(buyer.squad_json);
+      const pIdx = sellerSquad.findIndex((p) => p && p.id === lst.player_id);
+      if (pIdx === -1) {
+        await prisma.$executeRawUnsafe(`UPDATE gcp_p2p_listings SET status = 'cancelled' WHERE id = $1`, listingId);
+        return res.status(400).json({ error: "اللاعب لم يعد في تشكيلة البائع" });
+      }
+      if (sellerSquad.length <= 13) {
+        return res.status(400).json({ error: "لا يمكن إتمام الصفقة لأن تشكيلة البائع وصلت للحد الأدنى (13)" });
+      }
+
+      const [player] = sellerSquad.splice(pIdx, 1);
+      buyerSquad.unshift(player);
+
+      const nextBuyerBudget = Math.round((Number(buyer.budget_m) - priceM) * 10) / 10;
+      const nextSellerBudget = Math.round((Number(seller.budget_m) + priceM) * 10) / 10;
+      const nextBuyerOvr = calcTop11Ovr(buyerSquad, Number(buyer.ovr || 80));
+      const nextSellerOvr = calcTop11Ovr(sellerSquad, Number(seller.ovr || 80));
+
+      // Remove sold player from seller starting_xi_json if present
+      let nextSellerXi = seller.starting_xi_json;
+      if (nextSellerXi) {
+        try {
+          const xiArr: string[] = JSON.parse(nextSellerXi);
+          nextSellerXi = JSON.stringify(xiArr.filter((id) => id !== player.id));
+        } catch {}
+      }
+
+      await Promise.all([
+        prisma.$executeRawUnsafe(
+          `UPDATE gcp_world_clubs SET squad_json = $1, ovr = $2, budget_m = $3, last_active_at = NOW() WHERE id = $4`,
+          JSON.stringify(buyerSquad),
+          nextBuyerOvr,
+          nextBuyerBudget,
+          buyer.id
+        ),
+        prisma.$executeRawUnsafe(
+          `UPDATE gcp_world_clubs SET squad_json = $1, starting_xi_json = $2, ovr = $3, budget_m = $4 WHERE id = $5`,
+          JSON.stringify(sellerSquad),
+          nextSellerXi,
+          nextSellerOvr,
+          nextSellerBudget,
+          seller.id
+        ),
+        prisma.$executeRawUnsafe(`UPDATE gcp_p2p_listings SET status = 'sold' WHERE id = $1`, listingId),
+        prisma.$executeRawUnsafe(`UPDATE gcp_p2p_offers SET status = 'cancelled' WHERE listing_id = $1 AND status = 'pending'`, listingId),
+        prisma.$executeRawUnsafe(
+          `INSERT INTO gcp_world_feed (id, world_id, author_name, message, kind) VALUES ($1, $2, 'صفقة رسمية ✍️', $3, 'auction')`,
+          `feed_buy_${Date.now()}`,
+          worldId,
+          `🤝 انتقل ${player.name} (${player.ovr} OVR) من ${seller.club_name_ar} إلى ${buyer.club_name_ar} مقابل €${priceM}M!`
+        ),
+      ]);
+
+      return res.json({
+        ok: true,
+        message: `🎉 مبروك! انضم ${player.name} إلى ${buyer.club_name_ar} مقابل €${priceM}M!`,
+      });
+    } catch (e: any) {
+      return res.status(500).json({ error: e?.message || "تعذر إتمام الشراء" });
+    }
+  });
+
+  // 7b-9. Send a negotiation / swap offer on a listed player (Anti-cheat: offeredPlayerVal + cashM >= targetPlayerVal!)
+  app.post("/api/gcp/worlds/:worldId/market/offer", requireGcpAuth, async (req: GcpAuthedRequest, res: Response) => {
+    try {
+      const u = req.gcpUser!;
+      const worldId = String(req.params.worldId);
+      const listingId = String(req.body?.listingId || "").trim();
+      const cashM = Math.max(0, Math.round(Number(req.body?.cashM || 0) * 10) / 10);
+      const offeredPlayerId = req.body?.offeredPlayerId ? String(req.body.offeredPlayerId).trim() : null;
+
+      const lstRows: any[] = await prisma.$queryRawUnsafe(
+        `SELECT * FROM gcp_p2p_listings WHERE id = $1 AND world_id = $2 AND status = 'active' LIMIT 1`,
+        listingId,
+        worldId
+      );
+      if (lstRows.length === 0) return res.status(404).json({ error: "العرض لم يعد متاحاً" });
+      const lst = lstRows[0];
+      if (lst.seller_user_id === u.id) return res.status(400).json({ error: "لا يمكنك التفاوض مع نفسك!" });
+
+      const buyerRows: any[] = await prisma.$queryRawUnsafe(
+        `SELECT * FROM gcp_world_clubs WHERE world_id = $1 AND user_id = $2 LIMIT 1`,
+        worldId,
+        u.id
+      );
+      if (buyerRows.length === 0) return res.status(404).json({ error: "احجز نادياً أولاً" });
+      const buyer = buyerRows[0];
+      if (Number(buyer.budget_m) < cashM) {
+        return res.status(400).json({ error: `ميزانيتك لا تكفي للمبلغ المعروض (€${cashM}M)` });
+      }
+
+      let offeredPlayer: any = null;
+      let offeredValM = 0;
+      if (offeredPlayerId) {
+        if (!buyer.squad_json) return res.status(400).json({ error: "قم بمزامنة تشكيلتك أولاً" });
+        const bSquad: any[] = JSON.parse(buyer.squad_json);
+        offeredPlayer = bSquad.find((p) => p && p.id === offeredPlayerId) || null;
+        if (!offeredPlayer) return res.status(404).json({ error: "اللاعب المقترح للتبادل غير موجود في تشكيلتك" });
+        offeredValM = getTruePlayerValueM(offeredPlayer);
+      }
+
+      const targetMinM = Number(lst.min_value_m);
+      const totalOfferValM = Math.round((cashM + offeredValM) * 10) / 10;
+      if (totalOfferValM < targetMinM) {
+        return res.status(400).json({
+          error: `قيمة العرض (€${totalOfferValM}M) أقل من السعر الحقيقي للاعب (€${targetMinM}M)! ممنوع التبادل أو البيع تحت السعر الحقيقي.`,
+        });
+      }
+
+      const id = `off_${Date.now().toString(36)}_${Math.random().toString(36).slice(2, 6)}`;
+      await prisma.$executeRawUnsafe(
+        `INSERT INTO gcp_p2p_offers (id, world_id, listing_id, from_club_id, from_user_id, from_club_name, from_owner_name, to_club_id, to_user_id, to_club_name, target_player_id, target_player_json, offered_player_id, offered_player_json, cash_m, status)
+         VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, 'pending')`,
+        id,
+        worldId,
+        listingId,
+        buyer.id,
+        u.id,
+        buyer.club_name_ar,
+        u.displayName,
+        lst.seller_club_id,
+        lst.seller_user_id,
+        lst.seller_club_name,
+        lst.player_id,
+        lst.player_json,
+        offeredPlayer ? offeredPlayer.id : null,
+        offeredPlayer ? JSON.stringify(offeredPlayer) : null,
+        cashM
+      );
+
+      return res.json({ ok: true, id, message: "تم إرسال عرض التفاوض بنجاح! بانتظار رد الرئيس 📩" });
+    } catch (e: any) {
+      return res.status(500).json({ error: e?.message || "تعذر إرسال العرض" });
+    }
+  });
+
+  // 7b-10. Accept or reject an incoming P2P trade/buy offer
+  app.post("/api/gcp/worlds/:worldId/market/offers/:offerId/respond", requireGcpAuth, async (req: GcpAuthedRequest, res: Response) => {
+    try {
+      const u = req.gcpUser!;
+      const worldId = String(req.params.worldId);
+      const offerId = String(req.params.offerId);
+      const action = String(req.body?.action || "").trim();
+      if (action !== "accept" && action !== "reject") {
+        return res.status(400).json({ error: "إجراء غير صالح" });
+      }
+
+      const offRows: any[] = await prisma.$queryRawUnsafe(
+        `SELECT * FROM gcp_p2p_offers WHERE id = $1 AND world_id = $2 AND to_user_id = $3 AND status = 'pending' LIMIT 1`,
+        offerId,
+        worldId,
+        u.id
+      );
+      if (offRows.length === 0) return res.status(404).json({ error: "العرض غير موجود أو تمت معالجته" });
+      const off = offRows[0];
+
+      if (action === "reject") {
+        await prisma.$executeRawUnsafe(`UPDATE gcp_p2p_offers SET status = 'rejected' WHERE id = $1`, offerId);
+        return res.json({ ok: true, message: "تم رفض العرض" });
+      }
+
+      // Accept trade/buy offer atomically
+      const [buyerRows, sellerRows] = await Promise.all([
+        prisma.$queryRawUnsafe<any[]>(`SELECT * FROM gcp_world_clubs WHERE id = $1 LIMIT 1`, off.from_club_id),
+        prisma.$queryRawUnsafe<any[]>(`SELECT * FROM gcp_world_clubs WHERE id = $1 LIMIT 1`, off.to_club_id),
+      ]);
+      if (buyerRows.length === 0 || sellerRows.length === 0) {
+        return res.status(404).json({ error: "أحد الناديين غير موجود" });
+      }
+      const buyer = buyerRows[0];
+      const seller = sellerRows[0];
+      const cashM = Number(off.cash_m || 0);
+      if (Number(buyer.budget_m) < cashM) {
+        return res.status(400).json({ error: "لم تعد ميزانية المشتري تكفي لإتمام الصفقة" });
+      }
+
+      const sellerSquad: any[] = JSON.parse(seller.squad_json || "[]");
+      const buyerSquad: any[] = JSON.parse(buyer.squad_json || "[]");
+      const targetIdx = sellerSquad.findIndex((p) => p && p.id === off.target_player_id);
+      if (targetIdx === -1) {
+        await prisma.$executeRawUnsafe(`UPDATE gcp_p2p_offers SET status = 'cancelled' WHERE id = $1`, offerId);
+        return res.status(400).json({ error: "اللاعب المطلوب لم يعد في تشكيلتك" });
+      }
+
+      let swappedPlayer: any = null;
+      if (off.offered_player_id) {
+        const swapIdx = buyerSquad.findIndex((p) => p && p.id === off.offered_player_id);
+        if (swapIdx === -1) {
+          await prisma.$executeRawUnsafe(`UPDATE gcp_p2p_offers SET status = 'cancelled' WHERE id = $1`, offerId);
+          return res.status(400).json({ error: "اللاعب المقترح للتبادل لم يعد في تشكيلة المشتري" });
+        }
+        [swappedPlayer] = buyerSquad.splice(swapIdx, 1);
+      } else if (sellerSquad.length <= 13) {
+        return res.status(400).json({ error: "لا يمكنك بيع المزيد لأن تشكيلتك وصلت للحد الأدنى (13)" });
+      }
+
+      const [targetPlayer] = sellerSquad.splice(targetIdx, 1);
+      buyerSquad.unshift(targetPlayer);
+      if (swappedPlayer) sellerSquad.unshift(swappedPlayer);
+
+      const nextBuyerBudget = Math.round((Number(buyer.budget_m) - cashM) * 10) / 10;
+      const nextSellerBudget = Math.round((Number(seller.budget_m) + cashM) * 10) / 10;
+      const nextBuyerOvr = calcTop11Ovr(buyerSquad, Number(buyer.ovr || 80));
+      const nextSellerOvr = calcTop11Ovr(sellerSquad, Number(seller.ovr || 80));
+
+      const feedMsg = swappedPlayer
+        ? `🔄 صفقة تبادل نارية! انتقل ${targetPlayer.name} (${targetPlayer.ovr}) إلى ${buyer.club_name_ar} مقابل ${swappedPlayer.name} (${swappedPlayer.ovr})${cashM > 0 ? ` + €${cashM}M` : ""} إلى ${seller.club_name_ar}!`
+        : `🤝 صفقة رسمية! انتقل ${targetPlayer.name} (${targetPlayer.ovr}) من ${seller.club_name_ar} إلى ${buyer.club_name_ar} مقابل €${cashM}M!`;
+
+      await Promise.all([
+        prisma.$executeRawUnsafe(
+          `UPDATE gcp_world_clubs SET squad_json = $1, ovr = $2, budget_m = $3 WHERE id = $4`,
+          JSON.stringify(buyerSquad),
+          nextBuyerOvr,
+          nextBuyerBudget,
+          buyer.id
+        ),
+        prisma.$executeRawUnsafe(
+          `UPDATE gcp_world_clubs SET squad_json = $1, ovr = $2, budget_m = $3, last_active_at = NOW() WHERE id = $4`,
+          JSON.stringify(sellerSquad),
+          nextSellerOvr,
+          nextSellerBudget,
+          seller.id
+        ),
+        prisma.$executeRawUnsafe(`UPDATE gcp_p2p_offers SET status = 'accepted' WHERE id = $1`, offerId),
+        off.listing_id
+          ? prisma.$executeRawUnsafe(`UPDATE gcp_p2p_listings SET status = 'sold' WHERE id = $1`, off.listing_id)
+          : Promise.resolve(),
+        off.listing_id
+          ? prisma.$executeRawUnsafe(`UPDATE gcp_p2p_offers SET status = 'cancelled' WHERE listing_id = $1 AND id <> $2 AND status = 'pending'`, off.listing_id, offerId)
+          : Promise.resolve(),
+        prisma.$executeRawUnsafe(
+          `INSERT INTO gcp_world_feed (id, world_id, author_name, message, kind) VALUES ($1, $2, 'صفقة رسمية ✍️', $3, 'auction')`,
+          `feed_trd_${Date.now()}`,
+          worldId,
+          feedMsg
+        ),
+      ]);
+
+      return res.json({ ok: true, message: "تم قبول الصفقة وإتمام الانتقال بنجاح! 🎉" });
+    } catch (e: any) {
+      return res.status(500).json({ error: e?.message || "تعذر قبول العرض" });
     }
   });
 

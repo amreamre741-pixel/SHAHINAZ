@@ -21,28 +21,36 @@ import { formatPlayerName } from "../utils/playerNames";
 import { getExactRole, ROLE_AR_LABELS, ROLE_COLORS } from "../utils/playerRoles";
 import type { CareerState, LeagueId, MythicTraitId, Player, PlayerPosition, PlayerRole, TacticalFormation } from "../types/game";
 import {
+  buyListedPlayer,
+  cancelPlayerListing,
   claimClubInWorld,
   createOnlineWorld,
   downloadCloudSave,
   getAdminStats,
+  getOnlineMarket,
   getStoredAuth,
   getWorldDetails,
   launchFlashAuction,
+  listPlayerForSale,
   listWorlds,
   loginGcp,
   logoutGcp,
   placeAuctionBid,
   refreshMe,
   registerGcp,
+  respondToTradeOffer,
   saveOnlineSquad,
+  sendTradeOffer,
   sendWorldChat,
   tickWorldRound,
-  trainOnlinePlayer,
   updateOnlineClubTactics,
   upgradeOnlineClubOvr,
+  upgradeOnlineFacility,
   uploadCloudSave,
   type AdminStatsResponse,
+  type OnlineMarketResponse,
   type OnlineWorldSummary,
+  type P2PListing,
   type StoredAuth,
   type WorldDetailsResponse,
 } from "../services/onlineApi";
@@ -189,8 +197,15 @@ export default function OnlineWorldsModal({
   const [chatText, setChatText] = useState("");
   const [onlineSquad, setOnlineSquad] = useState<Player[]>([]);
   const [onlineXI, setOnlineXI] = useState<string[]>([]);
-  const [trainingPlayerId, setTrainingPlayerId] = useState<string | null>(null);
   const [inspectPlayer, setInspectPlayer] = useState<Player | null>(null);
+  const [marketSubTab, setMarketSubTab] = useState<"auctions" | "p2p">("auctions");
+  const [marketData, setMarketData] = useState<OnlineMarketResponse | null>(null);
+  const [sellModalPlayer, setSellModalPlayer] = useState<Player | null>(null);
+  const [sellPriceInput, setSellPriceInput] = useState("");
+  const [offerModalListing, setOfferModalListing] = useState<P2PListing | null>(null);
+  const [offerCashInput, setOfferCashInput] = useState("0");
+  const [offerSwapPlayerId, setOfferSwapPlayerId] = useState<string | null>(null);
+  const [upgradingFacility, setUpgradingFacility] = useState<string | null>(null);
   const syncedSquadClubRef = useRef<string | null>(null);
 
   // Dev panel states
@@ -732,21 +747,132 @@ export default function OnlineWorldsModal({
     } catch {}
   };
 
-  const handleTrainOnlinePlayer = async (player: Player) => {
+  const getMinPlayerValueM = (p: Player): number => {
+    const val = Number(p.valueM || 0);
+    if (val > 0) return Math.round(val * 10) / 10;
+    return Math.max(4, Math.round(Math.pow(Math.max(1, Number(p.ovr || 75) - 65), 1.45) * 0.8));
+  };
+
+  const refreshMarket = async () => {
     if (!auth || !activeWorldId) return;
     try {
-      setTrainingPlayerId(player.id);
-      const res = await trainOnlinePlayer(auth.token, activeWorldId, player.id);
-      try {
-        const parsed = JSON.parse(res.squadJson);
-        if (Array.isArray(parsed)) setOnlineSquad(parsed);
-      } catch {}
-      Alert.alert("🏋️ تدريب ناجح", res.message);
+      const data = await getOnlineMarket(auth.token, activeWorldId);
+      setMarketData(data);
+    } catch {}
+  };
+
+  useEffect(() => {
+    if (visible && auth && activeWorldId && worldSubTab === "auctions") {
+      refreshMarket();
+    }
+  }, [visible, auth, activeWorldId, worldSubTab]);
+
+  const handleUpgradeFacility = async (facility: "stadium" | "marketing" | "training") => {
+    if (!auth || !activeWorldId) return;
+    try {
+      setUpgradingFacility(facility);
+      const res = await upgradeOnlineFacility(auth.token, activeWorldId, facility);
+      Alert.alert("🏟️ تطوير ناجح", res.message);
       await refreshActiveWorld();
     } catch (e: any) {
-      Alert.alert("تنبيه", e?.message || "تعذر تدريب اللاعب");
+      Alert.alert("تنبيه", e?.message || "تعذر تطوير المنشأة");
     } finally {
-      setTrainingPlayerId(null);
+      setUpgradingFacility(null);
+    }
+  };
+
+  const handleSubmitListPlayer = async () => {
+    if (!auth || !activeWorldId || !sellModalPlayer) return;
+    const minVal = getMinPlayerValueM(sellModalPlayer);
+    const price = Math.round(Number(sellPriceInput || 0) * 10) / 10;
+    if (!Number.isFinite(price) || price < minVal) {
+      Alert.alert("تنبيه", `ممنوع بيع اللاعب تحت سعره الحقيقي (€${minVal}M)! يمكنك البيع بنفس السعر أو أعلى.`);
+      return;
+    }
+    try {
+      setBusy(true);
+      const msg = await listPlayerForSale(auth.token, activeWorldId, sellModalPlayer.id, price);
+      setSellModalPlayer(null);
+      Alert.alert("📢 تم العرض في السوق", msg);
+      await refreshMarket();
+    } catch (e: any) {
+      Alert.alert("تنبيه", e?.message || "تعذر عرض اللاعب للبيع");
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const handleCancelListing = async (listingId: string) => {
+    if (!auth || !activeWorldId) return;
+    try {
+      setBusy(true);
+      const msg = await cancelPlayerListing(auth.token, activeWorldId, listingId);
+      Alert.alert("✅ تم", msg);
+      await refreshMarket();
+    } catch (e: any) {
+      Alert.alert("تنبيه", e?.message || "تعذر سحب العرض");
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const handleBuyListing = async (listing: P2PListing) => {
+    if (!auth || !activeWorldId) return;
+    try {
+      setBusy(true);
+      const msg = await buyListedPlayer(auth.token, activeWorldId, listing.id);
+      Alert.alert("🤝 صفقة رسمية", msg);
+      await Promise.all([refreshActiveWorld(), refreshMarket()]);
+    } catch (e: any) {
+      Alert.alert("تنبيه", e?.message || "تعذر شراء اللاعب");
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const handleSubmitTradeOffer = async () => {
+    if (!auth || !activeWorldId || !offerModalListing) return;
+    const cashM = Math.max(0, Math.round(Number(offerCashInput || 0) * 10) / 10);
+    const swapPl = offerSwapPlayerId ? onlineSquad.find((p) => p.id === offerSwapPlayerId) || null : null;
+    const swapVal = swapPl ? getMinPlayerValueM(swapPl) : 0;
+    const totalVal = Math.round((cashM + swapVal) * 10) / 10;
+    if (totalVal < Number(offerModalListing.min_value_m)) {
+      Alert.alert(
+        "تنبيه",
+        `قيمة عرضك (€${totalVal}M) أقل من السعر الحقيقي للاعب (€${offerModalListing.min_value_m}M)! زد المال أو اختر لاعباً أعلى قيمة.`
+      );
+      return;
+    }
+    try {
+      setBusy(true);
+      const msg = await sendTradeOffer(auth.token, activeWorldId, {
+        listingId: offerModalListing.id,
+        cashM,
+        offeredPlayerId: offerSwapPlayerId,
+      });
+      setOfferModalListing(null);
+      setOfferSwapPlayerId(null);
+      setOfferCashInput("0");
+      Alert.alert("📩 تم إرسال العرض", msg);
+      await refreshMarket();
+    } catch (e: any) {
+      Alert.alert("تنبيه", e?.message || "تعذر إرسال العرض");
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const handleRespondOffer = async (offerId: string, action: "accept" | "reject") => {
+    if (!auth || !activeWorldId) return;
+    try {
+      setBusy(true);
+      const msg = await respondToTradeOffer(auth.token, activeWorldId, offerId, action);
+      Alert.alert(action === "accept" ? "🎉 صفقة ناجحة" : "تم", msg);
+      await Promise.all([refreshActiveWorld(), refreshMarket()]);
+    } catch (e: any) {
+      Alert.alert("تنبيه", e?.message || "تعذر معالجة العرض");
+    } finally {
+      setBusy(false);
     }
   };
 
@@ -773,7 +899,7 @@ export default function OnlineWorldsModal({
             <Text style={styles.closeBtnTxt}>✕ إغلاق</Text>
           </TouchableOpacity>
           <View style={{ alignItems: "flex-end" }}>
-            <Text style={styles.headerTitle}>🌐 العوالم الأوروبية · v18.0</Text>
+            <Text style={styles.headerTitle}>🌐 العوالم الأوروبية · v19.0</Text>
             {auth && (
               <Text style={styles.headerSub}>
                 {auth.user.isDev ? "👑 المطور الرسمي · " : "👤 "}
@@ -1225,6 +1351,63 @@ export default function OnlineWorldsModal({
                             </View>
                           </View>
 
+                          {/* Online Club Facilities (Stadium, Marketing, Training Lv 1..5) */}
+                          <View style={styles.devSection}>
+                            <Text style={styles.devSectionTitle}>
+                              🏟️ منشآت النادي الأونلاين (المستوى 1 → 5)
+                            </Text>
+                            <Text style={styles.naturalGrowNote}>
+                              ⚡ التطوير بالمال مُلغى — يتطور اللاعبون تلقائياً حسب المشاركة والعمر ومركز التدريب!
+                            </Text>
+                            {([
+                              {
+                                key: "stadium" as const,
+                                label: "🏟️ الملعب",
+                                desc: "+€1.4M دخل تذاكر إضافي لكل مستوى على أرضك",
+                                lvl: Math.max(1, Number(myClaimedClub.stadium_level || 1)),
+                              },
+                              {
+                                key: "marketing" as const,
+                                label: "📣 التسويق والرعاة",
+                                desc: "+€1.1M دخل رعاة ثابت لكل مستوى في كل جولة",
+                                lvl: Math.max(1, Number(myClaimedClub.marketing_level || 1)),
+                              },
+                              {
+                                key: "training" as const,
+                                label: "🏋️ مركز التدريب",
+                                desc: "يسرّع التطور الطبيعي للشباب المشاركين كأساسيين",
+                                lvl: Math.max(1, Number(myClaimedClub.training_level || 1)),
+                              },
+                            ]).map((fac) => {
+                              const isMax = fac.lvl >= 5;
+                              const costM = fac.lvl * 25;
+                              const canAfford = !isMax && Number(myClaimedClub.budget_m) >= costM;
+                              const isUp = upgradingFacility === fac.key;
+                              return (
+                                <View key={fac.key} style={styles.facilityRow}>
+                                  <TouchableOpacity
+                                    disabled={!canAfford || isUp}
+                                    onPress={() => handleUpgradeFacility(fac.key)}
+                                    style={[
+                                      styles.facUpgradeBtn,
+                                      (!canAfford || isMax) && { opacity: 0.4 },
+                                    ]}
+                                  >
+                                    <Text style={styles.facUpgradeTxt}>
+                                      {isMax ? "MAX ★" : isUp ? "..." : `تطوير €${costM}M`}
+                                    </Text>
+                                  </TouchableOpacity>
+                                  <View style={{ flex: 1, alignItems: "flex-end", marginLeft: 8 }}>
+                                    <Text style={styles.rosterName}>
+                                      {fac.label} · Lv {fac.lvl}/5
+                                    </Text>
+                                    <Text style={styles.rosterMeta}>{fac.desc}</Text>
+                                  </View>
+                                </View>
+                              );
+                            })}
+                          </View>
+
                           {/* Full Real Squad Roster Grouped by Role Order (CF -> Wingers -> Midfield -> Defense -> GK) */}
                           <View style={styles.devSection}>
                             <Text style={styles.devSectionTitle}>
@@ -1261,7 +1444,7 @@ export default function OnlineWorldsModal({
                                     </View>
                                     {group.players.map((p) => {
                                       const isStarter = xiSet.has(p.id);
-                                      const isTraining = trainingPlayerId === p.id;
+                                      const minVal = getMinPlayerValueM(p);
                                       return (
                                         <TouchableOpacity
                                           key={p.id}
@@ -1270,19 +1453,14 @@ export default function OnlineWorldsModal({
                                           style={styles.rosterRow}
                                         >
                                           <TouchableOpacity
-                                            disabled={isTraining || p.ovr >= 99 || myClaimedClub.budget_m < 15}
                                             onPress={(e) => {
                                               e.stopPropagation();
-                                              handleTrainOnlinePlayer(p);
+                                              setSellModalPlayer(p);
+                                              setSellPriceInput(String(minVal));
                                             }}
-                                            style={[
-                                              styles.trainBtn,
-                                              (p.ovr >= 99 || myClaimedClub.budget_m < 15) && { opacity: 0.35 },
-                                            ]}
+                                            style={styles.sellListBtn}
                                           >
-                                            <Text style={styles.trainBtnTxt}>
-                                              {isTraining ? "..." : p.ovr >= 99 ? "MAX" : "⬆️ +1 (€15M)"}
-                                            </Text>
+                                            <Text style={styles.sellListBtnTxt}>💰 بيع</Text>
                                           </TouchableOpacity>
                                           <View style={styles.rosterOvrBox}>
                                             <Text style={styles.rosterOvrTxt}>{p.ovr}</Text>
@@ -1298,8 +1476,8 @@ export default function OnlineWorldsModal({
                                               </View>
                                             </View>
                                             <Text style={styles.rosterMeta}>
-                                              {isStarter ? "⭐ أساسي" : "بديل"} · عمر {p.age}
-                                              {(p.goals || 0) > 0 ? ` · ⚽ ${p.goals} هدف` : ""}
+                                              {isStarter ? "⭐ أساسي" : "بديل"} · عمر {p.age} · قيمة €{minVal}M
+                                              {(p.goals || 0) > 0 ? ` · ⚽ ${p.goals}` : ""}
                                             </Text>
                                           </View>
                                           <PlayerAvatar
@@ -1472,94 +1650,244 @@ export default function OnlineWorldsModal({
                     </View>
                   )}
 
-                  {/* ==================== SUB-TAB 4: LIVE AUCTIONS ==================== */}
+                  {/* ==================== SUB-TAB 4: LIVE AUCTIONS & P2P MARKET ==================== */}
                   {worldSubTab === "auctions" && (
                     <View style={{ gap: 10 }}>
-                      <View style={styles.claimedBanner}>
-                        <Text style={styles.claimedBannerTxt}>
-                          🔨 الفائز بالمزاد ينضم اللاعب فوراً إلى تشكيلته الحقيقية ويسجل له الأهداف!
-                        </Text>
+                      {/* 2-Tab Switcher: Dev Mythic Auctions vs P2P Presidents Market */}
+                      <View style={styles.marketSubRow}>
+                        <TouchableOpacity
+                          onPress={() => {
+                            setMarketSubTab("p2p");
+                            refreshMarket();
+                          }}
+                          style={[styles.marketSubBtn, marketSubTab === "p2p" && styles.marketSubBtnActive]}
+                        >
+                          <Text style={[styles.marketSubTxt, marketSubTab === "p2p" && styles.marketSubTxtActive]}>
+                            🤝 سوق الرؤساء ({marketData?.listings.length ?? 0})
+                            {(marketData?.incomingOffers.length ?? 0) > 0 ? ` · 📩${marketData?.incomingOffers.length}` : ""}
+                          </Text>
+                        </TouchableOpacity>
+                        <TouchableOpacity
+                          onPress={() => setMarketSubTab("auctions")}
+                          style={[styles.marketSubBtn, marketSubTab === "auctions" && styles.marketSubBtnActive]}
+                        >
+                          <Text style={[styles.marketSubTxt, marketSubTab === "auctions" && styles.marketSubTxtActive]}>
+                            🔨 المزاد الأسطوري ({worldDetails.auctions.length})
+                          </Text>
+                        </TouchableOpacity>
                       </View>
-                      {worldDetails.auctions.length === 0 ? (
-                        <Text style={styles.emptyTxt}>
-                          لا توجد مزادات نشطة حالياً — ترقّب نزول نجوم جدد من إدارة اللعبة 👑
-                        </Text>
+
+                      {marketSubTab === "auctions" ? (
+                        <>
+                          <View style={styles.claimedBanner}>
+                            <Text style={styles.claimedBannerTxt}>
+                              🔨 الفائز بالمزاد ينضم اللاعب فوراً إلى تشكيلته الحقيقية ويسجل له الأهداف!
+                            </Text>
+                          </View>
+                          {worldDetails.auctions.length === 0 ? (
+                            <Text style={styles.emptyTxt}>
+                              لا توجد مزادات نشطة حالياً — ترقّب نزول نجوم جدد من إدارة اللعبة 👑
+                            </Text>
+                          ) : (
+                            worldDetails.auctions.map((auc) => {
+                              const nextMin = Math.round((Number(auc.current_bid_m) + 5) * 10) / 10;
+                              const nextJump = Math.round((Number(auc.current_bid_m) + 15) * 10) / 10;
+                              const minsLeft = Math.max(0, Math.ceil((new Date(auc.ends_at).getTime() - Date.now()) / 60000));
+                              const cleanName = auc.player_name.replace(/\s*\([^)]*\)\s*/g, "").trim();
+                              const posNorm: PlayerPosition =
+                                auc.position === "GK" || auc.position === "DEF" || auc.position === "MID" || auc.position === "FWD"
+                                  ? auc.position
+                                  : "FWD";
+                              const openAuctionCard = () => {
+                                setInspectPlayer({
+                                  id: auc.id,
+                                  name: cleanName,
+                                  position: posNorm,
+                                  age: Number(auc.age) || 24,
+                                  ovr: Number(auc.ovr) || 88,
+                                  valueM: Number(auc.current_bid_m) || 50,
+                                  wageK: Math.max(45, Math.round((Number(auc.current_bid_m) || 50) * 2.4)),
+                                  nationality: "عالمي",
+                                  goals: 0,
+                                  assists: 0,
+                                  fitness: 100,
+                                  injuredDays: 0,
+                                  mythicTrait: (auc.mythic_trait || undefined) as MythicTraitId | undefined,
+                                });
+                              };
+                              return (
+                                <LinearGradient key={auc.id} colors={["#1C1838", "#0F172A"]} style={styles.auctionCard}>
+                                  <TouchableOpacity
+                                    activeOpacity={0.8}
+                                    onPress={openAuctionCard}
+                                    style={styles.auctionTop}
+                                  >
+                                    <View style={styles.ovrBadge}>
+                                      <Text style={styles.ovrBadgeTxt}>{auc.ovr}</Text>
+                                    </View>
+                                    <View style={{ flex: 1, alignItems: "flex-end", marginHorizontal: 8 }}>
+                                      <Text style={styles.auctionPlayer}>
+                                        {auc.mythic_trait ? "👑 " : ""}
+                                        {auc.player_name}
+                                      </Text>
+                                      <Text style={styles.auctionMeta}>
+                                        {auc.position} · العمر {auc.age} · ⏱️ متبقي {minsLeft} د · أعلى مزايد:{" "}
+                                        {auc.highest_bidder_name || "لا يوجد بعد"}
+                                      </Text>
+                                      <Text style={styles.auctionCardHint}>
+                                        🃏 اضغط لعرض البطاقة والمهارات {auc.mythic_trait ? "· 👑 أسطوري" : ""}
+                                      </Text>
+                                    </View>
+                                    <PlayerAvatar
+                                      name={cleanName}
+                                      ovr={auc.ovr}
+                                      size={48}
+                                    />
+                                  </TouchableOpacity>
+                                  <View style={styles.auctionFooter}>
+                                    <View style={{ flexDirection: "row", gap: 6 }}>
+                                      <TouchableOpacity
+                                        onPress={() => handleBid(auc.id, nextMin)}
+                                        style={styles.bidBtn}
+                                      >
+                                        <Text style={styles.bidBtnTxt}>🔨 €{nextMin}M</Text>
+                                      </TouchableOpacity>
+                                      <TouchableOpacity
+                                        onPress={() => handleBid(auc.id, nextJump)}
+                                        style={[styles.bidBtn, { backgroundColor: "#F59E0B" }]}
+                                      >
+                                        <Text style={styles.bidBtnTxt}>🔥 €{nextJump}M</Text>
+                                      </TouchableOpacity>
+                                    </View>
+                                    <Text style={styles.auctionPrice}>€{auc.current_bid_m}M</Text>
+                                  </View>
+                                </LinearGradient>
+                              );
+                            })
+                          )}
+                        </>
                       ) : (
-                        worldDetails.auctions.map((auc) => {
-                          const nextMin = Math.round((Number(auc.current_bid_m) + 5) * 10) / 10;
-                          const nextJump = Math.round((Number(auc.current_bid_m) + 15) * 10) / 10;
-                          const minsLeft = Math.max(0, Math.ceil((new Date(auc.ends_at).getTime() - Date.now()) / 60000));
-                          const cleanName = auc.player_name.replace(/\s*\([^)]*\)\s*/g, "").trim();
-                          const posNorm: PlayerPosition =
-                            auc.position === "GK" || auc.position === "DEF" || auc.position === "MID" || auc.position === "FWD"
-                              ? auc.position
-                              : "FWD";
-                          const openAuctionCard = () => {
-                            setInspectPlayer({
-                              id: auc.id,
-                              name: cleanName,
-                              position: posNorm,
-                              age: Number(auc.age) || 24,
-                              ovr: Number(auc.ovr) || 88,
-                              valueM: Number(auc.current_bid_m) || 50,
-                              wageK: Math.max(45, Math.round((Number(auc.current_bid_m) || 50) * 2.4)),
-                              nationality: "عالمي",
-                              goals: 0,
-                              assists: 0,
-                              fitness: 100,
-                              injuredDays: 0,
-                              mythicTrait: (auc.mythic_trait || undefined) as MythicTraitId | undefined,
-                            });
-                          };
-                          return (
-                            <LinearGradient key={auc.id} colors={["#1C1838", "#0F172A"]} style={styles.auctionCard}>
-                              <TouchableOpacity
-                                activeOpacity={0.8}
-                                onPress={openAuctionCard}
-                                style={styles.auctionTop}
-                              >
-                                <View style={styles.ovrBadge}>
-                                  <Text style={styles.ovrBadgeTxt}>{auc.ovr}</Text>
-                                </View>
-                                <View style={{ flex: 1, alignItems: "flex-end", marginHorizontal: 8 }}>
-                                  <Text style={styles.auctionPlayer}>
-                                    {auc.mythic_trait ? "👑 " : ""}
-                                    {auc.player_name}
-                                  </Text>
-                                  <Text style={styles.auctionMeta}>
-                                    {auc.position} · العمر {auc.age} · ⏱️ متبقي {minsLeft} د · أعلى مزايد:{" "}
-                                    {auc.highest_bidder_name || "لا يوجد بعد"}
-                                  </Text>
-                                  <Text style={styles.auctionCardHint}>
-                                    🃏 اضغط لعرض البطاقة والمهارات {auc.mythic_trait ? "· 👑 أسطوري" : ""}
-                                  </Text>
-                                </View>
-                                <PlayerAvatar
-                                  name={cleanName}
-                                  ovr={auc.ovr}
-                                  size={48}
-                                />
-                              </TouchableOpacity>
-                              <View style={styles.auctionFooter}>
-                                <View style={{ flexDirection: "row", gap: 6 }}>
+                        <>
+                          <View style={styles.claimedBanner}>
+                            <Text style={styles.claimedBannerTxt}>
+                              🤝 سوق الرؤساء المفتوح: اعرض لاعبيك من تبويب «التشكيلة» (ممنوع البيع تحت السعر الحقيقي، ومسموح بأي سعر أعلى!)
+                            </Text>
+                          </View>
+
+                          {/* Incoming Trade / Buy Offers */}
+                          {(marketData?.incomingOffers.length ?? 0) > 0 && (
+                            <View style={styles.devSection}>
+                              <Text style={styles.devSectionTitle}>
+                                📩 عروض تفاوض واردة إليك ({marketData!.incomingOffers.length})
+                              </Text>
+                              {marketData!.incomingOffers.map((off) => {
+                                let targetPl: Player | null = null;
+                                let offeredPl: Player | null = null;
+                                try { targetPl = JSON.parse(off.target_player_json); } catch {}
+                                try { if (off.offered_player_json) offeredPl = JSON.parse(off.offered_player_json); } catch {}
+                                return (
+                                  <View key={off.id} style={styles.offerCard}>
+                                    <Text style={styles.offerTitle}>
+                                      من {off.from_club_name} ({off.from_owner_name})
+                                    </Text>
+                                    <Text style={styles.offerBody}>
+                                      يطلب: {targetPl?.name || "لاعب"} ({targetPl?.ovr || "--"} OVR)
+                                    </Text>
+                                    <Text style={styles.offerMeta}>
+                                      يعرض عليك: {offeredPl ? `🔄 ${offeredPl.name} (${offeredPl.ovr} OVR)` : ""}
+                                      {offeredPl && Number(off.cash_m) > 0 ? " + " : ""}
+                                      {Number(off.cash_m) > 0 ? `💰 €${off.cash_m}M` : ""}
+                                    </Text>
+                                    <View style={{ flexDirection: "row-reverse", gap: 8, marginTop: 6 }}>
+                                      <TouchableOpacity
+                                        onPress={() => handleRespondOffer(off.id, "accept")}
+                                        style={styles.acceptOfferBtn}
+                                      >
+                                        <Text style={styles.acceptOfferTxt}>✅ قبول الصفقة</Text>
+                                      </TouchableOpacity>
+                                      <TouchableOpacity
+                                        onPress={() => handleRespondOffer(off.id, "reject")}
+                                        style={styles.rejectOfferBtn}
+                                      >
+                                        <Text style={styles.rejectOfferTxt}>❌ رفض</Text>
+                                      </TouchableOpacity>
+                                    </View>
+                                  </View>
+                                );
+                              })}
+                            </View>
+                          )}
+
+                          {/* Active P2P Listings */}
+                          {(marketData?.listings.length ?? 0) === 0 ? (
+                            <Text style={styles.emptyTxt}>
+                              لا يوجد لاعبون معروضون للبيع حالياً — ادخل «التشكيلة» واضغط 💰 بيع على أي لاعب لعرضه هنا!
+                            </Text>
+                          ) : (
+                            marketData!.listings.map((lst) => {
+                              let pl: Player | null = null;
+                              try { pl = JSON.parse(lst.player_json); } catch {}
+                              if (!pl) return null;
+                              const isMine = auth?.user.id === lst.seller_user_id;
+                              return (
+                                <LinearGradient key={lst.id} colors={["#0F1D36", "#0B1222"]} style={styles.auctionCard}>
                                   <TouchableOpacity
-                                    onPress={() => handleBid(auc.id, nextMin)}
-                                    style={styles.bidBtn}
+                                    activeOpacity={0.8}
+                                    onPress={() => setInspectPlayer(pl)}
+                                    style={styles.auctionTop}
                                   >
-                                    <Text style={styles.bidBtnTxt}>🔨 €{nextMin}M</Text>
+                                    <View style={styles.ovrBadge}>
+                                      <Text style={styles.ovrBadgeTxt}>{pl.ovr}</Text>
+                                    </View>
+                                    <View style={{ flex: 1, alignItems: "flex-end", marginHorizontal: 8 }}>
+                                      <Text style={styles.auctionPlayer}>
+                                        {pl.mythicTrait ? "👑 " : ""}
+                                        {formatPlayerName(pl.name)}
+                                      </Text>
+                                      <Text style={styles.auctionMeta}>
+                                        {getExactRole(pl)} · عمر {pl.age} · البائع: {lst.seller_club_name} ({lst.seller_owner_name})
+                                      </Text>
+                                      <Text style={styles.auctionCardHint}>
+                                        القيمة الحقيقية: €{lst.min_value_m}M · 🃏 اضغط لعرض البطاقة
+                                      </Text>
+                                    </View>
+                                    <PlayerAvatar name={pl.name} nationality={pl.nationality} ovr={pl.ovr} size={46} />
                                   </TouchableOpacity>
-                                  <TouchableOpacity
-                                    onPress={() => handleBid(auc.id, nextJump)}
-                                    style={[styles.bidBtn, { backgroundColor: "#F59E0B" }]}
-                                  >
-                                    <Text style={styles.bidBtnTxt}>🔥 €{nextJump}M</Text>
-                                  </TouchableOpacity>
-                                </View>
-                                <Text style={styles.auctionPrice}>€{auc.current_bid_m}M</Text>
-                              </View>
-                            </LinearGradient>
-                          );
-                        })
+                                  <View style={styles.auctionFooter}>
+                                    {isMine ? (
+                                      <TouchableOpacity
+                                        onPress={() => handleCancelListing(lst.id)}
+                                        style={styles.rejectOfferBtn}
+                                      >
+                                        <Text style={styles.rejectOfferTxt}>❌ سحب من السوق</Text>
+                                      </TouchableOpacity>
+                                    ) : (
+                                      <View style={{ flexDirection: "row", gap: 6 }}>
+                                        <TouchableOpacity
+                                          onPress={() => handleBuyListing(lst)}
+                                          style={styles.bidBtn}
+                                        >
+                                          <Text style={styles.bidBtnTxt}>💰 شراء €{lst.asking_price_m}M</Text>
+                                        </TouchableOpacity>
+                                        <TouchableOpacity
+                                          onPress={() => {
+                                            setOfferModalListing(lst);
+                                            setOfferSwapPlayerId(null);
+                                            setOfferCashInput(String(lst.min_value_m));
+                                          }}
+                                          style={[styles.bidBtn, { backgroundColor: "#38BDF8" }]}
+                                        >
+                                          <Text style={styles.bidBtnTxt}>🔄 تبادل/عرض</Text>
+                                        </TouchableOpacity>
+                                      </View>
+                                    )}
+                                    <Text style={styles.auctionPrice}>€{lst.asking_price_m}M</Text>
+                                  </View>
+                                </LinearGradient>
+                              );
+                            })
+                          )}
+                        </>
                       )}
                     </View>
                   )}
@@ -1895,12 +2223,260 @@ export default function OnlineWorldsModal({
         club={myClubTemplate || undefined}
         onClose={() => setInspectPlayer(null)}
       />
+
+      {/* List Player For Sale Modal (Anti-Cheat: price >= true value) */}
+      <Modal
+        visible={!!sellModalPlayer}
+        transparent
+        animationType="fade"
+        onRequestClose={() => setSellModalPlayer(null)}
+      >
+        <View style={styles.popupOverlay}>
+          <View style={styles.popupCard}>
+            <Text style={styles.popupTitle}>💰 عرض لاعب للبيع في سوق الرؤساء</Text>
+            {sellModalPlayer && (
+              <>
+                <Text style={styles.popupSub}>
+                  {formatPlayerName(sellModalPlayer.name)} ({sellModalPlayer.ovr} OVR)
+                </Text>
+                <Text style={styles.popupRule}>
+                  🔒 الحد الأدنى المسموح (السعر الحقيقي): €{getMinPlayerValueM(sellModalPlayer)}M — يمكنك طلب سعر أعلى بحرية!
+                </Text>
+                <TextInput
+                  value={sellPriceInput}
+                  onChangeText={setSellPriceInput}
+                  keyboardType="numeric"
+                  placeholder="السعر المطلوب بالمليون (€M)"
+                  placeholderTextColor="#64748B"
+                  style={styles.input}
+                />
+                <View style={{ flexDirection: "row-reverse", gap: 6 }}>
+                  {[0, 10, 25, 50].map((bump) => {
+                    const v = Math.round((getMinPlayerValueM(sellModalPlayer) + bump) * 10) / 10;
+                    return (
+                      <TouchableOpacity
+                        key={bump}
+                        onPress={() => setSellPriceInput(String(v))}
+                        style={styles.quickPriceChip}
+                      >
+                        <Text style={styles.quickPriceTxt}>€{v}M</Text>
+                      </TouchableOpacity>
+                    );
+                  })}
+                </View>
+              </>
+            )}
+            <View style={{ flexDirection: "row-reverse", gap: 8, marginTop: 4 }}>
+              <TouchableOpacity onPress={handleSubmitListPlayer} style={styles.acceptOfferBtn}>
+                <Text style={styles.acceptOfferTxt}>📢 عرض في السوق</Text>
+              </TouchableOpacity>
+              <TouchableOpacity onPress={() => setSellModalPlayer(null)} style={styles.rejectOfferBtn}>
+                <Text style={styles.rejectOfferTxt}>إلغاء</Text>
+              </TouchableOpacity>
+            </View>
+          </View>
+        </View>
+      </Modal>
+
+      {/* Send Swap / Trade Offer Modal (Anti-Cheat: cash + offeredPlayerValue >= targetValue) */}
+      <Modal
+        visible={!!offerModalListing}
+        transparent
+        animationType="fade"
+        onRequestClose={() => setOfferModalListing(null)}
+      >
+        <View style={styles.popupOverlay}>
+          <View style={styles.popupCard}>
+            <Text style={styles.popupTitle}>🔄 إرسال عرض شراء أو تبادل</Text>
+            {offerModalListing && (() => {
+              let tPl: Player | null = null;
+              try { tPl = JSON.parse(offerModalListing.player_json); } catch {}
+              const swapPl = offerSwapPlayerId ? onlineSquad.find((p) => p.id === offerSwapPlayerId) || null : null;
+              const swapVal = swapPl ? getMinPlayerValueM(swapPl) : 0;
+              const cashVal = Math.max(0, Number(offerCashInput || 0));
+              const totalVal = Math.round((swapVal + cashVal) * 10) / 10;
+              const minRequired = Number(offerModalListing.min_value_m);
+              const meetsMin = totalVal >= minRequired;
+              return (
+                <>
+                  <Text style={styles.popupSub}>
+                    المطلوب: {tPl ? formatPlayerName(tPl.name) : "لاعب"} ({tPl?.ovr} OVR) · من {offerModalListing.seller_club_name}
+                  </Text>
+                  <Text style={styles.popupRule}>
+                    🔒 السعر الحقيقي للاعب: €{minRequired}M · قيمة عرضك الحالية:{" "}
+                    <Text style={{ color: meetsMin ? "#34D399" : "#F87171" }}>€{totalVal}M</Text>
+                  </Text>
+
+                  <Text style={styles.popupLabel}>اختر لاعباً للتبادل (اختياري):</Text>
+                  <ScrollView horizontal showsHorizontalScrollIndicator={false} style={{ maxHeight: 54 }}>
+                    <View style={{ flexDirection: "row-reverse", gap: 6, alignItems: "center" }}>
+                      <TouchableOpacity
+                        onPress={() => setOfferSwapPlayerId(null)}
+                        style={[styles.swapChip, !offerSwapPlayerId && styles.swapChipActive]}
+                      >
+                        <Text style={styles.swapChipTxt}>بدون لاعب (مال فقط)</Text>
+                      </TouchableOpacity>
+                      {onlineSquad.map((p) => {
+                        const sel = offerSwapPlayerId === p.id;
+                        const pVal = getMinPlayerValueM(p);
+                        return (
+                          <TouchableOpacity
+                            key={p.id}
+                            onPress={() => {
+                              setOfferSwapPlayerId(p.id);
+                              const rem = Math.max(0, Math.round((minRequired - pVal) * 10) / 10);
+                              setOfferCashInput(String(rem));
+                            }}
+                            style={[styles.swapChip, sel && styles.swapChipActive]}
+                          >
+                            <Text style={styles.swapChipTxt}>
+                              {formatPlayerName(p.name)} ({p.ovr}) · €{pVal}M
+                            </Text>
+                          </TouchableOpacity>
+                        );
+                      })}
+                    </View>
+                  </ScrollView>
+
+                  <Text style={styles.popupLabel}>المبلغ المالي المضاف (€M):</Text>
+                  <TextInput
+                    value={offerCashInput}
+                    onChangeText={setOfferCashInput}
+                    keyboardType="numeric"
+                    placeholder="المبلغ بالمليون (€M)"
+                    placeholderTextColor="#64748B"
+                    style={styles.input}
+                  />
+                </>
+              );
+            })()}
+            <View style={{ flexDirection: "row-reverse", gap: 8, marginTop: 4 }}>
+              <TouchableOpacity onPress={handleSubmitTradeOffer} style={styles.acceptOfferBtn}>
+                <Text style={styles.acceptOfferTxt}>📩 إرسال العرض</Text>
+              </TouchableOpacity>
+              <TouchableOpacity onPress={() => setOfferModalListing(null)} style={styles.rejectOfferBtn}>
+                <Text style={styles.rejectOfferTxt}>إلغاء</Text>
+              </TouchableOpacity>
+            </View>
+          </View>
+        </View>
+      </Modal>
     </Modal>
   );
 }
 
 const styles = StyleSheet.create({
   root: { flex: 1 },
+  naturalGrowNote: { color: "#A7F3D0", fontWeight: "700", fontSize: 11, textAlign: "right", marginBottom: 4 },
+  facilityRow: {
+    flexDirection: "row",
+    alignItems: "center",
+    backgroundColor: "rgba(7,11,20,0.72)",
+    borderRadius: 12,
+    padding: 9,
+    borderWidth: 1,
+    borderColor: "rgba(255,255,255,0.07)",
+  },
+  facUpgradeBtn: {
+    backgroundColor: "#F5C451",
+    borderRadius: 9,
+    paddingHorizontal: 10,
+    paddingVertical: 7,
+  },
+  facUpgradeTxt: { color: "#090B10", fontWeight: "900", fontSize: 10.5 },
+  sellListBtn: {
+    backgroundColor: "rgba(245,196,81,0.18)",
+    borderWidth: 1,
+    borderColor: "rgba(245,196,81,0.5)",
+    borderRadius: 9,
+    paddingHorizontal: 9,
+    paddingVertical: 6,
+  },
+  sellListBtnTxt: { color: "#FDE68A", fontWeight: "900", fontSize: 10.5 },
+  marketSubRow: { flexDirection: "row", gap: 8 },
+  marketSubBtn: {
+    flex: 1,
+    paddingVertical: 9,
+    borderRadius: 12,
+    backgroundColor: "rgba(15,23,42,0.9)",
+    borderWidth: 1,
+    borderColor: "rgba(255,255,255,0.1)",
+    alignItems: "center",
+  },
+  marketSubBtnActive: { backgroundColor: "rgba(245,196,81,0.2)", borderColor: "#F5C451" },
+  marketSubTxt: { color: "#94A3B8", fontWeight: "800", fontSize: 11.5 },
+  marketSubTxtActive: { color: "#FDE68A", fontWeight: "900" },
+  offerCard: {
+    backgroundColor: "rgba(7,11,20,0.78)",
+    borderRadius: 12,
+    padding: 10,
+    borderWidth: 1,
+    borderColor: "rgba(56,189,248,0.35)",
+    gap: 3,
+  },
+  offerTitle: { color: "#38BDF8", fontWeight: "900", fontSize: 12, textAlign: "right" },
+  offerBody: { color: "#FFFFFF", fontWeight: "900", fontSize: 13, textAlign: "right" },
+  offerMeta: { color: "#34D399", fontWeight: "800", fontSize: 11.5, textAlign: "right" },
+  acceptOfferBtn: {
+    flex: 1,
+    backgroundColor: "#10B981",
+    borderRadius: 10,
+    paddingVertical: 9,
+    paddingHorizontal: 10,
+    alignItems: "center",
+  },
+  acceptOfferTxt: { color: "#052E16", fontWeight: "900", fontSize: 12 },
+  rejectOfferBtn: {
+    backgroundColor: "rgba(239,68,68,0.2)",
+    borderWidth: 1,
+    borderColor: "rgba(248,113,113,0.45)",
+    borderRadius: 10,
+    paddingVertical: 9,
+    paddingHorizontal: 12,
+    alignItems: "center",
+  },
+  rejectOfferTxt: { color: "#FCA5A5", fontWeight: "900", fontSize: 11.5 },
+  popupOverlay: {
+    flex: 1,
+    backgroundColor: "rgba(0,0,0,0.78)",
+    alignItems: "center",
+    justifyContent: "center",
+    padding: 18,
+  },
+  popupCard: {
+    width: "100%",
+    maxWidth: 370,
+    backgroundColor: "#0F172A",
+    borderRadius: 20,
+    padding: 16,
+    borderWidth: 1.5,
+    borderColor: "#F5C451",
+    gap: 9,
+  },
+  popupTitle: { color: "#FDE68A", fontWeight: "900", fontSize: 15.5, textAlign: "center" },
+  popupSub: { color: "#FFFFFF", fontWeight: "900", fontSize: 13.5, textAlign: "right" },
+  popupRule: { color: "#CBD5E1", fontWeight: "700", fontSize: 11.5, textAlign: "right", lineHeight: 17 },
+  popupLabel: { color: "#94A3B8", fontWeight: "800", fontSize: 11, textAlign: "right" },
+  quickPriceChip: {
+    flex: 1,
+    backgroundColor: "rgba(245,196,81,0.16)",
+    borderWidth: 1,
+    borderColor: "rgba(245,196,81,0.45)",
+    borderRadius: 8,
+    paddingVertical: 6,
+    alignItems: "center",
+  },
+  quickPriceTxt: { color: "#FDE68A", fontWeight: "900", fontSize: 11 },
+  swapChip: {
+    backgroundColor: "rgba(30,41,59,0.9)",
+    borderWidth: 1,
+    borderColor: "rgba(255,255,255,0.12)",
+    borderRadius: 10,
+    paddingHorizontal: 10,
+    paddingVertical: 7,
+  },
+  swapChipActive: { backgroundColor: "rgba(56,189,248,0.22)", borderColor: "#38BDF8" },
+  swapChipTxt: { color: "#F8FAFC", fontWeight: "800", fontSize: 11 },
   roleGroupHeader: {
     flexDirection: "row",
     alignItems: "center",
