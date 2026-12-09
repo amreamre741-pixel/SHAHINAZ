@@ -699,9 +699,10 @@ export async function launchFlashAuction(
   payload: {
     playerName: string;
     position: string;
+    role?: string;
     ovr: number;
     age: number;
-    mythicTrait: string;
+    mythicTrait?: string | null;
     startBidM: number;
     durationMin: number;
   }
@@ -709,6 +710,30 @@ export async function launchFlashAuction(
   const data = await apiFetch<{ ok: boolean; message: string }>(
     `/admin/worlds/${encodeURIComponent(worldId)}/auction`,
     { method: "POST", token, body: payload }
+  );
+  return data.message;
+}
+
+export async function sendWorldAnnouncement(
+  token: string,
+  worldId: string,
+  message: string
+): Promise<string> {
+  const data = await apiFetch<{ ok: boolean; message: string }>(
+    `/admin/worlds/${encodeURIComponent(worldId)}/announce`,
+    { method: "POST", token, body: { message } }
+  );
+  return data.message;
+}
+
+export async function giftAllPresidents(
+  token: string,
+  worldId: string,
+  amountM: number
+): Promise<string> {
+  const data = await apiFetch<{ ok: boolean; message: string }>(
+    `/admin/worlds/${encodeURIComponent(worldId)}/gift-all`,
+    { method: "POST", token, body: { amountM } }
   );
   return data.message;
 }

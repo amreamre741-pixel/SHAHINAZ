@@ -205,6 +205,7 @@ async function ensureGcpOnlineTablesInner(prisma: PrismaClient): Promise<void> {
       created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
     );
   `);
+  await prisma.$executeRawUnsafe(`ALTER TABLE gcp_auctions ADD COLUMN IF NOT EXISTS exact_role TEXT;`);
 
   await prisma.$executeRawUnsafe(`
     CREATE TABLE IF NOT EXISTS gcp_world_feed (
@@ -578,7 +579,7 @@ async function settleExpiredAuctions(prisma: PrismaClient, worldId: string): Pro
     `UPDATE gcp_auctions
      SET status = CASE WHEN highest_bidder_id IS NOT NULL THEN 'sold' ELSE 'expired' END
      WHERE world_id = $1 AND status = 'active' AND ends_at <= NOW()
-     RETURNING id, player_name, position, ovr, age, mythic_trait, current_bid_m, highest_bidder_id, highest_bidder_name`,
+     RETURNING id, player_name, position, exact_role, ovr, age, mythic_trait, current_bid_m, highest_bidder_id, highest_bidder_name`,
     worldId
   );
   for (const row of settled) {
@@ -595,7 +596,8 @@ async function settleExpiredAuctions(prisma: PrismaClient, worldId: string): Pro
         const sq = JSON.parse(nextSquadJson);
         if (Array.isArray(sq)) {
           const role =
-            row.position === "GK" ? "GK" : row.position === "DEF" ? "CB" : row.position === "MID" ? "CAM" : "CF";
+            row.exact_role ||
+            (row.position === "GK" ? "GK" : row.position === "DEF" ? "CB" : row.position === "MID" ? "CAM" : "CF");
           sq.unshift({
             id: `auc_pl_${row.id}`,
             name: row.player_name,
@@ -2619,21 +2621,24 @@ export function mountGcpOnlineRoutes(app: Express, rawPrisma: PrismaClient): voi
       const worldId = String(req.params.worldId);
       const playerName = String(req.body?.playerName || "Lionel Messi (Icon)").trim();
       const position = String(req.body?.position || "FWD");
-      const ovr = Math.max(80, Math.min(99, Number(req.body?.ovr || 96)));
-      const age = Math.max(17, Math.min(38, Number(req.body?.age || 23)));
-      const mythicTrait = req.body?.mythicTrait ? String(req.body.mythicTrait) : "goat_pulga";
-      const startBidM = Math.max(10, Number(req.body?.startBidM || 120));
+      const exactRole = req.body?.role ? String(req.body.role).trim() : null;
+      const ovr = Math.max(70, Math.min(99, Number(req.body?.ovr || 96)));
+      const age = Math.max(16, Math.min(40, Number(req.body?.age || 23)));
+      const rawTrait = req.body?.mythicTrait;
+      const mythicTrait = rawTrait && String(rawTrait).trim() && String(rawTrait) !== "none" ? String(rawTrait).trim() : null;
+      const startBidM = Math.max(5, Number(req.body?.startBidM || 120));
       const durationMin = Math.max(5, Math.min(1440, Number(req.body?.durationMin || 60)));
       const endsAt = new Date(Date.now() + durationMin * 60 * 1000).toISOString();
       const id = `auc_${Date.now().toString(36)}`;
 
       await prisma.$executeRawUnsafe(
-        `INSERT INTO gcp_auctions (id, world_id, player_name, position, ovr, age, mythic_trait, current_bid_m, ends_at, status)
-         VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9::timestamptz, 'active')`,
+        `INSERT INTO gcp_auctions (id, world_id, player_name, position, exact_role, ovr, age, mythic_trait, current_bid_m, ends_at, status)
+         VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10::timestamptz, 'active')`,
         id,
         worldId,
         playerName,
         position,
+        exactRole,
         ovr,
         age,
         mythicTrait,
@@ -2645,12 +2650,54 @@ export function mountGcpOnlineRoutes(app: Express, rawPrisma: PrismaClient): voi
          VALUES ($1, $2, 'المطور 👑', $3, 'admin')`,
         `feed_auc_${Date.now()}`,
         worldId,
-        `🚨 مزاد أسطوري مفاجئ! نزل ${playerName} (${ovr} OVR 👑) بسعر افتتاحي €${startBidM}M لمدة ${durationMin} دقيقة!`
+        mythicTrait
+          ? `🚨 مزاد أسطوري مفاجئ! نزل ${playerName} (${ovr} OVR 👑${exactRole ? ` · ${exactRole}` : ""}) بسعر افتتاحي €${startBidM}M لمدة ${durationMin} دقيقة!`
+          : `🔨 مزاد نجم جديد! نزل ${playerName} (${ovr} OVR ⭐${exactRole ? ` · ${exactRole}` : ""}) بسعر افتتاحي €${startBidM}M لمدة ${durationMin} دقيقة!`
       );
       nextAuctionExpiryByWorld.delete(worldId);
-      return res.json({ ok: true, message: `تم إطلاق مزاد ${playerName} بنجاح! 🔨👑` });
+      return res.json({ ok: true, message: `تم إطلاق مزاد ${playerName} بنجاح! 🔨` });
     } catch (e: any) {
       return res.status(500).json({ error: e?.message || "تعذر إطلاق المزاد" });
+    }
+  });
+
+  // Dev: Official Server Announcement (posts into Server News)
+  app.post("/api/gcp/admin/worlds/:worldId/announce", requireGcpAuth, requireGcpDev, async (req: GcpAuthedRequest, res: Response) => {
+    try {
+      const worldId = String(req.params.worldId);
+      const message = String(req.body?.message || "").trim().slice(0, 320);
+      if (!message) return res.status(400).json({ error: "اكتب نص الإعلان أولاً" });
+      await prisma.$executeRawUnsafe(
+        `INSERT INTO gcp_world_feed (id, world_id, author_name, message, kind) VALUES ($1, $2, '📢 إعلان رسمي من المطور 👑', $3, 'admin')`,
+        `ann_${Date.now()}_${Math.random().toString(36).slice(2, 5)}`,
+        worldId,
+        message
+      );
+      return res.json({ ok: true, message: "تم نشر الإعلان الرسمي في أخبار السيرفر! 📢" });
+    } catch (e: any) {
+      return res.status(500).json({ error: e?.message || "تعذر نشر الإعلان" });
+    }
+  });
+
+  // Dev: Gift bonus budget to ALL human presidents in a world
+  app.post("/api/gcp/admin/worlds/:worldId/gift-all", requireGcpAuth, requireGcpDev, async (req: GcpAuthedRequest, res: Response) => {
+    try {
+      const worldId = String(req.params.worldId);
+      const amountM = Math.max(5, Math.min(500, Math.round(Number(req.body?.amountM || 25))));
+      const updated = await prisma.$executeRawUnsafe(
+        `UPDATE gcp_world_clubs SET budget_m = budget_m + $1 WHERE world_id = $2 AND is_ai = FALSE AND user_id IS NOT NULL`,
+        amountM,
+        worldId
+      );
+      await prisma.$executeRawUnsafe(
+        `INSERT INTO gcp_world_feed (id, world_id, author_name, message, kind) VALUES ($1, $2, '🎁 هدية المطور 👑', $3, 'admin')`,
+        `gift_${Date.now()}`,
+        worldId,
+        `🎉 وزّع المطور مكافأة جماعية بقيمة +€${amountM}M على جميع رؤساء الأندية في السيرفر! استعدوا للمزاد القادم 🔥`
+      );
+      return res.json({ ok: true, message: `🎁 تم توزيع +€${amountM}M على جميع الرؤساء (${updated} نادٍ) بنجاح!` });
+    } catch (e: any) {
+      return res.status(500).json({ error: e?.message || "تعذر توزيع المكافأة" });
     }
   });
 

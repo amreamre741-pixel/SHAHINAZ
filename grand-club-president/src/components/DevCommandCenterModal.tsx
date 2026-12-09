@@ -12,6 +12,7 @@ import {
 } from "react-native";
 import { LinearGradient } from "expo-linear-gradient";
 import PlayerAvatar from "./PlayerAvatar";
+import PlayerCardModal from "./PlayerCardModal";
 import { getAllWorldClubsSnapshot } from "../data/leagues";
 import { advanceCareerDays, autoPickStartingXI, getClubOvr } from "../engine/gameEngine";
 import { formatPlayerName } from "../utils/playerNames";
@@ -32,10 +33,12 @@ import {
   getAdminStats,
   getAdminUsers,
   getWorldDetails,
+  giftAllPresidents,
   giftWorldBudget,
   launchFlashAuction,
   listWorlds,
   resetOnlineWorld,
+  sendWorldAnnouncement,
   setAdminUserBan,
   tickWorldMultiRounds,
   type AdminStatsResponse,
@@ -115,11 +118,14 @@ export default function DevCommandCenterModal({
   // Custom Auction builder state
   const [aucName, setAucName] = useState("Lionel Messi (Prime)");
   const [aucPos, setAucPos] = useState<PlayerPosition>("FWD");
+  const [aucRole, setAucRole] = useState<PlayerRole>("RW");
   const [aucOvr, setAucOvr] = useState("98");
   const [aucAge, setAucAge] = useState("21");
-  const [aucTrait, setAucTrait] = useState<MythicTraitId>("goat_pulga");
+  const [aucTrait, setAucTrait] = useState<MythicTraitId | null>("goat_pulga");
   const [aucBid, setAucBid] = useState("140");
   const [aucDuration, setAucDuration] = useState("90");
+  const [previewPlayer, setPreviewPlayer] = useState<Player | null>(null);
+  const [announceMsg, setAnnounceMsg] = useState("");
 
   // 5. Users & stats state
   const [stats, setStats] = useState<AdminStatsResponse | null>(null);
@@ -461,7 +467,7 @@ export default function DevCommandCenterModal({
             <Text style={styles.closeBtnTxt}>✕ إغلاق</Text>
           </TouchableOpacity>
           <View style={{ alignItems: "flex-end" }}>
-            <Text style={styles.headerTitle}>👑 مركز قيادة المطور · GOD MODE v18.0</Text>
+            <Text style={styles.headerTitle}>👑 مركز قيادة المطور · GOD MODE v19.3</Text>
             <Text style={styles.headerSub}>صلاحيات كاملة حصرية لـ {auth.user.email}</Text>
           </View>
         </View>
@@ -1055,9 +1061,44 @@ export default function DevCommandCenterModal({
                 )}
               </View>
 
-              {/* Custom GOAT Auction Builder */}
+              {/* Custom Auction Builder (with Quick Presets, Exact Roles, Optional Mythic Trait & Live Card Preview) */}
               <View style={styles.card}>
                 <Text style={styles.cardTitle}>🔨👑 إضافة لاعب جديد إلى المزاد</Text>
+
+                {/* 1-Tap Legend & Star Presets */}
+                <Text style={styles.subLbl}>⚡ قوالب جاهزة بضغطة زر:</Text>
+                <ScrollView horizontal showsHorizontalScrollIndicator={false} style={{ marginBottom: 4 }}>
+                  <View style={{ flexDirection: "row-reverse", gap: 6 }}>
+                    {([
+                      { label: "🐐 ميسي 98", name: "Lionel Messi (Prime)", pos: "FWD" as PlayerPosition, role: "RW" as PlayerRole, ovr: "98", age: "22", bid: "150", trait: "goat_pulga" as MythicTraitId | null },
+                      { label: "⚡ رونالدو 98", name: "Cristiano Ronaldo (Prime)", pos: "FWD" as PlayerPosition, role: "CF" as PlayerRole, ovr: "98", age: "23", bid: "150", trait: "goat_cr7" as MythicTraitId | null },
+                      { label: "🎩 زيدان 96", name: "Zinedine Zidane (Icon)", pos: "MID" as PlayerPosition, role: "CAM" as PlayerRole, ovr: "96", age: "25", bid: "135", trait: "goat_maestro" as MythicTraitId | null },
+                      { label: "🪄 رونالدينيو 96", name: "Ronaldinho (Prime)", pos: "FWD" as PlayerPosition, role: "LW" as PlayerRole, ovr: "96", age: "24", bid: "140", trait: "goat_pulga" as MythicTraitId | null },
+                      { label: "🛡️ مالديني 96", name: "Paolo Maldini (Icon)", pos: "DEF" as PlayerPosition, role: "CB" as PlayerRole, ovr: "96", age: "24", bid: "130", trait: "goat_maldini" as MythicTraitId | null },
+                      { label: "🚀 ر. كارلوس 95", name: "Roberto Carlos (Icon)", pos: "DEF" as PlayerPosition, role: "LB" as PlayerRole, ovr: "95", age: "24", bid: "120", trait: "goat_carlos" as MythicTraitId | null },
+                      { label: "🦁 فييرا 95", name: "Patrick Vieira (Icon)", pos: "MID" as PlayerPosition, role: "CDM" as PlayerRole, ovr: "95", age: "25", bid: "120", trait: "goat_vieira" as MythicTraitId | null },
+                      { label: "🧤 بوفون 95", name: "Gianluigi Buffon (Icon)", pos: "GK" as PlayerPosition, role: "GK" as PlayerRole, ovr: "95", age: "25", bid: "115", trait: "goat_buffon" as MythicTraitId | null },
+                      { label: "⭐ نيمار 93 (عادي)", name: "Neymar Jr", pos: "FWD" as PlayerPosition, role: "LW" as PlayerRole, ovr: "93", age: "24", bid: "95", trait: null },
+                    ]).map((pr) => (
+                      <TouchableOpacity
+                        key={pr.label}
+                        onPress={() => {
+                          setAucName(pr.name);
+                          setAucPos(pr.pos);
+                          setAucRole(pr.role);
+                          setAucOvr(pr.ovr);
+                          setAucAge(pr.age);
+                          setAucBid(pr.bid);
+                          setAucTrait(pr.trait);
+                        }}
+                        style={styles.chip}
+                      >
+                        <Text style={styles.chipTxt}>{pr.label}</Text>
+                      </TouchableOpacity>
+                    ))}
+                  </View>
+                </ScrollView>
+
                 <Text style={styles.subLbl}>اسم اللاعب:</Text>
                 <TextInput
                   value={aucName}
@@ -1112,20 +1153,42 @@ export default function DevCommandCenterModal({
                     />
                   </View>
                 </View>
-                <Text style={styles.subLbl}>المركز:</Text>
+
+                <Text style={styles.subLbl}>المركز الدقيق:</Text>
                 <View style={styles.wrapRow}>
-                  {(["FWD", "MID", "DEF", "GK"] as PlayerPosition[]).map((pos) => (
+                  {([
+                    { r: "CF" as PlayerRole, p: "FWD" as PlayerPosition },
+                    { r: "LW" as PlayerRole, p: "FWD" as PlayerPosition },
+                    { r: "RW" as PlayerRole, p: "FWD" as PlayerPosition },
+                    { r: "CAM" as PlayerRole, p: "MID" as PlayerPosition },
+                    { r: "CM" as PlayerRole, p: "MID" as PlayerPosition },
+                    { r: "CDM" as PlayerRole, p: "MID" as PlayerPosition },
+                    { r: "LB" as PlayerRole, p: "DEF" as PlayerPosition },
+                    { r: "CB" as PlayerRole, p: "DEF" as PlayerPosition },
+                    { r: "RB" as PlayerRole, p: "DEF" as PlayerPosition },
+                    { r: "GK" as PlayerRole, p: "GK" as PlayerPosition },
+                  ]).map((item) => (
                     <TouchableOpacity
-                      key={pos}
-                      onPress={() => setAucPos(pos)}
-                      style={[styles.chip, aucPos === pos && styles.chipActive]}
+                      key={item.r}
+                      onPress={() => {
+                        setAucRole(item.r);
+                        setAucPos(item.p);
+                      }}
+                      style={[styles.chip, aucRole === item.r && styles.chipActive]}
                     >
-                      <Text style={styles.chipTxt}>{pos}</Text>
+                      <Text style={styles.chipTxt}>{item.r}</Text>
                     </TouchableOpacity>
                   ))}
                 </View>
+
                 <Text style={styles.subLbl}>الموهبة النادرة:</Text>
                 <View style={styles.wrapRow}>
+                  <TouchableOpacity
+                    onPress={() => setAucTrait(null)}
+                    style={[styles.chip, aucTrait === null && styles.chipActive]}
+                  >
+                    <Text style={styles.chipTxt}>⚪ بدون موهبة (عادي)</Text>
+                  </TouchableOpacity>
                   {MYTHIC_TRAITS.map((tr) => (
                     <TouchableOpacity
                       key={tr.id}
@@ -1138,24 +1201,92 @@ export default function DevCommandCenterModal({
                     </TouchableOpacity>
                   ))}
                 </View>
-                <TouchableOpacity
-                  onPress={() =>
-                    runOnlineAction(() =>
-                      launchFlashAuction(auth.token, selectedWorldId, {
-                        playerName: aucName.trim() || "GOAT Legend",
+
+                {/* Preview Card + Launch Auction Buttons */}
+                <View style={{ flexDirection: "row-reverse", gap: 8 }}>
+                  <TouchableOpacity
+                    onPress={() => {
+                      const cleanName = (aucName.trim() || "GOAT Legend").replace(/\s*\([^)]*\)\s*/g, "").trim();
+                      setPreviewPlayer({
+                        id: "preview_auc",
+                        name: cleanName,
                         position: aucPos,
-                        ovr: Number(aucOvr) || 96,
+                        role: aucRole,
                         age: Number(aucAge) || 22,
-                        mythicTrait: aucTrait,
-                        startBidM: Number(aucBid) || 120,
-                        durationMin: Number(aucDuration) || 90,
-                      })
-                    )
-                  }
+                        ovr: Number(aucOvr) || 96,
+                        valueM: Number(aucBid) || 120,
+                        wageK: 200,
+                        nationality: "عالمي",
+                        goals: 0,
+                        assists: 0,
+                        fitness: 100,
+                        injuredDays: 0,
+                        ...(aucTrait ? { mythicTrait: aucTrait } : {}),
+                      });
+                    }}
+                    style={[styles.chip, { flex: 0.9, paddingVertical: 12, alignItems: "center", borderColor: "#38BDF8" }]}
+                  >
+                    <Text style={[styles.chipTxt, { color: "#7DD3FC" }]}>🃏 معاينة البطاقة</Text>
+                  </TouchableOpacity>
+                  <TouchableOpacity
+                    onPress={() =>
+                      runOnlineAction(() =>
+                        launchFlashAuction(auth.token, selectedWorldId, {
+                          playerName: aucName.trim() || "GOAT Legend",
+                          position: aucPos,
+                          role: aucRole,
+                          ovr: Number(aucOvr) || 96,
+                          age: Number(aucAge) || 22,
+                          mythicTrait: aucTrait,
+                          startBidM: Number(aucBid) || 120,
+                          durationMin: Number(aucDuration) || 90,
+                        })
+                      )
+                    }
+                    style={[styles.goldBtn, { flex: 1.5 }]}
+                  >
+                    <Text style={styles.goldBtnTxt}>🔨 إطلاق المزاد الآن</Text>
+                  </TouchableOpacity>
+                </View>
+              </View>
+
+              {/* Official Server Announcement & Mass President Gift */}
+              <View style={styles.card}>
+                <Text style={styles.cardTitle}>📢 إعلان رسمي وهدايا جماعية للسيرفر</Text>
+                <Text style={styles.subLbl}>إرسال إعلان رسمي في أخبار السيرفر:</Text>
+                <TextInput
+                  value={announceMsg}
+                  onChangeText={setAnnounceMsg}
+                  placeholder="مثال: استعدوا لمزاد ميسي الأسطوري بعد 10 دقائق! 🔥"
+                  placeholderTextColor="#64748B"
+                  style={styles.input}
+                />
+                <TouchableOpacity
+                  onPress={() => {
+                    if (!announceMsg.trim()) return;
+                    const msg = announceMsg.trim();
+                    setAnnounceMsg("");
+                    runOnlineAction(() => sendWorldAnnouncement(auth.token, selectedWorldId, msg));
+                  }}
                   style={styles.goldBtn}
                 >
-                  <Text style={styles.goldBtnTxt}>🔨 إضافة اللاعب وإطلاق المزاد الآن</Text>
+                  <Text style={styles.goldBtnTxt}>📢 نشر الإعلان الرسمي في السيرفر</Text>
                 </TouchableOpacity>
+
+                <Text style={[styles.subLbl, { marginTop: 8 }]}>🎁 توزيع مكافأة مالية على جميع الرؤساء:</Text>
+                <View style={styles.wrapRow}>
+                  {[25, 50, 100, 250].map((amt) => (
+                    <TouchableOpacity
+                      key={amt}
+                      onPress={() =>
+                        runOnlineAction(() => giftAllPresidents(auth.token, selectedWorldId, amt))
+                      }
+                      style={[styles.chip, { borderColor: "#34D399" }]}
+                    >
+                      <Text style={[styles.chipTxt, { color: "#6EE7B7" }]}>🎁 +€{amt}M للجميع</Text>
+                    </TouchableOpacity>
+                  ))}
+                </View>
               </View>
 
               {/* Create New World */}
@@ -1288,6 +1419,11 @@ export default function DevCommandCenterModal({
           )}
         </ScrollView>
       </LinearGradient>
+
+      <PlayerCardModal
+        player={previewPlayer}
+        onClose={() => setPreviewPlayer(null)}
+      />
     </Modal>
   );
 }
