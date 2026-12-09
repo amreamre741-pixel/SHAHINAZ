@@ -164,6 +164,7 @@ export interface WorldDetailsResponse {
 
 export interface AdminStatsResponse {
   users: number;
+  activeToday?: number;
   worlds: number;
   claimedClubs: number;
   recentUsers: { email: string; display_name: string; last_seen_at: string }[];
@@ -753,12 +754,23 @@ export interface AdminUserRow {
   is_dev: boolean;
   is_banned: boolean;
   clubs_count: number;
+  club_name_ar?: string | null;
+  club_ovr?: number | null;
+  club_budget_m?: number | null;
   last_seen_at: string;
 }
 
 export async function getAdminUsers(token: string): Promise<AdminUserRow[]> {
   const data = await apiFetch<{ ok: boolean; users: AdminUserRow[] }>("/admin/users", { token });
   return data.users || [];
+}
+
+export async function giftUserBudget(token: string, userId: string, amountM: number): Promise<string> {
+  const data = await apiFetch<{ ok: boolean; message: string }>(
+    `/admin/users/${encodeURIComponent(userId)}/gift`,
+    { method: "POST", token, body: { amountM } }
+  );
+  return data.message;
 }
 
 export async function setAdminUserBan(token: string, userId: string, banned: boolean): Promise<string> {

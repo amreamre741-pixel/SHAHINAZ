@@ -34,6 +34,7 @@ import {
   getAdminUsers,
   getWorldDetails,
   giftAllPresidents,
+  giftUserBudget,
   giftWorldBudget,
   launchFlashAuction,
   listWorlds,
@@ -130,6 +131,7 @@ export default function DevCommandCenterModal({
   // 5. Users & stats state
   const [stats, setStats] = useState<AdminStatsResponse | null>(null);
   const [users, setUsers] = useState<AdminUserRow[]>([]);
+  const [userSearch, setUserSearch] = useState("");
 
   const userClub = useMemo(
     () => (career ? career.clubs.find((c) => c.id === career.userClubId) || null : null),
@@ -1356,67 +1358,153 @@ export default function DevCommandCenterModal({
           )}
 
           {/* ==================== TAB 5: USERS & LIVE TELEMETRY ==================== */}
-          {tab === "users" && (
-            <View style={{ gap: 12 }}>
-              {stats && (
-                <View style={styles.statsRow}>
-                  <View style={styles.statBox}>
-                    <Text style={styles.statVal}>{stats.users}</Text>
-                    <Text style={styles.statLbl}>إجمالي اللاعبين</Text>
-                  </View>
-                  <View style={styles.statBox}>
-                    <Text style={styles.statVal}>{stats.worlds}</Text>
-                    <Text style={styles.statLbl}>السيرفرات</Text>
-                  </View>
-                  <View style={styles.statBox}>
-                    <Text style={styles.statVal}>{stats.claimedClubs}</Text>
-                    <Text style={styles.statLbl}>الأندية المحجوزة</Text>
-                  </View>
-                </View>
-              )}
+          {tab === "users" && (() => {
+            const q = userSearch.trim().toLowerCase();
+            const filteredUsers = !q
+              ? users
+              : users.filter(
+                  (u) =>
+                    (u.display_name || "").toLowerCase().includes(q) ||
+                    (u.email || "").toLowerCase().includes(q) ||
+                    (u.club_name_ar || "").toLowerCase().includes(q)
+                );
 
-              <View style={styles.card}>
-                <View style={{ flexDirection: "row", justifyContent: "space-between", alignItems: "center" }}>
-                  <TouchableOpacity onPress={loadOnlineAdminData} style={styles.chip}>
-                    <Text style={styles.chipTxt}>🔄 تحديث</Text>
-                  </TouchableOpacity>
-                  <Text style={styles.cardTitle}>👥 قائمة اللاعبين المسجلين ({users.length})</Text>
-                </View>
+            const formatLastSeen = (iso?: string) => {
+              if (!iso) return "غير معروف";
+              const diffMs = Date.now() - new Date(iso).getTime();
+              if (Number.isNaN(diffMs) || diffMs < 0) return "🟢 نشط الآن";
+              const mins = Math.floor(diffMs / 60000);
+              if (mins < 60) return "🟢 نشط الآن";
+              const hrs = Math.floor(mins / 60);
+              if (hrs < 24) return `منذ ${hrs} س`;
+              const days = Math.floor(hrs / 24);
+              return `منذ ${days} يوم`;
+            };
 
-                {users.map((u) => (
-                  <View key={u.id} style={styles.rowItem}>
-                    {u.is_dev ? (
-                      <View style={styles.devTag}>
-                        <Text style={styles.devTagTxt}>👑 المطور</Text>
-                      </View>
-                    ) : (
-                      <TouchableOpacity
-                        onPress={() =>
-                          runOnlineAction(() => setAdminUserBan(auth.token, u.id, !u.is_banned))
-                        }
-                        style={[
-                          styles.stealBtn,
-                          { backgroundColor: u.is_banned ? "#10B981" : "#F43F5E" },
-                        ]}
-                      >
-                        <Text style={[styles.stealBtnTxt, { color: "#FFF" }]}>
-                          {u.is_banned ? "✅ فك الحظر" : "🚫 حظر"}
-                        </Text>
-                      </TouchableOpacity>
-                    )}
-                    <View style={{ flex: 1, alignItems: "flex-end" }}>
-                      <Text style={styles.rowMain}>
-                        {u.display_name} {u.is_banned ? "🚫" : ""}
-                      </Text>
-                      <Text style={styles.rowSub}>
-                        {u.email} · أندية: {u.clubs_count}
-                      </Text>
+            return (
+              <View style={{ gap: 12 }}>
+                {stats && (
+                  <View style={styles.statsRow}>
+                    <View style={styles.statBox}>
+                      <Text style={styles.statVal}>{stats.users}</Text>
+                      <Text style={styles.statLbl}>اللاعبون</Text>
+                    </View>
+                    <View style={[styles.statBox, { borderColor: "rgba(16,185,129,0.5)" }]}>
+                      <Text style={[styles.statVal, { color: "#34D399" }]}>{stats.activeToday ?? 0}</Text>
+                      <Text style={styles.statLbl}>🟢 نشطون اليوم</Text>
+                    </View>
+                    <View style={styles.statBox}>
+                      <Text style={styles.statVal}>{stats.worlds}</Text>
+                      <Text style={styles.statLbl}>السيرفرات</Text>
+                    </View>
+                    <View style={styles.statBox}>
+                      <Text style={styles.statVal}>{stats.claimedClubs}</Text>
+                      <Text style={styles.statLbl}>الأندية</Text>
                     </View>
                   </View>
-                ))}
+                )}
+
+                <View style={styles.card}>
+                  <View style={{ flexDirection: "row", justifyContent: "space-between", alignItems: "center" }}>
+                    <TouchableOpacity onPress={loadOnlineAdminData} style={styles.chip}>
+                      <Text style={styles.chipTxt}>🔄 تحديث</Text>
+                    </TouchableOpacity>
+                    <Text style={styles.cardTitle}>
+                      👥 قائمة اللاعبين المسجلين ({filteredUsers.length}/{users.length})
+                    </Text>
+                  </View>
+
+                  <TextInput
+                    value={userSearch}
+                    onChangeText={setUserSearch}
+                    placeholder="🔍 ابحث بالاسم أو البريد أو النادي..."
+                    placeholderTextColor="#64748B"
+                    style={styles.input}
+                  />
+
+                  {filteredUsers.length === 0 ? (
+                    <Text style={styles.emptyTxt}>لا يوجد لاعبون مطابقون للبحث.</Text>
+                  ) : (
+                    filteredUsers.map((u) => {
+                      const lastSeenLabel = formatLastSeen(u.last_seen_at);
+                      const isOnlineNow = lastSeenLabel.startsWith("🟢");
+                      return (
+                        <View key={u.id} style={styles.rowItem}>
+                          <View style={{ gap: 6, alignItems: "flex-start" }}>
+                            {u.is_dev ? (
+                              <View style={styles.devTag}>
+                                <Text style={styles.devTagTxt}>👑 المطور</Text>
+                              </View>
+                            ) : (
+                              <TouchableOpacity
+                                onPress={() =>
+                                  Alert.alert(
+                                    u.is_banned ? "تأكيد فك الحظر" : "تأكيد حظر اللاعب",
+                                    u.is_banned
+                                      ? `هل تريد فك الحظر عن "${u.display_name}"؟`
+                                      : `هل أنت متأكد من حظر "${u.display_name}" ومنعه من الدخول؟`,
+                                    [
+                                      { text: "إلغاء", style: "cancel" },
+                                      {
+                                        text: u.is_banned ? "✅ فك الحظر" : "🚫 تأكيد الحظر",
+                                        style: u.is_banned ? "default" : "destructive",
+                                        onPress: () =>
+                                          runOnlineAction(() => setAdminUserBan(auth.token, u.id, !u.is_banned)),
+                                      },
+                                    ]
+                                  )
+                                }
+                                style={[
+                                  styles.stealBtn,
+                                  { backgroundColor: u.is_banned ? "#10B981" : "#F43F5E" },
+                                ]}
+                              >
+                                <Text style={[styles.stealBtnTxt, { color: "#FFF" }]}>
+                                  {u.is_banned ? "✅ فك الحظر" : "🚫 حظر"}
+                                </Text>
+                              </TouchableOpacity>
+                            )}
+                            {u.clubs_count > 0 && (
+                              <TouchableOpacity
+                                onPress={() =>
+                                  runOnlineAction(() => giftUserBudget(auth.token, u.id, 50))
+                                }
+                                style={[styles.stealBtn, { backgroundColor: "#F5C451" }]}
+                              >
+                                <Text style={styles.stealBtnTxt}>🎁 +€50M</Text>
+                              </TouchableOpacity>
+                            )}
+                          </View>
+
+                          <View style={{ flex: 1, alignItems: "flex-end", gap: 2 }}>
+                            <Text style={styles.rowMain}>
+                              {u.display_name} {u.is_banned ? "🚫" : ""}
+                            </Text>
+                            <Text style={styles.rowSub}>
+                              {u.email}
+                            </Text>
+                            <Text
+                              style={[
+                                styles.rowSub,
+                                { color: isOnlineNow ? "#34D399" : "#94A3B8" },
+                              ]}
+                            >
+                              {lastSeenLabel} ·{" "}
+                              {u.club_name_ar
+                                ? `🏟️ ${u.club_name_ar} · ${u.club_ovr ?? "--"} OVR · €${Math.round(
+                                    u.club_budget_m || 0
+                                  )}M`
+                                : "بدون نادٍ بعد"}
+                            </Text>
+                          </View>
+                        </View>
+                      );
+                    })
+                  )}
+                </View>
               </View>
-            </View>
-          )}
+            );
+          })()}
         </ScrollView>
       </LinearGradient>
 

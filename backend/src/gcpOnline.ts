@@ -2563,6 +2563,9 @@ export function mountGcpOnlineRoutes(app: Express, rawPrisma: PrismaClient): voi
   app.get("/api/gcp/admin/stats", requireGcpAuth, requireGcpDev, async (_req: GcpAuthedRequest, res: Response) => {
     try {
       const usersCount: any[] = await prisma.$queryRawUnsafe(`SELECT COUNT(*)::int AS c FROM gcp_users`);
+      const activeTodayCount: any[] = await prisma.$queryRawUnsafe(
+        `SELECT COUNT(*)::int AS c FROM gcp_users WHERE last_seen_at >= NOW() - INTERVAL '24 hours'`
+      );
       const worldsCount: any[] = await prisma.$queryRawUnsafe(`SELECT COUNT(*)::int AS c FROM gcp_worlds`);
       const clubsCount: any[] = await prisma.$queryRawUnsafe(`SELECT COUNT(*)::int AS c FROM gcp_world_clubs WHERE is_ai = FALSE`);
       const recentUsers: any[] = await prisma.$queryRawUnsafe(
@@ -2572,6 +2575,7 @@ export function mountGcpOnlineRoutes(app: Express, rawPrisma: PrismaClient): voi
         ok: true,
         stats: {
           users: usersCount[0]?.c || 0,
+          activeToday: activeTodayCount[0]?.c || 0,
           worlds: worldsCount[0]?.c || 0,
           claimedClubs: clubsCount[0]?.c || 0,
           recentUsers,
@@ -2759,14 +2763,38 @@ export function mountGcpOnlineRoutes(app: Express, rawPrisma: PrismaClient): voi
     try {
       const users: any[] = await prisma.$queryRawUnsafe(`
         SELECT u.id, u.email, u.display_name, u.is_dev, u.is_banned, u.created_at, u.last_seen_at,
-          (SELECT COUNT(*)::int FROM gcp_world_clubs wc WHERE wc.user_id = u.id) AS clubs_count
+          (SELECT COUNT(*)::int FROM gcp_world_clubs wc WHERE wc.user_id = u.id) AS clubs_count,
+          (SELECT wc.club_name_ar FROM gcp_world_clubs wc WHERE wc.user_id = u.id ORDER BY wc.last_active_at DESC LIMIT 1) AS club_name_ar,
+          (SELECT wc.ovr FROM gcp_world_clubs wc WHERE wc.user_id = u.id ORDER BY wc.last_active_at DESC LIMIT 1) AS club_ovr,
+          (SELECT wc.budget_m FROM gcp_world_clubs wc WHERE wc.user_id = u.id ORDER BY wc.last_active_at DESC LIMIT 1) AS club_budget_m
         FROM gcp_users u
         ORDER BY u.last_seen_at DESC
-        LIMIT 100
+        LIMIT 150
       `);
       return res.json({ ok: true, users });
     } catch (e: any) {
       return res.status(500).json({ error: e?.message || "تعذر تحميل قائمة اللاعبين" });
+    }
+  });
+
+  // 10b. Dev: Gift bonus budget to a specific user's club(s)
+  app.post("/api/gcp/admin/users/:userId/gift", requireGcpAuth, requireGcpDev, async (req: GcpAuthedRequest, res: Response) => {
+    try {
+      const userId = String(req.params.userId);
+      const amountM = Math.max(5, Math.min(500, Math.round(Number(req.body?.amountM || 50))));
+      const uRows: any[] = await prisma.$queryRawUnsafe(`SELECT display_name FROM gcp_users WHERE id = $1 LIMIT 1`, userId);
+      if (uRows.length === 0) return res.status(404).json({ error: "المستخدم غير موجود" });
+      const updated = await prisma.$executeRawUnsafe(
+        `UPDATE gcp_world_clubs SET budget_m = budget_m + $1 WHERE user_id = $2`,
+        amountM,
+        userId
+      );
+      if (!updated) {
+        return res.status(400).json({ error: "هذا اللاعب لم يحجز نادياً بعد في أي سيرفر" });
+      }
+      return res.json({ ok: true, message: `🎁 تم إرسال +€${amountM}M كهدية إلى ${uRows[0].display_name}!` });
+    } catch (e: any) {
+      return res.status(500).json({ error: e?.message || "تعذر إرسال الهدية" });
     }
   });
 
