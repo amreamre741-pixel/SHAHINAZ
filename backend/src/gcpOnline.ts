@@ -267,6 +267,28 @@ async function ensureGcpOnlineTablesInner(prisma: PrismaClient): Promise<void> {
     );
   `);
 
+  await prisma.$executeRawUnsafe(`
+    CREATE TABLE IF NOT EXISTS gcp_wager_challenges (
+      id TEXT PRIMARY KEY,
+      world_id TEXT NOT NULL REFERENCES gcp_worlds(id) ON DELETE CASCADE,
+      from_club_id TEXT NOT NULL,
+      from_user_id TEXT NOT NULL,
+      from_club_name TEXT NOT NULL,
+      from_owner_name TEXT NOT NULL,
+      to_club_id TEXT NOT NULL,
+      to_user_id TEXT NOT NULL,
+      to_club_name TEXT NOT NULL,
+      to_owner_name TEXT NOT NULL,
+      stake_m DOUBLE PRECISION NOT NULL,
+      status TEXT NOT NULL DEFAULT 'pending',
+      home_goals INT,
+      away_goals INT,
+      winner_club_id TEXT,
+      summary TEXT,
+      created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+    );
+  `);
+
   // Seed default World #1 if none exists
   const existing: any[] = await prisma.$queryRawUnsafe(`SELECT id FROM gcp_worlds LIMIT 1`);
   if (!existing || existing.length === 0) {
@@ -328,6 +350,13 @@ function pickScorer(club: any, clubId: string, clubNameAr: string, parsedSquads:
         }
       }
       picked.goals = (Number(picked.goals) || 0) + 1;
+      if (Math.random() < 0.75) {
+        const providers = attackers.filter((p) => p.id !== picked.id);
+        if (providers.length > 0) {
+          const assister = providers[Math.floor(Math.random() * providers.length)];
+          assister.assists = (Number(assister.assists) || 0) + 1;
+        }
+      }
       return String(picked.name || "مهاجم الفريق");
     }
   }
@@ -1968,6 +1997,410 @@ export function mountGcpOnlineRoutes(app: Express, rawPrisma: PrismaClient): voi
       return res.json({ ok: true, message: "تم قبول الصفقة وإتمام الانتقال بنجاح! 🎉" });
     } catch (e: any) {
       return res.status(500).json({ error: e?.message || "تعذر قبول العرض" });
+    }
+  });
+
+  // 7b-11. Instant quick-sell a squad player to the bank (removes player immediately from squad)
+  app.post("/api/gcp/worlds/:worldId/market/quick-sell", requireGcpAuth, async (req: GcpAuthedRequest, res: Response) => {
+    try {
+      const u = req.gcpUser!;
+      const worldId = String(req.params.worldId);
+      const playerId = String(req.body?.playerId || "").trim();
+      if (!playerId) return res.status(400).json({ error: "اختر لاعباً لبيعه" });
+
+      const rows: any[] = await prisma.$queryRawUnsafe(
+        `SELECT * FROM gcp_world_clubs WHERE world_id = $1 AND user_id = $2 LIMIT 1`,
+        worldId,
+        u.id
+      );
+      if (rows.length === 0) return res.status(404).json({ error: "لم تحجز نادياً بعد" });
+      const club = rows[0];
+      const squad: any[] = JSON.parse(club.squad_json || "[]");
+      if (squad.length <= 13) {
+        return res.status(400).json({ error: "لا يمكنك بيع المزيد؛ يجب الإبقاء على 13 لاعباً على الأقل" });
+      }
+      const idx = squad.findIndex((p) => p && p.id === playerId);
+      if (idx === -1) return res.status(404).json({ error: "اللاعب غير موجود في تشكيلتك" });
+
+      const [player] = squad.splice(idx, 1);
+      const sellPriceM = getTruePlayerValueM(player);
+      const nextBudgetM = Math.round((Number(club.budget_m) + sellPriceM) * 10) / 10;
+      const nextOvr = calcTop11Ovr(squad, Number(club.ovr || 80));
+
+      let nextXi = club.starting_xi_json;
+      if (nextXi) {
+        try {
+          const arr: string[] = JSON.parse(nextXi);
+          nextXi = JSON.stringify(arr.filter((id) => id !== playerId));
+        } catch {}
+      }
+
+      await Promise.all([
+        prisma.$executeRawUnsafe(
+          `UPDATE gcp_world_clubs SET squad_json = $1, starting_xi_json = $2, ovr = $3, budget_m = $4, last_active_at = NOW() WHERE id = $5`,
+          JSON.stringify(squad),
+          nextXi,
+          nextOvr,
+          nextBudgetM,
+          club.id
+        ),
+        prisma.$executeRawUnsafe(
+          `UPDATE gcp_p2p_listings SET status = 'cancelled' WHERE world_id = $1 AND seller_club_id = $2 AND player_id = $3 AND status = 'active'`,
+          worldId,
+          club.id,
+          playerId
+        ),
+      ]);
+
+      return res.json({
+        ok: true,
+        message: `💰 تم بيع ${player.name} فوراً مقابل €${sellPriceM}M وإزالته من التشكيلة!`,
+        squadJson: JSON.stringify(squad),
+        budgetM: nextBudgetM,
+        ovr: nextOvr,
+      });
+    } catch (e: any) {
+      return res.status(500).json({ error: e?.message || "تعذر بيع اللاعب" });
+    }
+  });
+
+  // 7b-12. Inspect any club/president in the world (see rival's OVR, trophies, facilities & full squad!)
+  app.get("/api/gcp/worlds/:worldId/clubs/:clubRowId", async (req: Request, res: Response) => {
+    try {
+      const worldId = String(req.params.worldId);
+      const clubRowId = String(req.params.clubRowId);
+      const rows: any[] = await prisma.$queryRawUnsafe(
+        `SELECT wc.*, COALESCE(u.display_name, 'ذكاء اصطناعي 🤖') AS owner_name, COALESCE(u.is_dev, FALSE) AS owner_is_dev
+         FROM gcp_world_clubs wc
+         LEFT JOIN gcp_users u ON u.id = wc.user_id
+         WHERE wc.world_id = $1 AND (wc.id = $2 OR wc.club_id = $2)
+         LIMIT 1`,
+        worldId,
+        clubRowId
+      );
+      if (rows.length === 0) return res.status(404).json({ error: "النادي غير موجود" });
+      const c = rows[0];
+      let squad: any[] = [];
+      if (c.squad_json) {
+        try {
+          const parsed = JSON.parse(c.squad_json);
+          if (Array.isArray(parsed)) squad = parsed;
+        } catch {}
+      }
+      return res.json({
+        club: {
+          id: c.id,
+          club_id: c.club_id,
+          club_name_ar: c.club_name_ar,
+          league_id: c.league_id,
+          user_id: c.user_id,
+          is_ai: c.is_ai,
+          owner_name: c.owner_name,
+          owner_is_dev: c.owner_is_dev,
+          ovr: c.ovr,
+          budget_m: c.budget_m,
+          formation: c.formation,
+          play_style: c.play_style,
+          points: c.points,
+          played: c.played,
+          won: c.won,
+          drawn: c.drawn,
+          lost: c.lost,
+          trophies: c.trophies,
+          ucl_trophies: c.ucl_trophies,
+          stadium_level: c.stadium_level || 1,
+          marketing_level: c.marketing_level || 1,
+          training_level: c.training_level || 1,
+        },
+        squad,
+      });
+    } catch (e: any) {
+      return res.status(500).json({ error: e?.message || "تعذر عرض تفاصيل النادي" });
+    }
+  });
+
+  // 7b-13. Server Hall of Fame & Leaders (Best Presidents, Top Scorers, Top Assisters across ALL clubs)
+  app.get("/api/gcp/worlds/:worldId/leaders", async (req: Request, res: Response) => {
+    try {
+      const worldId = String(req.params.worldId);
+      const rows: any[] = await prisma.$queryRawUnsafe(
+        `SELECT wc.id, wc.club_id, wc.club_name_ar, wc.league_id, wc.user_id, wc.is_ai,
+                wc.ovr, wc.budget_m, wc.points, wc.played, wc.won, wc.drawn, wc.lost,
+                wc.trophies, wc.ucl_trophies, wc.squad_json,
+                COALESCE(u.display_name, 'ذكاء اصطناعي 🤖') AS owner_name,
+                COALESCE(u.is_dev, FALSE) AS owner_is_dev
+         FROM gcp_world_clubs wc
+         LEFT JOIN gcp_users u ON u.id = wc.user_id
+         WHERE wc.world_id = $1`,
+        worldId
+      );
+
+      const topPresidents = rows
+        .filter((c) => !c.is_ai && c.user_id)
+        .map((c) => {
+          const played = Number(c.played || 0);
+          const won = Number(c.won || 0);
+          const trophies = Number(c.trophies || 0);
+          const ucl = Number(c.ucl_trophies || 0);
+          const pts = Number(c.points || 0);
+          const badges: string[] = [];
+          if (c.owner_is_dev) badges.push("👑 المطور");
+          if (ucl > 0) badges.push(`⭐ بطل الأبطال ×${ucl}`);
+          if (trophies > 0) badges.push(`🏆 بطل ×${trophies}`);
+          if (Number(c.ovr || 0) >= 88) badges.push("🔥 عملاق أوروبا");
+          if (Number(c.budget_m || 0) >= 300) badges.push("💎 ملياردير");
+          return {
+            clubRowId: c.id,
+            club_id: c.club_id,
+            club_name_ar: c.club_name_ar,
+            league_id: c.league_id,
+            owner_name: c.owner_name,
+            owner_is_dev: c.owner_is_dev,
+            ovr: Number(c.ovr || 80),
+            budget_m: Math.round(Number(c.budget_m || 0)),
+            points: pts,
+            played,
+            won,
+            winRate: played > 0 ? Math.round((won / played) * 100) : 0,
+            trophies,
+            ucl_trophies: ucl,
+            score: ucl * 25 + trophies * 15 + pts * 2 + Number(c.ovr || 0),
+            badges,
+          };
+        })
+        .sort((a, b) => b.score - a.score)
+        .slice(0, 20);
+
+      const allPlayers: any[] = [];
+      for (const c of rows) {
+        if (!c.squad_json) continue;
+        try {
+          const sq: any[] = JSON.parse(c.squad_json);
+          if (!Array.isArray(sq)) continue;
+          for (const p of sq) {
+            if (!p) continue;
+            const goals = Number(p.goals || 0);
+            const assists = Number(p.assists || 0);
+            if (goals > 0 || assists > 0) {
+              allPlayers.push({
+                id: p.id,
+                name: p.name,
+                ovr: Number(p.ovr || 75),
+                position: p.position || "FWD",
+                goals,
+                assists,
+                mythicTrait: p.mythicTrait || null,
+                club_name_ar: c.club_name_ar,
+                owner_name: c.owner_name,
+                is_ai: c.is_ai,
+              });
+            }
+          }
+        } catch {}
+      }
+
+      const topScorers = [...allPlayers]
+        .filter((p) => p.goals > 0)
+        .sort((a, b) => b.goals - a.goals || b.ovr - a.ovr)
+        .slice(0, 15);
+
+      const topAssisters = [...allPlayers]
+        .filter((p) => p.assists > 0)
+        .sort((a, b) => b.assists - a.assists || b.ovr - a.ovr)
+        .slice(0, 15);
+
+      return res.json({ topPresidents, topScorers, topAssisters });
+    } catch (e: any) {
+      return res.status(500).json({ error: e?.message || "تعذر تحميل قائمة المتصدرين" });
+    }
+  });
+
+  // 7b-14. Instant Wager Challenges (5, 15, 30, 50, 100, 500 €M — NO daily cap!)
+  const ALLOWED_WAGER_STAKES = new Set([5, 15, 30, 50, 100, 500]);
+
+  app.get("/api/gcp/worlds/:worldId/challenges", requireGcpAuth, async (req: GcpAuthedRequest, res: Response) => {
+    try {
+      const u = req.gcpUser!;
+      const worldId = String(req.params.worldId);
+      const [incoming, outgoing, recent, rivals] = await Promise.all([
+        prisma.$queryRawUnsafe<any[]>(
+          `SELECT * FROM gcp_wager_challenges WHERE world_id = $1 AND to_user_id = $2 AND status = 'pending' ORDER BY created_at DESC LIMIT 20`,
+          worldId,
+          u.id
+        ),
+        prisma.$queryRawUnsafe<any[]>(
+          `SELECT * FROM gcp_wager_challenges WHERE world_id = $1 AND from_user_id = $2 AND status = 'pending' ORDER BY created_at DESC LIMIT 20`,
+          worldId,
+          u.id
+        ),
+        prisma.$queryRawUnsafe<any[]>(
+          `SELECT * FROM gcp_wager_challenges WHERE world_id = $1 AND status = 'completed' ORDER BY created_at DESC LIMIT 15`,
+          worldId
+        ),
+        prisma.$queryRawUnsafe<any[]>(
+          `SELECT wc.id, wc.club_id, wc.club_name_ar, wc.league_id, wc.ovr, wc.budget_m, wc.user_id,
+                  COALESCE(u.display_name, 'رئيس') AS owner_name, COALESCE(u.is_dev, FALSE) AS owner_is_dev
+           FROM gcp_world_clubs wc
+           LEFT JOIN gcp_users u ON u.id = wc.user_id
+           WHERE wc.world_id = $1 AND wc.is_ai = FALSE AND wc.user_id IS NOT NULL AND wc.user_id <> $2
+           ORDER BY wc.ovr DESC LIMIT 40`,
+          worldId,
+          u.id
+        ),
+      ]);
+      return res.json({ incoming, outgoing, recent, rivals });
+    } catch (e: any) {
+      return res.status(500).json({ error: e?.message || "تعذر تحميل التحديات" });
+    }
+  });
+
+  app.post("/api/gcp/worlds/:worldId/challenges", requireGcpAuth, async (req: GcpAuthedRequest, res: Response) => {
+    try {
+      const u = req.gcpUser!;
+      const worldId = String(req.params.worldId);
+      const targetClubRowId = String(req.body?.targetClubRowId || "").trim();
+      const stakeM = Number(req.body?.stakeM || 5);
+      if (!ALLOWED_WAGER_STAKES.has(stakeM)) {
+        return res.status(400).json({ error: "اختر رهاناً صحيحاً: €5M, €15M, €30M, €50M, €100M, أو €500M" });
+      }
+
+      const [fromRows, toRows] = await Promise.all([
+        prisma.$queryRawUnsafe<any[]>(
+          `SELECT * FROM gcp_world_clubs WHERE world_id = $1 AND user_id = $2 LIMIT 1`,
+          worldId,
+          u.id
+        ),
+        prisma.$queryRawUnsafe<any[]>(
+          `SELECT wc.*, COALESCE(usr.display_name, 'رئيس') AS owner_name
+           FROM gcp_world_clubs wc
+           LEFT JOIN gcp_users usr ON usr.id = wc.user_id
+           WHERE wc.world_id = $1 AND (wc.id = $2 OR wc.club_id = $2) AND wc.is_ai = FALSE AND wc.user_id IS NOT NULL
+           LIMIT 1`,
+          worldId,
+          targetClubRowId
+        ),
+      ]);
+
+      if (fromRows.length === 0) return res.status(404).json({ error: "احجز نادياً في السيرفر أولاً" });
+      if (toRows.length === 0) return res.status(404).json({ error: "يمكنك تحدي الرؤساء الحقيقيين فقط" });
+      const fromClub = fromRows[0];
+      const toClub = toRows[0];
+      if (toClub.user_id === u.id) return res.status(400).json({ error: "لا يمكنك تحدي نفسك!" });
+      if (Number(fromClub.budget_m) < stakeM) {
+        return res.status(400).json({ error: `ميزانيتك لا تكفي لرهان €${stakeM}M!` });
+      }
+      if (Number(toClub.budget_m) < stakeM) {
+        return res.status(400).json({ error: `ميزانية ${toClub.club_name_ar} (€${Math.round(toClub.budget_m)}M) لا تكفي لرهان €${stakeM}M!` });
+      }
+
+      const id = `chg_${Date.now().toString(36)}_${Math.random().toString(36).slice(2, 6)}`;
+      await prisma.$executeRawUnsafe(
+        `INSERT INTO gcp_wager_challenges (id, world_id, from_club_id, from_user_id, from_club_name, from_owner_name, to_club_id, to_user_id, to_club_name, to_owner_name, stake_m, status)
+         VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, 'pending')`,
+        id,
+        worldId,
+        fromClub.id,
+        u.id,
+        fromClub.club_name_ar,
+        u.displayName,
+        toClub.id,
+        toClub.user_id,
+        toClub.club_name_ar,
+        toClub.owner_name,
+        stakeM
+      );
+      return res.json({ ok: true, id, message: `⚔️ تم إرسال تحدي رهان (€${stakeM}M) إلى ${toClub.club_name_ar}!` });
+    } catch (e: any) {
+      return res.status(500).json({ error: e?.message || "تعذر إرسال التحدي" });
+    }
+  });
+
+  app.post("/api/gcp/worlds/:worldId/challenges/:challengeId/respond", requireGcpAuth, async (req: GcpAuthedRequest, res: Response) => {
+    try {
+      const u = req.gcpUser!;
+      const worldId = String(req.params.worldId);
+      const challengeId = String(req.params.challengeId);
+      const action = String(req.body?.action || "").trim();
+      if (action !== "accept" && action !== "reject") {
+        return res.status(400).json({ error: "إجراء غير صالح" });
+      }
+
+      const rows: any[] = await prisma.$queryRawUnsafe(
+        `SELECT * FROM gcp_wager_challenges WHERE id = $1 AND world_id = $2 AND to_user_id = $3 AND status = 'pending' LIMIT 1`,
+        challengeId,
+        worldId,
+        u.id
+      );
+      if (rows.length === 0) return res.status(404).json({ error: "التحدي غير موجود أو تمت معالجته" });
+      const chg = rows[0];
+
+      if (action === "reject") {
+        await prisma.$executeRawUnsafe(`UPDATE gcp_wager_challenges SET status = 'rejected' WHERE id = $1`, challengeId);
+        return res.json({ ok: true, message: "تم رفض التحدي" });
+      }
+
+      const [c1Rows, c2Rows] = await Promise.all([
+        prisma.$queryRawUnsafe<any[]>(`SELECT * FROM gcp_world_clubs WHERE id = $1 LIMIT 1`, chg.from_club_id),
+        prisma.$queryRawUnsafe<any[]>(`SELECT * FROM gcp_world_clubs WHERE id = $1 LIMIT 1`, chg.to_club_id),
+      ]);
+      if (c1Rows.length === 0 || c2Rows.length === 0) return res.status(404).json({ error: "أحد الناديين غير موجود" });
+      const home = c1Rows[0];
+      const away = c2Rows[0];
+      const stakeM = Number(chg.stake_m);
+      if (Number(home.budget_m) < stakeM || Number(away.budget_m) < stakeM) {
+        return res.status(400).json({ error: "أحد الناديين لم تعد ميزانيته تكفي للرهان!" });
+      }
+
+      const hOvr = Number(home.ovr || 80) + getStyleBonus(home.play_style || "متوازن", away.play_style || "متوازن");
+      const aOvr = Number(away.ovr || 80) + getStyleBonus(away.play_style || "متوازن", home.play_style || "متوازن");
+      const diff = (hOvr - aOvr) * 0.085;
+      const hLambda = Math.max(0.4, Math.min(3.8, 1.4 + diff + (Math.random() - 0.5) * 1.15));
+      const aLambda = Math.max(0.4, Math.min(3.8, 1.4 - diff + (Math.random() - 0.5) * 1.15));
+      let hg = Math.max(0, Math.min(6, Math.round(hLambda + (Math.random() - 0.45))));
+      let ag = Math.max(0, Math.min(6, Math.round(aLambda + (Math.random() - 0.45))));
+
+      let penNote = "";
+      let winner = home;
+      let loser = away;
+      if (hg === ag) {
+        if (Math.random() < 0.5 + diff * 0.1) {
+          winner = home;
+          loser = away;
+          penNote = ` (فوز ${home.club_name_ar} بركلات الترجيح)`;
+        } else {
+          winner = away;
+          loser = home;
+          penNote = ` (فوز ${away.club_name_ar} بركلات الترجيح)`;
+        }
+      } else if (ag > hg) {
+        winner = away;
+        loser = home;
+      }
+
+      const summary = `⚔️ تحدي رهان €${stakeM}M: ${home.club_name_ar} ${hg} - ${ag} ${away.club_name_ar}${penNote} · الفائز: ${winner.club_name_ar} (+€${stakeM}M)!`;
+
+      await Promise.all([
+        prisma.$executeRawUnsafe(`UPDATE gcp_world_clubs SET budget_m = budget_m + $1 WHERE id = $2`, stakeM, winner.id),
+        prisma.$executeRawUnsafe(`UPDATE gcp_world_clubs SET budget_m = budget_m - $1 WHERE id = $2`, stakeM, loser.id),
+        prisma.$executeRawUnsafe(
+          `UPDATE gcp_wager_challenges SET status = 'completed', home_goals = $1, away_goals = $2, winner_club_id = $3, summary = $4 WHERE id = $5`,
+          hg,
+          ag,
+          winner.id,
+          summary,
+          challengeId
+        ),
+        prisma.$executeRawUnsafe(
+          `INSERT INTO gcp_world_feed (id, world_id, author_name, message, kind) VALUES ($1, $2, 'تحدي الرهان ⚔️', $3, 'auction')`,
+          `feed_chg_${Date.now()}`,
+          worldId,
+          summary
+        ),
+      ]);
+
+      return res.json({ ok: true, message: summary, homeGoals: hg, awayGoals: ag, winnerClubId: winner.id });
+    } catch (e: any) {
+      return res.status(500).json({ error: e?.message || "تعذر تنفيذ التحدي" });
     }
   });
 

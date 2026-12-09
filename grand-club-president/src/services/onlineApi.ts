@@ -462,6 +462,163 @@ export async function respondToTradeOffer(
   return data.message;
 }
 
+export async function quickSellOnlinePlayer(
+  token: string,
+  worldId: string,
+  playerId: string
+): Promise<{ message: string; squadJson: string; budgetM: number; ovr: number }> {
+  const data = await apiFetch<{
+    ok: boolean;
+    message: string;
+    squadJson: string;
+    budgetM: number;
+    ovr: number;
+  }>(`/worlds/${encodeURIComponent(worldId)}/market/quick-sell`, {
+    method: "POST",
+    token,
+    body: { playerId },
+  });
+  return {
+    message: data.message,
+    squadJson: data.squadJson,
+    budgetM: data.budgetM,
+    ovr: data.ovr,
+  };
+}
+
+export interface InspectOnlineClubResponse {
+  club: OnlineWorldClub;
+  squad: any[];
+}
+
+export async function inspectOnlineClub(
+  worldId: string,
+  clubRowId: string
+): Promise<InspectOnlineClubResponse> {
+  return apiFetch<InspectOnlineClubResponse>(
+    `/worlds/${encodeURIComponent(worldId)}/clubs/${encodeURIComponent(clubRowId)}`
+  );
+}
+
+export interface OnlineLeaderPresident {
+  clubRowId: string;
+  club_id: string;
+  club_name_ar: string;
+  league_id: string;
+  owner_name: string;
+  owner_is_dev: boolean;
+  ovr: number;
+  budget_m: number;
+  points: number;
+  played: number;
+  won: number;
+  winRate: number;
+  trophies: number;
+  ucl_trophies: number;
+  score: number;
+  badges: string[];
+}
+
+export interface OnlineLeaderPlayer {
+  id: string;
+  name: string;
+  ovr: number;
+  position: string;
+  goals: number;
+  assists: number;
+  mythicTrait?: string | null;
+  club_name_ar: string;
+  owner_name: string;
+  is_ai: boolean;
+}
+
+export interface OnlineLeadersResponse {
+  topPresidents: OnlineLeaderPresident[];
+  topScorers: OnlineLeaderPlayer[];
+  topAssisters: OnlineLeaderPlayer[];
+}
+
+export async function getWorldLeaders(worldId: string): Promise<OnlineLeadersResponse> {
+  return apiFetch<OnlineLeadersResponse>(
+    `/worlds/${encodeURIComponent(worldId)}/leaders`
+  );
+}
+
+export interface OnlineWagerChallenge {
+  id: string;
+  world_id: string;
+  from_club_id: string;
+  from_user_id: string;
+  from_club_name: string;
+  from_owner_name: string;
+  to_club_id: string;
+  to_user_id: string;
+  to_club_name: string;
+  to_owner_name: string;
+  stake_m: number;
+  status: string;
+  home_goals?: number | null;
+  away_goals?: number | null;
+  winner_club_id?: string | null;
+  summary?: string | null;
+  created_at: string;
+}
+
+export interface OnlineChallengeRival {
+  id: string;
+  club_id: string;
+  club_name_ar: string;
+  league_id: string;
+  ovr: number;
+  budget_m: number;
+  user_id: string;
+  owner_name: string;
+  owner_is_dev: boolean;
+}
+
+export interface OnlineChallengesResponse {
+  incoming: OnlineWagerChallenge[];
+  outgoing: OnlineWagerChallenge[];
+  recent: OnlineWagerChallenge[];
+  rivals: OnlineChallengeRival[];
+}
+
+export async function getWorldChallenges(
+  token: string,
+  worldId: string
+): Promise<OnlineChallengesResponse> {
+  return apiFetch<OnlineChallengesResponse>(
+    `/worlds/${encodeURIComponent(worldId)}/challenges`,
+    { token }
+  );
+}
+
+export async function sendWagerChallenge(
+  token: string,
+  worldId: string,
+  targetClubRowId: string,
+  stakeM: number
+): Promise<string> {
+  const data = await apiFetch<{ ok: boolean; message: string }>(
+    `/worlds/${encodeURIComponent(worldId)}/challenges`,
+    { method: "POST", token, body: { targetClubRowId, stakeM } }
+  );
+  return data.message;
+}
+
+export async function respondToWagerChallenge(
+  token: string,
+  worldId: string,
+  challengeId: string,
+  action: "accept" | "reject"
+): Promise<string> {
+  const data = await apiFetch<{ ok: boolean; message: string }>(
+    `/worlds/${encodeURIComponent(worldId)}/challenges/${encodeURIComponent(challengeId)}/respond`,
+    { method: "POST", token, body: { action } }
+  );
+  return data.message;
+}
+
 export async function claimClubInWorld(
   token: string,
   worldId: string,

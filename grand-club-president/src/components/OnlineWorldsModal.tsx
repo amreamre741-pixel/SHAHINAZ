@@ -29,18 +29,24 @@ import {
   getAdminStats,
   getOnlineMarket,
   getStoredAuth,
+  getWorldChallenges,
   getWorldDetails,
+  getWorldLeaders,
+  inspectOnlineClub,
   launchFlashAuction,
   listPlayerForSale,
   listWorlds,
   loginGcp,
   logoutGcp,
   placeAuctionBid,
+  quickSellOnlinePlayer,
   refreshMe,
   registerGcp,
   respondToTradeOffer,
+  respondToWagerChallenge,
   saveOnlineSquad,
   sendTradeOffer,
+  sendWagerChallenge,
   sendWorldChat,
   tickWorldRound,
   updateOnlineClubTactics,
@@ -48,6 +54,9 @@ import {
   upgradeOnlineFacility,
   uploadCloudSave,
   type AdminStatsResponse,
+  type InspectOnlineClubResponse,
+  type OnlineChallengesResponse,
+  type OnlineLeadersResponse,
   type OnlineMarketResponse,
   type OnlineWorldSummary,
   type P2PListing,
@@ -206,6 +215,12 @@ export default function OnlineWorldsModal({
   const [offerCashInput, setOfferCashInput] = useState("0");
   const [offerSwapPlayerId, setOfferSwapPlayerId] = useState<string | null>(null);
   const [upgradingFacility, setUpgradingFacility] = useState<string | null>(null);
+  const [matchesSubTab, setMatchesSubTab] = useState<"official" | "challenges" | "leaders">("official");
+  const [chatSubTab, setChatSubTab] = useState<"chat" | "news">("chat");
+  const [leadersData, setLeadersData] = useState<OnlineLeadersResponse | null>(null);
+  const [challengesData, setChallengesData] = useState<OnlineChallengesResponse | null>(null);
+  const [wagerStakeM, setWagerStakeM] = useState<number>(5);
+  const [inspectedClub, setInspectedClub] = useState<InspectOnlineClubResponse | null>(null);
   const syncedSquadClubRef = useRef<string | null>(null);
 
   // Dev panel states
@@ -876,6 +891,88 @@ export default function OnlineWorldsModal({
     }
   };
 
+  const refreshLeaders = async () => {
+    if (!activeWorldId) return;
+    try {
+      const data = await getWorldLeaders(activeWorldId);
+      setLeadersData(data);
+    } catch {}
+  };
+
+  const refreshChallenges = async () => {
+    if (!auth || !activeWorldId) return;
+    try {
+      const data = await getWorldChallenges(auth.token, activeWorldId);
+      setChallengesData(data);
+    } catch {}
+  };
+
+  useEffect(() => {
+    if (!visible || !activeWorldId) return;
+    if (worldSubTab === "matches" && matchesSubTab === "leaders") refreshLeaders();
+    if (worldSubTab === "matches" && matchesSubTab === "challenges" && auth) refreshChallenges();
+  }, [visible, activeWorldId, worldSubTab, matchesSubTab, auth]);
+
+  const handleQuickSellPlayer = async () => {
+    if (!auth || !activeWorldId || !sellModalPlayer) return;
+    try {
+      setBusy(true);
+      const res = await quickSellOnlinePlayer(auth.token, activeWorldId, sellModalPlayer.id);
+      setSellModalPlayer(null);
+      try {
+        const parsed = JSON.parse(res.squadJson);
+        if (Array.isArray(parsed)) setOnlineSquad(parsed);
+      } catch {}
+      Alert.alert("💰 تم البيع الفوري", res.message);
+      await Promise.all([refreshActiveWorld(), refreshMarket()]);
+    } catch (e: any) {
+      Alert.alert("تنبيه", e?.message || "تعذر بيع اللاعب");
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const handleInspectClub = async (clubRowId: string) => {
+    if (!activeWorldId) return;
+    try {
+      setBusy(true);
+      const res = await inspectOnlineClub(activeWorldId, clubRowId);
+      setInspectedClub(res);
+    } catch (e: any) {
+      Alert.alert("تنبيه", e?.message || "تعذر فتح تفاصيل النادي");
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const handleSendChallenge = async (targetClubRowId: string, stakeM: number) => {
+    if (!auth || !activeWorldId) return;
+    try {
+      setBusy(true);
+      const msg = await sendWagerChallenge(auth.token, activeWorldId, targetClubRowId, stakeM);
+      Alert.alert("⚔️ تم إرسال التحدي", msg);
+      await refreshChallenges();
+    } catch (e: any) {
+      Alert.alert("تنبيه", e?.message || "تعذر إرسال التحدي");
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const handleRespondChallenge = async (challengeId: string, action: "accept" | "reject") => {
+    if (!auth || !activeWorldId) return;
+    try {
+      setBusy(true);
+      const msg = await respondToWagerChallenge(auth.token, activeWorldId, challengeId, action);
+      Alert.alert(action === "accept" ? "⚔️ نتيجة التحدي!" : "تم", msg);
+      await Promise.all([refreshActiveWorld(), refreshChallenges()]);
+    } catch (e: any) {
+      Alert.alert("تنبيه", e?.message || "تعذر معالجة التحدي");
+    } finally {
+      setBusy(false);
+    }
+  };
+
   const handleUpgradeOnlineOvr = async (boost: 1 | 3) => {
     if (!auth || !activeWorldId) return;
     try {
@@ -899,7 +996,7 @@ export default function OnlineWorldsModal({
             <Text style={styles.closeBtnTxt}>✕ إغلاق</Text>
           </TouchableOpacity>
           <View style={{ alignItems: "flex-end" }}>
-            <Text style={styles.headerTitle}>🌐 العوالم الأوروبية · v19.0</Text>
+            <Text style={styles.headerTitle}>🌐 العوالم الأوروبية · v19.1</Text>
             {auth && (
               <Text style={styles.headerSub}>
                 {auth.user.isDev ? "👑 المطور الرسمي · " : "👤 "}
@@ -1116,6 +1213,42 @@ export default function OnlineWorldsModal({
 
                     return (
                       <View style={{ gap: 12 }}>
+                        {/* 3-Tab Switcher: Official Matches | Wager Challenges | Server Leaders */}
+                        <View style={styles.marketSubRow}>
+                          <TouchableOpacity
+                            onPress={() => {
+                              setMatchesSubTab("leaders");
+                              refreshLeaders();
+                            }}
+                            style={[styles.marketSubBtn, matchesSubTab === "leaders" && styles.marketSubBtnActive]}
+                          >
+                            <Text style={[styles.marketSubTxt, matchesSubTab === "leaders" && styles.marketSubTxtActive]}>
+                              🏆 المتصدرون
+                            </Text>
+                          </TouchableOpacity>
+                          <TouchableOpacity
+                            onPress={() => {
+                              setMatchesSubTab("challenges");
+                              refreshChallenges();
+                            }}
+                            style={[styles.marketSubBtn, matchesSubTab === "challenges" && styles.marketSubBtnActive]}
+                          >
+                            <Text style={[styles.marketSubTxt, matchesSubTab === "challenges" && styles.marketSubTxtActive]}>
+                              ⚔️ التحديات{(challengesData?.incoming.length ?? 0) > 0 ? ` (${challengesData?.incoming.length})` : ""}
+                            </Text>
+                          </TouchableOpacity>
+                          <TouchableOpacity
+                            onPress={() => setMatchesSubTab("official")}
+                            style={[styles.marketSubBtn, matchesSubTab === "official" && styles.marketSubBtnActive]}
+                          >
+                            <Text style={[styles.marketSubTxt, matchesSubTab === "official" && styles.marketSubTxtActive]}>
+                              ⚽ المباريات
+                            </Text>
+                          </TouchableOpacity>
+                        </View>
+
+                        {matchesSubTab === "official" && (
+                          <>
                         {myNextMatch ? (
                           <LinearGradient
                             colors={
@@ -1248,6 +1381,204 @@ export default function OnlineWorldsModal({
                                 </View>
                               </View>
                             ))}
+                          </View>
+                        )}
+                          </>
+                        )}
+
+                        {matchesSubTab === "challenges" && (
+                          <View style={{ gap: 10 }}>
+                            <View style={styles.claimedBanner}>
+                              <Text style={styles.claimedBannerTxt}>
+                                ⚔️ تحديات الرهان الفورية (بدون سقف يومي!): اختر قيمة الرهان وتحدّ أي رئيس حقيقي في السيرفر فوراً!
+                              </Text>
+                            </View>
+
+                            {/* Stake Selector: 5, 15, 30, 50, 100, 500 €M */}
+                            <View style={styles.devSection}>
+                              <Text style={styles.devSectionTitle}>💰 اختر قيمة الرهان (€M)</Text>
+                              <View style={{ flexDirection: "row-reverse", flexWrap: "wrap", gap: 6 }}>
+                                {[5, 15, 30, 50, 100, 500].map((st) => {
+                                  const active = wagerStakeM === st;
+                                  return (
+                                    <TouchableOpacity
+                                      key={st}
+                                      onPress={() => setWagerStakeM(st)}
+                                      style={[styles.stakeChip, active && styles.stakeChipActive]}
+                                    >
+                                      <Text style={[styles.stakeChipTxt, active && { color: "#090B10" }]}>
+                                        €{st}M
+                                      </Text>
+                                    </TouchableOpacity>
+                                  );
+                                })}
+                              </View>
+                            </View>
+
+                            {/* Incoming Wager Challenges */}
+                            {(challengesData?.incoming.length ?? 0) > 0 && (
+                              <View style={styles.devSection}>
+                                <Text style={styles.devSectionTitle}>
+                                  🔥 تحديات واردة إليك ({challengesData!.incoming.length})
+                                </Text>
+                                {challengesData!.incoming.map((chg) => (
+                                  <View key={chg.id} style={styles.offerCard}>
+                                    <Text style={styles.offerTitle}>
+                                      ⚔️ تحدي من {chg.from_club_name} ({chg.from_owner_name})
+                                    </Text>
+                                    <Text style={styles.offerMeta}>
+                                      قيمة الرهان: 💰 €{chg.stake_m}M (الفائز يأخذ €{chg.stake_m}M فوراً!)
+                                    </Text>
+                                    <View style={{ flexDirection: "row-reverse", gap: 8, marginTop: 6 }}>
+                                      <TouchableOpacity
+                                        onPress={() => handleRespondChallenge(chg.id, "accept")}
+                                        style={styles.acceptOfferBtn}
+                                      >
+                                        <Text style={styles.acceptOfferTxt}>⚔️ قبول واللعب الآن</Text>
+                                      </TouchableOpacity>
+                                      <TouchableOpacity
+                                        onPress={() => handleRespondChallenge(chg.id, "reject")}
+                                        style={styles.rejectOfferBtn}
+                                      >
+                                        <Text style={styles.rejectOfferTxt}>❌ رفض</Text>
+                                      </TouchableOpacity>
+                                    </View>
+                                  </View>
+                                ))}
+                              </View>
+                            )}
+
+                            {/* Rivals List to Challenge */}
+                            <View style={styles.devSection}>
+                              <Text style={styles.devSectionTitle}>
+                                👥 الرؤساء المتاحون للتحدي ({challengesData?.rivals.length ?? 0})
+                              </Text>
+                              {(challengesData?.rivals.length ?? 0) === 0 ? (
+                                <Text style={styles.emptyTxt}>لا يوجد رؤساء آخرون في السيرفر حالياً.</Text>
+                              ) : (
+                                challengesData!.rivals.map((rv) => (
+                                  <View key={rv.id} style={styles.facilityRow}>
+                                    <TouchableOpacity
+                                      onPress={() => handleSendChallenge(rv.id, wagerStakeM)}
+                                      style={styles.facUpgradeBtn}
+                                    >
+                                      <Text style={styles.facUpgradeTxt}>⚔️ تحدّي €{wagerStakeM}M</Text>
+                                    </TouchableOpacity>
+                                    <TouchableOpacity
+                                      onPress={() => handleInspectClub(rv.id)}
+                                      style={{ flex: 1, alignItems: "flex-end", marginLeft: 8 }}
+                                    >
+                                      <Text style={styles.rosterName}>
+                                        {rv.owner_is_dev ? "👑 " : "👤 "}
+                                        {rv.club_name_ar} 🔍
+                                      </Text>
+                                      <Text style={styles.rosterMeta}>
+                                        {rv.owner_name} · OVR {rv.ovr} · ميزانية €{Math.round(rv.budget_m)}M
+                                      </Text>
+                                    </TouchableOpacity>
+                                  </View>
+                                ))
+                              )}
+                            </View>
+
+                            {/* Recent Completed Wager Matches */}
+                            {(challengesData?.recent.length ?? 0) > 0 && (
+                              <View style={styles.devSection}>
+                                <Text style={styles.devSectionTitle}>📜 آخر نتائج تحديات الرهان</Text>
+                                {challengesData!.recent.map((r) => (
+                                  <View key={r.id} style={styles.feedItem}>
+                                    <Text style={styles.feedMsg}>{r.summary}</Text>
+                                  </View>
+                                ))}
+                              </View>
+                            )}
+                          </View>
+                        )}
+
+                        {matchesSubTab === "leaders" && (
+                          <View style={{ gap: 10 }}>
+                            {/* Best Presidents */}
+                            <View style={styles.devSection}>
+                              <Text style={styles.devSectionTitle}>👑 أفضل الرؤساء في السيرفر</Text>
+                              {!leadersData || leadersData.topPresidents.length === 0 ? (
+                                <Text style={styles.emptyTxt}>لا يوجد رؤساء بعد.</Text>
+                              ) : (
+                                leadersData.topPresidents.map((pr, idx) => (
+                                  <TouchableOpacity
+                                    key={pr.clubRowId}
+                                    activeOpacity={0.8}
+                                    onPress={() => handleInspectClub(pr.clubRowId)}
+                                    style={styles.leaderRow}
+                                  >
+                                    <View style={styles.rosterOvrBox}>
+                                      <Text style={styles.rosterOvrTxt}>#{idx + 1}</Text>
+                                    </View>
+                                    <View style={{ flex: 1, alignItems: "flex-end", marginLeft: 8 }}>
+                                      <Text style={styles.rosterName}>
+                                        {pr.owner_is_dev ? "👑 " : ""}
+                                        {pr.owner_name} · {pr.club_name_ar} 🔍
+                                      </Text>
+                                      <Text style={styles.rosterMeta}>
+                                        OVR {pr.ovr} · {pr.points} نق · فوز {pr.winRate}% · 🏆 {pr.trophies} · ⭐ {pr.ucl_trophies}
+                                      </Text>
+                                      {pr.badges.length > 0 && (
+                                        <Text style={styles.badgeLine}>{pr.badges.join(" · ")}</Text>
+                                      )}
+                                    </View>
+                                  </TouchableOpacity>
+                                ))
+                              )}
+                            </View>
+
+                            {/* Top Scorers */}
+                            <View style={styles.devSection}>
+                              <Text style={styles.devSectionTitle}>⚽ هدافو السيرفر (الكل)</Text>
+                              {!leadersData || leadersData.topScorers.length === 0 ? (
+                                <Text style={styles.emptyTxt}>لم تُسجل أهداف بعد في هذا الموسم.</Text>
+                              ) : (
+                                leadersData.topScorers.map((pl, idx) => (
+                                  <View key={`sc_${pl.id}_${idx}`} style={styles.leaderRow}>
+                                    <View style={[styles.rosterOvrBox, { backgroundColor: "rgba(244,63,94,0.22)" }]}>
+                                      <Text style={[styles.rosterOvrTxt, { color: "#FDA4AF" }]}>⚽ {pl.goals}</Text>
+                                    </View>
+                                    <View style={{ flex: 1, alignItems: "flex-end", marginLeft: 8 }}>
+                                      <Text style={styles.rosterName}>
+                                        #{idx + 1} {pl.mythicTrait ? "👑 " : ""}
+                                        {formatPlayerName(pl.name)} ({pl.ovr})
+                                      </Text>
+                                      <Text style={styles.rosterMeta}>
+                                        {pl.club_name_ar} · الرئيس: {pl.owner_name}
+                                      </Text>
+                                    </View>
+                                  </View>
+                                ))
+                              )}
+                            </View>
+
+                            {/* Top Assisters */}
+                            <View style={styles.devSection}>
+                              <Text style={styles.devSectionTitle}>🎯 أفضل صنّاع الأهداف في السيرفر</Text>
+                              {!leadersData || leadersData.topAssisters.length === 0 ? (
+                                <Text style={styles.emptyTxt}>لم تُسجل تمريرات حاسمة بعد — ستظهر مع الجولات القادمة!</Text>
+                              ) : (
+                                leadersData.topAssisters.map((pl, idx) => (
+                                  <View key={`as_${pl.id}_${idx}`} style={styles.leaderRow}>
+                                    <View style={[styles.rosterOvrBox, { backgroundColor: "rgba(56,189,248,0.22)" }]}>
+                                      <Text style={[styles.rosterOvrTxt, { color: "#7DD3FC" }]}>🎯 {pl.assists}</Text>
+                                    </View>
+                                    <View style={{ flex: 1, alignItems: "flex-end", marginLeft: 8 }}>
+                                      <Text style={styles.rosterName}>
+                                        #{idx + 1} {pl.mythicTrait ? "👑 " : ""}
+                                        {formatPlayerName(pl.name)} ({pl.ovr})
+                                      </Text>
+                                      <Text style={styles.rosterMeta}>
+                                        {pl.club_name_ar} · الرئيس: {pl.owner_name}
+                                      </Text>
+                                    </View>
+                                  </View>
+                                ))
+                              )}
+                            </View>
                           </View>
                         )}
                       </View>
@@ -1620,8 +1951,10 @@ export default function OnlineWorldsModal({
                             const isRelZone = idx >= worldDetails.clubs.length - 3;
                             const gd = c.gf - c.ga;
                             return (
-                              <View
+                              <TouchableOpacity
                                 key={c.id}
+                                activeOpacity={0.8}
+                                onPress={() => handleInspectClub(c.id)}
                                 style={[
                                   styles.standingRow,
                                   isUclZone && styles.standingUclBorder,
@@ -1635,14 +1968,14 @@ export default function OnlineWorldsModal({
                                 </Text>
                                 <View style={{ flex: 1, alignItems: "flex-end" }}>
                                   <Text style={styles.standingClub}>
-                                    #{idx + 1} {c.club_name_ar} {isMe ? "(أنت)" : ""}
+                                    #{idx + 1} {c.club_name_ar} {isMe ? "(أنت)" : "🔍"}
                                   </Text>
                                   <Text style={styles.standingOwner}>
                                     {c.owner_is_dev ? "👑 " : c.is_ai ? "🤖 " : "👤 "}
                                     {c.owner_name} · OVR {c.ovr} · €{Math.round(c.budget_m)}M
                                   </Text>
                                 </View>
-                              </View>
+                              </TouchableOpacity>
                             );
                           })}
                         </View>
@@ -1892,42 +2225,78 @@ export default function OnlineWorldsModal({
                     </View>
                   )}
 
-                  {/* ==================== SUB-TAB 5: CHAT & NEWS FEED ==================== */}
-                  {worldSubTab === "chat" && (
-                    <View style={{ gap: 10 }}>
-                      {!myClaimedClub && (
-                        <TouchableOpacity onPress={() => setWorldSubTab("claim")} style={styles.primaryBtn}>
-                          <Text style={styles.primaryBtnTxt}>✍️ لم تحجز ناديك بعد — اختر ناديك الأوروبي الآن</Text>
-                        </TouchableOpacity>
-                      )}
-                      <View style={styles.chatInputRow}>
-                        <TouchableOpacity onPress={handleSendChat} style={styles.sendBtn}>
-                          <Text style={styles.sendBtnTxt}>إرسال</Text>
-                        </TouchableOpacity>
-                        <TextInput
-                          value={chatText}
-                          onChangeText={setChatText}
-                          placeholder="اكتب رسالة لجميع رؤساء الأندية..."
-                          placeholderTextColor="#64748B"
-                          style={[styles.input, { flex: 1, marginBottom: 0 }]}
-                        />
-                      </View>
-
-                      {worldDetails.feed.map((f) => (
-                        <View
-                          key={f.id}
-                          style={[
-                            styles.feedItem,
-                            f.kind === "admin" && styles.feedAdmin,
-                            f.kind === "auction" && styles.feedAuction,
-                          ]}
-                        >
-                          <Text style={styles.feedAuthor}>{f.author_name}</Text>
-                          <Text style={styles.feedMsg}>{f.message}</Text>
+                  {/* ==================== SUB-TAB 5: GLOBAL CHAT & NEWS FEED ==================== */}
+                  {worldSubTab === "chat" && (() => {
+                    const chatMessages = worldDetails.feed.filter((f) => f.kind === "chat");
+                    const newsItems = worldDetails.feed.filter((f) => f.kind !== "chat");
+                    const shownList = chatSubTab === "chat" ? chatMessages : newsItems;
+                    return (
+                      <View style={{ gap: 10 }}>
+                        <View style={styles.marketSubRow}>
+                          <TouchableOpacity
+                            onPress={() => setChatSubTab("news")}
+                            style={[styles.marketSubBtn, chatSubTab === "news" && styles.marketSubBtnActive]}
+                          >
+                            <Text style={[styles.marketSubTxt, chatSubTab === "news" && styles.marketSubTxtActive]}>
+                              📰 أخبار السيرفر ({newsItems.length})
+                            </Text>
+                          </TouchableOpacity>
+                          <TouchableOpacity
+                            onPress={() => setChatSubTab("chat")}
+                            style={[styles.marketSubBtn, chatSubTab === "chat" && styles.marketSubBtnActive]}
+                          >
+                            <Text style={[styles.marketSubTxt, chatSubTab === "chat" && styles.marketSubTxtActive]}>
+                              💬 الدردشة العامة ({chatMessages.length})
+                            </Text>
+                          </TouchableOpacity>
                         </View>
-                      ))}
-                    </View>
-                  )}
+
+                        {!myClaimedClub && (
+                          <TouchableOpacity onPress={() => setWorldSubTab("claim")} style={styles.primaryBtn}>
+                            <Text style={styles.primaryBtnTxt}>✍️ لم تحجز ناديك بعد — اختر ناديك الأوروبي الآن</Text>
+                          </TouchableOpacity>
+                        )}
+
+                        {chatSubTab === "chat" && (
+                          <View style={styles.chatInputRow}>
+                            <TouchableOpacity onPress={handleSendChat} style={styles.sendBtn}>
+                              <Text style={styles.sendBtnTxt}>إرسال</Text>
+                            </TouchableOpacity>
+                            <TextInput
+                              value={chatText}
+                              onChangeText={setChatText}
+                              placeholder="تحدث مع جميع الرؤساء في الدردشة العامة..."
+                              placeholderTextColor="#64748B"
+                              style={[styles.input, { flex: 1, marginBottom: 0 }]}
+                            />
+                          </View>
+                        )}
+
+                        {shownList.length === 0 ? (
+                          <Text style={styles.emptyTxt}>
+                            {chatSubTab === "chat"
+                              ? "لا توجد رسائل بعد — ابدأ المحادثة مع الرؤساء الآن! 💬"
+                              : "لا توجد أخبار بعد في السيرفر."}
+                          </Text>
+                        ) : (
+                          shownList.map((f) => (
+                            <View
+                              key={f.id}
+                              style={[
+                                styles.feedItem,
+                                f.kind === "admin" && styles.feedAdmin,
+                                f.kind === "auction" && styles.feedAuction,
+                                f.kind === "chat" && styles.feedChatBubble,
+                              ]}
+                            >
+                              <Text style={styles.feedAuthor}>{f.author_name}</Text>
+                              <Text style={styles.feedMsg}>{f.message}</Text>
+                            </View>
+                          ))
+                        )}
+                      </View>
+                    );
+                  })()}
 
                   {/* ==================== CLUB PICKER (BIG-5 EUROPEAN CLUBS ONLY) ==================== */}
                   {worldSubTab === "claim" && (
@@ -2266,9 +2635,19 @@ export default function OnlineWorldsModal({
                 </View>
               </>
             )}
-            <View style={{ flexDirection: "row-reverse", gap: 8, marginTop: 4 }}>
+            {sellModalPlayer && (
+              <TouchableOpacity
+                onPress={handleQuickSellPlayer}
+                style={[styles.acceptOfferBtn, { backgroundColor: "#F5C451", flex: 0 }]}
+              >
+                <Text style={styles.acceptOfferTxt}>
+                  🏦 بيع فوري للبنك (€{getMinPlayerValueM(sellModalPlayer)}M) وإزالة من التشكيلة
+                </Text>
+              </TouchableOpacity>
+            )}
+            <View style={{ flexDirection: "row-reverse", gap: 8, marginTop: 2 }}>
               <TouchableOpacity onPress={handleSubmitListPlayer} style={styles.acceptOfferBtn}>
-                <Text style={styles.acceptOfferTxt}>📢 عرض في السوق</Text>
+                <Text style={styles.acceptOfferTxt}>📢 عرض للرؤساء في السوق</Text>
               </TouchableOpacity>
               <TouchableOpacity onPress={() => setSellModalPlayer(null)} style={styles.rejectOfferBtn}>
                 <Text style={styles.rejectOfferTxt}>إلغاء</Text>
@@ -2361,12 +2740,131 @@ export default function OnlineWorldsModal({
           </View>
         </View>
       </Modal>
+
+      {/* Inspect Rival Club & President Modal (OVR, Budget, Trophies, Full Squad, & Instant Wager Challenge) */}
+      <Modal
+        visible={!!inspectedClub}
+        transparent
+        animationType="fade"
+        onRequestClose={() => setInspectedClub(null)}
+      >
+        <View style={styles.popupOverlay}>
+          <View style={[styles.popupCard, { maxHeight: "84%" }]}>
+            {inspectedClub && (
+              <>
+                <Text style={styles.popupTitle}>
+                  🔍 {inspectedClub.club.club_name_ar} · {inspectedClub.club.ovr} OVR
+                </Text>
+                <Text style={styles.popupSub}>
+                  {inspectedClub.club.owner_is_dev ? "👑 " : inspectedClub.club.is_ai ? "🤖 " : "👤 "}
+                  الرئيس: {inspectedClub.club.owner_name}
+                </Text>
+                <Text style={styles.popupRule}>
+                  💰 الميزانية: €{Math.round(inspectedClub.club.budget_m)}M · 🏆 الدوري: {inspectedClub.club.trophies} · ⭐ الأبطال: {inspectedClub.club.ucl_trophies || 0}
+                </Text>
+                <Text style={styles.popupRule}>
+                  📋 الخطة: {inspectedClub.club.formation || "4-3-3"} ({inspectedClub.club.play_style || "متوازن"}) · 🏟️ Lv{inspectedClub.club.stadium_level || 1} · 📣 Lv{inspectedClub.club.marketing_level || 1} · 🏋️ Lv{inspectedClub.club.training_level || 1}
+                </Text>
+
+                {/* Instant Wager Challenge Buttons if real human rival */}
+                {!inspectedClub.club.is_ai && inspectedClub.club.user_id && inspectedClub.club.user_id !== auth?.user.id && (
+                  <View style={{ gap: 6 }}>
+                    <Text style={styles.popupLabel}>⚔️ تحدّي رهان فوري ضد هذا الرئيس:</Text>
+                    <View style={{ flexDirection: "row-reverse", flexWrap: "wrap", gap: 5 }}>
+                      {[5, 15, 30, 50, 100, 500].map((st) => (
+                        <TouchableOpacity
+                          key={st}
+                          onPress={() => {
+                            const targetId = inspectedClub.club.id;
+                            setInspectedClub(null);
+                            handleSendChallenge(targetId, st);
+                          }}
+                          style={styles.stakeChip}
+                        >
+                          <Text style={styles.stakeChipTxt}>⚔️ €{st}M</Text>
+                        </TouchableOpacity>
+                      ))}
+                    </View>
+                  </View>
+                )}
+
+                <Text style={styles.popupLabel}>
+                  👥 تشكيلة الفريق ({inspectedClub.squad.length} لاعب — اضغط على أي لاعب لبطاقته):
+                </Text>
+                <ScrollView style={{ maxHeight: 260 }} showsVerticalScrollIndicator={false}>
+                  <View style={{ gap: 6 }}>
+                    {inspectedClub.squad.length === 0 ? (
+                      <Text style={styles.emptyTxt}>تشكيلة افتراضية (لم يفتح الرئيس التشكيلة بعد).</Text>
+                    ) : (
+                      [...inspectedClub.squad]
+                        .sort((a, b) => Number(b.ovr || 0) - Number(a.ovr || 0))
+                        .map((p: Player) => (
+                          <TouchableOpacity
+                            key={p.id}
+                            activeOpacity={0.8}
+                            onPress={() => {
+                              setInspectedClub(null);
+                              setInspectPlayer(p);
+                            }}
+                            style={styles.leaderRow}
+                          >
+                            <View style={styles.rosterOvrBox}>
+                              <Text style={styles.rosterOvrTxt}>{p.ovr}</Text>
+                            </View>
+                            <View style={{ flex: 1, alignItems: "flex-end", marginHorizontal: 8 }}>
+                              <Text style={styles.rosterName} numberOfLines={1}>
+                                {p.mythicTrait ? "👑 " : ""}
+                                {formatPlayerName(p.name)}
+                              </Text>
+                              <Text style={styles.rosterMeta}>
+                                {getExactRole(p)} · عمر {p.age} · ⚽ {p.goals || 0} · 🎯 {p.assists || 0}
+                              </Text>
+                            </View>
+                            <PlayerAvatar name={p.name} nationality={p.nationality} ovr={p.ovr} size={34} />
+                          </TouchableOpacity>
+                        ))
+                    )}
+                  </View>
+                </ScrollView>
+
+                <TouchableOpacity onPress={() => setInspectedClub(null)} style={styles.rejectOfferBtn}>
+                  <Text style={styles.rejectOfferTxt}>إغلاق</Text>
+                </TouchableOpacity>
+              </>
+            )}
+          </View>
+        </View>
+      </Modal>
     </Modal>
   );
 }
 
 const styles = StyleSheet.create({
   root: { flex: 1 },
+  stakeChip: {
+    backgroundColor: "rgba(245,196,81,0.16)",
+    borderWidth: 1,
+    borderColor: "rgba(245,196,81,0.5)",
+    borderRadius: 10,
+    paddingHorizontal: 11,
+    paddingVertical: 7,
+  },
+  stakeChipActive: { backgroundColor: "#F5C451", borderColor: "#F5C451" },
+  stakeChipTxt: { color: "#FDE68A", fontWeight: "900", fontSize: 11.5 },
+  leaderRow: {
+    flexDirection: "row",
+    alignItems: "center",
+    backgroundColor: "rgba(7,11,20,0.75)",
+    borderRadius: 11,
+    padding: 8,
+    borderWidth: 1,
+    borderColor: "rgba(255,255,255,0.07)",
+  },
+  badgeLine: { color: "#FDE68A", fontWeight: "800", fontSize: 10.5, marginTop: 2, textAlign: "right" },
+  feedChatBubble: {
+    backgroundColor: "rgba(30,41,59,0.92)",
+    borderColor: "rgba(56,189,248,0.35)",
+  },
   naturalGrowNote: { color: "#A7F3D0", fontWeight: "700", fontSize: 11, textAlign: "right", marginBottom: 4 },
   facilityRow: {
     flexDirection: "row",
