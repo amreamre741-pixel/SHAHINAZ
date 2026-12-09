@@ -1808,26 +1808,44 @@ async function simulateOneWorldRound(prisma: PrismaClient, worldId: string): Pro
   }
 }
 
-async function maybeAutoTickWorld(prisma: PrismaClient, worldId: string): Promise<void> {
+async function maybeAutoTickWorld(prisma: PrismaClient, worldId: string): Promise<number> {
   const rows: any[] = await prisma.$queryRawUnsafe(
     `SELECT next_round_at, season_days, status FROM gcp_worlds WHERE id = $1 LIMIT 1`,
     worldId
   );
-  if (rows.length === 0 || rows[0].status !== "open") return;
+  if (rows.length === 0 || rows[0].status !== "open") return 0;
+  const seasonDays = Math.max(1, Number(rows[0].season_days || 3));
+  const roundIntervalMin = Math.max(15, Math.round((seasonDays * 24 * 60) / 38));
+  const intervalMs = roundIntervalMin * 60 * 1000;
+
   if (!rows[0].next_round_at) {
-    const seasonDays = Math.max(1, Number(rows[0].season_days || 3));
-    const roundIntervalMin = Math.max(15, Math.round((seasonDays * 24 * 60) / 38));
     await prisma.$executeRawUnsafe(
       `UPDATE gcp_worlds SET next_round_at = NOW() + ($1 * INTERVAL '1 minute') WHERE id = $2`,
       roundIntervalMin,
       worldId
     );
-    return;
+    return 0;
   }
+
   const nextAt = new Date(rows[0].next_round_at).getTime();
-  if (nextAt > 0 && Date.now() >= nextAt) {
+  const now = Date.now();
+  if (!(nextAt > 0 && now >= nextAt)) return 0;
+
+  const totalDue = Math.floor((now - nextAt) / intervalMs) + 1;
+  const toRun = Math.min(10, totalDue);
+  for (let i = 0; i < toRun; i++) {
     await simulateOneWorldRound(prisma, worldId);
   }
+
+  // Preserve exact schedule cadence without clock drift
+  const targetNextMs = nextAt + toRun * intervalMs;
+  const nextIso = new Date(targetNextMs).toISOString();
+  await prisma.$executeRawUnsafe(
+    `UPDATE gcp_worlds SET next_round_at = $1::timestamptz WHERE id = $2 AND status = 'open'`,
+    nextIso,
+    worldId
+  );
+  return toRun;
 }
 
 function makeToken(u: GcpAuthUser): string {
@@ -2030,18 +2048,8 @@ export function mountGcpOnlineRoutes(app: Express, rawPrisma: PrismaClient): voi
       }
 
       if (world.status === "open") {
-        if (!world.next_round_at) {
-          const seasonDays = Math.max(1, Number(world.season_days || 3));
-          const roundIntervalMin = Math.max(15, Math.round((seasonDays * 24 * 60) / 38));
-          await prisma.$executeRawUnsafe(
-            `UPDATE gcp_worlds SET next_round_at = NOW() + ($1 * INTERVAL '1 minute') WHERE id = $2`,
-            roundIntervalMin,
-            worldId
-          );
-          const refreshed: any[] = await prisma.$queryRawUnsafe(`SELECT * FROM gcp_worlds WHERE id = $1 LIMIT 1`, worldId);
-          if (refreshed[0]) world = refreshed[0];
-        } else if (Date.now() >= new Date(world.next_round_at).getTime()) {
-          await simulateOneWorldRound(prisma, worldId);
+        const ran = await maybeAutoTickWorld(prisma, worldId);
+        if (ran > 0 || !world.next_round_at) {
           const refreshed: any[] = await prisma.$queryRawUnsafe(`SELECT * FROM gcp_worlds WHERE id = $1 LIMIT 1`, worldId);
           if (refreshed[0]) world = refreshed[0];
         }
@@ -4066,6 +4074,29 @@ export function mountGcpOnlineRoutes(app: Express, rawPrisma: PrismaClient): voi
     }
   });
 
+  // Public 24/7 Cron Tick Endpoint (pinged every 10 minutes by GitHub Actions so worlds & 2h auctions advance even with 0 users online!)
+  app.get("/api/gcp/cron-tick", async (_req: Request, res: Response) => {
+    try {
+      await Promise.race([gcpReady, new Promise((r) => setTimeout(r, 10000))]);
+      const openWorlds: any[] = await prisma.$queryRawUnsafe(
+        `SELECT id FROM gcp_worlds WHERE status = 'open'`
+      );
+      let totalRoundsSimulated = 0;
+      for (const ow of openWorlds) {
+        await settleExpiredAuctions(prisma, ow.id);
+        totalRoundsSimulated += await maybeAutoTickWorld(prisma, ow.id);
+      }
+      return res.json({
+        ok: true,
+        worldsChecked: openWorlds.length,
+        roundsSimulated: totalRoundsSimulated,
+        ts: new Date().toISOString(),
+      });
+    } catch (e: any) {
+      return res.status(500).json({ error: e?.message || "cron-tick error" });
+    }
+  });
+
   // Background Auto-Tick & Auction Settlement Scheduler (every 60s)
   setInterval(async () => {
     try {
@@ -4075,12 +4106,7 @@ export function mountGcpOnlineRoutes(app: Express, rawPrisma: PrismaClient): voi
       );
       for (const ow of openWorlds) {
         await settleExpiredAuctions(prisma, ow.id);
-      }
-      const due: any[] = await prisma.$queryRawUnsafe(
-        `SELECT id FROM gcp_worlds WHERE status = 'open' AND next_round_at <= NOW()`
-      );
-      for (const w of due) {
-        await simulateOneWorldRound(prisma, w.id);
+        await maybeAutoTickWorld(prisma, ow.id);
       }
     } catch {}
   }, 60 * 1000);

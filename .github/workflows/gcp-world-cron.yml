@@ -1,0 +1,18 @@
+name: Grand Club President — 24/7 World Ticker & Auction Rotation
+
+on:
+  schedule:
+    # Runs every 10 minutes, 24/7, even when 0 players are in the app
+    - cron: "*/10 * * * *"
+  workflow_dispatch:
+
+jobs:
+  tick-worlds:
+    runs-on: ubuntu-latest
+    timeout-minutes: 3
+    steps:
+      - name: Wake Render & Tick Online Worlds + 2h Legend Auctions
+        run: |
+          echo "Pinging https://shahinaz.onrender.com/api/gcp/cron-tick ..."
+          curl -fsS --max-time 60 --retry 2 --retry-delay 10 "https://shahinaz.onrender.com/api/gcp/cron-tick"
+          echo ""
