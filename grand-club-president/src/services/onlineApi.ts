@@ -2,6 +2,8 @@ import AsyncStorage from "@react-native-async-storage/async-storage";
 import type { CareerState } from "../types/game";
 
 export const GCP_API_BASE = "https://shahinaz.onrender.com/api/gcp";
+export const GCP_PRIVACY_URL = `${GCP_API_BASE}/privacy`;
+export const GCP_DELETE_ACCOUNT_URL = `${GCP_API_BASE}/delete-account`;
 const AUTH_STORAGE_KEY = "GCP_ONLINE_AUTH_V1";
 
 export interface GcpOnlineUser {
@@ -776,6 +778,33 @@ export async function sendWorldChat(
     }
   );
   return data.entry || null;
+}
+
+export async function reportChatMessage(
+  token: string,
+  worldId: string,
+  feedId: string,
+  authorName: string,
+  messageText: string
+): Promise<string> {
+  const data = await apiFetch<{ ok: boolean; message: string }>(
+    `/worlds/${encodeURIComponent(worldId)}/chat/report`,
+    {
+      method: "POST",
+      token,
+      body: { feedId, authorName, messageText },
+    }
+  );
+  return data.message;
+}
+
+export async function deleteMyAccount(token: string): Promise<string> {
+  const data = await apiFetch<{ ok: boolean; message: string }>(
+    `/auth/delete-account`,
+    { method: "POST", token }
+  );
+  await AsyncStorage.removeItem(AUTH_STORAGE_KEY);
+  return data.message;
 }
 
 // ==================== DEVELOPER ADMIN API (amreamre741@gmail.com ONLY) ====================

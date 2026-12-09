@@ -2,6 +2,7 @@ import React, { useEffect, useMemo, useRef, useState } from "react";
 import {
   ActivityIndicator,
   Alert,
+  Linking,
   Modal,
   ScrollView,
   StyleSheet,
@@ -25,7 +26,9 @@ import {
   cancelPlayerListing,
   claimClubInWorld,
   createOnlineWorld,
+  deleteMyAccount,
   downloadCloudSave,
+  GCP_PRIVACY_URL,
   getAdminStats,
   getOnlineMarket,
   getStoredAuth,
@@ -43,6 +46,7 @@ import {
   quickSellOnlinePlayer,
   refreshMe,
   registerGcp,
+  reportChatMessage,
   respondToTradeOffer,
   respondToWagerChallenge,
   saveOnlineSquad,
@@ -373,6 +377,65 @@ export default function OnlineWorldsModal({
     onAuthChange?.(null);
     setTab("worlds");
     setAdminStats(null);
+  };
+
+  const handleDeleteAccount = () => {
+    if (!auth) return;
+    Alert.alert(
+      "🗑️ حذف الحساب نهائياً",
+      "هل أنت متأكد تماماً؟ سيتم حذف بريدك الإلكتروني وحفظك السحابي وناديك الأونلاين بشكل نهائي ولا يمكن التراجع!",
+      [
+        { text: "إلغاء", style: "cancel" },
+        {
+          text: "حذف نهائي",
+          style: "destructive",
+          onPress: async () => {
+            try {
+              setBusy(true);
+              const msg = await deleteMyAccount(auth.token);
+              setAuth(null);
+              onAuthChange?.(null);
+              setActiveWorldId(null);
+              setTab("worlds");
+              Alert.alert("✅ تم الحذف", msg);
+            } catch (e: any) {
+              Alert.alert("خطأ", e?.message || "تعذر حذف الحساب");
+            } finally {
+              setBusy(false);
+            }
+          },
+        },
+      ]
+    );
+  };
+
+  const handleReportChat = (entry: OnlineFeedEntry) => {
+    if (!auth || !activeWorldId) return;
+    Alert.alert(
+      "🚩 إبلاغ عن رسالة",
+      `هل تريد الإبلاغ عن رسالة "${entry.author_name}" لمخالفتها قواعد الاحترام؟`,
+      [
+        { text: "إلغاء", style: "cancel" },
+        {
+          text: "🚩 إرسال البلاغ",
+          style: "destructive",
+          onPress: async () => {
+            try {
+              const msg = await reportChatMessage(
+                auth.token,
+                activeWorldId,
+                entry.id,
+                entry.author_name,
+                entry.message
+              );
+              Alert.alert("شكراً لك", msg);
+            } catch (e: any) {
+              Alert.alert("تنبيه", e?.message || "تعذر إرسال البلاغ");
+            }
+          },
+        },
+      ]
+    );
   };
 
   const handleClaimClub = async (club: ReturnType<typeof createClubsForLeague>[number]) => {
@@ -1204,6 +1267,54 @@ export default function OnlineWorldsModal({
                     </LinearGradient>
                   </TouchableOpacity>
                 ))}
+
+                {/* Google Play Store Compliance: Privacy Policy & Permanent Account Deletion */}
+                <View
+                  style={{
+                    flexDirection: "row",
+                    justifyContent: "space-between",
+                    alignItems: "center",
+                    gap: 8,
+                    marginTop: 12,
+                    paddingTop: 12,
+                    borderTopWidth: 1,
+                    borderTopColor: "rgba(255,255,255,0.08)",
+                  }}
+                >
+                  {!auth.user.isDev && (
+                    <TouchableOpacity
+                      onPress={handleDeleteAccount}
+                      style={{
+                        paddingHorizontal: 12,
+                        paddingVertical: 8,
+                        borderRadius: 10,
+                        backgroundColor: "rgba(244,63,94,0.14)",
+                        borderWidth: 1,
+                        borderColor: "rgba(244,63,94,0.45)",
+                      }}
+                    >
+                      <Text style={{ color: "#FDA4AF", fontWeight: "800", fontSize: 11.5 }}>
+                        🗑️ حذف الحساب نهائياً
+                      </Text>
+                    </TouchableOpacity>
+                  )}
+                  <TouchableOpacity
+                    onPress={() => Linking.openURL(GCP_PRIVACY_URL).catch(() => {})}
+                    style={{
+                      paddingHorizontal: 12,
+                      paddingVertical: 8,
+                      borderRadius: 10,
+                      backgroundColor: "rgba(56,189,248,0.12)",
+                      borderWidth: 1,
+                      borderColor: "rgba(56,189,248,0.35)",
+                      marginLeft: "auto",
+                    }}
+                  >
+                    <Text style={{ color: "#7DD3FC", fontWeight: "800", fontSize: 11.5 }}>
+                      📜 سياسة الخصوصية
+                    </Text>
+                  </TouchableOpacity>
+                </View>
               </ScrollView>
             )}
 
@@ -1478,13 +1589,13 @@ export default function OnlineWorldsModal({
                           <View style={{ gap: 10 }}>
                             <View style={styles.claimedBanner}>
                               <Text style={styles.claimedBannerTxt}>
-                                ⚔️ تحديات الرهان الفورية (بدون سقف يومي!): اختر قيمة الرهان وتحدّ أي رئيس حقيقي في السيرفر فوراً!
+                                ⚔️ التحديات الودية بجائزة الفورية (بدون سقف يومي!): اختر قيمة الجائزة وتحدّ أي رئيس حقيقي في السيرفر فوراً!
                               </Text>
                             </View>
 
                             {/* Stake Selector: 5, 15, 30, 50, 100, 500 €M */}
                             <View style={styles.devSection}>
-                              <Text style={styles.devSectionTitle}>💰 اختر قيمة الرهان (€M)</Text>
+                              <Text style={styles.devSectionTitle}>💰 اختر قيمة الجائزة (€M)</Text>
                               <View style={{ flexDirection: "row-reverse", flexWrap: "wrap", gap: 6 }}>
                                 {[5, 15, 30, 50, 100, 500].map((st) => {
                                   const active = wagerStakeM === st;
@@ -1515,7 +1626,7 @@ export default function OnlineWorldsModal({
                                       ⚔️ تحدي من {chg.from_club_name} ({chg.from_owner_name})
                                     </Text>
                                     <Text style={styles.offerMeta}>
-                                      قيمة الرهان: 💰 €{chg.stake_m}M (الفائز يأخذ €{chg.stake_m}M فوراً!)
+                                      قيمة الجائزة: 💰 €{chg.stake_m}M (الفائز يأخذ €{chg.stake_m}M فوراً!)
                                     </Text>
                                     <View style={{ flexDirection: "row-reverse", gap: 8, marginTop: 6 }}>
                                       <TouchableOpacity
@@ -1572,7 +1683,7 @@ export default function OnlineWorldsModal({
                             {/* Recent Completed Wager Matches */}
                             {(challengesData?.recent.length ?? 0) > 0 && (
                               <View style={styles.devSection}>
-                                <Text style={styles.devSectionTitle}>📜 آخر نتائج تحديات الرهان</Text>
+                                <Text style={styles.devSectionTitle}>📜 آخر نتائج التحديات الودية بجائزة</Text>
                                 {challengesData!.recent.map((r) => (
                                   <View key={r.id} style={styles.feedItem}>
                                     <Text style={styles.feedMsg}>{r.summary}</Text>
@@ -1868,7 +1979,7 @@ export default function OnlineWorldsModal({
                                         🚨 تحذير إفلاس! رصيدك سالب (€{budgetVal}M) · جولات الدين: {debtRounds}/3
                                       </Text>
                                       <Text style={{ color: "#FECDD3", fontWeight: "700", fontSize: 10.5, textAlign: "right", marginTop: 2 }}>
-                                        ممنوع الشراء والمزادات والتطوير! بعد 3 جولات في الدين سيبيع بنك الفيفا أغلى نجم لديك تلقائياً.
+                                        ممنوع الشراء والمزادات والتطوير! بعد 3 جولات في الدين سيبيع البنك المركزي أغلى نجم لديك تلقائياً.
                                       </Text>
                                     </View>
                                   )}
@@ -1931,7 +2042,7 @@ export default function OnlineWorldsModal({
                                     </Text>
                                   )}
                                   <Text style={[styles.rosterMeta, { textAlign: "right" }]}>
-                                    ⚖️ قواعد الاقتصاد: عمولة الفيفا 10% على الانتقالات · رسوم الرهانات 5% · ضريبة اللعب المالي النظيف 15% على ما يزيد عن €250M نهاية الموسم.
+                                    ⚖️ قواعد الاقتصاد: عمولة الاتحاد 10% على الانتقالات · رسوم التحديات 5% · ضريبة اللعب المالي النظيف 15% على ما يزيد عن €250M نهاية الموسم.
                                   </Text>
                                 </View>
                               </>
@@ -2723,7 +2834,19 @@ export default function OnlineWorldsModal({
                                   f.kind === "auction" && styles.feedAuction,
                                 ]}
                               >
-                                <Text style={styles.feedAuthor}>{f.author_name}</Text>
+                                <View style={{ flexDirection: "row", justifyContent: "space-between", alignItems: "center" }}>
+                                  {chatSubTab === "chat" && !isDevChat ? (
+                                    <TouchableOpacity
+                                      onPress={() => handleReportChat(f)}
+                                      style={{ paddingHorizontal: 6, paddingVertical: 2 }}
+                                    >
+                                      <Text style={{ color: "#94A3B8", fontSize: 10, fontWeight: "700" }}>🚩 إبلاغ</Text>
+                                    </TouchableOpacity>
+                                  ) : (
+                                    <View />
+                                  )}
+                                  <Text style={styles.feedAuthor}>{f.author_name}</Text>
+                                </View>
                                 <Text style={styles.feedMsg}>{f.message}</Text>
                               </View>
                             );
@@ -3204,7 +3327,7 @@ export default function OnlineWorldsModal({
                 {/* Instant Wager Challenge Buttons if real human rival */}
                 {!inspectedClub.club.is_ai && inspectedClub.club.user_id && inspectedClub.club.user_id !== auth?.user.id && (
                   <View style={{ gap: 6 }}>
-                    <Text style={styles.popupLabel}>⚔️ تحدّي رهان فوري ضد هذا الرئيس:</Text>
+                    <Text style={styles.popupLabel}>⚔️ تحدّي جائزة فوري ضد هذا الرئيس:</Text>
                     <View style={{ flexDirection: "row-reverse", flexWrap: "wrap", gap: 5 }}>
                       {[5, 15, 30, 50, 100, 500].map((st) => (
                         <TouchableOpacity

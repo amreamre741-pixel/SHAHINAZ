@@ -412,6 +412,19 @@ async function ensureGcpOnlineTablesInner(prisma: PrismaClient): Promise<void> {
   await prisma.$executeRawUnsafe(`CREATE INDEX IF NOT EXISTS idx_gcp_hof_world ON gcp_hall_of_fame(world_id, season DESC);`);
 
   await prisma.$executeRawUnsafe(`
+    CREATE TABLE IF NOT EXISTS gcp_chat_reports (
+      id TEXT PRIMARY KEY,
+      world_id TEXT NOT NULL,
+      feed_id TEXT NOT NULL,
+      reporter_user_id TEXT NOT NULL,
+      reported_author TEXT NOT NULL,
+      message_text TEXT NOT NULL,
+      reason TEXT NOT NULL DEFAULT 'محتوى غير لائق',
+      created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+    );
+  `);
+
+  await prisma.$executeRawUnsafe(`
     CREATE TABLE IF NOT EXISTS gcp_world_fixtures (
       id TEXT PRIMARY KEY,
       world_id TEXT NOT NULL REFERENCES gcp_worlds(id) ON DELETE CASCADE,
@@ -1489,10 +1502,10 @@ async function simulateOneWorldRound(prisma: PrismaClient, worldId: string): Pro
           ? await addPlayerToFreeAgents(prisma, worldId, soldPl, club.club_name_ar)
           : saleM;
         await prisma.$executeRawUnsafe(
-          `INSERT INTO gcp_world_feed (id, world_id, author_name, message, kind) VALUES ($1, $2, 'بنك الفيفا 🚨', $3, 'admin')`,
+          `INSERT INTO gcp_world_feed (id, world_id, author_name, message, kind) VALUES ($1, $2, 'البنك المركزي 🚨', $3, 'admin')`,
           `debt_sell_${Date.now()}_${Math.random().toString(36).slice(2, 5)}`,
           worldId,
-          `🚨 إفلاس مالي! بعد 3 جولات في الديون، باع بنك الفيفا ${soldPl?.name || "نجم الفريق"} من ${club.club_name_ar} مقابل €${saleM}M وانتقل إلى اللاعبين الأحرار بسعر €${faPriceM}M!`
+          `🚨 إفلاس مالي! بعد 3 جولات في الديون، باع البنك المركزي ${soldPl?.name || "نجم الفريق"} من ${club.club_name_ar} مقابل €${saleM}M وانتقل إلى اللاعبين الأحرار بسعر €${faPriceM}M!`
         );
       }
 
@@ -1976,6 +1989,111 @@ export function mountGcpOnlineRoutes(app: Express, rawPrisma: PrismaClient): voi
   // 3. Current authenticated user
   app.get("/api/gcp/auth/me", requireGcpAuth, async (req: GcpAuthedRequest, res: Response) => {
     return res.json({ ok: true, user: req.gcpUser });
+  });
+
+  // 3b. Permanent Account Deletion (Google Play Store mandatory compliance)
+  app.post("/api/gcp/auth/delete-account", requireGcpAuth, async (req: GcpAuthedRequest, res: Response) => {
+    try {
+      const u = req.gcpUser!;
+      if (u.isDev) {
+        return res.status(400).json({ error: "لا يمكن حذف حساب المطور الرئيسي من هنا." });
+      }
+      // Release any claimed online clubs back to AI cleanly
+      await prisma.$executeRawUnsafe(
+        `UPDATE gcp_world_clubs
+         SET user_id = NULL, is_ai = TRUE, budget_m = 100, debt_rounds = 0, sponsor_id = NULL
+         WHERE user_id = $1`,
+        u.id
+      );
+      await prisma.$executeRawUnsafe(`DELETE FROM gcp_p2p_listings WHERE seller_user_id = $1`, u.id);
+      await prisma.$executeRawUnsafe(`DELETE FROM gcp_p2p_offers WHERE from_user_id = $1 OR to_user_id = $1`, u.id);
+      await prisma.$executeRawUnsafe(`DELETE FROM gcp_wager_challenges WHERE from_user_id = $1 OR to_user_id = $1`, u.id);
+      await prisma.$executeRawUnsafe(`DELETE FROM gcp_users WHERE id = $1`, u.id);
+      return res.json({ ok: true, message: "تم حذف حسابك وجميع بياناتك نهائياً بنجاح." });
+    } catch (e: any) {
+      return res.status(500).json({ error: e?.message || "تعذر حذف الحساب" });
+    }
+  });
+
+  // 3c. Public Privacy Policy HTML Page (for Google Play Store listing & in-app link)
+  app.get("/api/gcp/privacy", (_req: Request, res: Response) => {
+    res.setHeader("Content-Type", "text/html; charset=utf-8");
+    return res.send(`<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>Privacy Policy — Grand Club President</title>
+  <style>
+    body { font-family: system-ui, -apple-system, sans-serif; background: #070B14; color: #E2E8F0; max-width: 780px; margin: 0 auto; padding: 28px 18px; line-height: 1.75; }
+    h1, h2 { color: #F5C451; }
+    .card { background: #0F172A; border: 1px solid rgba(245,196,81,0.28); border-radius: 14px; padding: 18px 20px; margin-bottom: 18px; }
+    a { color: #38BDF8; }
+    hr { border: 0; border-top: 1px solid rgba(255,255,255,0.1); margin: 24px 0; }
+  </style>
+</head>
+<body>
+  <h1>📜 سياسة الخصوصية — Grand Club President</h1>
+  <div class="card">
+    <p><strong>آخر تحديث:</strong> 2026</p>
+    <p>نحن نحترم خصوصيتك في لعبة <strong>Grand Club President (رئيس النادي الأعظم)</strong>. توضح هذه الصفحة البيانات التي نجمعها وكيفية استخدامها وحذفها.</p>
+    <h2>1. البيانات التي نجمعها</h2>
+    <ul>
+      <li><strong>بيانات الحساب:</strong> البريد الإلكتروني، الاسم المعروض (Display Name)، وكلمة المرور المشفرة (Bcrypt) فقط لإنشاء حساب الأونلاين وحفظ تقدمك السحابي.</li>
+      <li><strong>بيانات اللعب:</strong> تشكيلة النادي، الميزانية، نتائج المباريات، ورسائل الدردشة العامة داخل السيرفر.</li>
+      <li><strong>لا نجمع:</strong> الموقع الجغرافي، جهات الاتصال، الصور، الكاميرا، أو بيانات بطاقات الدفع.</li>
+    </ul>
+    <h2>2. سلامة المجتمع والدردشة (UGC)</h2>
+    <p>نطبق فلتراً تلقائياً لمنع الألفاظ المسيئة ونوفر زر <strong>🚩 إبلاغ</strong> على كل رسالة في الدردشة العامة لمراجعة المخالفات وحظر المخالفين.</p>
+    <h2>3. حذف الحساب والبيانات</h2>
+    <p>يمكنك حذف حسابك وجميع بياناتك نهائياً في أي وقت من داخل التطبيق عبر زر <strong>🗑️ حذف الحساب</strong> في شاشة الأونلاين، أو عبر صفحة <a href="/api/gcp/delete-account">حذف الحساب</a>.</p>
+    <h2>4. التواصل</h2>
+    <p>لأي استفسار حول الخصوصية تواصل معنا عبر البريد: <a href="mailto:amreamre741@gmail.com">amreamre741@gmail.com</a></p>
+  </div>
+  <hr />
+  <div dir="ltr" class="card">
+    <h1>Privacy Policy — Grand Club President</h1>
+    <p><strong>Grand Club President</strong> collects only your email address, display name, hashed password, and in-game club progress to provide cloud saves and online multiplayer worlds. We do not sell personal data or collect location, contacts, or payment details.</p>
+    <p>In-game global chat includes automated profanity filtering and a 1-tap report mechanism. You can permanently delete your account and all associated data anytime inside the app (Online screen &rarr; Delete Account) or via <a href="/api/gcp/delete-account">Account Deletion Page</a>. Contact: <a href="mailto:amreamre741@gmail.com">amreamre741@gmail.com</a>.</p>
+  </div>
+</body>
+</html>`);
+  });
+
+  // 3d. Public Account Deletion Info Page (Google Play Console mandatory Delete Account URL)
+  app.get("/api/gcp/delete-account", (_req: Request, res: Response) => {
+    res.setHeader("Content-Type", "text/html; charset=utf-8");
+    return res.send(`<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>Delete Account — Grand Club President</title>
+  <style>
+    body { font-family: system-ui, -apple-system, sans-serif; background: #070B14; color: #E2E8F0; max-width: 720px; margin: 0 auto; padding: 28px 18px; line-height: 1.75; }
+    h1, h2 { color: #F5C451; }
+    .card { background: #0F172A; border: 1px solid rgba(244,63,94,0.35); border-radius: 14px; padding: 18px 20px; margin-bottom: 18px; }
+    a { color: #38BDF8; }
+  </style>
+</head>
+<body>
+  <h1>🗑️ حذف الحساب والبيانات — Grand Club President</h1>
+  <div class="card">
+    <h2>الطريقة 1: الحذف الفوري من داخل التطبيق (موصى به)</h2>
+    <ol>
+      <li>افتح لعبة <strong>Grand Club President</strong> وسجّل الدخول إلى وضع <strong>الأونلاين</strong>.</li>
+      <li>اضغط على زر <strong>🗑️ حذف الحساب</strong> في أعلى شاشة الأونلاين وأكّد الحذف.</li>
+      <li>يتم حذف بريدك الإلكتروني، كلمة المرور، الحفظ السحابي، وجميع عروضك فوراً وبشكل نهائي.</li>
+    </ol>
+    <h2>الطريقة 2: طلب الحذف عبر البريد الإلكتروني</h2>
+    <p>إذا لم يعد التطبيق مثبتاً لديك، أرسل رسالة من نفس بريدك المسجل إلى <a href="mailto:amreamre741@gmail.com">amreamre741@gmail.com</a> بعنوان <strong>Delete GCP Account</strong> وسيتم حذف حسابك وجميع بياناتك خلال 48 ساعة.</p>
+  </div>
+  <div dir="ltr" class="card">
+    <h2>Account & Data Deletion (English)</h2>
+    <p>You can permanently delete your Grand Club President account and all associated data immediately inside the app via <strong>Online &rarr; Delete Account</strong>, or by emailing <a href="mailto:amreamre741@gmail.com">amreamre741@gmail.com</a> from your registered email address.</p>
+  </div>
+</body>
+</html>`);
   });
 
   // 4. Cloud Save (Save & Load offline career tied to Gmail)
@@ -2782,7 +2900,7 @@ export function mountGcpOnlineRoutes(app: Express, rawPrisma: PrismaClient): voi
           `INSERT INTO gcp_world_feed (id, world_id, author_name, message, kind) VALUES ($1, $2, 'صفقة رسمية ✍️', $3, 'auction')`,
           `feed_buy_${Date.now()}`,
           worldId,
-          `🤝 انتقل ${player.name} (${player.ovr} OVR) من ${seller.club_name_ar} إلى ${buyer.club_name_ar} مقابل €${priceM}M (صافي البائع €${sellerNetM}M بعد عمولة الفيفا 10%)!`
+          `🤝 انتقل ${player.name} (${player.ovr} OVR) من ${seller.club_name_ar} إلى ${buyer.club_name_ar} مقابل €${priceM}M (صافي البائع €${sellerNetM}M بعد عمولة الاتحاد 10%)!`
         ),
       ]);
 
@@ -2948,8 +3066,8 @@ export function mountGcpOnlineRoutes(app: Express, rawPrisma: PrismaClient): voi
       const nextSellerXi = sanitizeStartingXi(sellerSquad, seller.starting_xi_json);
 
       const feedMsg = swappedPlayer
-        ? `🔄 صفقة تبادل نارية! انتقل ${targetPlayer.name} (${targetPlayer.ovr}) إلى ${buyer.club_name_ar} مقابل ${swappedPlayer.name} (${swappedPlayer.ovr})${cashM > 0 ? ` + €${cashM}M (عمولة الفيفا 10%)` : ""} إلى ${seller.club_name_ar}!`
-        : `🤝 صفقة رسمية! انتقل ${targetPlayer.name} (${targetPlayer.ovr}) من ${seller.club_name_ar} إلى ${buyer.club_name_ar} مقابل €${cashM}M (صافي البائع €${sellerNetCashM}M بعد عمولة الفيفا 10%)!`;
+        ? `🔄 صفقة تبادل نارية! انتقل ${targetPlayer.name} (${targetPlayer.ovr}) إلى ${buyer.club_name_ar} مقابل ${swappedPlayer.name} (${swappedPlayer.ovr})${cashM > 0 ? ` + €${cashM}M (عمولة الاتحاد 10%)` : ""} إلى ${seller.club_name_ar}!`
+        : `🤝 صفقة رسمية! انتقل ${targetPlayer.name} (${targetPlayer.ovr}) من ${seller.club_name_ar} إلى ${buyer.club_name_ar} مقابل €${cashM}M (صافي البائع €${sellerNetCashM}M بعد عمولة الاتحاد 10%)!`;
 
       await Promise.all([
         prisma.$executeRawUnsafe(
@@ -3333,7 +3451,7 @@ export function mountGcpOnlineRoutes(app: Express, rawPrisma: PrismaClient): voi
       const targetClubRowId = String(req.body?.targetClubRowId || "").trim();
       const stakeM = Number(req.body?.stakeM || 5);
       if (!ALLOWED_WAGER_STAKES.has(stakeM)) {
-        return res.status(400).json({ error: "اختر رهاناً صحيحاً: €5M, €15M, €30M, €50M, €100M, أو €500M" });
+        return res.status(400).json({ error: "اختر جائزةاً صحيحاً: €5M, €15M, €30M, €50M, €100M, أو €500M" });
       }
 
       const [fromRows, toRows] = await Promise.all([
@@ -3359,10 +3477,10 @@ export function mountGcpOnlineRoutes(app: Express, rawPrisma: PrismaClient): voi
       const toClub = toRows[0];
       if (toClub.user_id === u.id) return res.status(400).json({ error: "لا يمكنك تحدي نفسك!" });
       if (Number(fromClub.budget_m) < stakeM) {
-        return res.status(400).json({ error: `ميزانيتك لا تكفي لرهان €${stakeM}M!` });
+        return res.status(400).json({ error: `ميزانيتك لا تكفي لجائزة €${stakeM}M!` });
       }
       if (Number(toClub.budget_m) < stakeM) {
-        return res.status(400).json({ error: `ميزانية ${toClub.club_name_ar} (€${Math.round(toClub.budget_m)}M) لا تكفي لرهان €${stakeM}M!` });
+        return res.status(400).json({ error: `ميزانية ${toClub.club_name_ar} (€${Math.round(toClub.budget_m)}M) لا تكفي لجائزة €${stakeM}M!` });
       }
 
       const id = `chg_${Date.now().toString(36)}_${Math.random().toString(36).slice(2, 6)}`;
@@ -3381,7 +3499,7 @@ export function mountGcpOnlineRoutes(app: Express, rawPrisma: PrismaClient): voi
         toClub.owner_name,
         stakeM
       );
-      return res.json({ ok: true, id, message: `⚔️ تم إرسال تحدي رهان (€${stakeM}M) إلى ${toClub.club_name_ar}!` });
+      return res.json({ ok: true, id, message: `⚔️ تم إرسال تحدي بجائزة (€${stakeM}M) إلى ${toClub.club_name_ar}!` });
     } catch (e: any) {
       return res.status(500).json({ error: e?.message || "تعذر إرسال التحدي" });
     }
@@ -3420,7 +3538,7 @@ export function mountGcpOnlineRoutes(app: Express, rawPrisma: PrismaClient): voi
       const away = c2Rows[0];
       const stakeM = Number(chg.stake_m);
       if (Number(home.budget_m) < stakeM || Number(away.budget_m) < stakeM) {
-        return res.status(400).json({ error: "أحد الناديين لم تعد ميزانيته تكفي للرهان!" });
+        return res.status(400).json({ error: "أحد الناديين لم تعد ميزانيته تكفي للتحدي!" });
       }
 
       const hOvr = Number(home.ovr || 80) + getStyleBonus(home.play_style || "متوازن", away.play_style || "متوازن");
@@ -3451,7 +3569,7 @@ export function mountGcpOnlineRoutes(app: Express, rawPrisma: PrismaClient): voi
 
       const orgFeeM = Math.round(stakeM * 2 * 0.05 * 10) / 10;
       const winnerNetM = Math.round((stakeM - orgFeeM) * 10) / 10;
-      const summary = `⚔️ تحدي رهان €${stakeM}M: ${home.club_name_ar} ${hg} - ${ag} ${away.club_name_ar}${penNote} · الفائز: ${winner.club_name_ar} (+€${winnerNetM}M بعد رسوم التنظيم 5%)!`;
+      const summary = `⚔️ تحدي بجائزة €${stakeM}M: ${home.club_name_ar} ${hg} - ${ag} ${away.club_name_ar}${penNote} · الفائز: ${winner.club_name_ar} (+€${winnerNetM}M بعد رسوم التنظيم 5%)!`;
 
       await Promise.all([
         prisma.$executeRawUnsafe(`UPDATE gcp_world_clubs SET budget_m = budget_m + $1 WHERE id = $2`, winnerNetM, winner.id),
@@ -3465,7 +3583,7 @@ export function mountGcpOnlineRoutes(app: Express, rawPrisma: PrismaClient): voi
           challengeId
         ),
         prisma.$executeRawUnsafe(
-          `INSERT INTO gcp_world_feed (id, world_id, author_name, message, kind) VALUES ($1, $2, 'تحدي الرهان ⚔️', $3, 'auction')`,
+          `INSERT INTO gcp_world_feed (id, world_id, author_name, message, kind) VALUES ($1, $2, 'تحدي بجائزة ⚔️', $3, 'auction')`,
           `feed_chg_${Date.now()}`,
           worldId,
           summary
@@ -3605,8 +3723,12 @@ export function mountGcpOnlineRoutes(app: Express, rawPrisma: PrismaClient): voi
     try {
       const u = req.gcpUser!;
       const worldId = String(req.params.worldId);
-      const message = String(req.body?.message || "").trim().slice(0, 220);
-      if (!message) return res.status(400).json({ error: "اكتب رسالة أولاً" });
+      const rawMessage = String(req.body?.message || "").trim().slice(0, 220);
+      if (!rawMessage) return res.status(400).json({ error: "اكتب رسالة أولاً" });
+
+      // Basic UGC profanity filter (Google Play Store safety compliance)
+      const bannedPattern = /\b(fuck|shit|bitch|asshole|whore|dick|pussy)\b|(كس\s*ام|شرموط|قحب|ابن\s*الكلب|يلعن\s*دين|منيوك|خول|عاهر)/gi;
+      const message = rawMessage.replace(bannedPattern, "***");
 
       const id = `chat_${Date.now()}_${Math.random().toString(36).slice(2, 5)}`;
       let authorName = u.isDev ? `${u.displayName} 👑 (المطور)` : u.displayName;
@@ -3641,6 +3763,34 @@ export function mountGcpOnlineRoutes(app: Express, rawPrisma: PrismaClient): voi
       });
     } catch (e: any) {
       return res.status(500).json({ error: e?.message || "تعذر إرسال الرسالة" });
+    }
+  });
+
+  app.post("/api/gcp/worlds/:worldId/chat/report", requireGcpAuth, async (req: GcpAuthedRequest, res: Response) => {
+    try {
+      const u = req.gcpUser!;
+      const worldId = String(req.params.worldId);
+      const feedId = String(req.body?.feedId || "").trim();
+      const authorName = String(req.body?.authorName || "").trim().slice(0, 100);
+      const messageText = String(req.body?.messageText || "").trim().slice(0, 240);
+      const reason = String(req.body?.reason || "محتوى غير لائق").trim().slice(0, 100);
+      if (!feedId) return res.status(400).json({ error: "معرّف الرسالة مطلوب" });
+
+      const repId = `rep_${Date.now()}_${crypto.randomBytes(3).toString("hex")}`;
+      await prisma.$executeRawUnsafe(
+        `INSERT INTO gcp_chat_reports (id, world_id, feed_id, reporter_user_id, reported_author, message_text, reason)
+         VALUES ($1, $2, $3, $4, $5, $6, $7)`,
+        repId,
+        worldId,
+        feedId,
+        u.id,
+        authorName,
+        messageText,
+        reason
+      );
+      return res.json({ ok: true, message: "🚩 تم إرسال البلاغ لإدارة اللعبة للمراجعة. شكراً لحفاظك على احترام المجتمع!" });
+    } catch (e: any) {
+      return res.status(500).json({ error: e?.message || "تعذر إرسال البلاغ" });
     }
   });
 

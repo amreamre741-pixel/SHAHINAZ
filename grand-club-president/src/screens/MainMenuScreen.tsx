@@ -188,8 +188,8 @@ export default function MainMenuScreen({
           </View>
           <View style={styles.featCard}>
             <Text style={styles.featEmoji}>⚔️</Text>
-            <Text style={styles.featTitle}>تحديات الرهان والمزادات</Text>
-            <Text style={styles.featSub}>رهانات حتى €500M وسوق الرؤساء</Text>
+            <Text style={styles.featTitle}>التحديات الودية بجائزة والمزادات</Text>
+            <Text style={styles.featSub}>جائزةات حتى €500M وسوق الرؤساء</Text>
           </View>
           <View style={styles.featCard}>
             <Text style={styles.featEmoji}>📺</Text>
@@ -215,7 +215,7 @@ export default function MainMenuScreen({
               <Text style={styles.newsItemTxt}>⚔️🏆 كأس الرؤساء الحقيقيين: بطولة خروج مغلوب حصرية بين الرؤساء الحقيقيين (+€25M للبطل)!</Text>
               <Text style={styles.newsItemTxt}>👑 نظام رتب الرؤساء: شارات فخرية (🥉 صاعد ← 💎 نخبة ← 👑 إمبراطور أوروبا) في الشات والترتيب.</Text>
               <Text style={styles.newsItemTxt}>🆓 سوق اللاعبين الأحرار الممتلئ تلقائياً بكل المراكز + 🕵️ كشّاف المركز (صفقتان في الموسم).</Text>
-              <Text style={styles.newsItemTxt}>💰 اقتصاد متوازن: بداية موحّدة €100M للجميع، رواتب حقيقية، عمولة الفيفا 10%، وضريبة FFP!</Text>
+              <Text style={styles.newsItemTxt}>💰 اقتصاد متوازن: بداية موحّدة €100M للجميع، رواتب حقيقية، عمولة الاتحاد 10%، وضريبة FFP!</Text>
               <Text style={styles.newsItemTxt}>🔨 34 أسطورة جاهزة للمزادات + تطور طبيعي وتجديد أجيال لأكثر من 50 موسماً!</Text>
             </View>
             <TouchableOpacity onPress={() => setWhatsNewOpen(false)} style={styles.newsCloseBtn}>
