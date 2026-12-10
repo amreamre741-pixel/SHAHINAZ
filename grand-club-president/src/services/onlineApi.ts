@@ -1145,4 +1145,68 @@ export async function getWorldEconomyRadar(
   return data.radar;
 }
 
+export interface PresidentProfileBadge {
+  id: string;
+  icon: string;
+  labelAr: string;
+  labelEn: string;
+  color: string;
+}
+
+export interface PresidentProfile {
+  rowId: string;
+  clubId: string;
+  userId?: string | null;
+  ownerName: string;
+  clubNameAr: string;
+  leagueId: string;
+  ovr: number;
+  budgetM: number;
+  formation: string;
+  playStyle: string;
+  isAi: boolean;
+  isDev: boolean;
+  lastActiveAt?: string | null;
+  seasonStats: {
+    rank: number;
+    points: number;
+    played: number;
+    won: number;
+    drawn: number;
+    lost: number;
+    gf: number;
+    ga: number;
+    trophies: number;
+    uclTrophies: number;
+  };
+  challengeStats: {
+    played: number;
+    won: number;
+    lost: number;
+    netProfitM: number;
+  };
+  h2h: {
+    myWins: number;
+    draws: number;
+    theirWins: number;
+    total: number;
+  } | null;
+  legendsCount: number;
+  topPlayers: any[];
+  badges: PresidentProfileBadge[];
+}
+
+export async function getPresidentProfile(
+  token: string,
+  worldId: string,
+  targetId: string
+): Promise<PresidentProfile> {
+  const data = await apiFetch<{ ok: boolean; profile: PresidentProfile }>(
+    `/worlds/${encodeURIComponent(worldId)}/presidents/${encodeURIComponent(targetId)}/profile`,
+    { token }
+  );
+  return data.profile;
+}
+
+
 

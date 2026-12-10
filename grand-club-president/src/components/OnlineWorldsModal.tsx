@@ -45,6 +45,8 @@ import {
   logoutGcp,
   placeAuctionBid,
   cancelAuctionBid,
+  getPresidentProfile,
+  PresidentProfile,
   quickSellOnlinePlayer,
   refreshMe,
   registerGcp,
@@ -266,7 +268,178 @@ export default function OnlineWorldsModal({
   const [challengesData, setChallengesData] = useState<OnlineChallengesResponse | null>(null);
   const [wagerStakeM, setWagerStakeM] = useState<number>(5);
   const [inspectedClub, setInspectedClub] = useState<InspectOnlineClubResponse | null>(null);
+  const [presidentProfile, setPresidentProfile] = useState<PresidentProfile | null>(null);
+  const [profileLoading, setProfileLoading] = useState(false);
+  const [outbidAlert, setOutbidAlert] = useState<{ key: string; playerName: string; newBidM: number } | null>(null);
+  const [newLegendAlert, setNewLegendAlert] = useState<{ key: string; playerName: string; ovr: number } | null>(null);
+  const [dismissedAlerts, setDismissedAlerts] = useState<Record<string, boolean>>({});
+  const prevTopBidsRef = useRef<Record<string, { bidderId?: string | null; bidM: number; playerName: string }>>({});
+  const prevAuctionIdsRef = useRef<Set<string> | null>(null);
   const syncedSquadClubRef = useRef<string | null>(null);
+
+  const handleOpenPresidentProfile = async (targetId: string) => {
+    if (!auth || !activeWorldId || !targetId) return;
+    try {
+      setProfileLoading(true);
+      const prof = await getPresidentProfile(auth.token, activeWorldId, targetId);
+      setPresidentProfile(prof);
+    } catch (e: any) {
+      Alert.alert(L("تنبيه", "Notice"), e?.message || L("تعذر تحميل ملف الرئيس", "Could not load president profile"));
+    } finally {
+      setProfileLoading(false);
+    }
+  };
+
+  useEffect(() => {
+    if (!activeWorldId || !worldDetails?.auctions) {
+      prevTopBidsRef.current = {};
+      prevAuctionIdsRef.current = null;
+      setOutbidAlert(null);
+      setNewLegendAlert(null);
+      return;
+    }
+    const myUid = auth?.user?.id;
+    const prevBids = prevTopBidsRef.current;
+    const nextBids: Record<string, { bidderId?: string | null; bidM: number; playerName: string }> = {};
+    const prevIds = prevAuctionIdsRef.current;
+    const nextIds = new Set<string>();
+
+    for (const auc of worldDetails.auctions) {
+      const cleanName = auc.player_name.replace(/\s*\([^)]*\)\s*/g, "").trim();
+      nextIds.add(auc.id);
+      nextBids[auc.id] = { bidderId: auc.highest_bidder_id, bidM: Number(auc.current_bid_m || 0), playerName: cleanName };
+
+      const before = prevBids[auc.id];
+      if (myUid && before && before.bidderId === myUid && auc.highest_bidder_id && auc.highest_bidder_id !== myUid) {
+        setOutbidAlert({
+          key: `outbid_${auc.id}_${auc.current_bid_m}`,
+          playerName: cleanName,
+          newBidM: Number(auc.current_bid_m || 0),
+        });
+      }
+      if (prevIds && !prevIds.has(auc.id) && auc.mythic_trait) {
+        setNewLegendAlert({
+          key: `legend_${auc.id}`,
+          playerName: cleanName,
+          ovr: Number(auc.ovr || 90),
+        });
+      }
+    }
+    prevTopBidsRef.current = nextBids;
+    prevAuctionIdsRef.current = nextIds;
+  }, [activeWorldId, worldDetails?.auctions, auth?.user?.id]);
+
+  const liveAlerts = useMemo(() => {
+    const items: {
+      key: string;
+      text: string;
+      cta: string;
+      bg: string;
+      border: string;
+      textColor: string;
+      onPress: () => void;
+    }[] = [];
+
+    if (outbidAlert && !dismissedAlerts[outbidAlert.key]) {
+      items.push({
+        key: outbidAlert.key,
+        text: en
+          ? `⚠️ Outbid on ${outbidAlert.playerName}! Now €${outbidAlert.newBidM}M`
+          : `⚠️ تم تجاوز عرضك على ${outbidAlert.playerName}! أصبح €${outbidAlert.newBidM}M`,
+        cta: L("🔨 زايد", "🔨 Bid"),
+        bg: "rgba(225,29,72,0.22)",
+        border: "rgba(251,113,133,0.65)",
+        textColor: "#FDA4AF",
+        onPress: () => {
+          setWorldSubTab("auctions");
+          setMarketSubTab("auctions");
+        },
+      });
+    }
+
+    const incomingChallenges = challengesData?.incoming?.length ?? 0;
+    const chKey = `challenges_${incomingChallenges}`;
+    if (incomingChallenges > 0 && !dismissedAlerts[chKey]) {
+      items.push({
+        key: chKey,
+        text: en
+          ? `⚔️ ${incomingChallenges} wager challenge${incomingChallenges > 1 ? "s" : ""} waiting for your reply!`
+          : `⚔️ لديك ${incomingChallenges} تحدٍ برهان بانتظار ردّك!`,
+        cta: L("عرض", "View"),
+        bg: "rgba(245,158,11,0.2)",
+        border: "rgba(251,191,36,0.6)",
+        textColor: "#FDE68A",
+        onPress: () => {
+          setWorldSubTab("matches");
+          setMatchesSubTab("challenges");
+        },
+      });
+    }
+
+    const incomingOffers = marketData?.incomingOffers?.length ?? 0;
+    const offKey = `offers_${incomingOffers}`;
+    if (incomingOffers > 0 && !dismissedAlerts[offKey]) {
+      items.push({
+        key: offKey,
+        text: en
+          ? `📩 ${incomingOffers} incoming transfer/swap offer${incomingOffers > 1 ? "s" : ""} on your players!`
+          : `📩 لديك ${incomingOffers} عرض شراء/تبادل وارد على لاعبيك!`,
+        cta: L("السوق", "Market"),
+        bg: "rgba(14,165,233,0.2)",
+        border: "rgba(56,189,248,0.6)",
+        textColor: "#BAE6FD",
+        onPress: () => {
+          setWorldSubTab("auctions");
+          setMarketSubTab("p2p");
+        },
+      });
+    }
+
+    if (newLegendAlert && !dismissedAlerts[newLegendAlert.key]) {
+      items.push({
+        key: newLegendAlert.key,
+        text: en
+          ? `👑 New Mythic Legend dropped: ${newLegendAlert.playerName} (${newLegendAlert.ovr} OVR)!`
+          : `👑 أسطورة جديدة نزلت في المزاد: ${newLegendAlert.playerName} (${newLegendAlert.ovr} OVR)!`,
+        cta: L("المزاد", "Auction"),
+        bg: "rgba(168,85,247,0.22)",
+        border: "rgba(192,132,252,0.65)",
+        textColor: "#E9D5FF",
+        onPress: () => {
+          setWorldSubTab("auctions");
+          setMarketSubTab("auctions");
+        },
+      });
+    } else if (worldDetails?.auctions?.length) {
+      const endingSoon = worldDetails.auctions.find((a) => {
+        const mins = (new Date(a.ends_at).getTime() - Date.now()) / 60000;
+        return mins > 0 && mins <= 15 && a.highest_bidder_id !== auth?.user?.id;
+      });
+      if (endingSoon) {
+        const soonKey = `soon_${endingSoon.id}`;
+        if (!dismissedAlerts[soonKey]) {
+          const cleanName = endingSoon.player_name.replace(/\s*\([^)]*\)\s*/g, "").trim();
+          const minsLeft = Math.max(1, Math.ceil((new Date(endingSoon.ends_at).getTime() - Date.now()) / 60000));
+          items.push({
+            key: soonKey,
+            text: en
+              ? `⏳ ${cleanName} auction ends in ${minsLeft}m (€${endingSoon.current_bid_m}M)!`
+              : `⏳ مزاد ${cleanName} ينتهي خلال ${minsLeft} د (€${endingSoon.current_bid_m}M)!`,
+            cta: L("المزاد", "Auction"),
+            bg: "rgba(168,85,247,0.2)",
+            border: "rgba(192,132,252,0.55)",
+            textColor: "#E9D5FF",
+            onPress: () => {
+              setWorldSubTab("auctions");
+              setMarketSubTab("auctions");
+            },
+          });
+        }
+      }
+    }
+
+    return items;
+  }, [outbidAlert, newLegendAlert, challengesData?.incoming?.length, marketData?.incomingOffers?.length, worldDetails?.auctions, dismissedAlerts, en, auth?.user?.id]);
 
   // Dev panel states
   const [adminStats, setAdminStats] = useState<AdminStatsResponse | null>(null);
@@ -1480,6 +1653,59 @@ export default function OnlineWorldsModal({
                   </Text>
                 </View>
 
+                {/* Live Smart Alerts Bar (Outbid / Incoming Challenges / Market Offers / Legend Drops) */}
+                {liveAlerts.length > 0 && (
+                  <View style={{ paddingHorizontal: 10, paddingTop: 6, gap: 5 }}>
+                    {liveAlerts.slice(0, 2).map((al) => (
+                      <View
+                        key={al.key}
+                        style={{
+                          flexDirection: "row",
+                          alignItems: "center",
+                          gap: 8,
+                          paddingHorizontal: 10,
+                          paddingVertical: 7,
+                          borderRadius: 10,
+                          backgroundColor: al.bg,
+                          borderWidth: 1,
+                          borderColor: al.border,
+                        }}
+                      >
+                        <TouchableOpacity
+                          onPress={() => setDismissedAlerts((prev) => ({ ...prev, [al.key]: true }))}
+                          hitSlop={{ top: 6, bottom: 6, left: 6, right: 6 }}
+                          style={{ paddingHorizontal: 4 }}
+                        >
+                          <Text style={{ color: "#94A3B8", fontSize: 12, fontWeight: "900" }}>✕</Text>
+                        </TouchableOpacity>
+                        <TouchableOpacity
+                          onPress={al.onPress}
+                          style={{
+                            paddingHorizontal: 9,
+                            paddingVertical: 4,
+                            borderRadius: 8,
+                            backgroundColor: "rgba(255,255,255,0.14)",
+                          }}
+                        >
+                          <Text style={{ color: "#FFF", fontSize: 11, fontWeight: "900" }}>{al.cta}</Text>
+                        </TouchableOpacity>
+                        <Text
+                          numberOfLines={1}
+                          style={{
+                            flex: 1,
+                            color: al.textColor,
+                            fontSize: 11.5,
+                            fontWeight: "800",
+                            textAlign: en ? "left" : "right",
+                          }}
+                        >
+                          {al.text}
+                        </Text>
+                      </View>
+                    ))}
+                  </View>
+                )}
+
                 {/* Main Scrollable Content Area */}
                 <ScrollView style={{ flex: 1 }} contentContainerStyle={[styles.scroll, { paddingBottom: 24 }]}>
                   {/* ==================== SUB-TAB 1: MATCHES & SCHEDULE ==================== */}
@@ -2608,7 +2834,7 @@ export default function OnlineWorldsModal({
                               <TouchableOpacity
                                 key={c.id}
                                 activeOpacity={0.8}
-                                onPress={() => handleInspectClub(c.id)}
+                                onPress={() => handleOpenPresidentProfile(c.id)}
                                 style={[
                                   styles.standingRow,
                                   isUclZone && styles.standingUclBorder,
@@ -3115,7 +3341,20 @@ export default function OnlineWorldsModal({
                                   ) : (
                                     <View />
                                   )}
-                                  <Text style={styles.feedAuthor}>{f.author_name}</Text>
+                                  <TouchableOpacity
+                                    disabled={f.kind !== "chat"}
+                                    activeOpacity={0.75}
+                                    onPress={() => {
+                                      const cleanName = f.author_name
+                                        .replace(/👑|👤|\(المطور\)|\(Dev\)/g, "")
+                                        .trim();
+                                      if (cleanName) handleOpenPresidentProfile(cleanName);
+                                    }}
+                                  >
+                                    <Text style={[styles.feedAuthor, f.kind === "chat" && { textDecorationLine: "underline" }]}>
+                                      {f.author_name}
+                                    </Text>
+                                  </TouchableOpacity>
                                 </View>
                                 <Text style={styles.feedMsg}>{f.message}</Text>
                               </View>
@@ -3433,6 +3672,218 @@ export default function OnlineWorldsModal({
         club={myClubTemplate || undefined}
         onClose={() => setInspectPlayer(null)}
       />
+
+      {/* President Profile & Live Achievement Badges Modal */}
+      <Modal
+        visible={!!presidentProfile || profileLoading}
+        transparent
+        animationType="fade"
+        onRequestClose={() => setPresidentProfile(null)}
+      >
+        <View style={styles.popupOverlay}>
+          <View style={[styles.popupCard, { maxHeight: "88%", padding: 16 }]}>
+            {profileLoading && !presidentProfile ? (
+              <View style={{ paddingVertical: 28, alignItems: "center", gap: 10 }}>
+                <ActivityIndicator color="#F5C451" size="large" />
+                <Text style={{ color: "#CBD5E1", fontWeight: "700" }}>
+                  {L("جاري تحميل ملف الرئيس...", "Loading president profile...")}
+                </Text>
+              </View>
+            ) : presidentProfile ? (
+              <ScrollView showsVerticalScrollIndicator={false} contentContainerStyle={{ gap: 12 }}>
+                {/* Header */}
+                <View style={{ flexDirection: "row", justifyContent: "space-between", alignItems: "center" }}>
+                  <TouchableOpacity
+                    onPress={() => setPresidentProfile(null)}
+                    style={{
+                      paddingHorizontal: 10,
+                      paddingVertical: 5,
+                      borderRadius: 8,
+                      backgroundColor: "rgba(255,255,255,0.08)",
+                    }}
+                  >
+                    <Text style={{ color: "#CBD5E1", fontWeight: "900", fontSize: 13 }}>✕</Text>
+                  </TouchableOpacity>
+                  <View style={{ flex: 1, alignItems: "flex-end", marginLeft: 8 }}>
+                    <Text style={{ color: "#FDE68A", fontSize: 16, fontWeight: "900" }}>
+                      {presidentProfile.isDev ? "👑 " : presidentProfile.isAi ? "🤖 " : "🏅 "}
+                      {presidentProfile.ownerName}
+                    </Text>
+                    <Text style={{ color: "#94A3B8", fontSize: 12, fontWeight: "700" }}>
+                      🏟️ {onlineClubName(presidentProfile.clubNameAr, presidentProfile.clubId)} · #{presidentProfile.seasonStats.rank || "-"} · {presidentProfile.ovr} OVR · €{presidentProfile.budgetM}M
+                    </Text>
+                  </View>
+                </View>
+
+                {/* Live Achievement Badges */}
+                {presidentProfile.badges.length > 0 && (
+                  <View style={{ flexDirection: "row", flexWrap: "wrap", gap: 6, justifyContent: "flex-end" }}>
+                    {presidentProfile.badges.map((b) => (
+                      <View
+                        key={b.id}
+                        style={{
+                          paddingHorizontal: 9,
+                          paddingVertical: 4,
+                          borderRadius: 999,
+                          backgroundColor: "rgba(15,23,42,0.85)",
+                          borderWidth: 1,
+                          borderColor: b.color,
+                        }}
+                      >
+                        <Text style={{ color: b.color, fontSize: 11, fontWeight: "900" }}>
+                          {b.icon} {en ? b.labelEn : b.labelAr}
+                        </Text>
+                      </View>
+                    ))}
+                  </View>
+                )}
+
+                {/* Season Stats Grid */}
+                <View style={{ flexDirection: "row", gap: 6 }}>
+                  <View style={{ flex: 1, backgroundColor: "rgba(15,23,42,0.7)", borderRadius: 10, padding: 8, alignItems: "center", borderWidth: 1, borderColor: "rgba(255,255,255,0.08)" }}>
+                    <Text style={{ color: "#F5C451", fontSize: 15, fontWeight: "900" }}>{presidentProfile.seasonStats.trophies}</Text>
+                    <Text style={{ color: "#94A3B8", fontSize: 10, fontWeight: "700" }}>{L("🏆 البطولات", "🏆 Trophies")}</Text>
+                  </View>
+                  <View style={{ flex: 1, backgroundColor: "rgba(15,23,42,0.7)", borderRadius: 10, padding: 8, alignItems: "center", borderWidth: 1, borderColor: "rgba(255,255,255,0.08)" }}>
+                    <Text style={{ color: "#34D399", fontSize: 15, fontWeight: "900" }}>{presidentProfile.seasonStats.points}</Text>
+                    <Text style={{ color: "#94A3B8", fontSize: 10, fontWeight: "700" }}>{L("النقاط", "Points")}</Text>
+                  </View>
+                  <View style={{ flex: 1, backgroundColor: "rgba(15,23,42,0.7)", borderRadius: 10, padding: 8, alignItems: "center", borderWidth: 1, borderColor: "rgba(255,255,255,0.08)" }}>
+                    <Text style={{ color: "#38BDF8", fontSize: 14, fontWeight: "900" }}>
+                      {presidentProfile.seasonStats.won}-{presidentProfile.seasonStats.drawn}-{presidentProfile.seasonStats.lost}
+                    </Text>
+                    <Text style={{ color: "#94A3B8", fontSize: 10, fontWeight: "700" }}>{L("ف-ت-خ", "W-D-L")}</Text>
+                  </View>
+                  <View style={{ flex: 1, backgroundColor: "rgba(15,23,42,0.7)", borderRadius: 10, padding: 8, alignItems: "center", borderWidth: 1, borderColor: "rgba(255,255,255,0.08)" }}>
+                    <Text style={{ color: "#C084FC", fontSize: 15, fontWeight: "900" }}>{presidentProfile.legendsCount}</Text>
+                    <Text style={{ color: "#94A3B8", fontSize: 10, fontWeight: "700" }}>{L("👑 الأساطير", "👑 Legends")}</Text>
+                  </View>
+                </View>
+
+                {/* Head-to-Head vs You */}
+                {presidentProfile.h2h && (
+                  <View
+                    style={{
+                      backgroundColor: "rgba(30,58,138,0.28)",
+                      borderWidth: 1,
+                      borderColor: "rgba(96,165,250,0.45)",
+                      borderRadius: 12,
+                      padding: 10,
+                      gap: 4,
+                    }}
+                  >
+                    <Text style={{ color: "#93C5FD", fontSize: 12, fontWeight: "900", textAlign: "center" }}>
+                      {L("⚔️ سجل المواجهات المباشرة ضدك (H2H)", "⚔️ Head-to-Head vs You (H2H)")}
+                    </Text>
+                    <Text style={{ color: "#F8FAFC", fontSize: 13, fontWeight: "900", textAlign: "center" }}>
+                      {en
+                        ? `You ${presidentProfile.h2h.myWins}W · ${presidentProfile.h2h.draws}D · ${presidentProfile.h2h.theirWins}L Rival`
+                        : `أنت ${presidentProfile.h2h.myWins} فوز · ${presidentProfile.h2h.draws} تعادل · ${presidentProfile.h2h.theirWins} خسارة`}
+                    </Text>
+                  </View>
+                )}
+
+                {/* Wager Challenge Record */}
+                {!presidentProfile.isAi && (
+                  <View
+                    style={{
+                      backgroundColor: "rgba(15,23,42,0.65)",
+                      borderRadius: 10,
+                      padding: 10,
+                      borderWidth: 1,
+                      borderColor: "rgba(255,255,255,0.08)",
+                      flexDirection: "row",
+                      justifyContent: "space-between",
+                      alignItems: "center",
+                    }}
+                  >
+                    <Text
+                      style={{
+                        color: presidentProfile.challengeStats.netProfitM >= 0 ? "#34D399" : "#FDA4AF",
+                        fontSize: 12,
+                        fontWeight: "900",
+                      }}
+                    >
+                      {presidentProfile.challengeStats.netProfitM >= 0 ? "+" : ""}€{presidentProfile.challengeStats.netProfitM}M
+                    </Text>
+                    <Text style={{ color: "#CBD5E1", fontSize: 12, fontWeight: "800" }}>
+                      {en
+                        ? `🎲 Wagers: ${presidentProfile.challengeStats.won}W / ${presidentProfile.challengeStats.lost}L`
+                        : `🎲 الرهانات الودية: ${presidentProfile.challengeStats.won} فوز / ${presidentProfile.challengeStats.lost} خسارة`}
+                    </Text>
+                  </View>
+                )}
+
+                {/* Top 3 Squad Stars */}
+                {presidentProfile.topPlayers.length > 0 && (
+                  <View style={{ gap: 6 }}>
+                    <Text style={{ color: "#E2E8F0", fontSize: 12, fontWeight: "900", textAlign: "right" }}>
+                      {L("⭐ أبرز نجوم التشكيلة", "⭐ Top Squad Stars")}
+                    </Text>
+                    {presidentProfile.topPlayers.map((pl: any, i: number) => (
+                      <TouchableOpacity
+                        key={pl.id || i}
+                        activeOpacity={0.8}
+                        onPress={() => {
+                          setPresidentProfile(null);
+                          setInspectPlayer(pl);
+                        }}
+                        style={{
+                          flexDirection: "row",
+                          alignItems: "center",
+                          justifyContent: "space-between",
+                          backgroundColor: pl.mythicTrait ? "rgba(168,85,247,0.18)" : "rgba(15,23,42,0.7)",
+                          borderWidth: 1,
+                          borderColor: pl.mythicTrait ? "rgba(192,132,252,0.5)" : "rgba(255,255,255,0.08)",
+                          borderRadius: 10,
+                          paddingHorizontal: 10,
+                          paddingVertical: 7,
+                        }}
+                      >
+                        <Text style={{ color: "#F5C451", fontWeight: "900", fontSize: 13 }}>{pl.ovr} OVR</Text>
+                        <Text style={{ color: "#F8FAFC", fontWeight: "800", fontSize: 12.5 }}>
+                          {pl.mythicTrait ? "👑 " : ""}{formatPlayerName(pl.name)} ({pl.exactRole || pl.position})
+                        </Text>
+                      </TouchableOpacity>
+                    ))}
+                  </View>
+                )}
+
+                {/* Quick Action Buttons */}
+                <View style={{ flexDirection: "row", gap: 8, marginTop: 4 }}>
+                  <TouchableOpacity
+                    onPress={() => {
+                      const rowId = presidentProfile.rowId;
+                      setPresidentProfile(null);
+                      handleInspectClub(rowId);
+                    }}
+                    style={[styles.primaryBtn, { flex: 1, backgroundColor: "#1E293B", borderWidth: 1, borderColor: "rgba(56,189,248,0.5)" }]}
+                  >
+                    <Text style={[styles.primaryBtnTxt, { color: "#7DD3FC", fontSize: 12 }]}>
+                      {L("👥 عرض التشكيلة", "👥 View Squad")}
+                    </Text>
+                  </TouchableOpacity>
+                  {!presidentProfile.isAi && presidentProfile.userId !== auth?.user?.id && (
+                    <TouchableOpacity
+                      onPress={() => {
+                        setPresidentProfile(null);
+                        setWorldSubTab("matches");
+                        setMatchesSubTab("challenges");
+                        refreshChallenges();
+                      }}
+                      style={[styles.primaryBtn, { flex: 1, backgroundColor: "#D97706" }]}
+                    >
+                      <Text style={[styles.primaryBtnTxt, { color: "#FFF", fontSize: 12 }]}>
+                        {L("⚔️ تحدّاه الآن", "⚔️ Challenge")}
+                      </Text>
+                    </TouchableOpacity>
+                  )}
+                </View>
+              </ScrollView>
+            ) : null}
+          </View>
+        </View>
+      </Modal>
 
       {/* List Player For Sale Modal (Anti-Cheat: price >= true value) */}
       <Modal

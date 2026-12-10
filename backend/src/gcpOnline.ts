@@ -4406,7 +4406,7 @@ export function mountGcpOnlineRoutes(app: Express, rawPrisma: PrismaClient): voi
       const worldId = String(req.params.worldId);
       const [clubs, activeAucs, latestAuto, listings, challenges, freeAgents]: any[][] = await Promise.all([
         prisma.$queryRawUnsafe(
-          `SELECT id, club_name_ar, owner_name, budget_m, is_ai, user_id, squad_json FROM gcp_world_clubs WHERE world_id = $1`,
+          `SELECT id, club_name_ar, budget_m, is_ai, user_id, squad_json FROM gcp_world_clubs WHERE world_id = $1`,
           worldId
         ),
         prisma.$queryRawUnsafe(
@@ -4418,11 +4418,11 @@ export function mountGcpOnlineRoutes(app: Express, rawPrisma: PrismaClient): voi
           worldId
         ),
         prisma.$queryRawUnsafe(
-          `SELECT COUNT(*)::int AS c FROM gcp_market_listings WHERE world_id = $1 AND status = 'active'`,
+          `SELECT COUNT(*)::int AS c FROM gcp_p2p_listings WHERE world_id = $1 AND status = 'active'`,
           worldId
         ),
         prisma.$queryRawUnsafe(
-          `SELECT COUNT(*)::int AS c FROM gcp_challenges WHERE world_id = $1 AND status = 'pending'`,
+          `SELECT COUNT(*)::int AS c FROM gcp_wager_challenges WHERE world_id = $1 AND status = 'pending'`,
           worldId
         ),
         prisma.$queryRawUnsafe(
@@ -4482,6 +4482,210 @@ export function mountGcpOnlineRoutes(app: Express, rawPrisma: PrismaClient): voi
       });
     } catch (e: any) {
       return res.status(500).json({ error: e?.message || "تعذر تحميل رادار الاقتصاد" });
+    }
+  });
+
+  // 10i. Public: President Profile, Live Achievement Badges & Head-to-Head (H2H)
+  app.get("/api/gcp/worlds/:worldId/presidents/:targetId/profile", requireGcpAuth, async (req: GcpAuthedRequest, res: Response) => {
+    try {
+      const u = req.gcpUser!;
+      const worldId = String(req.params.worldId);
+      const targetId = decodeURIComponent(String(req.params.targetId || "")).trim();
+
+      const targetRows: any[] = await prisma.$queryRawUnsafe(
+        `SELECT c.*, u.display_name AS owner_name, u.is_dev AS owner_is_dev
+         FROM gcp_world_clubs c
+         LEFT JOIN gcp_users u ON u.id = c.user_id
+         WHERE c.world_id = $1
+           AND (c.id = $2 OR c.club_id = $2 OR c.user_id = $2 OR LOWER(COALESCE(u.display_name, '')) = LOWER($2))
+         LIMIT 1`,
+        worldId,
+        targetId
+      );
+      if (targetRows.length === 0) {
+        return res.status(404).json({ error: "لم يتم العثور على ملف هذا الرئيس في السيرفر" });
+      }
+      const c = targetRows[0];
+
+      const [leaguePeers, myClubRows, wagerRows, hofRows]: any[][] = await Promise.all([
+        prisma.$queryRawUnsafe(
+          `SELECT id FROM gcp_world_clubs
+           WHERE world_id = $1 AND league_id = $2
+           ORDER BY points DESC, (gf - ga) DESC, gf DESC, ovr DESC`,
+          worldId,
+          c.league_id
+        ),
+        prisma.$queryRawUnsafe(
+          `SELECT id FROM gcp_world_clubs WHERE world_id = $1 AND user_id = $2 LIMIT 1`,
+          worldId,
+          u.id
+        ),
+        prisma.$queryRawUnsafe(
+          `SELECT from_club_id, to_club_id, stake_m, home_goals, away_goals, winner_club_id
+           FROM gcp_wager_challenges
+           WHERE world_id = $1 AND status = 'completed'
+             AND (from_club_id = $2 OR to_club_id = $2)`,
+          worldId,
+          c.id
+        ),
+        prisma.$queryRawUnsafe(
+          `SELECT ucl_champion_club, presidents_cup_winner, league_champions_json
+           FROM gcp_hall_of_fame WHERE world_id = $1`,
+          worldId
+        ),
+      ]);
+
+      const rankIdx = leaguePeers.findIndex((r) => r.id === c.id);
+      const leagueRank = rankIdx >= 0 ? rankIdx + 1 : 0;
+
+      // Challenge stats
+      let chWon = 0;
+      let chLost = 0;
+      let chNetM = 0;
+      for (const w of wagerRows) {
+        const stake = Number(w.stake_m || 0);
+        if (w.winner_club_id === c.id) {
+          chWon++;
+          chNetM += stake;
+        } else if (w.winner_club_id) {
+          chLost++;
+          chNetM -= stake;
+        }
+      }
+
+      // Hall of Fame trophies count
+      let hofTitles = 0;
+      for (const h of hofRows) {
+        if (h.ucl_champion_club === c.club_name_ar) hofTitles++;
+        if (h.presidents_cup_winner === c.club_name_ar) hofTitles++;
+        if (h.league_champions_json) {
+          try {
+            const lc = JSON.parse(h.league_champions_json);
+            if (Array.isArray(lc) && lc.some((x: any) => x?.club === c.club_name_ar || x?.clubName === c.club_name_ar)) {
+              hofTitles++;
+            }
+          } catch {}
+        }
+      }
+      const totalTrophies = Math.max(Number(c.trophies || 0) + Number(c.ucl_trophies || 0), hofTitles);
+
+      // Head-to-Head vs current user's club
+      const myClubId = myClubRows[0]?.id || null;
+      let h2h: { myWins: number; draws: number; theirWins: number; total: number } | null = null;
+      if (myClubId && myClubId !== c.id) {
+        const fxRows: any[] = await prisma.$queryRawUnsafe(
+          `SELECT home_club_id, away_club_id, home_goals, away_goals
+           FROM gcp_world_fixtures
+           WHERE world_id = $1 AND played = TRUE
+             AND ((home_club_id = $2 AND away_club_id = $3) OR (home_club_id = $3 AND away_club_id = $2))`,
+          worldId,
+          myClubId,
+          c.id
+        );
+        let myWins = 0;
+        let draws = 0;
+        let theirWins = 0;
+        for (const f of fxRows) {
+          const hg = Number(f.home_goals || 0);
+          const ag = Number(f.away_goals || 0);
+          if (hg === ag) draws++;
+          else if ((f.home_club_id === myClubId && hg > ag) || (f.away_club_id === myClubId && ag > hg)) myWins++;
+          else theirWins++;
+        }
+        for (const w of wagerRows) {
+          if ((w.from_club_id === myClubId && w.to_club_id === c.id) || (w.to_club_id === myClubId && w.from_club_id === c.id)) {
+            if (!w.winner_club_id) draws++;
+            else if (w.winner_club_id === myClubId) myWins++;
+            else theirWins++;
+          }
+        }
+        h2h = { myWins, draws, theirWins, total: myWins + draws + theirWins };
+      }
+
+      // Squad stars & legends count
+      let squad: any[] = [];
+      try {
+        const parsed = c.squad_json ? JSON.parse(c.squad_json) : [];
+        if (Array.isArray(parsed)) squad = parsed;
+      } catch {}
+      const legendsCount = squad.filter((p) => Boolean(p?.mythicTrait)).length;
+      const topPlayers = [...squad]
+        .sort((a, b) => Number(b?.ovr || 0) - Number(a?.ovr || 0))
+        .slice(0, 3);
+
+      // Compute dynamic Live Achievement Badges
+      const badges: { id: string; icon: string; labelAr: string; labelEn: string; color: string }[] = [];
+      if (c.owner_is_dev) {
+        badges.push({ id: "dev", icon: "👑", labelAr: "المطور الرسمي", labelEn: "Official Dev", color: "#F5C451" });
+      }
+      if (leagueRank === 1 && Number(c.played || 0) >= 1) {
+        badges.push({ id: "leader", icon: "⚡", labelAr: "متصدر الدوري", labelEn: "League Leader", color: "#38BDF8" });
+      }
+      if (totalTrophies >= 3) {
+        badges.push({ id: "dynasty", icon: "🏆", labelAr: `إمبراطور البطولات (${totalTrophies})`, labelEn: `Trophy Emperor (${totalTrophies})`, color: "#F59E0B" });
+      } else if (totalTrophies >= 1) {
+        badges.push({ id: "champ", icon: "🏆", labelAr: `بطل متوّج (${totalTrophies})`, labelEn: `Champion (${totalTrophies})`, color: "#FBBF24" });
+      }
+      if (legendsCount >= 2) {
+        badges.push({ id: "legends", icon: "🌟", labelAr: `صائد الأساطير (${legendsCount})`, labelEn: `Legend Hunter (${legendsCount})`, color: "#A855F7" });
+      } else if (legendsCount === 1) {
+        badges.push({ id: "legend1", icon: "✨", labelAr: "مالك أسطورة", labelEn: "Legend Owner", color: "#C084FC" });
+      }
+      if (chWon >= 3) {
+        badges.push({ id: "wager", icon: "💸", labelAr: `ملك الرهانات (${chWon})`, labelEn: `Wager King (${chWon})`, color: "#10B981" });
+      }
+      if (Number(c.gf || 0) >= 20) {
+        badges.push({ id: "attack", icon: "🔥", labelAr: "هجوم ناري", labelEn: "Lethal Attack", color: "#F97316" });
+      }
+      if (Number(c.played || 0) >= 6 && Number(c.ga || 0) <= Math.floor(Number(c.played || 0) * 0.8)) {
+        badges.push({ id: "wall", icon: "🛡️", labelAr: "جدار فولاذي", labelEn: "Iron Wall", color: "#60A5FA" });
+      }
+      if (Number(c.budget_m || 0) >= 250) {
+        badges.push({ id: "tycoon", icon: "💰", labelAr: "ملياردير", labelEn: "Tycoon", color: "#34D399" });
+      }
+
+      return res.json({
+        ok: true,
+        profile: {
+          rowId: c.id,
+          clubId: c.club_id,
+          userId: c.user_id || null,
+          ownerName: c.is_ai ? "AI" : c.owner_name || "President",
+          clubNameAr: c.club_name_ar,
+          leagueId: c.league_id,
+          ovr: Number(c.ovr || 80),
+          budgetM: Math.round(Number(c.budget_m || 0) * 10) / 10,
+          formation: c.formation || "4-3-3",
+          playStyle: c.play_style || "متوازن",
+          isAi: Boolean(c.is_ai),
+          isDev: Boolean(c.owner_is_dev),
+          lastActiveAt: c.last_active_at,
+          seasonStats: {
+            rank: leagueRank,
+            points: Number(c.points || 0),
+            played: Number(c.played || 0),
+            won: Number(c.won || 0),
+            drawn: Number(c.drawn || 0),
+            lost: Number(c.lost || 0),
+            gf: Number(c.gf || 0),
+            ga: Number(c.ga || 0),
+            trophies: totalTrophies,
+            uclTrophies: Number(c.ucl_trophies || 0),
+          },
+          challengeStats: {
+            played: wagerRows.length,
+            won: chWon,
+            lost: chLost,
+            netProfitM: Math.round(chNetM * 10) / 10,
+          },
+          h2h,
+          legendsCount,
+          topPlayers,
+          badges,
+        },
+      });
+    } catch (e: any) {
+      return res.status(500).json({ error: e?.message || "تعذر تحميل ملف الرئيس" });
     }
   });
 
