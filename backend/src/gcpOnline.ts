@@ -2022,6 +2022,8 @@ function makeToken(u: GcpAuthUser): string {
   });
 }
 
+const lastSeenTouchCache = new Map<string, number>();
+
 function makeRequireGcpAuth(prisma: PrismaClient) {
   return async (req: GcpAuthedRequest, res: Response, next: NextFunction) => {
     const hdr = req.headers.authorization || "";
@@ -2039,6 +2041,13 @@ function makeRequireGcpAuth(prisma: PrismaClient) {
         if (uRows.length > 0 && uRows[0].is_banned) {
           return res.status(403).json({ error: "تم حظر هذا الحساب من قبل إدارة اللعبة 🚫" });
         }
+      }
+      // Update live last_seen_at at most once per 60s per user without blocking the request
+      const nowMs = Date.now();
+      const prevTouch = lastSeenTouchCache.get(decoded.id) || 0;
+      if (nowMs - prevTouch >= 60_000) {
+        lastSeenTouchCache.set(decoded.id, nowMs);
+        prisma.$executeRawUnsafe(`UPDATE gcp_users SET last_seen_at = NOW() WHERE id = $1`, decoded.id).catch(() => {});
       }
       req.gcpUser = decoded;
       return next();

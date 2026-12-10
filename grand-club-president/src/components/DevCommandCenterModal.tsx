@@ -202,6 +202,7 @@ export default function DevCommandCenterModal({
   const [stats, setStats] = useState<AdminStatsResponse | null>(null);
   const [users, setUsers] = useState<AdminUserRow[]>([]);
   const [userSearch, setUserSearch] = useState("");
+  const [userActivityFilter, setUserActivityFilter] = useState<"all" | "online" | "today" | "inactive">("all");
   // 6. Dev Inbox state (bug reports, suggestions, complaints & chat reports)
   const [feedbackList, setFeedbackList] = useState<FeedbackRow[]>([]);
   const [chatReports, setChatReports] = useState<ChatReportRow[]>([]);
@@ -1623,36 +1624,63 @@ export default function DevCommandCenterModal({
                 );
 
             const formatLastSeen = (iso?: string) => {
-              if (!iso) return "غير معروف";
-              const diffMs = Date.now() - new Date(iso).getTime();
-              if (Number.isNaN(diffMs) || diffMs < 0) return "🟢 نشط الآن";
-              const mins = Math.floor(diffMs / 60000);
-              if (mins < 60) return "🟢 نشط الآن";
+              if (!iso) return { label: L("⚪ غير معروف", "⚪ Unknown"), color: "#64748B", bucket: "inactive" as const, exact: "" };
+              const d = new Date(iso);
+              const diffMs = Date.now() - d.getTime();
+              if (Number.isNaN(diffMs)) return { label: L("⚪ غير معروف", "⚪ Unknown"), color: "#64748B", bucket: "inactive" as const, exact: "" };
+              const pad = (n: number) => String(n).padStart(2, "0");
+              const exact = `${pad(d.getDate())}/${pad(d.getMonth() + 1)} · ${pad(d.getHours())}:${pad(d.getMinutes())}`;
+              const mins = Math.max(0, Math.floor(diffMs / 60000));
+              if (mins < 5) return { label: L("🟢 متصل الآن", "🟢 Online Now"), color: "#34D399", bucket: "online" as const, exact };
+              if (mins < 60) return { label: L(`🟡 منذ ${mins} د`, `🟡 ${mins}m ago`), color: "#FDE68A", bucket: "today" as const, exact };
               const hrs = Math.floor(mins / 60);
-              if (hrs < 24) return `منذ ${hrs} س`;
+              if (hrs < 24) return { label: L(`🔵 منذ ${hrs} س`, `🔵 ${hrs}h ago`), color: "#7DD3FC", bucket: "today" as const, exact };
               const days = Math.floor(hrs / 24);
-              return `منذ ${days} يوم`;
+              return {
+                label: days >= 3 ? L(`💤 خامل (${days} يوم)`, `💤 Inactive (${days}d)`) : L(`⚪ منذ ${days} يوم`, `⚪ ${days}d ago`),
+                color: days >= 3 ? "#FDA4AF" : "#94A3B8",
+                bucket: days >= 3 ? ("inactive" as const) : ("older" as const),
+                exact,
+              };
             };
+
+            const onlineNowCount = users.filter((u) => {
+              if (!u.last_seen_at) return false;
+              return Date.now() - new Date(u.last_seen_at).getTime() < 5 * 60000;
+            }).length;
+
+            const inactiveCount = users.filter((u) => {
+              if (!u.last_seen_at) return true;
+              return Date.now() - new Date(u.last_seen_at).getTime() >= 3 * 24 * 3600000;
+            }).length;
+
+            const shownUsers = filteredUsers.filter((u) => {
+              if (userActivityFilter === "all") return true;
+              const info = formatLastSeen(u.last_seen_at);
+              if (userActivityFilter === "online") return info.bucket === "online";
+              if (userActivityFilter === "today") return info.bucket === "online" || info.bucket === "today";
+              return info.bucket === "inactive";
+            });
 
             return (
               <View style={{ gap: 12 }}>
                 {stats && (
                   <View style={styles.statsRow}>
+                    <View style={[styles.statBox, { borderColor: "rgba(52,211,153,0.65)" }]}>
+                      <Text style={[styles.statVal, { color: "#34D399" }]}>{onlineNowCount}</Text>
+                      <Text style={styles.statLbl}>{L("🟢 متصل الآن", "🟢 Online")}</Text>
+                    </View>
+                    <View style={[styles.statBox, { borderColor: "rgba(56,189,248,0.5)" }]}>
+                      <Text style={[styles.statVal, { color: "#7DD3FC" }]}>{stats.activeToday ?? 0}</Text>
+                      <Text style={styles.statLbl}>{L("🕒 اليوم", "🕒 Today")}</Text>
+                    </View>
+                    <View style={[styles.statBox, { borderColor: "rgba(251,113,133,0.45)" }]}>
+                      <Text style={[styles.statVal, { color: "#FDA4AF" }]}>{inactiveCount}</Text>
+                      <Text style={styles.statLbl}>{L("💤 خامل (+3ي)", "💤 3d+ Idle")}</Text>
+                    </View>
                     <View style={styles.statBox}>
                       <Text style={styles.statVal}>{stats.users}</Text>
-                      <Text style={styles.statLbl}>{L("اللاعبون", "Players")}</Text>
-                    </View>
-                    <View style={[styles.statBox, { borderColor: "rgba(16,185,129,0.5)" }]}>
-                      <Text style={[styles.statVal, { color: "#34D399" }]}>{stats.activeToday ?? 0}</Text>
-                      <Text style={styles.statLbl}>{L("🟢 نشطون اليوم", "🟢 Active Today")}</Text>
-                    </View>
-                    <View style={styles.statBox}>
-                      <Text style={styles.statVal}>{stats.worlds}</Text>
-                      <Text style={styles.statLbl}>{L("السيرفرات", "Servers")}</Text>
-                    </View>
-                    <View style={styles.statBox}>
-                      <Text style={styles.statVal}>{stats.claimedClubs}</Text>
-                      <Text style={styles.statLbl}>{L("الأندية", "Clubs")}</Text>
+                      <Text style={styles.statLbl}>{L("الإجمالي", "Total")}</Text>
                     </View>
                   </View>
                 )}
@@ -1664,10 +1692,42 @@ export default function DevCommandCenterModal({
                     </TouchableOpacity>
                     <Text style={styles.cardTitle}>
                       {L(
-                        `👥 قائمة اللاعبين المسجلين (${filteredUsers.length}/${users.length})`,
-                        `👥 Registered Players (${filteredUsers.length}/${users.length})`
+                        `👥 آخر اتصال للاعبين (${shownUsers.length}/${users.length})`,
+                        `👥 Players Last Seen (${shownUsers.length}/${users.length})`
                       )}
                     </Text>
+                  </View>
+
+                  <View style={{ flexDirection: "row", flexWrap: "wrap", gap: 6, justifyContent: "flex-end" }}>
+                    {(
+                      [
+                        { id: "all", label: L("الكل", "All") },
+                        { id: "online", label: L(`🟢 متصل (${onlineNowCount})`, `🟢 Online (${onlineNowCount})`) },
+                        { id: "today", label: L("🕒 اليوم", "🕒 Today") },
+                        { id: "inactive", label: L(`💤 خامل (${inactiveCount})`, `💤 Idle (${inactiveCount})`) },
+                      ] as const
+                    ).map((f) => (
+                      <TouchableOpacity
+                        key={f.id}
+                        onPress={() => setUserActivityFilter(f.id)}
+                        style={[
+                          styles.chip,
+                          userActivityFilter === f.id && {
+                            backgroundColor: "rgba(245,196,81,0.22)",
+                            borderColor: "#F5C451",
+                          },
+                        ]}
+                      >
+                        <Text
+                          style={[
+                            styles.chipTxt,
+                            userActivityFilter === f.id && { color: "#FDE68A" },
+                          ]}
+                        >
+                          {f.label}
+                        </Text>
+                      </TouchableOpacity>
+                    ))}
                   </View>
 
                   <TextInput
@@ -1678,14 +1738,13 @@ export default function DevCommandCenterModal({
                     style={styles.input}
                   />
 
-                  {filteredUsers.length === 0 ? (
+                  {shownUsers.length === 0 ? (
                     <Text style={styles.emptyTxt}>
-                      {L("لا يوجد لاعبون مطابقون للبحث.", "No matching players found.")}
+                      {L("لا يوجد لاعبون مطابقون للفلتر أو البحث.", "No matching players found.")}
                     </Text>
                   ) : (
-                    filteredUsers.map((u) => {
-                      const lastSeenLabel = formatLastSeen(u.last_seen_at);
-                      const isOnlineNow = lastSeenLabel.startsWith("🟢");
+                    shownUsers.map((u) => {
+                      const lastInfo = formatLastSeen(u.last_seen_at);
                       const isMuted = Boolean(
                         u.chat_muted_until && new Date(u.chat_muted_until).getTime() > Date.now()
                       );
@@ -1703,13 +1762,11 @@ export default function DevCommandCenterModal({
                               {isMuted ? "🔇" : ""}
                             </Text>
                             <Text style={styles.rowSub}>{u.email}</Text>
-                            <Text
-                              style={[
-                                styles.rowSub,
-                                { color: isOnlineNow ? "#34D399" : "#94A3B8" },
-                              ]}
-                            >
-                              {lastSeenLabel} ·{" "}
+                            <Text style={[styles.rowSub, { color: lastInfo.color, fontWeight: "800" }]}>
+                              {L("🕒 آخر اتصال:", "🕒 Last seen:")} {lastInfo.label}
+                              {lastInfo.exact ? ` (${lastInfo.exact})` : ""}
+                            </Text>
+                            <Text style={[styles.rowSub, { color: "#94A3B8" }]}>
                               {u.club_name_ar
                                 ? `🏟️ ${u.club_name_ar} · ${u.club_ovr ?? "--"} OVR · €${Math.round(
                                     u.club_budget_m || 0
