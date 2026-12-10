@@ -245,7 +245,7 @@ export default function OnlineWorldsModal({
   const [adminStats, setAdminStats] = useState<AdminStatsResponse | null>(null);
   const [newWorldName, setNewWorldName] = useState("🇪🇺 العالم الأوروبي #2 (الدوريات الـ 5 + الأبطال)");
   const [newWorldMaxPlayers, setNewWorldMaxPlayers] = useState("96");
-  const [newWorldMaxSeasons, setNewWorldMaxSeasons] = useState("30");
+  const [newWorldMaxSeasons, setNewWorldMaxSeasons] = useState("15");
   const [newWorldSeasonDays, setNewWorldSeasonDays] = useState("3");
   const [devTargetPlayerId, setDevTargetPlayerId] = useState<string | null>(null);
 
@@ -635,7 +635,7 @@ export default function OnlineWorldsModal({
       const res = await createOnlineWorld(auth.token, {
         name: newWorldName.trim() || "🌍 عالم جديد",
         maxPlayers: Number(newWorldMaxPlayers) || 100,
-        maxSeasons: Number(newWorldMaxSeasons) || 30,
+        maxSeasons: Number(newWorldMaxSeasons) || 15,
         seasonDays: Number(newWorldSeasonDays) || 3,
       });
       Alert.alert("🌍 تم الإنشاء!", res.message);
@@ -3272,7 +3272,7 @@ export default function OnlineWorldsModal({
                       value={newWorldMaxSeasons}
                       onChangeText={setNewWorldMaxSeasons}
                       keyboardType="numeric"
-                      placeholder="30 موسم"
+                      placeholder="15 موسم"
                       placeholderTextColor="#64748B"
                       style={[styles.input, { flex: 1 }]}
                     />

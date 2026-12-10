@@ -304,7 +304,7 @@ async function ensureGcpOnlineTablesInner(prisma: PrismaClient): Promise<void> {
       id TEXT PRIMARY KEY,
       name TEXT NOT NULL,
       max_players INT NOT NULL DEFAULT 100,
-      max_seasons INT NOT NULL DEFAULT 30,
+      max_seasons INT NOT NULL DEFAULT 15,
       season_days INT NOT NULL DEFAULT 3,
       current_season INT NOT NULL DEFAULT 1,
       current_round INT NOT NULL DEFAULT 1,
@@ -314,6 +314,9 @@ async function ensureGcpOnlineTablesInner(prisma: PrismaClient): Promise<void> {
       next_round_at TIMESTAMPTZ NOT NULL DEFAULT (NOW() + INTERVAL '114 minutes'),
       created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
     );
+  `);
+  await prisma.$executeRawUnsafe(`
+    UPDATE gcp_worlds SET max_seasons = 15 WHERE max_seasons = 30;
   `);
   await prisma.$executeRawUnsafe(`
     ALTER TABLE gcp_worlds ADD COLUMN IF NOT EXISTS next_round_at TIMESTAMPTZ NOT NULL DEFAULT (NOW() + INTERVAL '114 minutes');
@@ -573,7 +576,7 @@ async function ensureGcpOnlineTablesInner(prisma: PrismaClient): Promise<void> {
   if (!existing || existing.length === 0) {
     await prisma.$executeRawUnsafe(
       `INSERT INTO gcp_worlds (id, name, max_players, max_seasons, season_days, current_season, current_round, status, schema_version)
-       VALUES ($1, $2, 96, 30, 3, 1, 1, 'open', $3)`,
+       VALUES ($1, $2, 96, 15, 3, 1, 1, 'open', $3)`,
       "world_1",
       "🇪🇺 العالم الأوروبي #1 (الدوريات الـ 5 + الأبطال)",
       WORLD_SCHEMA_VERSION
@@ -1216,7 +1219,7 @@ async function simulateOneWorldRound(prisma: PrismaClient, worldId: string): Pro
     if (w.status === "finished") {
       return { season: curSeason, round: curRound };
     }
-    const maxSeasons = Math.max(1, Number(w.max_seasons || 30));
+    const maxSeasons = Math.max(1, Number(w.max_seasons || 15));
     const seasonDays = Math.max(1, Number(w.season_days || 3));
     const roundIntervalMin = Math.max(15, Math.round((seasonDays * 24 * 60) / 38));
 
@@ -3917,7 +3920,7 @@ export function mountGcpOnlineRoutes(app: Express, rawPrisma: PrismaClient): voi
     try {
       const name = String(req.body?.name || "🌍 عالم أونلاين جديد").trim().slice(0, 60);
       const maxPlayers = Math.max(10, Math.min(200, Number(req.body?.maxPlayers || 100)));
-      const maxSeasons = Math.max(5, Math.min(50, Number(req.body?.maxSeasons || 30)));
+      const maxSeasons = Math.max(5, Math.min(50, Number(req.body?.maxSeasons || 15)));
       const seasonDays = Math.max(1, Math.min(14, Number(req.body?.seasonDays || 3)));
       const roundIntervalMin = Math.max(15, Math.round((seasonDays * 24 * 60) / 38));
       const id = `world_${Date.now().toString(36)}`;

@@ -170,7 +170,7 @@ export default function DevCommandCenterModal({
   const [broadcastMsg, setBroadcastMsg] = useState("");
   const [newWorldName, setNewWorldName] = useState("🌍 سيرفر النخبة #2");
   const [newWorldPlayers, setNewWorldPlayers] = useState("100");
-  const [newWorldSeasons, setNewWorldSeasons] = useState("30");
+  const [newWorldSeasons, setNewWorldSeasons] = useState("15");
   const [newWorldDays, setNewWorldDays] = useState("3");
 
   // Custom Auction builder state
@@ -1395,7 +1395,7 @@ export default function DevCommandCenterModal({
                       value={newWorldSeasons}
                       onChangeText={setNewWorldSeasons}
                       keyboardType="numeric"
-                      placeholder="30"
+                      placeholder="15"
                       placeholderTextColor="#64748B"
                       style={[styles.input, { textAlign: "center" }]}
                     />
@@ -1418,7 +1418,7 @@ export default function DevCommandCenterModal({
                       const res = await createOnlineWorld(auth.token, {
                         name: newWorldName.trim() || "🌍 عالم جديد",
                         maxPlayers: Number(newWorldPlayers) || 96,
-                        maxSeasons: Number(newWorldSeasons) || 30,
+                        maxSeasons: Number(newWorldSeasons) || 15,
                         seasonDays: Number(newWorldDays) || 3,
                       });
                       return res.message;
