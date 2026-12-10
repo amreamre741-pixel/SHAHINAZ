@@ -646,14 +646,29 @@ function pickScorer(club: any, clubId: string, clubNameAr: string, parsedSquads:
         }
       }
       picked.goals = (Number(picked.goals) || 0) + 1;
-      if (Math.random() < 0.75) {
+      let assistLabel = "";
+      if (Math.random() < 0.82) {
         const providers = attackers.filter((p) => p.id !== picked.id);
         if (providers.length > 0) {
-          const assister = providers[Math.floor(Math.random() * providers.length)];
+          const pWeights = providers.map((p) => {
+            const roleBoost = p.position === "MID" ? 4.8 : p.position === "FWD" ? 3.4 : 0.9;
+            return roleBoost * Math.max(1, (Number(p.ovr) || 75) - 58);
+          });
+          const pTotal = pWeights.reduce((a, b) => a + b, 0);
+          let pr = Math.random() * pTotal;
+          let assister = providers[0];
+          for (let i = 0; i < providers.length; i++) {
+            pr -= pWeights[i];
+            if (pr <= 0) {
+              assister = providers[i];
+              break;
+            }
+          }
           assister.assists = (Number(assister.assists) || 0) + 1;
+          assistLabel = ` (🎯 ${String(assister.name || "")})`;
         }
       }
-      return String(picked.name || "مهاجم الفريق");
+      return `${String(picked.name || "مهاجم الفريق")}${assistLabel}`;
     }
   }
   const list = STAR_SCORERS[clubId];

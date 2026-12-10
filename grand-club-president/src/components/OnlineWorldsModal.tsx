@@ -2702,6 +2702,7 @@ export default function OnlineWorldsModal({
                                             <Text style={styles.rosterMeta}>
                                               {isStarter ? L("⭐ أساسي", "⭐ Starter") : L("بديل", "Sub")} · {L(`عمر ${p.age}`, `Age ${p.age}`)} · {L("قيمة", "Val")} €{minVal}M
                                               {(p.goals || 0) > 0 ? ` · ⚽ ${p.goals}` : ""}
+                                              {(p.assists || 0) > 0 ? ` · 🎯 ${p.assists}` : ""}
                                             </Text>
                                           </View>
                                           <PlayerAvatar
