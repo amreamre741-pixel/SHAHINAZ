@@ -261,7 +261,7 @@ export function createBundesligaClubs(): Club[] {
       coach: mkC("co_scf", "يوليان شوستر", "ألمانيا", 79, "متوازن", "4-2-3-1", 5, 70),
       players: buildSquad("SCF", 77, [
         ["نواه أتوبولو", "GK", 22, 79, 16, 55, "ألمانيا"],
-        ["فينتشينزو غريفو", "MID", 31, 81, 12, 85, "إيطاليا"],
+        ["فينتشينزو غريفو", "FWD", 31, 81, 12, 85, "إيطاليا"],
         ["ريتسو دوان", "FWD", 26, 81, 26, 80, "اليابان"],
       ]),
       facilities: { stadium: 6, training: 7, youth: 8, medical: 6, marketing: 6 },
