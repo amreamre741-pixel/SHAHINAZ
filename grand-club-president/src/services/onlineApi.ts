@@ -757,6 +757,18 @@ export async function placeAuctionBid(
   return data.message;
 }
 
+export async function cancelAuctionBid(
+  token: string,
+  worldId: string,
+  auctionId: string
+): Promise<string> {
+  const data = await apiFetch<{ ok: boolean; message: string }>(
+    `/worlds/${encodeURIComponent(worldId)}/bid/cancel`,
+    { method: "POST", token, body: { auctionId } }
+  );
+  return data.message;
+}
+
 export async function getWorldChatMessages(worldId: string): Promise<OnlineFeedEntry[]> {
   const data = await apiFetch<{ messages: OnlineFeedEntry[] }>(
     `/worlds/${encodeURIComponent(worldId)}/chat`

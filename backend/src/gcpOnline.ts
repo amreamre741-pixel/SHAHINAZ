@@ -490,6 +490,8 @@ async function ensureGcpOnlineTablesInner(prisma: PrismaClient): Promise<void> {
     );
   `);
   await prisma.$executeRawUnsafe(`ALTER TABLE gcp_auctions ADD COLUMN IF NOT EXISTS exact_role TEXT;`);
+  await prisma.$executeRawUnsafe(`ALTER TABLE gcp_auctions ADD COLUMN IF NOT EXISTS starting_bid_m DOUBLE PRECISION;`);
+  await prisma.$executeRawUnsafe(`ALTER TABLE gcp_auctions ADD COLUMN IF NOT EXISTS bid_history_json TEXT;`);
 
   await prisma.$executeRawUnsafe(`
     CREATE TABLE IF NOT EXISTS gcp_world_feed (
@@ -3685,24 +3687,53 @@ export function mountGcpOnlineRoutes(app: Express, rawPrisma: PrismaClient): voi
         return res.status(400).json({ error: `ميزانية ناديك (€${myClub.budget_m}M) لا تكفي!` });
       }
 
+      let history: { bidM: number; bidderId: string; bidderName: string }[] = [];
+      try {
+        const parsed = auc.bid_history_json ? JSON.parse(auc.bid_history_json) : [];
+        if (Array.isArray(parsed)) history = parsed;
+      } catch {}
+      const startingBidM =
+        auc.starting_bid_m !== null && auc.starting_bid_m !== undefined
+          ? Number(auc.starting_bid_m)
+          : auc.highest_bidder_id
+          ? Math.max(10, Math.round((Number(auc.current_bid_m) - 5) * 10) / 10)
+          : Number(auc.current_bid_m);
+      if (auc.highest_bidder_id) {
+        history.push({
+          bidM: Number(auc.current_bid_m),
+          bidderId: String(auc.highest_bidder_id),
+          bidderName: String(auc.highest_bidder_name || ""),
+        });
+        if (history.length > 25) history = history.slice(-25);
+      }
+      const historyJson = JSON.stringify(history);
+
       const msRemaining = new Date(auc.ends_at).getTime() - Date.now();
       if (msRemaining < 60_000) {
         await prisma.$executeRawUnsafe(
           `UPDATE gcp_auctions
            SET current_bid_m = $1, highest_bidder_id = $2, highest_bidder_name = $3,
+               starting_bid_m = $4, bid_history_json = $5,
                ends_at = GREATEST(ends_at, NOW() + INTERVAL '2 minutes')
-           WHERE id = $4`,
+           WHERE id = $6`,
           bidM,
           u.id,
           `${u.displayName} (${myClub.club_name_ar})`,
+          startingBidM,
+          historyJson,
           auctionId
         );
       } else {
         await prisma.$executeRawUnsafe(
-          `UPDATE gcp_auctions SET current_bid_m = $1, highest_bidder_id = $2, highest_bidder_name = $3 WHERE id = $4`,
+          `UPDATE gcp_auctions
+           SET current_bid_m = $1, highest_bidder_id = $2, highest_bidder_name = $3,
+               starting_bid_m = $4, bid_history_json = $5
+           WHERE id = $6`,
           bidM,
           u.id,
           `${u.displayName} (${myClub.club_name_ar})`,
+          startingBidM,
+          historyJson,
           auctionId
         );
       }
@@ -3718,6 +3749,81 @@ export function mountGcpOnlineRoutes(app: Express, rawPrisma: PrismaClient): voi
       return res.json({ ok: true, message: `تم تسجيل مزايدتك بنجاح: €${bidM}M 🔨` });
     } catch (e: any) {
       return res.status(500).json({ error: e?.message || "تعذرت المزايدة" });
+    }
+  });
+
+  // 8b. Cancel / Withdraw current highest bid on an active auction
+  app.post("/api/gcp/worlds/:worldId/bid/cancel", requireGcpAuth, async (req: GcpAuthedRequest, res: Response) => {
+    try {
+      const u = req.gcpUser!;
+      const worldId = String(req.params.worldId);
+      const auctionId = String(req.body?.auctionId || "");
+
+      const aucs: any[] = await prisma.$queryRawUnsafe(
+        `SELECT * FROM gcp_auctions WHERE id = $1 AND world_id = $2 AND status = 'active' AND ends_at > NOW() LIMIT 1`,
+        auctionId,
+        worldId
+      );
+      if (aucs.length === 0) return res.status(404).json({ error: "انتهى هذا المزاد بالفعل ولا يمكن إلغاء المزايدة!" });
+      const auc = aucs[0];
+
+      if (auc.highest_bidder_id !== u.id) {
+        return res.status(400).json({ error: "يمكن فقط لصاحب أعلى مزايدة حالياً إلغاء عرضه!" });
+      }
+
+      let history: { bidM: number; bidderId: string; bidderName: string }[] = [];
+      try {
+        const parsed = auc.bid_history_json ? JSON.parse(auc.bid_history_json) : [];
+        if (Array.isArray(parsed)) history = parsed;
+      } catch {}
+
+      // Pop any previous bids belonging to the same user so we roll back to another president or starting price
+      while (history.length > 0 && history[history.length - 1]?.bidderId === u.id) {
+        history.pop();
+      }
+      const prev = history.pop() || null;
+
+      const fallbackStart =
+        auc.starting_bid_m !== null && auc.starting_bid_m !== undefined
+          ? Number(auc.starting_bid_m)
+          : Math.max(10, Math.round((Number(auc.current_bid_m) - 5) * 10) / 10);
+
+      const nextBidM = prev ? Number(prev.bidM) : fallbackStart;
+      const nextBidderId = prev ? prev.bidderId : null;
+      const nextBidderName = prev ? prev.bidderName : null;
+
+      await prisma.$executeRawUnsafe(
+        `UPDATE gcp_auctions
+         SET current_bid_m = $1, highest_bidder_id = $2, highest_bidder_name = $3, bid_history_json = $4
+         WHERE id = $5`,
+        nextBidM,
+        nextBidderId,
+        nextBidderName,
+        JSON.stringify(history),
+        auctionId
+      );
+
+      const feedMsg = prev
+        ? `↩️ سحب مزايدة! تراجع ${u.displayName} عن مزايدته على ${auc.player_name} — عاد أعلى عرض إلى ${nextBidderName} (€${nextBidM}M).`
+        : `↩️ سحب مزايدة! تراجع ${u.displayName} عن مزايدته على ${auc.player_name} — عاد السعر الافتتاحي إلى €${nextBidM}M بدون مزايد.`;
+
+      await prisma.$executeRawUnsafe(
+        `INSERT INTO gcp_world_feed (id, world_id, author_name, message, kind) VALUES ($1, $2, $3, $4, 'auction')`,
+        `feed_cancel_bid_${Date.now()}`,
+        worldId,
+        u.displayName,
+        feedMsg
+      );
+
+      nextAuctionExpiryByWorld.delete(worldId);
+      return res.json({
+        ok: true,
+        message: prev
+          ? `✅ تم إلغاء مزايدتك على ${auc.player_name} وإعادة العرض للمزايد السابق (€${nextBidM}M).`
+          : `✅ تم إلغاء مزايدتك على ${auc.player_name} بنجاح وعاد المزاد إلى €${nextBidM}M.`,
+      });
+    } catch (e: any) {
+      return res.status(500).json({ error: e?.message || "تعذر إلغاء المزايدة" });
     }
   });
 

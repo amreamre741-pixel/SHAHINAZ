@@ -44,6 +44,7 @@ import {
   loginGcp,
   logoutGcp,
   placeAuctionBid,
+  cancelAuctionBid,
   quickSellOnlinePlayer,
   refreshMe,
   registerGcp,
@@ -517,6 +518,39 @@ export default function OnlineWorldsModal({
     } finally {
       setBusy(false);
     }
+  };
+
+  const handleCancelBid = (auctionId: string, playerName: string, currentBidM: number) => {
+    if (!auth || !activeWorldId) return;
+    Alert.alert(
+      L("↩️ إلغاء المزايدة", "↩️ Cancel Bid"),
+      L(
+        `هل تريد إلغاء مزايدتك الحالية (€${currentBidM}M) على ${playerName} والانسحاب من الصفقة؟`,
+        `Withdraw your current €${currentBidM}M bid on ${playerName}?`
+      ),
+      [
+        { text: L("تراجع", "Keep Bid"), style: "cancel" },
+        {
+          text: L("❌ نعم، إلغاء المزايدة", "❌ Yes, Cancel Bid"),
+          style: "destructive",
+          onPress: async () => {
+            try {
+              setBusy(true);
+              const msg = await cancelAuctionBid(auth.token, activeWorldId, auctionId);
+              Alert.alert(
+                L("✅ تم إلغاء المزايدة", "✅ Bid Cancelled"),
+                en ? `Your €${currentBidM}M bid on ${playerName} has been withdrawn.` : msg
+              );
+              await refreshActiveWorld();
+            } catch (e: any) {
+              Alert.alert(L("تنبيه", "Notice"), e?.message || L("تعذر إلغاء المزايدة", "Could not cancel bid"));
+            } finally {
+              setBusy(false);
+            }
+          },
+        },
+      ]
+    );
   };
 
   const handleSendChat = async () => {
@@ -2818,20 +2852,47 @@ export default function OnlineWorldsModal({
                                     />
                                   </TouchableOpacity>
                                   <View style={styles.auctionFooter}>
-                                    <View style={{ flexDirection: "row", gap: 6 }}>
-                                      <TouchableOpacity
-                                        onPress={() => handleBid(auc.id, nextMin)}
-                                        style={styles.bidBtn}
-                                      >
-                                        <Text style={styles.bidBtnTxt}>🔨 €{nextMin}M</Text>
-                                      </TouchableOpacity>
-                                      <TouchableOpacity
-                                        onPress={() => handleBid(auc.id, nextJump)}
-                                        style={[styles.bidBtn, { backgroundColor: "#F59E0B" }]}
-                                      >
-                                        <Text style={styles.bidBtnTxt}>🔥 €{nextJump}M</Text>
-                                      </TouchableOpacity>
-                                    </View>
+                                    {auth?.user?.id && auc.highest_bidder_id === auth.user.id ? (
+                                      <View style={{ flexDirection: "row", alignItems: "center", gap: 8 }}>
+                                        <TouchableOpacity
+                                          onPress={() => handleCancelBid(auc.id, cleanName, Number(auc.current_bid_m))}
+                                          style={[styles.bidBtn, { backgroundColor: "#E11D48" }]}
+                                        >
+                                          <Text style={[styles.bidBtnTxt, { color: "#FFF" }]}>
+                                            {L("❌ إلغاء المزايدة", "❌ Cancel Bid")}
+                                          </Text>
+                                        </TouchableOpacity>
+                                        <View
+                                          style={{
+                                            paddingHorizontal: 8,
+                                            paddingVertical: 5,
+                                            borderRadius: 8,
+                                            backgroundColor: "rgba(16,185,129,0.2)",
+                                            borderWidth: 1,
+                                            borderColor: "rgba(52,211,153,0.45)",
+                                          }}
+                                        >
+                                          <Text style={{ color: "#34D399", fontSize: 11, fontWeight: "800" }}>
+                                            {L("✅ أعلى مزايد", "✅ Top Bidder")}
+                                          </Text>
+                                        </View>
+                                      </View>
+                                    ) : (
+                                      <View style={{ flexDirection: "row", gap: 6 }}>
+                                        <TouchableOpacity
+                                          onPress={() => handleBid(auc.id, nextMin)}
+                                          style={styles.bidBtn}
+                                        >
+                                          <Text style={styles.bidBtnTxt}>🔨 €{nextMin}M</Text>
+                                        </TouchableOpacity>
+                                        <TouchableOpacity
+                                          onPress={() => handleBid(auc.id, nextJump)}
+                                          style={[styles.bidBtn, { backgroundColor: "#F59E0B" }]}
+                                        >
+                                          <Text style={styles.bidBtnTxt}>🔥 €{nextJump}M</Text>
+                                        </TouchableOpacity>
+                                      </View>
+                                    )}
                                     <Text style={styles.auctionPrice}>€{auc.current_bid_m}M</Text>
                                   </View>
                                 </LinearGradient>
