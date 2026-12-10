@@ -648,14 +648,156 @@ const STAR_SCORERS: Record<string, string[]> = {
   napoli: ["Romelu Lukaku", "Khvicha Kvaratskhelia", "Scott McTominay", "David Neres"],
 };
 
+function getOnlineStartingXI(club: any, parsedSquads?: Map<string, any[]>): any[] {
+  let sq: any[] = [];
+  if (club && parsedSquads && parsedSquads.has(club.id)) {
+    sq = parsedSquads.get(club.id)!;
+  } else if (club?.squad_json) {
+    try {
+      const parsed = JSON.parse(club.squad_json);
+      if (Array.isArray(parsed)) sq = parsed;
+    } catch {}
+  }
+  if (sq.length === 0) return [];
+  let xiIds: string[] = [];
+  if (club?.starting_xi_json) {
+    try {
+      const parsed = JSON.parse(club.starting_xi_json);
+      if (Array.isArray(parsed)) xiIds = parsed.map((x: any) => String(x));
+    } catch {}
+  }
+  if (xiIds.length >= 7) {
+    const byId = new Map<string, any>(sq.map((p: any) => [String(p.id), p]));
+    const picked = xiIds.map((id) => byId.get(id)).filter(Boolean);
+    if (picked.length >= 7) return picked.slice(0, 11);
+  }
+  return [...sq].sort((a: any, b: any) => Number(b?.ovr || 75) - Number(a?.ovr || 75)).slice(0, 11);
+}
+
+interface TacticalStrength {
+  attOvr: number;
+  midOvr: number;
+  defOvr: number;
+  overall: number;
+  attBoost: number;
+  midBoost: number;
+  defReduce: number;
+  hasGoatTrio: boolean;
+}
+
+function computeOnlineMatchStrength(club: any, parsedSquads?: Map<string, any[]>): TacticalStrength {
+  const baseOvr = Number(club?.ovr || 80);
+  const xi = getOnlineStartingXI(club, parsedSquads);
+  if (xi.length === 0) {
+    return { attOvr: baseOvr, midOvr: baseOvr, defOvr: baseOvr, overall: baseOvr, attBoost: 0, midBoost: 0, defReduce: 0, hasGoatTrio: false };
+  }
+  const avg = (arr: any[]) =>
+    arr.length > 0 ? arr.reduce((s: number, p: any) => s + Number(p?.ovr || baseOvr), 0) / arr.length : baseOvr;
+
+  const fwds = xi.filter((p: any) => p?.position === "FWD");
+  const mids = xi.filter((p: any) => p?.position === "MID");
+  const defs = xi.filter((p: any) => p?.position === "DEF" || p?.position === "GK");
+
+  const attOvr = avg(fwds);
+  const midOvr = avg(mids);
+  const defOvr = avg(defs);
+  const overall = avg(xi);
+
+  let attBoost = 0;
+  let midBoost = 0;
+  let defReduce = 0;
+  const mythicSet = new Set<string>();
+
+  for (const p of xi) {
+    const mt = String(p?.mythicTrait || "");
+    if (!mt) continue;
+    mythicSet.add(mt);
+    if (mt === "goat_cr7") attBoost += 0.32;
+    else if (mt === "goat_pulga") {
+      attBoost += 0.25;
+      midBoost += 0.18;
+    } else if (mt === "goat_maestro") {
+      midBoost += 0.24;
+      attBoost += 0.10;
+    } else if (mt === "goat_vieira") {
+      midBoost += 0.15;
+      defReduce += 0.14;
+    } else if (mt === "goat_maldini") {
+      defReduce += 0.22;
+    } else if (mt === "goat_carlos") {
+      attBoost += 0.14;
+      defReduce += 0.12;
+    } else if (mt === "goat_buffon") {
+      defReduce += 0.26;
+    }
+  }
+
+  const hasGoatTrio = mythicSet.has("goat_pulga") && mythicSet.has("goat_cr7") && mythicSet.has("goat_maestro");
+  if (hasGoatTrio) {
+    attBoost += 0.25;
+    midBoost += 0.15;
+  }
+
+  return {
+    attOvr,
+    midOvr,
+    defOvr,
+    overall,
+    attBoost: Math.min(1.05, attBoost),
+    midBoost: Math.min(0.65, midBoost),
+    defReduce: Math.min(0.75, defReduce),
+    hasGoatTrio,
+  };
+}
+
+function simulateTacticalOnlineScore(
+  home: any,
+  away: any,
+  parsedSquads?: Map<string, any[]>,
+  opts?: { neutralVenue?: boolean; knockout?: boolean }
+): { hg: number; ag: number; etNote: string } {
+  const hStr = computeOnlineMatchStrength(home, parsedSquads);
+  const aStr = computeOnlineMatchStrength(away, parsedSquads);
+
+  const homeAdv = opts?.neutralVenue ? 0 : 1.5;
+  const hStyle = getStyleBonus(home?.play_style || "متوازن", away?.play_style || "متوازن");
+  const aStyle = getStyleBonus(away?.play_style || "متوازن", home?.play_style || "متوازن");
+
+  // Line-vs-Line comparison: Home Attack vs Away Defense + Midfield battle + Tactics + Mythic Traits
+  const hEdge = (hStr.attOvr - aStr.defOvr) * 0.055 + (hStr.midOvr - aStr.midOvr) * 0.035 + (homeAdv + hStyle - aStyle) * 0.05;
+  const aEdge = (aStr.attOvr - hStr.defOvr) * 0.055 + (aStr.midOvr - hStr.midOvr) * 0.035 + (aStyle - hStyle - homeAdv) * 0.05;
+
+  const hMythicNet = hStr.attBoost + hStr.midBoost * 0.45 - aStr.defReduce;
+  const aMythicNet = aStr.attBoost + aStr.midBoost * 0.45 - hStr.defReduce;
+
+  const hLambda = Math.max(0.25, Math.min(4.2, 1.38 + hEdge + hMythicNet + (Math.random() - 0.5) * 1.05));
+  const aLambda = Math.max(0.20, Math.min(4.0, 1.22 + aEdge + aMythicNet + (Math.random() - 0.5) * 1.05));
+
+  let hg = Math.max(0, Math.min(6, Math.round(hLambda + (Math.random() - 0.45))));
+  let ag = Math.max(0, Math.min(6, Math.round(aLambda + (Math.random() - 0.45))));
+
+  let etNote = "";
+  if (opts?.knockout && hg === ag) {
+    const powerDiff = (hStr.overall + homeAdv + hStyle + hMythicNet * 4) - (aStr.overall + aStyle + aMythicNet * 4);
+    const homeWinsEt = Math.random() < Math.max(0.25, Math.min(0.75, 0.5 + powerDiff * 0.02));
+    if (homeWinsEt) hg += 1;
+    else ag += 1;
+    etNote = " · ⏱️ وقت إضافي";
+  }
+  return { hg, ag, etNote };
+}
+
 function pickScorer(club: any, clubId: string, clubNameAr: string, parsedSquads: Map<string, any[]>): string {
-  if (club && parsedSquads.has(club.id)) {
-    const sq = parsedSquads.get(club.id)!;
-    const attackers = sq.filter((p) => p && p.position !== "GK");
+  const xi = getOnlineStartingXI(club, parsedSquads);
+  const pool = xi.length > 0 ? xi : club && parsedSquads.has(club.id) ? parsedSquads.get(club.id)! : [];
+  if (pool.length > 0) {
+    const attackers = pool.filter((p) => p && p.position !== "GK");
     if (attackers.length > 0) {
-      const weights = attackers.map((p) =>
-        (p.position === "FWD" ? 5 : p.position === "MID" ? 2.2 : 0.4) * Math.max(1, (Number(p.ovr) || 75) - 60)
-      );
+      const weights = attackers.map((p) => {
+        const mt = String(p.mythicTrait || "");
+        const mythicMult = mt === "goat_cr7" ? 1.65 : mt === "goat_pulga" ? 1.45 : mt === "goat_maestro" ? 1.2 : 1;
+        return (p.position === "FWD" ? 5 : p.position === "MID" ? 2.2 : 0.4) * Math.max(1, (Number(p.ovr) || 75) - 60) * mythicMult;
+      });
       const total = weights.reduce((a, b) => a + b, 0);
       let r = Math.random() * total;
       let picked = attackers[0];
@@ -672,8 +814,11 @@ function pickScorer(club: any, clubId: string, clubNameAr: string, parsedSquads:
         const providers = attackers.filter((p) => p.id !== picked.id);
         if (providers.length > 0) {
           const pWeights = providers.map((p) => {
+            const mt = String(p.mythicTrait || "");
+            const mythicAssistMult =
+              mt === "goat_pulga" || mt === "goat_maestro" ? 1.75 : mt === "goat_carlos" ? 1.35 : mt === "goat_cr7" ? 1.15 : 1;
             const roleBoost = p.position === "MID" ? 4.8 : p.position === "FWD" ? 3.4 : 0.9;
-            return roleBoost * Math.max(1, (Number(p.ovr) || 75) - 58);
+            return roleBoost * Math.max(1, (Number(p.ovr) || 75) - 58) * mythicAssistMult;
           });
           const pTotal = pWeights.reduce((a, b) => a + b, 0);
           let pr = Math.random() * pTotal;
@@ -1368,25 +1513,9 @@ async function simulateOneWorldRound(prisma: PrismaClient, worldId: string): Pro
       const away = clubById.get(fx.away_club_id);
       const isUcl = String(fx.competition || "league").startsWith("ucl_");
       const isPcup = String(fx.competition || "league").startsWith("pcup_");
-      const hOvr = Number(home?.ovr || 80) + 1.5 + getStyleBonus(home?.play_style || "متوازن", away?.play_style || "متوازن");
-      const aOvr = Number(away?.ovr || 80) + getStyleBonus(away?.play_style || "متوازن", home?.play_style || "متوازن");
-      const diff = (hOvr - aOvr) * 0.08;
-      const hLambda = Math.max(0.35, Math.min(3.8, 1.45 + diff + (Math.random() - 0.5) * 1.1));
-      const aLambda = Math.max(0.25, Math.min(3.5, 1.25 - diff + (Math.random() - 0.5) * 1.1));
-      let hg = Math.max(0, Math.min(6, Math.round(hLambda + (Math.random() - 0.45))));
-      let ag = Math.max(0, Math.min(6, Math.round(aLambda + (Math.random() - 0.45))));
-
-      let etNote = "";
-      if ((isUcl || isPcup) && hg === ag) {
-        const homeWinsEt = Math.random() < Math.max(0.25, Math.min(0.75, 0.5 + (hOvr - aOvr) * 0.02));
-        if (homeWinsEt) {
-          hg += 1;
-          etNote = " · ⏱️ وقت إضافي";
-        } else {
-          ag += 1;
-          etNote = " · ⏱️ وقت إضافي";
-        }
-      }
+      const { hg, ag, etNote } = simulateTacticalOnlineScore(home, away, parsedSquads, {
+        knockout: isUcl || isPcup,
+      });
 
       const scorers: string[] = [];
       const matchEvents: { minute: number; team: "home" | "away"; scorer: string; assister?: string }[] = [];
@@ -3783,19 +3912,16 @@ export function mountGcpOnlineRoutes(app: Express, rawPrisma: PrismaClient): voi
         return res.status(400).json({ error: "أحد الناديين لم تعد ميزانيته تكفي للتحدي!" });
       }
 
-      const hOvr = Number(home.ovr || 80) + getStyleBonus(home.play_style || "متوازن", away.play_style || "متوازن");
-      const aOvr = Number(away.ovr || 80) + getStyleBonus(away.play_style || "متوازن", home.play_style || "متوازن");
-      const diff = (hOvr - aOvr) * 0.085;
-      const hLambda = Math.max(0.4, Math.min(3.8, 1.4 + diff + (Math.random() - 0.5) * 1.15));
-      const aLambda = Math.max(0.4, Math.min(3.8, 1.4 - diff + (Math.random() - 0.5) * 1.15));
-      let hg = Math.max(0, Math.min(6, Math.round(hLambda + (Math.random() - 0.45))));
-      let ag = Math.max(0, Math.min(6, Math.round(aLambda + (Math.random() - 0.45))));
+      const { hg, ag } = simulateTacticalOnlineScore(home, away, undefined, { neutralVenue: true, knockout: false });
+      const hStr = computeOnlineMatchStrength(home);
+      const aStr = computeOnlineMatchStrength(away);
+      const penDiff = (hStr.overall + hStr.attBoost * 4 - (aStr.overall + aStr.attBoost * 4)) * 0.02;
 
       let penNote = "";
       let winner = home;
       let loser = away;
       if (hg === ag) {
-        if (Math.random() < 0.5 + diff * 0.1) {
+        if (Math.random() < Math.max(0.25, Math.min(0.75, 0.5 + penDiff))) {
           winner = home;
           loser = away;
           penNote = ` (فوز ${home.club_name_ar} بركلات الترجيح)`;
@@ -5031,21 +5157,22 @@ export function mountGcpOnlineRoutes(app: Express, rawPrisma: PrismaClient): voi
         });
       }
 
-      // Full bracket reached! Shuffle & simulate Semi-Finals + Final
+      // Full bracket reached! Fetch live squads & Starting XI for all 4 participants and simulate Semi-Finals + Final
+      const clubRowIds = participants.map((p: any) => String(p.clubRowId));
+      const fullClubs: any[] = await prisma.$queryRawUnsafe<any[]>(
+        `SELECT id, ovr, play_style, squad_json, starting_xi_json FROM gcp_world_clubs WHERE id = ANY($1::text[])`,
+        clubRowIds
+      );
+      const clubDataMap = new Map<string, any>(fullClubs.map((fc: any) => [String(fc.id), fc]));
+
       const shuffled = [...participants].sort(() => Math.random() - 0.5);
       const simKoMatch = (stage: string, a: any, b: any) => {
-        const diff = (Number(a.ovr) - Number(b.ovr)) * 0.08 + getStyleBonus(a.playStyle, b.playStyle) * 0.1;
-        let ga = Math.max(0, Math.min(5, Math.round(1.35 + diff + (Math.random() - 0.45) * 1.9)));
-        let gb = Math.max(0, Math.min(5, Math.round(1.25 - diff + (Math.random() - 0.45) * 1.9)));
-        let extra = "";
-        if (ga === gb) {
-          if (Math.random() < Math.max(0.28, Math.min(0.72, 0.5 + diff * 0.3))) {
-            ga += 1;
-          } else {
-            gb += 1;
-          }
-          extra = " (وقت إضافي)";
-        }
+        const clubA = clubDataMap.get(String(a.clubRowId)) || { ovr: a.ovr, play_style: a.playStyle };
+        const clubB = clubDataMap.get(String(b.clubRowId)) || { ovr: b.ovr, play_style: b.playStyle };
+        const { hg: ga, ag: gb, etNote } = simulateTacticalOnlineScore(clubA, clubB, undefined, {
+          neutralVenue: true,
+          knockout: true,
+        });
         const winner = ga > gb ? a : b;
         return {
           stage,
@@ -5058,7 +5185,7 @@ export function mountGcpOnlineRoutes(app: Express, rawPrisma: PrismaClient): voi
           winnerClub: winner.clubNameAr,
           winnerOwner: winner.ownerName,
           winnerObj: winner,
-          note: extra,
+          note: etNote ? " (وقت إضافي)" : "",
         };
       };
 
