@@ -2715,7 +2715,7 @@ export function mountGcpOnlineRoutes(app: Express, rawPrisma: PrismaClient): voi
       const u = req.gcpUser!;
       const worldId = String(req.params.worldId);
       await ensureFreeAgentsPool(prisma, worldId);
-      const [listings, incomingOffers, outgoingOffers, freeAgents] = await Promise.all([
+      const [listings, incomingOffers, outgoingOffers, freeAgents, clubSquads] = await Promise.all([
         prisma.$queryRawUnsafe<any[]>(
           `SELECT * FROM gcp_p2p_listings WHERE world_id = $1 AND status = 'active' ORDER BY created_at DESC LIMIT 60`,
           worldId
@@ -2734,8 +2734,43 @@ export function mountGcpOnlineRoutes(app: Express, rawPrisma: PrismaClient): voi
           `SELECT * FROM gcp_free_agents WHERE world_id = $1 AND status = 'available' ORDER BY created_at DESC LIMIT 60`,
           worldId
         ),
+        prisma.$queryRawUnsafe<any[]>(
+          `SELECT squad_json FROM gcp_world_clubs WHERE world_id = $1 AND squad_json IS NOT NULL`,
+          worldId
+        ),
       ]);
-      return res.json({ listings, incomingOffers, outgoingOffers, freeAgents });
+      // Anti-duplication guard: remove any free agent already owned by a club in this world
+      const activeNames = new Set<string>();
+      for (const row of clubSquads) {
+        try {
+          const sq = JSON.parse(row.squad_json);
+          if (Array.isArray(sq)) {
+            for (const p of sq) {
+              if (p?.name) activeNames.add(String(p.name).trim().toLowerCase());
+            }
+          }
+        } catch {}
+      }
+      const duplicateIds: string[] = [];
+      const cleanFreeAgents = freeAgents.filter((fa: any) => {
+        try {
+          const pl = JSON.parse(fa.player_json);
+          const nm = String(pl?.name || "").trim().toLowerCase();
+          if (nm && activeNames.has(nm)) {
+            duplicateIds.push(fa.id);
+            return false;
+          }
+        } catch {}
+        return true;
+      });
+      if (duplicateIds.length > 0) {
+        await prisma.$executeRawUnsafe(
+          `DELETE FROM gcp_free_agents WHERE world_id = $1 AND id = ANY($2::text[])`,
+          worldId,
+          duplicateIds
+        ).catch(() => {});
+      }
+      return res.json({ listings, incomingOffers, outgoingOffers, freeAgents: cleanFreeAgents });
     } catch (e: any) {
       return res.status(500).json({ error: e?.message || "تعذر تحميل سوق الانتقالات" });
     }
@@ -4850,21 +4885,31 @@ export function mountGcpOnlineRoutes(app: Express, rawPrisma: PrismaClient): voi
         WORLD_SCHEMA_VERSION
       );
       await prisma.$executeRawUnsafe(
-        `UPDATE gcp_world_clubs SET played = 0, won = 0, drawn = 0, lost = 0, gf = 0, ga = 0, points = 0, trophies = 0, ucl_trophies = 0 WHERE world_id = $1`,
+        `UPDATE gcp_world_clubs
+         SET played = 0, won = 0, drawn = 0, lost = 0, gf = 0, ga = 0, points = 0,
+             trophies = 0, ucl_trophies = 0, budget_m = 100, debt_rounds = 0,
+             squad_json = NULL, starting_xi_json = NULL
+         WHERE world_id = $1`,
         worldId
       );
       await prisma.$executeRawUnsafe(`DELETE FROM gcp_world_fixtures WHERE world_id = $1`, worldId);
+      await prisma.$executeRawUnsafe(`DELETE FROM gcp_free_agents WHERE world_id = $1`, worldId);
+      await prisma.$executeRawUnsafe(`DELETE FROM gcp_p2p_listings WHERE world_id = $1`, worldId);
+      await prisma.$executeRawUnsafe(`DELETE FROM gcp_p2p_offers WHERE world_id = $1`, worldId);
+      await prisma.$executeRawUnsafe(`DELETE FROM gcp_wager_challenges WHERE world_id = $1`, worldId);
+      await prisma.$executeRawUnsafe(`DELETE FROM gcp_auctions WHERE world_id = $1`, worldId);
+      await prisma.$executeRawUnsafe(`DELETE FROM gcp_hall_of_fame WHERE world_id = $1`, worldId);
       for (const k of Array.from(seededWorldSeasons)) {
         if (k.startsWith(`${worldId}_s`)) seededWorldSeasons.delete(k);
       }
       nextAuctionExpiryByWorld.delete(worldId);
       await ensureWorldLeagueSeeded(prisma, worldId, 1);
       await prisma.$executeRawUnsafe(
-        `INSERT INTO gcp_world_feed (id, world_id, author_name, message, kind) VALUES ($1, $2, 'المطور 👑', '🔄 قام المطور بتصفير الموسم والعودة إلى الجولة 1!', 'admin')`,
+        `INSERT INTO gcp_world_feed (id, world_id, author_name, message, kind) VALUES ($1, $2, 'المطور 👑', '🔄 قام المطور بتصفير السيرفر بالكامل (الموسم 1 · ميزانية €100M · مسح الأحرار والمزادات)!', 'admin')`,
         `rst_${Date.now()}`,
         worldId
       );
-      return res.json({ ok: true, message: "تم تصفير السيرفر والعودة للموسم 1 بنجاح 🔄" });
+      return res.json({ ok: true, message: "تم تصفير السيرفر بالكامل (الأندية + الأحرار + المزادات + السوق) بنجاح 🔄" });
     } catch (e: any) {
       return res.status(500).json({ error: e?.message || "تعذر تصفير السيرفر" });
     }
