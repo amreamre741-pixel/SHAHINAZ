@@ -4081,7 +4081,7 @@ export function mountGcpOnlineRoutes(app: Express, rawPrisma: PrismaClient): voi
   app.post("/api/gcp/admin/worlds/:worldId/auction", requireGcpAuth, requireGcpDev, async (req: GcpAuthedRequest, res: Response) => {
     try {
       const worldId = String(req.params.worldId);
-      const playerName = String(req.body?.playerName || "Lionel Messi (Icon)").trim();
+      const playerName = String(req.body?.playerName || "Lionel Messi").trim();
       const position = String(req.body?.position || "FWD");
       const exactRole = req.body?.role ? String(req.body.role).trim() : null;
       const ovr = Math.max(70, Math.min(99, Number(req.body?.ovr || 96)));
@@ -4301,11 +4301,11 @@ export function mountGcpOnlineRoutes(app: Express, rawPrisma: PrismaClient): voi
       if (clubs.length === 0) {
         return res.status(400).json({ error: "هذا اللاعب لا يملك أي نادٍ محجوز حالياً" });
       }
-      await prisma.$executeRawUnsafe(`DELETE FROM gcp_market_offers WHERE from_user_id = $1 OR to_user_id = $1`, userId);
-      await prisma.$executeRawUnsafe(`DELETE FROM gcp_market_listings WHERE seller_user_id = $1`, userId);
+      await prisma.$executeRawUnsafe(`DELETE FROM gcp_p2p_offers WHERE from_user_id = $1 OR to_user_id = $1`, userId);
+      await prisma.$executeRawUnsafe(`DELETE FROM gcp_p2p_listings WHERE seller_user_id = $1`, userId);
       await prisma.$executeRawUnsafe(
         `UPDATE gcp_world_clubs
-         SET user_id = NULL, is_ai = TRUE, owner_name = 'الذكاء الاصطناعي', owner_is_dev = FALSE
+         SET user_id = NULL, is_ai = TRUE
          WHERE user_id = $1`,
         userId
       );
