@@ -133,18 +133,18 @@ export const AUCTION_STAR_POOL: {
   mythicTrait: string | null;
   startBidM: number;
 }[] = [
-  { playerName: "Lamine Yamal (Prime)", position: "FWD", ovr: 95, age: 20, mythicTrait: "goat_pulga", startBidM: 145 },
-  { playerName: "Kylian Mbappe (Prime)", position: "FWD", ovr: 95, age: 26, mythicTrait: "goat_cr7", startBidM: 155 },
-  { playerName: "Erling Haaland (Prime)", position: "FWD", ovr: 95, age: 25, mythicTrait: "goat_cr7", startBidM: 150 },
+  { playerName: "Lamine Yamal", position: "FWD", ovr: 95, age: 20, mythicTrait: "goat_pulga", startBidM: 145 },
+  { playerName: "Kylian Mbappe", position: "FWD", ovr: 95, age: 26, mythicTrait: "goat_cr7", startBidM: 155 },
+  { playerName: "Erling Haaland", position: "FWD", ovr: 95, age: 25, mythicTrait: "goat_cr7", startBidM: 150 },
   { playerName: "Jude Bellingham", position: "MID", ovr: 93, age: 22, mythicTrait: "goat_maestro", startBidM: 125 },
   { playerName: "Vinicius Jr", position: "FWD", ovr: 93, age: 25, mythicTrait: null, startBidM: 125 },
   { playerName: "Jamal Musiala", position: "MID", ovr: 92, age: 22, mythicTrait: "goat_maestro", startBidM: 115 },
   { playerName: "Rodri", position: "MID", ovr: 93, age: 28, mythicTrait: "goat_vieira", startBidM: 120 },
   { playerName: "Bukayo Saka", position: "FWD", ovr: 91, age: 24, mythicTrait: null, startBidM: 105 },
-  { playerName: "Lionel Messi (Icon)", position: "FWD", ovr: 97, age: 23, mythicTrait: "goat_pulga", startBidM: 175 },
-  { playerName: "Cristiano Ronaldo (Icon)", position: "FWD", ovr: 97, age: 24, mythicTrait: "goat_cr7", startBidM: 175 },
-  { playerName: "Zinedine Zidane (Icon)", position: "MID", ovr: 96, age: 25, mythicTrait: "goat_maestro", startBidM: 155 },
-  { playerName: "Paolo Maldini (Icon)", position: "DEF", ovr: 95, age: 24, mythicTrait: "goat_maldini", startBidM: 135 },
-  { playerName: "Roberto Carlos (Icon)", position: "DEF", ovr: 94, age: 24, mythicTrait: "goat_carlos", startBidM: 125 },
-  { playerName: "Gianluigi Buffon (Icon)", position: "GK", ovr: 95, age: 25, mythicTrait: "goat_buffon", startBidM: 120 },
+  { playerName: "Lionel Messi", position: "FWD", ovr: 97, age: 23, mythicTrait: "goat_pulga", startBidM: 175 },
+  { playerName: "Cristiano Ronaldo", position: "FWD", ovr: 97, age: 24, mythicTrait: "goat_cr7", startBidM: 175 },
+  { playerName: "Zinedine Zidane", position: "MID", ovr: 96, age: 25, mythicTrait: "goat_maestro", startBidM: 155 },
+  { playerName: "Paolo Maldini", position: "DEF", ovr: 95, age: 24, mythicTrait: "goat_maldini", startBidM: 135 },
+  { playerName: "Roberto Carlos", position: "DEF", ovr: 94, age: 24, mythicTrait: "goat_carlos", startBidM: 125 },
+  { playerName: "Gianluigi Buffon", position: "GK", ovr: 95, age: 25, mythicTrait: "goat_buffon", startBidM: 120 },
 ];

@@ -97,46 +97,46 @@ const AUCTION_LEGEND_PRESETS: {
   trait: MythicTraitId | null;
 }[] = [
   // الهجوم (FWD)
-  { label: "🇧🇷 رونالدو الظاهرة 98", name: "Ronaldo Nazário (Icon)", pos: "FWD", role: "CF", ovr: "98", age: "21", bid: "155", trait: "goat_cr7" },
-  { label: "🐐 ميسي 98", name: "Lionel Messi (Prime)", pos: "FWD", role: "RW", ovr: "98", age: "22", bid: "155", trait: "goat_pulga" },
-  { label: "⚡ كريستيانو 98", name: "Cristiano Ronaldo (Prime)", pos: "FWD", role: "CF", ovr: "98", age: "23", bid: "155", trait: "goat_cr7" },
-  { label: "👑 بيليه 98", name: "Pelé (Icon)", pos: "FWD", role: "CF", ovr: "98", age: "21", bid: "155", trait: "goat_pulga" },
-  { label: "🇦🇷 مارادونا 98", name: "Diego Maradona (Icon)", pos: "FWD", role: "RW", ovr: "98", age: "23", bid: "155", trait: "goat_pulga" },
-  { label: "🦢 فان باستن 96", name: "Marco van Basten (Icon)", pos: "FWD", role: "CF", ovr: "96", age: "23", bid: "140", trait: "goat_cr7" },
-  { label: "🪄 رونالدينيو 96", name: "Ronaldinho (Prime)", pos: "FWD", role: "LW", ovr: "96", age: "24", bid: "140", trait: "goat_pulga" },
-  { label: "👑 كرويف 97", name: "Johan Cruyff (Icon)", pos: "FWD", role: "CF", ovr: "97", age: "24", bid: "145", trait: "goat_maestro" },
-  { label: "⚡ هنري 96", name: "Thierry Henry (Icon)", pos: "FWD", role: "LW", ovr: "96", age: "24", bid: "135", trait: "goat_cr7" },
-  { label: "🇮🇹 ديل بييرو 95", name: "Alessandro Del Piero (Icon)", pos: "FWD", role: "LW", ovr: "95", age: "23", bid: "130", trait: "goat_pulga" },
-  { label: "🦁 إبراهيموفيتش 95", name: "Zlatan Ibrahimović (Prime)", pos: "FWD", role: "CF", ovr: "95", age: "25", bid: "125", trait: "goat_cr7" },
+  { label: "🇧🇷 رونالدو الظاهرة 98", name: "Ronaldo Nazário", pos: "FWD", role: "CF", ovr: "98", age: "21", bid: "155", trait: "goat_cr7" },
+  { label: "🐐 ميسي 98", name: "Lionel Messi", pos: "FWD", role: "RW", ovr: "98", age: "22", bid: "155", trait: "goat_pulga" },
+  { label: "⚡ كريستيانو 98", name: "Cristiano Ronaldo", pos: "FWD", role: "CF", ovr: "98", age: "23", bid: "155", trait: "goat_cr7" },
+  { label: "👑 بيليه 98", name: "Pelé", pos: "FWD", role: "CF", ovr: "98", age: "21", bid: "155", trait: "goat_pulga" },
+  { label: "🇦🇷 مارادونا 98", name: "Diego Maradona", pos: "FWD", role: "RW", ovr: "98", age: "23", bid: "155", trait: "goat_pulga" },
+  { label: "🦢 فان باستن 96", name: "Marco van Basten", pos: "FWD", role: "CF", ovr: "96", age: "23", bid: "140", trait: "goat_cr7" },
+  { label: "🪄 رونالدينيو 96", name: "Ronaldinho", pos: "FWD", role: "LW", ovr: "96", age: "24", bid: "140", trait: "goat_pulga" },
+  { label: "👑 كرويف 97", name: "Johan Cruyff", pos: "FWD", role: "CF", ovr: "97", age: "24", bid: "145", trait: "goat_maestro" },
+  { label: "⚡ هنري 96", name: "Thierry Henry", pos: "FWD", role: "LW", ovr: "96", age: "24", bid: "135", trait: "goat_cr7" },
+  { label: "🇮🇹 ديل بييرو 95", name: "Alessandro Del Piero", pos: "FWD", role: "LW", ovr: "95", age: "23", bid: "130", trait: "goat_pulga" },
+  { label: "🦁 إبراهيموفيتش 95", name: "Zlatan Ibrahimović", pos: "FWD", role: "CF", ovr: "95", age: "25", bid: "125", trait: "goat_cr7" },
   { label: "⭐ نيمار 93 (عادي)", name: "Neymar Jr", pos: "FWD", role: "LW", ovr: "93", age: "24", bid: "95", trait: null },
 
   // الوسط (MID)
-  { label: "🎩 زيدان 97", name: "Zinedine Zidane (Icon)", pos: "MID", role: "CAM", ovr: "97", age: "25", bid: "145", trait: "goat_maestro" },
-  { label: "🪄 إنييستا 96", name: "Andrés Iniesta (Icon)", pos: "MID", role: "CM", ovr: "96", age: "24", bid: "135", trait: "goat_maestro" },
-  { label: "🧠 تشافي 96", name: "Xavi Hernández (Icon)", pos: "MID", role: "CM", ovr: "96", age: "25", bid: "135", trait: "goat_maestro" },
-  { label: "✨ كاكا 96", name: "Kaká (Prime)", pos: "MID", role: "CAM", ovr: "96", age: "24", bid: "135", trait: "goat_pulga" },
-  { label: "🎼 بيرلو 95", name: "Andrea Pirlo (Icon)", pos: "MID", role: "CDM", ovr: "95", age: "25", bid: "125", trait: "goat_maestro" },
-  { label: "🦁 فييرا 95", name: "Patrick Vieira (Icon)", pos: "MID", role: "CDM", ovr: "95", age: "25", bid: "125", trait: "goat_vieira" },
-  { label: "⚙️ ماتيوس 95", name: "Lothar Matthäus (Icon)", pos: "MID", role: "CM", ovr: "95", age: "25", bid: "125", trait: "goat_vieira" },
-  { label: "🇭🇷 مودريتش 95", name: "Luka Modrić (Prime)", pos: "MID", role: "CM", ovr: "95", age: "26", bid: "120", trait: "goat_maestro" },
-  { label: "🔥 جيرارد 94", name: "Steven Gerrard (Icon)", pos: "MID", role: "CM", ovr: "94", age: "25", bid: "115", trait: "goat_vieira" },
+  { label: "🎩 زيدان 97", name: "Zinedine Zidane", pos: "MID", role: "CAM", ovr: "97", age: "25", bid: "145", trait: "goat_maestro" },
+  { label: "🪄 إنييستا 96", name: "Andrés Iniesta", pos: "MID", role: "CM", ovr: "96", age: "24", bid: "135", trait: "goat_maestro" },
+  { label: "🧠 تشافي 96", name: "Xavi Hernández", pos: "MID", role: "CM", ovr: "96", age: "25", bid: "135", trait: "goat_maestro" },
+  { label: "✨ كاكا 96", name: "Kaká", pos: "MID", role: "CAM", ovr: "96", age: "24", bid: "135", trait: "goat_pulga" },
+  { label: "🎼 بيرلو 95", name: "Andrea Pirlo", pos: "MID", role: "CDM", ovr: "95", age: "25", bid: "125", trait: "goat_maestro" },
+  { label: "🦁 فييرا 95", name: "Patrick Vieira", pos: "MID", role: "CDM", ovr: "95", age: "25", bid: "125", trait: "goat_vieira" },
+  { label: "⚙️ ماتيوس 95", name: "Lothar Matthäus", pos: "MID", role: "CM", ovr: "95", age: "25", bid: "125", trait: "goat_vieira" },
+  { label: "🇭🇷 مودريتش 95", name: "Luka Modrić", pos: "MID", role: "CM", ovr: "95", age: "26", bid: "120", trait: "goat_maestro" },
+  { label: "🔥 جيرارد 94", name: "Steven Gerrard", pos: "MID", role: "CM", ovr: "94", age: "25", bid: "115", trait: "goat_vieira" },
 
   // الدفاع (DEF)
-  { label: "🛡️ مالديني 97", name: "Paolo Maldini (Icon)", pos: "DEF", role: "CB", ovr: "97", age: "24", bid: "140", trait: "goat_maldini" },
-  { label: "👑 القيصر بيكنباور 97", name: "Franz Beckenbauer (Icon)", pos: "DEF", role: "CB", ovr: "97", age: "25", bid: "140", trait: "goat_maldini" },
-  { label: "🧱 راموس 96", name: "Sergio Ramos (Prime)", pos: "DEF", role: "CB", ovr: "96", age: "25", bid: "130", trait: "goat_maldini" },
-  { label: "🛡️ نيستا 95", name: "Alessandro Nesta (Icon)", pos: "DEF", role: "CB", ovr: "95", age: "25", bid: "125", trait: "goat_maldini" },
-  { label: "🏆 كانافارو 95", name: "Fabio Cannavaro (Icon)", pos: "DEF", role: "CB", ovr: "95", age: "26", bid: "125", trait: "goat_maldini" },
-  { label: "🚀 ر. كارلوس 95", name: "Roberto Carlos (Icon)", pos: "DEF", role: "LB", ovr: "95", age: "24", bid: "125", trait: "goat_carlos" },
-  { label: "⚡ كافو 95", name: "Cafu (Icon)", pos: "DEF", role: "RB", ovr: "95", age: "25", bid: "120", trait: "goat_carlos" },
-  { label: "🎯 لام 94", name: "Philipp Lahm (Icon)", pos: "DEF", role: "RB", ovr: "94", age: "25", bid: "115", trait: "goat_carlos" },
+  { label: "🛡️ مالديني 97", name: "Paolo Maldini", pos: "DEF", role: "CB", ovr: "97", age: "24", bid: "140", trait: "goat_maldini" },
+  { label: "👑 القيصر بيكنباور 97", name: "Franz Beckenbauer", pos: "DEF", role: "CB", ovr: "97", age: "25", bid: "140", trait: "goat_maldini" },
+  { label: "🧱 راموس 96", name: "Sergio Ramos", pos: "DEF", role: "CB", ovr: "96", age: "25", bid: "130", trait: "goat_maldini" },
+  { label: "🛡️ نيستا 95", name: "Alessandro Nesta", pos: "DEF", role: "CB", ovr: "95", age: "25", bid: "125", trait: "goat_maldini" },
+  { label: "🏆 كانافارو 95", name: "Fabio Cannavaro", pos: "DEF", role: "CB", ovr: "95", age: "26", bid: "125", trait: "goat_maldini" },
+  { label: "🚀 ر. كارلوس 95", name: "Roberto Carlos", pos: "DEF", role: "LB", ovr: "95", age: "24", bid: "125", trait: "goat_carlos" },
+  { label: "⚡ كافو 95", name: "Cafu", pos: "DEF", role: "RB", ovr: "95", age: "25", bid: "120", trait: "goat_carlos" },
+  { label: "🎯 لام 94", name: "Philipp Lahm", pos: "DEF", role: "RB", ovr: "94", age: "25", bid: "115", trait: "goat_carlos" },
 
   // الحراس (GK)
-  { label: "🦁 أوليفر كان 96", name: "Oliver Kahn (Icon)", pos: "GK", role: "GK", ovr: "96", age: "26", bid: "130", trait: "goat_buffon" },
-  { label: "🕷️ ليف ياشين 97", name: "Lev Yashin (Icon)", pos: "GK", role: "GK", ovr: "97", age: "26", bid: "135", trait: "goat_buffon" },
-  { label: "🧤 بوفون 96", name: "Gianluigi Buffon (Icon)", pos: "GK", role: "GK", ovr: "96", age: "25", bid: "130", trait: "goat_buffon" },
-  { label: "🧤 كاسياس 95", name: "Iker Casillas (Icon)", pos: "GK", role: "GK", ovr: "95", age: "24", bid: "120", trait: "goat_buffon" },
-  { label: "🧤 نوير 95", name: "Manuel Neuer (Prime)", pos: "GK", role: "GK", ovr: "95", age: "25", bid: "120", trait: "goat_buffon" },
+  { label: "🦁 أوليفر كان 96", name: "Oliver Kahn", pos: "GK", role: "GK", ovr: "96", age: "26", bid: "130", trait: "goat_buffon" },
+  { label: "🕷️ ليف ياشين 97", name: "Lev Yashin", pos: "GK", role: "GK", ovr: "97", age: "26", bid: "135", trait: "goat_buffon" },
+  { label: "🧤 بوفون 96", name: "Gianluigi Buffon", pos: "GK", role: "GK", ovr: "96", age: "25", bid: "130", trait: "goat_buffon" },
+  { label: "🧤 كاسياس 95", name: "Iker Casillas", pos: "GK", role: "GK", ovr: "95", age: "24", bid: "120", trait: "goat_buffon" },
+  { label: "🧤 نوير 95", name: "Manuel Neuer", pos: "GK", role: "GK", ovr: "95", age: "25", bid: "120", trait: "goat_buffon" },
 ];
 
 export default function DevCommandCenterModal({
@@ -174,7 +174,7 @@ export default function DevCommandCenterModal({
   const [newWorldDays, setNewWorldDays] = useState("3");
 
   // Custom Auction builder state
-  const [aucName, setAucName] = useState("Lionel Messi (Prime)");
+  const [aucName, setAucName] = useState("Lionel Messi");
   const [aucPos, setAucPos] = useState<PlayerPosition>("FWD");
   const [aucRole, setAucRole] = useState<PlayerRole>("RW");
   const [aucOvr, setAucOvr] = useState("98");

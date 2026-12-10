@@ -180,6 +180,7 @@ export default function PitchView({
 
   const renderNode = ({ player: pl, slotRole }: { player: Player; slotRole: PlayerRole }) => {
     const selected = selectedStarterId === pl.id;
+    const isMythic = Boolean(pl.mythicTrait);
     const actualRole = getExactRole(pl);
     const outOfPos = actualRole !== slotRole;
     const roleColor = ROLE_COLORS[actualRole];
@@ -193,12 +194,22 @@ export default function PitchView({
         key={pl.id}
         activeOpacity={0.85}
         onPress={() => setSelectedStarterId(selected ? null : pl.id)}
-        style={[styles.node, selected && styles.nodeSelected]}
+        style={[
+          styles.node,
+          isMythic && {
+            backgroundColor: "rgba(126,34,206,0.28)",
+            borderRadius: 12,
+            borderWidth: 1,
+            borderColor: "rgba(245,196,81,0.7)",
+            paddingVertical: 2,
+          },
+          selected && styles.nodeSelected,
+        ]}
       >
         <View style={{ position: "relative", alignItems: "center", justifyContent: "center" }}>
           <JerseyIcon
-            fill={isGk ? "#F59E0B" : jerseyColor}
-            accent={isGk ? "#111827" : jerseyAccent}
+            fill={isMythic ? "#581C87" : isGk ? "#F59E0B" : jerseyColor}
+            accent={isMythic ? "#F5C451" : isGk ? "#111827" : jerseyAccent}
             selected={selected}
           />
           <Text
@@ -207,14 +218,33 @@ export default function PitchView({
               {
                 position: "absolute",
                 top: 13,
-                color: selected ? "#090B10" : "#FFFFFF",
-                textShadowColor: "rgba(0,0,0,0.85)",
+                color: selected ? "#090B10" : isMythic ? "#FDE68A" : "#FFFFFF",
+                textShadowColor: "rgba(0,0,0,0.9)",
                 textShadowRadius: 3,
               },
             ]}
           >
             {pl.ovr}
           </Text>
+          {isMythic && (
+            <View
+              style={{
+                position: "absolute",
+                top: -4,
+                left: -5,
+                width: 18,
+                height: 18,
+                borderRadius: 9,
+                backgroundColor: "#4C1D95",
+                borderWidth: 1.3,
+                borderColor: "#F5C451",
+                alignItems: "center",
+                justifyContent: "center",
+              }}
+            >
+              <Text style={{ fontSize: 9.5 }}>👑</Text>
+            </View>
+          )}
           {topStyle && (
             <View
               style={{
@@ -224,9 +254,9 @@ export default function PitchView({
                 width: 18,
                 height: 18,
                 borderRadius: 9,
-                backgroundColor: topStyle.tier === "gold" ? "#F5C451" : "#1E293B",
-                borderWidth: 1.2,
-                borderColor: topStyle.tier === "gold" ? "#FEF08A" : "#94A3B8",
+                backgroundColor: topStyle.tier === "gold" ? "#0F172A" : "#1E293B",
+                borderWidth: 1.5,
+                borderColor: topStyle.tier === "gold" ? "#F5C451" : "#94A3B8",
                 alignItems: "center",
                 justifyContent: "center",
               }}
@@ -249,7 +279,13 @@ export default function PitchView({
             {outOfPos ? `${actualRole}·${slotRole}` : actualRole}
           </Text>
         </View>
-        <Text style={styles.nodeName} numberOfLines={1}>
+        <Text
+          style={[
+            styles.nodeName,
+            isMythic && { color: "#FDE68A", borderWidth: 1, borderColor: "rgba(245,196,81,0.65)" },
+          ]}
+          numberOfLines={1}
+        >
           {shortLabel(pl.name)}
         </Text>
         {/* Mini Fitness Bar */}

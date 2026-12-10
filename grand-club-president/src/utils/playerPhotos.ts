@@ -320,8 +320,45 @@ async function fetchWikiSummaryThumb(
   }
 }
 
+const LEGEND_WIKI_TITLES: Record<string, string> = {
+  "Ronaldo Nazário": "Ronaldo_(Brazilian_footballer)",
+  "Lionel Messi": "Lionel_Messi",
+  "Cristiano Ronaldo": "Cristiano_Ronaldo",
+  "Pelé": "Pelé",
+  "Diego Maradona": "Diego_Maradona",
+  "Johan Cruyff": "Johan_Cruyff",
+  "Marco van Basten": "Marco_van_Basten",
+  "Ronaldinho": "Ronaldinho",
+  "Thierry Henry": "Thierry_Henry",
+  "Alessandro Del Piero": "Alessandro_Del_Piero",
+  "Zlatan Ibrahimović": "Zlatan_Ibrahimović",
+  "Neymar Jr": "Neymar",
+  "Zinedine Zidane": "Zinedine_Zidane",
+  "Andrés Iniesta": "Andrés_Iniesta",
+  "Xavi Hernández": "Xavi",
+  "Kaká": "Kaká",
+  "Andrea Pirlo": "Andrea_Pirlo",
+  "Patrick Vieira": "Patrick_Vieira",
+  "Lothar Matthäus": "Lothar_Matthäus",
+  "Luka Modrić": "Luka_Modrić",
+  "Steven Gerrard": "Steven_Gerrard",
+  "Paolo Maldini": "Paolo_Maldini",
+  "Franz Beckenbauer": "Franz_Beckenbauer",
+  "Sergio Ramos": "Sergio_Ramos",
+  "Alessandro Nesta": "Alessandro_Nesta",
+  "Fabio Cannavaro": "Fabio_Cannavaro",
+  "Roberto Carlos": "Roberto_Carlos",
+  "Cafu": "Cafu",
+  "Philipp Lahm": "Philipp_Lahm",
+  "Lev Yashin": "Lev_Yashin",
+  "Oliver Kahn": "Oliver_Kahn",
+  "Gianluigi Buffon": "Gianluigi_Buffon",
+  "Iker Casillas": "Iker_Casillas",
+  "Manuel Neuer": "Manuel_Neuer",
+};
+
 export async function fetchRealPlayerPhoto(name: string): Promise<string | null> {
-  const key = name.trim();
+  const key = name.replace(/\s*\([^)]*\)\s*/g, " ").replace(/\s+/g, " ").trim();
   if (!realPhotosEnabled || !key) return null;
   if (urlCache.has(key)) return urlCache.get(key) ?? null;
 
@@ -330,10 +367,10 @@ export async function fetchRealPlayerPhoto(name: string): Promise<string | null>
 
   const task = (async (): Promise<string | null> => {
     try {
-      const enTitle = VERIFIED_PLAYER_WIKI[key] || REAL_PLAYER_WIKI[key];
+      const enTitle = LEGEND_WIKI_TITLES[key] || VERIFIED_PLAYER_WIKI[key] || REAL_PLAYER_WIKI[key];
       let thumb: string | null = null;
 
-      // 1. Verified English Wikipedia title (470+ real stars across all 9 leagues)
+      // 1. Verified English Wikipedia title (470+ real stars + all 34 Legends)
       if (enTitle) {
         thumb = await fetchWikiSummaryThumb("en", enTitle, false);
       }

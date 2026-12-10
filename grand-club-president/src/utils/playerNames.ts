@@ -1287,7 +1287,7 @@ function transliterateWord(w: string): string {
  */
 export function formatPlayerName(name: string): string {
   if (!name) return "";
-  const trimmed = name.trim();
+  const trimmed = name.replace(/\s*\([^)]*\)\s*/g, " ").replace(/\s+/g, " ").trim();
   if (!/[\u0600-\u06FF]/.test(trimmed)) return trimmed;
   if (REAL_PLAYER_EN_NAMES[trimmed]) return REAL_PLAYER_EN_NAMES[trimmed];
   return trimmed

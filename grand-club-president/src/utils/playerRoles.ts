@@ -168,6 +168,8 @@ const REAL_PLAYER_ROLES: Record<string, PlayerRole> = {
 
   // Central Midfielders (CM)
   "بيدري": "CM",
+  "بيدري غونزاليس": "CM",
+  "Pedri González": "CM",
   "فيديريكو فالفيردي": "CM",
   "فيتينيا": "CM",
   "جواو نيفيز": "CM",

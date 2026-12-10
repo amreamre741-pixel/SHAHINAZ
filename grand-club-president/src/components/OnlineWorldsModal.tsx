@@ -1132,12 +1132,12 @@ export default function OnlineWorldsModal({
               </Text>
             </TouchableOpacity>
           </View>
-          <View style={{ alignItems: "flex-end" }}>
-            <Text style={styles.headerTitle}>{L("🌐 العوالم الأوروبية · v20.7", "🌐 European Worlds · v20.7")}</Text>
+          <View style={{ flex: 1, alignItems: "flex-end", marginLeft: 10 }}>
+            <Text style={styles.headerTitle} numberOfLines={1}>{L("🌐 العوالم الأوروبية · v20.9", "🌐 European Worlds · v20.9")}</Text>
             {auth && (
-              <Text style={styles.headerSub}>
-                {auth.user.isDev ? L("👑 المطور الرسمي · ", "👑 Official Dev · ") : "👤 "}
-                {auth.user.displayName} ({auth.user.email})
+              <Text style={styles.headerSub} numberOfLines={1} ellipsizeMode="tail">
+                {auth.user.isDev ? L("👑 المطور · ", "👑 Dev · ") : "👤 "}
+                {auth.user.displayName}
               </Text>
             )}
           </View>
@@ -1912,28 +1912,45 @@ export default function OnlineWorldsModal({
                       ) : (
                         <>
                           {/* Club Identity Header Card */}
-                          <LinearGradient colors={["#1E293B", "#0F172A"]} style={styles.clubHeroCard}>
-                            <View style={{ flex: 1, alignItems: "flex-end", gap: 3 }}>
-                              <Text style={styles.nextMatchBadge}>
-                                {en ? (myClaimedClub.league_id || "europe").replace("_", " ").toUpperCase() : (LEAGUE_LABELS_AR[myClaimedClub.league_id] || "🇪🇺 ناديك الأوروبي")}
-                              </Text>
-                              <Text style={[styles.matchTeamName, { textAlign: "right", fontSize: 19 }]}>
-                                {myClaimedClub.club_name_ar}
-                              </Text>
-                              <Text style={styles.nextMatchTimer}>
-                                {L("⭐ القوة", "⭐ OVR")} {myClaimedClub.ovr} · 💰 €{Math.round(myClaimedClub.budget_m)}M · 🏆 {myClaimedClub.trophies} · ⭐ {myClaimedClub.ucl_trophies || 0} {L("أبطال", "UCL")}
-                              </Text>
+                          <LinearGradient colors={["#1E293B", "#0F172A"]} style={[styles.clubHeroCard, { flexDirection: "column", alignItems: "stretch", gap: 10 }]}>
+                            <View style={{ flexDirection: "row", alignItems: "center", justifyContent: "space-between", gap: 10 }}>
+                              <View style={{ flex: 1, alignItems: en ? "flex-start" : "flex-end", gap: 2 }}>
+                                <Text style={styles.nextMatchBadge}>
+                                  {en ? (myClaimedClub.league_id || "europe").replace("_", " ").toUpperCase() : (LEAGUE_LABELS_AR[myClaimedClub.league_id] || "🇪🇺 ناديك الأوروبي")}
+                                </Text>
+                                <Text style={[styles.matchTeamName, { textAlign: en ? "left" : "right", fontSize: 19 }]}>
+                                  {myClaimedClub.club_name_ar}
+                                </Text>
+                              </View>
+                              {myClubTemplate && (
+                                <ClubCrest
+                                  clubId={myClubTemplate.id}
+                                  shortName={myClubTemplate.shortName}
+                                  primaryColor={myClubTemplate.primaryColor}
+                                  secondaryColor={myClubTemplate.secondaryColor}
+                                  accentColor={myClubTemplate.accentColor}
+                                  size={48}
+                                />
+                              )}
                             </View>
-                            {myClubTemplate && (
-                              <ClubCrest
-                                clubId={myClubTemplate.id}
-                                shortName={myClubTemplate.shortName}
-                                primaryColor={myClubTemplate.primaryColor}
-                                secondaryColor={myClubTemplate.secondaryColor}
-                                accentColor={myClubTemplate.accentColor}
-                                size={50}
-                              />
-                            )}
+                            <View style={{ flexDirection: "row", gap: 6 }}>
+                              <View style={{ flex: 1, backgroundColor: "rgba(15,23,42,0.8)", borderRadius: 10, paddingVertical: 6, alignItems: "center", borderWidth: 1, borderColor: "rgba(245,196,81,0.3)" }}>
+                                <Text style={{ color: "#FDE68A", fontWeight: "900", fontSize: 13 }}>⭐ {myClaimedClub.ovr}</Text>
+                                <Text style={{ color: "#94A3B8", fontWeight: "700", fontSize: 9.5 }}>{L("القوة", "OVR")}</Text>
+                              </View>
+                              <View style={{ flex: 1, backgroundColor: "rgba(15,23,42,0.8)", borderRadius: 10, paddingVertical: 6, alignItems: "center", borderWidth: 1, borderColor: "rgba(52,211,153,0.3)" }}>
+                                <Text style={{ color: "#34D399", fontWeight: "900", fontSize: 13 }}>€{Math.round(myClaimedClub.budget_m)}M</Text>
+                                <Text style={{ color: "#94A3B8", fontWeight: "700", fontSize: 9.5 }}>{L("الميزانية", "Budget")}</Text>
+                              </View>
+                              <View style={{ flex: 1, backgroundColor: "rgba(15,23,42,0.8)", borderRadius: 10, paddingVertical: 6, alignItems: "center", borderWidth: 1, borderColor: "rgba(251,191,36,0.28)" }}>
+                                <Text style={{ color: "#F5C451", fontWeight: "900", fontSize: 13 }}>🏆 {myClaimedClub.trophies}</Text>
+                                <Text style={{ color: "#94A3B8", fontWeight: "700", fontSize: 9.5 }}>{L("الدوري", "League")}</Text>
+                              </View>
+                              <View style={{ flex: 1, backgroundColor: "rgba(15,23,42,0.8)", borderRadius: 10, paddingVertical: 6, alignItems: "center", borderWidth: 1, borderColor: "rgba(96,165,250,0.3)" }}>
+                                <Text style={{ color: "#93C5FD", fontWeight: "900", fontSize: 13 }}>⭐ {myClaimedClub.ucl_trophies || 0}</Text>
+                                <Text style={{ color: "#94A3B8", fontWeight: "700", fontSize: 9.5 }}>{L("الأبطال", "UCL")}</Text>
+                              </View>
+                            </View>
                           </LinearGradient>
 
                           {/* Interactive 2D Pitch Formation */}
@@ -2307,13 +2324,21 @@ export default function OnlineWorldsModal({
                                     </View>
                                     {group.players.map((p) => {
                                       const isStarter = xiSet.has(p.id);
+                                      const isMythic = Boolean(p.mythicTrait);
                                       const minVal = getMinPlayerValueM(p);
                                       return (
                                         <TouchableOpacity
                                           key={p.id}
                                           activeOpacity={0.82}
                                           onPress={() => setInspectPlayer(p)}
-                                          style={styles.rosterRow}
+                                          style={[
+                                            styles.rosterRow,
+                                            isMythic && {
+                                              backgroundColor: "rgba(88,28,135,0.34)",
+                                              borderColor: "rgba(245,196,81,0.68)",
+                                              borderWidth: 1.4,
+                                            },
+                                          ]}
                                         >
                                           <TouchableOpacity
                                             onPress={(e) => {
@@ -2325,13 +2350,21 @@ export default function OnlineWorldsModal({
                                           >
                                             <Text style={styles.sellListBtnTxt}>{L("💰 بيع", "💰 Sell")}</Text>
                                           </TouchableOpacity>
-                                          <View style={styles.rosterOvrBox}>
-                                            <Text style={styles.rosterOvrTxt}>{p.ovr}</Text>
+                                          <View
+                                            style={[
+                                              styles.rosterOvrBox,
+                                              isMythic && {
+                                                backgroundColor: "rgba(245,196,81,0.25)",
+                                                borderColor: "#F5C451",
+                                              },
+                                            ]}
+                                          >
+                                            <Text style={[styles.rosterOvrTxt, isMythic && { color: "#FDE68A" }]}>{p.ovr}</Text>
                                           </View>
                                           <View style={{ flex: 1, alignItems: "flex-end", marginHorizontal: 6 }}>
                                             <View style={{ flexDirection: "row", alignItems: "center", gap: 5 }}>
-                                              <Text style={styles.rosterName} numberOfLines={1}>
-                                                {p.mythicTrait ? "👑 " : ""}
+                                              <Text style={[styles.rosterName, isMythic && { color: "#FDE68A" }]} numberOfLines={1}>
+                                                {isMythic ? "👑 " : ""}
                                                 {formatPlayerName(p.name)}
                                               </Text>
                                               <View style={[styles.rolePill, { backgroundColor: roleColor, minWidth: 28, paddingVertical: 2 }]}>
@@ -2727,7 +2760,7 @@ export default function OnlineWorldsModal({
                                     <View style={{ flex: 1, alignItems: "flex-end", marginHorizontal: 8 }}>
                                       <Text style={styles.auctionPlayer}>
                                         {auc.mythic_trait ? "👑 " : ""}
-                                        {auc.player_name}
+                                        {cleanName}
                                       </Text>
                                       <Text style={styles.auctionMeta}>
                                         {en
@@ -3273,13 +3306,13 @@ export default function OnlineWorldsModal({
                           <Text style={styles.devMiniBtnTxt}>⏩ تسريع جولة</Text>
                         </TouchableOpacity>
                         <TouchableOpacity
-                          onPress={() => devLaunchGoatAuction(w.id, "Lionel Messi (Prime)", "FWD", "goat_pulga", 150)}
+                          onPress={() => devLaunchGoatAuction(w.id, "Lionel Messi", "FWD", "goat_pulga", 150)}
                           style={[styles.devMiniBtn, { borderColor: "#F5C451" }]}
                         >
                           <Text style={styles.devMiniBtnTxt}>🔨👑 مزاد ميسي</Text>
                         </TouchableOpacity>
                         <TouchableOpacity
-                          onPress={() => devLaunchGoatAuction(w.id, "Cristiano Ronaldo (Prime)", "FWD", "goat_cr7", 150)}
+                          onPress={() => devLaunchGoatAuction(w.id, "Cristiano Ronaldo", "FWD", "goat_cr7", 150)}
                           style={[styles.devMiniBtn, { borderColor: "#F5C451" }]}
                         >
                           <Text style={styles.devMiniBtnTxt}>🔨⚡ مزاد رونالدو</Text>
