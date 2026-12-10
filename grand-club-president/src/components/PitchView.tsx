@@ -1,5 +1,6 @@
-import React, { useState } from "react";
+import React, { useEffect, useState } from "react";
 import { ScrollView, StyleSheet, Text, TouchableOpacity, View } from "react-native";
+import AsyncStorage from "@react-native-async-storage/async-storage";
 import Svg, { Circle, Defs, Line, Path, RadialGradient, Rect, Stop } from "react-native-svg";
 import { formatPlayerName, formatShortPlayerName } from "../utils/playerNames";
 import {
@@ -11,6 +12,9 @@ import {
 import { getExactRole, getFormationRowRoles, ROLE_COLORS } from "../utils/playerRoles";
 import { L } from "../i18n";
 import type { Player, PlayerRole, TacticalFormation } from "../types/game";
+
+const CUSTOM_MID_ROLES_KEY = "@gcp_custom_mid_roles_v1";
+const MID_ROLE_OPTIONS: ("CDM" | "CM" | "CAM")[] = ["CDM", "CM", "CAM"];
 
 interface PitchViewProps {
   formation: TacticalFormation;
@@ -61,6 +65,36 @@ export default function PitchView({
   onAutoPick,
 }: PitchViewProps) {
   const [selectedStarterId, setSelectedStarterId] = useState<string | null>(null);
+  const [customMidByForm, setCustomMidByForm] = useState<Record<string, PlayerRole[]>>({});
+
+  useEffect(() => {
+    AsyncStorage.getItem(CUSTOM_MID_ROLES_KEY)
+      .then((raw) => {
+        if (!raw) return;
+        const parsed = JSON.parse(raw);
+        if (parsed && typeof parsed === "object") setCustomMidByForm(parsed);
+      })
+      .catch(() => {});
+  }, []);
+
+  const updateMidSlotRole = (slotIdx: number, nextRole: "CDM" | "CM" | "CAM") => {
+    const baseMid = getFormationRowRoles(formation).MID;
+    const currentMid =
+      customMidByForm[formation] && customMidByForm[formation].length === baseMid.length
+        ? [...customMidByForm[formation]]
+        : [...baseMid];
+    currentMid[slotIdx] = nextRole;
+    const updated = { ...customMidByForm, [formation]: currentMid };
+    setCustomMidByForm(updated);
+    AsyncStorage.setItem(CUSTOM_MID_ROLES_KEY, JSON.stringify(updated)).catch(() => {});
+  };
+
+  const resetMidRoles = () => {
+    const updated = { ...customMidByForm };
+    delete updated[formation];
+    setCustomMidByForm(updated);
+    AsyncStorage.setItem(CUSTOM_MID_ROLES_KEY, JSON.stringify(updated)).catch(() => {});
+  };
 
   const playerMap = new Map(allPlayers.map((p) => [p.id, p]));
   const starters = startingXIIds
@@ -72,7 +106,7 @@ export default function PitchView({
     .filter((p) => !starterSet.has(p.id) && !p.onLoanTo)
     .sort((a, b) => b.ovr - a.ovr);
 
-  const rowRoles = getFormationRowRoles(formation);
+  const rowRoles = getFormationRowRoles(formation, customMidByForm[formation]);
 
   // Assign starters into formation rows by exact role first, then coarse position fallback
   const remainingStarters = [...starters];
@@ -410,6 +444,107 @@ export default function PitchView({
         {/* Goalkeeper */}
         <View style={styles.lineRow}>{sortedGks.map(renderNode)}</View>
       </View>
+
+      {/* Interactive Midfield Role Customizer (CDM / CM / CAM per central midfield slot) */}
+      {(() => {
+        const centralMidSlots = rowRoles.MID
+          .map((role, idx) => ({ role, idx, player: sortedMids[idx]?.player || null }))
+          .filter((s) => s.role !== "LW" && s.role !== "RW");
+        if (centralMidSlots.length === 0) return null;
+        const slotPosLabels =
+          centralMidSlots.length === 3
+            ? [L("يسار الوسط", "Left Mid"), L("قلب الوسط", "Center Mid"), L("يمين الوسط", "Right Mid")]
+            : centralMidSlots.length === 2
+            ? [L("يسار الوسط", "Left Mid"), L("يمين الوسط", "Right Mid")]
+            : centralMidSlots.map((_, i) => L(`وسط ${i + 1}`, `Mid ${i + 1}`));
+        return (
+          <View
+            style={{
+              backgroundColor: "rgba(15,23,42,0.88)",
+              borderRadius: 12,
+              padding: 10,
+              borderWidth: 1,
+              borderColor: "rgba(245,196,81,0.28)",
+              gap: 8,
+            }}
+          >
+            <View style={{ flexDirection: "row", justifyContent: "space-between", alignItems: "center" }}>
+              {customMidByForm[formation] ? (
+                <TouchableOpacity
+                  onPress={resetMidRoles}
+                  style={{
+                    paddingHorizontal: 8,
+                    paddingVertical: 3,
+                    borderRadius: 8,
+                    backgroundColor: "rgba(255,255,255,0.08)",
+                  }}
+                >
+                  <Text style={{ color: "#94A3B8", fontSize: 10.5, fontWeight: "800" }}>
+                    {L("↺ افتراضي", "↺ Reset")}
+                  </Text>
+                </TouchableOpacity>
+              ) : (
+                <View />
+              )}
+              <Text style={{ color: "#FDE68A", fontSize: 11.5, fontWeight: "900" }}>
+                {L(`🎛️ تخصيص أدوار الوسط (${formation})`, `🎛️ Midfield Roles (${formation})`)}
+              </Text>
+            </View>
+
+            <View style={{ flexDirection: "row", gap: 6 }}>
+              {centralMidSlots.map((slot, cIdx) => (
+                <View
+                  key={`mid_slot_${slot.idx}`}
+                  style={{
+                    flex: 1,
+                    backgroundColor: "rgba(30,41,59,0.7)",
+                    borderRadius: 10,
+                    padding: 6,
+                    borderWidth: 1,
+                    borderColor: "rgba(255,255,255,0.08)",
+                    alignItems: "center",
+                    gap: 5,
+                  }}
+                >
+                  <Text numberOfLines={1} style={{ color: "#CBD5E1", fontSize: 10, fontWeight: "800" }}>
+                    {slot.player ? shortLabel(slot.player.name) : slotPosLabels[cIdx]}
+                  </Text>
+                  <View style={{ flexDirection: "row", gap: 3 }}>
+                    {MID_ROLE_OPTIONS.map((opt) => {
+                      const active = slot.role === opt;
+                      const col = ROLE_COLORS[opt] || "#34D399";
+                      return (
+                        <TouchableOpacity
+                          key={opt}
+                          onPress={() => updateMidSlotRole(slot.idx, opt)}
+                          style={{
+                            paddingHorizontal: 5,
+                            paddingVertical: 4,
+                            borderRadius: 6,
+                            backgroundColor: active ? col : "rgba(15,23,42,0.8)",
+                            borderWidth: 1,
+                            borderColor: active ? col : "rgba(255,255,255,0.12)",
+                          }}
+                        >
+                          <Text
+                            style={{
+                              color: active ? "#090B10" : "#94A3B8",
+                              fontSize: 9.5,
+                              fontWeight: "900",
+                            }}
+                          >
+                            {opt}
+                          </Text>
+                        </TouchableOpacity>
+                      );
+                    })}
+                  </View>
+                </View>
+              ))}
+            </View>
+          </View>
+        );
+      })()}
 
       {selectedStarterId && (
         <View style={styles.swapTray}>

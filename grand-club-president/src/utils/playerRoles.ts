@@ -686,50 +686,68 @@ export function getExactRole(player: Pick<Player, "name" | "position" | "role">)
   return "RW";
 }
 
-export function getFormationRowRoles(formation: TacticalFormation): {
+export function getFormationRowRoles(
+  formation: TacticalFormation,
+  customMidRoles?: PlayerRole[]
+): {
   FWD: PlayerRole[];
   MID: PlayerRole[];
   DEF: PlayerRole[];
   GK: PlayerRole[];
 } {
+  let base: { FWD: PlayerRole[]; MID: PlayerRole[]; DEF: PlayerRole[]; GK: PlayerRole[] };
   switch (formation) {
     case "4-2-3-1":
-      return {
+      base = {
         FWD: ["CF"],
         MID: ["LW", "CDM", "CAM", "CDM", "RW"],
         DEF: ["LB", "CB", "CB", "RB"],
         GK: ["GK"],
       };
+      break;
     case "3-5-2":
-      return {
+      base = {
         FWD: ["CF", "CF"],
         MID: ["LW", "CM", "CAM", "CM", "RW"],
         DEF: ["CB", "CB", "CB"],
         GK: ["GK"],
       };
+      break;
     case "4-4-2":
-      return {
+      base = {
         FWD: ["CF", "CF"],
         MID: ["LW", "CM", "CM", "RW"],
         DEF: ["LB", "CB", "CB", "RB"],
         GK: ["GK"],
       };
+      break;
     case "5-3-2":
-      return {
+      base = {
         FWD: ["CF", "CF"],
         MID: ["CM", "CDM", "CM"],
         DEF: ["LB", "CB", "CB", "CB", "RB"],
         GK: ["GK"],
       };
+      break;
     case "4-3-3":
     default:
-      return {
+      base = {
         FWD: ["LW", "CF", "RW"],
         MID: ["CM", "CDM", "CM"],
         DEF: ["LB", "CB", "CB", "RB"],
         GK: ["GK"],
       };
+      break;
   }
+
+  if (customMidRoles && customMidRoles.length === base.MID.length) {
+    base.MID = base.MID.map((orig, idx) => {
+      if (orig === "LW" || orig === "RW") return orig;
+      const cand = customMidRoles[idx];
+      return cand === "CDM" || cand === "CM" || cand === "CAM" ? cand : orig;
+    });
+  }
+  return base;
 }
 
 export function sortRowForFormation(players: Player[], expectedRoles: PlayerRole[]): { player: Player; slotRole: PlayerRole }[] {
