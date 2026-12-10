@@ -3546,8 +3546,9 @@ export async function loadCareerFromStorage(): Promise<CareerState | null> {
           if (!p.mythicTrait) continue;
           if (p.position === "MID" && (p.mythicTrait === "goat_pulga" || p.mythicTrait === "goat_cr7")) {
             p.mythicTrait = getExactRole(p) === "CDM" ? "goat_vieira" : "goat_maestro";
-          } else if (p.position === "FWD" && p.mythicTrait !== "goat_pulga" && p.mythicTrait !== "goat_cr7") {
-            p.mythicTrait = "goat_pulga";
+          } else if (p.position === "FWD") {
+            const want = getExactRole(p) === "CF" ? "goat_cr7" : "goat_pulga";
+            if (p.mythicTrait !== want) p.mythicTrait = want;
           } else if (p.position === "DEF" && p.mythicTrait !== "goat_maldini" && p.mythicTrait !== "goat_carlos") {
             const r = getExactRole(p);
             p.mythicTrait = r === "LB" || r === "RB" ? "goat_carlos" : "goat_maldini";
