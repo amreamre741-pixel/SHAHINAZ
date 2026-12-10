@@ -5,10 +5,10 @@ import PlayerAvatar from "../components/PlayerAvatar";
 import PlayerCardModal, { getMoraleInfo } from "../components/PlayerCardModal";
 import { getMaxScoutSlots, SCOUT_REGIONS } from "../data/scoutingRegions";
 import { autoPickStartingXI, formatMoneyM, getWeeklyWagesM } from "../engine/gameEngine";
-import { t } from "../i18n";
+import { L, t, useLocale } from "../i18n";
 import { formatPlayerName } from "../utils/playerNames";
 import { getPlayerMythicTrait, getPlayerPlayStyles } from "../utils/playStyles";
-import { getExactRole, ROLE_AR_LABELS, ROLE_COLORS } from "../utils/playerRoles";
+import { getExactRole, getRoleLabel, ROLE_AR_LABELS, ROLE_COLORS } from "../utils/playerRoles";
 import type {
   CareerState,
   ClubTactics,
@@ -128,7 +128,7 @@ export default function SquadScreen({
           style={[styles.topTab, subTab === "academy" && styles.topTabActiveGreen]}
         >
           <Text style={[styles.topTabText, subTab === "academy" && styles.topTabTextActive]}>
-            🌱 الأكاديمية ({academy.length})
+            {L(`🌱 الأكاديمية (${academy.length})`, `🌱 Academy (${academy.length})`)}
           </Text>
         </TouchableOpacity>
         <TouchableOpacity
@@ -136,7 +136,7 @@ export default function SquadScreen({
           style={[styles.topTab, subTab === "roster" && styles.topTabActive]}
         >
           <Text style={[styles.topTabText, subTab === "roster" && styles.topTabTextActive]}>
-            👥 القائمة ({club.players.length})
+            {L(`👥 القائمة (${club.players.length})`, `👥 Roster (${club.players.length})`)}
           </Text>
         </TouchableOpacity>
         <TouchableOpacity
@@ -144,7 +144,7 @@ export default function SquadScreen({
           style={[styles.topTab, subTab === "pitch" && styles.topTabActive]}
         >
           <Text style={[styles.topTabText, subTab === "pitch" && styles.topTabTextActive]}>
-            🟩 التشكيلة
+            {L("🟩 التشكيلة", "🟩 Lineup")}
           </Text>
         </TouchableOpacity>
       </View>

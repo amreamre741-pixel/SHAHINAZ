@@ -5,6 +5,7 @@ import { getLeagueMeta } from "../data/leagues";
 import { ACHIEVEMENT_CATALOG, formatMoneyM, getAllClubMap, getMergedClubLegends, getPresidentRank } from "../engine/gameEngine";
 import { formatPlayerName } from "../utils/playerNames";
 import { getExactRole } from "../utils/playerRoles";
+import { clubLabel, L, useLocale } from "../i18n";
 import type { CareerState, CompScorerEntry, MatchCompetition, MatchFixture } from "../types/game";
 
 interface LeagueScreenProps {
@@ -187,10 +188,10 @@ export default function LeagueScreen({ career }: LeagueScreenProps) {
       {/* 4 Competition Sub-Tabs */}
       <View style={styles.segRow}>
         {[
-          { id: "trophies" as const, label: "🏛️ الأساطير" },
-          { id: "europe" as const, label: "🌟 أوروبا" },
-          { id: "cups" as const, label: "🏅 الكأس" },
-          { id: "league" as const, label: `${meta.flag} الدوري` },
+          { id: "trophies" as const, label: L("🏛️ الأساطير", "🏛️ Legends") },
+          { id: "europe" as const, label: L("🌟 أوروبا", "🌟 Europe") },
+          { id: "cups" as const, label: L("🏅 الكأس", "🏅 Cups") },
+          { id: "league" as const, label: `${meta.flag} ${L("الدوري", "League")}` },
         ].map((tb) => {
           const active = subTab === tb.id;
           return (
@@ -208,10 +209,10 @@ export default function LeagueScreen({ career }: LeagueScreenProps) {
       {/* Season Finance Summary */}
       <View style={styles.finBar}>
         <Text style={[styles.finVal, { color: "#FCA5A5" }]}>
-          المصاريف: {formatMoneyM(career.totalExpenseM)}
+          {L("المصاريف:", "Expenses:")} {formatMoneyM(career.totalExpenseM)}
         </Text>
         <Text style={[styles.finVal, { color: "#34D399" }]}>
-          المداخيل: {formatMoneyM(career.totalIncomeM)}
+          {L("المداخيل:", "Income:")} {formatMoneyM(career.totalIncomeM)}
         </Text>
       </View>
 
@@ -219,9 +220,9 @@ export default function LeagueScreen({ career }: LeagueScreenProps) {
       {subTab === "league" && (
         <View style={styles.tableCard}>
           <View style={styles.legendRow}>
-            <Text style={[styles.legendTxt, { color: "#F87171" }]}>● هبوط</Text>
-            <Text style={[styles.legendTxt, { color: "#FB923C" }]}>● الدوري الأوروبي (5-6)</Text>
-            <Text style={[styles.legendTxt, { color: "#38BDF8" }]}>● دوري الأبطال (1-4)</Text>
+            <Text style={[styles.legendTxt, { color: "#F87171" }]}>{L("● هبوط", "● Relegation")}</Text>
+            <Text style={[styles.legendTxt, { color: "#FB923C" }]}>{L("● الدوري الأوروبي (5-6)", "● Europa (5-6)")}</Text>
+            <Text style={[styles.legendTxt, { color: "#38BDF8" }]}>{L("● دوري الأبطال (1-4)", "● UCL (1-4)")}</Text>
           </View>
           <View style={styles.tableHeader}>
             <Text style={[styles.th, { width: 32 }]}>نقاط</Text>

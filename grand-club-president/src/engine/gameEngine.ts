@@ -15,6 +15,7 @@ import {
 } from "../data/scoutingRegions";
 import { getExactRole, getFormationRowRoles, ROLE_AR_LABELS } from "../utils/playerRoles";
 import { computeSquadChemistry, getPlayerMythicTrait, getTeamPlayStyleBonus } from "../utils/playStyles";
+import { isEn } from "../i18n";
 import { simulateTacticalMatch } from "./tacticalMatchEngine";
 import type {
   BallonDorRecord,
@@ -63,11 +64,25 @@ const ARABIC_MONTHS = [
   "مايو",
 ];
 
+const ENGLISH_MONTHS = [
+  "Aug",
+  "Sep",
+  "Oct",
+  "Nov",
+  "Dec",
+  "Jan",
+  "Feb",
+  "Mar",
+  "Apr",
+  "May",
+];
+
 export function formatSeasonDate(season: number, dayOfSeason: number): string {
   const clamped = Math.max(1, Math.min(SEASON_TOTAL_DAYS, dayOfSeason));
   const monthIdx = Math.min(9, Math.floor((clamped - 1) / 30));
   const dayInMonth = ((clamped - 1) % 30) + 1;
   const year = monthIdx >= 5 ? season + 1 : season;
+  if (isEn()) return `${ENGLISH_MONTHS[monthIdx]} ${dayInMonth}, ${year}`;
   return `${dayInMonth} ${ARABIC_MONTHS[monthIdx]} ${year}`;
 }
 
@@ -3046,12 +3061,12 @@ export interface PresidentRankInfo {
 }
 
 const PRESIDENT_TIERS = [
-  { min: 0, title: "رئيس صاعد 🌱", color: "#94A3B8" },
-  { min: 60, title: "رئيس طموح ⭐", color: "#38BDF8" },
-  { min: 160, title: "رئيس ناجح 🔥", color: "#34D399" },
-  { min: 320, title: "رئيس ذهبي 🏅", color: "#F5C451" },
-  { min: 550, title: "رئيس تاريخي 👑", color: "#FB923C" },
-  { min: 850, title: "أسطورة كرة القدم 🐐", color: "#F43F5E" },
+  { min: 0, title: "رئيس صاعد 🌱", titleEn: "Rising President 🌱", color: "#94A3B8" },
+  { min: 60, title: "رئيس طموح ⭐", titleEn: "Ambitious President ⭐", color: "#38BDF8" },
+  { min: 160, title: "رئيس ناجح 🔥", titleEn: "Successful President 🔥", color: "#34D399" },
+  { min: 320, title: "رئيس ذهبي 🏅", titleEn: "Golden President 🏅", color: "#F5C451" },
+  { min: 550, title: "رئيس تاريخي 👑", titleEn: "Historic President 👑", color: "#FB923C" },
+  { min: 850, title: "أسطورة كرة القدم 🐐", titleEn: "Football Legend 🐐", color: "#F43F5E" },
 ];
 
 export function getPresidentRank(state: CareerState): PresidentRankInfo {
@@ -3087,12 +3102,13 @@ export function getPresidentRank(state: CareerState): PresidentRankInfo {
   const progressPct = next
     ? Math.min(100, Math.max(4, Math.round(((score - cur.min) / (next.min - cur.min)) * 100)))
     : 100;
+  const en = isEn();
 
   return {
     score,
     level: tierIdx + 1,
-    titleAr: cur.title,
-    nextTitleAr: next ? next.title : null,
+    titleAr: en ? cur.titleEn : cur.title,
+    nextTitleAr: next ? (en ? next.titleEn : next.title) : null,
     progressPct,
     badgeColor: cur.color,
     totalTrophies,

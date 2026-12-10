@@ -8,6 +8,7 @@ import { ageForeignClubForSeason, formatMoneyM } from "../engine/gameEngine";
 import { formatPlayerName } from "../utils/playerNames";
 import { getPlayerPlayStyles } from "../utils/playStyles";
 import { getExactRole, ROLE_COLORS } from "../utils/playerRoles";
+import { clubLabel, L, useLocale } from "../i18n";
 import type { CareerState, Club, LeagueId, Player, PlayerRole } from "../types/game";
 
 interface TransfersScreenProps {
@@ -242,22 +243,22 @@ export default function TransfersScreen({
       {/* Budget Strip */}
       <View style={styles.budgetBar}>
         <Text style={styles.budgetVal}>{formatMoneyM(club.budgetM)}</Text>
-        <Text style={styles.budgetLabel}>💰 ميزانية الانتقالات المتاحة</Text>
+        <Text style={styles.budgetLabel}>{L("💰 ميزانية الانتقالات المتاحة", "💰 Available Transfer Budget")}</Text>
       </View>
 
       {/* 4 Sub-tabs */}
       <View style={styles.segRow}>
         <TouchableOpacity onPress={() => setSubTab("coaches")} style={[styles.segBtn, subTab === "coaches" && styles.segBtnActive]}>
-          <Text style={[styles.segText, subTab === "coaches" && styles.segTextActive]}>👔 المدربون</Text>
+          <Text style={[styles.segText, subTab === "coaches" && styles.segTextActive]}>{L("👔 المدربون", "👔 Coaches")}</Text>
         </TouchableOpacity>
         <TouchableOpacity onPress={() => setSubTab("free")} style={[styles.segBtn, subTab === "free" && styles.segBtnActive]}>
-          <Text style={[styles.segText, subTab === "free" && styles.segTextActive]}>🆓 حر ({(career.freeAgents || []).length})</Text>
+          <Text style={[styles.segText, subTab === "free" && styles.segTextActive]}>{L(`🆓 حر (${(career.freeAgents || []).length})`, `🆓 Free (${(career.freeAgents || []).length})`)}</Text>
         </TouchableOpacity>
         <TouchableOpacity onPress={() => setSubTab("players")} style={[styles.segBtn, subTab === "players" && styles.segBtnActive]}>
-          <Text style={[styles.segText, subTab === "players" && styles.segTextActive]}>⚡ فوري</Text>
+          <Text style={[styles.segText, subTab === "players" && styles.segTextActive]}>{L("⚡ فوري", "⚡ Instant")}</Text>
         </TouchableOpacity>
         <TouchableOpacity onPress={() => setSubTab("global")} style={[styles.segBtn, subTab === "global" && styles.segBtnActive]}>
-          <Text style={[styles.segText, subTab === "global" && styles.segTextActive]}>🔍 تفاوض</Text>
+          <Text style={[styles.segText, subTab === "global" && styles.segTextActive]}>{L("🔍 تفاوض", "🔍 Scout")}</Text>
         </TouchableOpacity>
       </View>
 

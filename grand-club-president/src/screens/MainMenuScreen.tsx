@@ -128,7 +128,7 @@ export default function MainMenuScreen({
                 style={[styles.badge, { marginBottom: 0 }]}
               >
                 <Text style={styles.badgeText}>
-                  {L("✨ v20.7 · الدوريات الأوروبية والأبطال · ما الجديد؟", "✨ v20.7 · European Leagues & UCL · What's New?")}
+                  {L("✨ v20.10 · الدوريات الأوروبية والأبطال · ما الجديد؟", "✨ v20.10 · European Leagues & UCL · What's New?")}
                 </Text>
               </TouchableOpacity>
               <TouchableOpacity
@@ -252,7 +252,7 @@ export default function MainMenuScreen({
           <TouchableOpacity activeOpacity={0.9} onPress={onOpenDevCenter}>
             <LinearGradient colors={["#92400E", "#D97706", "#F5C451"]} style={styles.primaryBtn}>
               <Text style={[styles.primaryBtnText, { color: "#090704" }]}>
-                {L("👑 مركز قيادة المطور · GOD MODE v20.7", "👑 Developer Command Center · GOD MODE v20.7")}
+                {L("👑 مركز قيادة المطور · GOD MODE v20.10", "👑 Developer Command Center · GOD MODE v20.10")}
               </Text>
             </LinearGradient>
           </TouchableOpacity>

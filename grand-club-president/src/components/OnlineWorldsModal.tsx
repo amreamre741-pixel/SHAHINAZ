@@ -20,7 +20,7 @@ import { createClubsForLeague, LEAGUES } from "../data/leagues";
 import { autoPickStartingXI, getClubOvr } from "../engine/gameEngine";
 import { formatPlayerName } from "../utils/playerNames";
 import { getExactRole, getRoleLabel, ROLE_AR_LABELS, ROLE_COLORS } from "../utils/playerRoles";
-import { isEn, L, toggleEnglish, useLocale } from "../i18n";
+import { formatWorldName, isEn, L, toggleEnglish, translateOnlineText, useLocale } from "../i18n";
 import type { CareerState, LeagueId, MythicTraitId, Player, PlayerPosition, PlayerRole, TacticalFormation } from "../types/game";
 import {
   buyListedPlayer,
@@ -118,6 +118,32 @@ const ONLINE_ROLE_ORDER: PlayerRole[] = [
   "RB",
   "GK",
 ];
+
+let _clubEnById: Map<string, string> | null = null;
+let _clubEnByAr: Map<string, string> | null = null;
+
+function ensureClubEnMaps() {
+  if (_clubEnById && _clubEnByAr) return;
+  _clubEnById = new Map();
+  _clubEnByAr = new Map();
+  for (const lgId of ONLINE_BIG5_IDS) {
+    for (const c of createClubsForLeague(lgId)) {
+      if (c.nameEn) {
+        _clubEnById.set(c.id, c.nameEn);
+        if (c.nameAr) _clubEnByAr.set(c.nameAr.trim(), c.nameEn);
+      }
+    }
+  }
+}
+
+function onlineClubName(nameAr?: string | null, clubId?: string | null): string {
+  const fallback = String(nameAr || "").trim();
+  if (!isEn()) return fallback;
+  ensureClubEnMaps();
+  if (clubId && _clubEnById?.has(clubId)) return _clubEnById.get(clubId)!;
+  if (fallback && _clubEnByAr?.has(fallback)) return _clubEnByAr.get(fallback)!;
+  return translateOnlineText(fallback);
+}
 
 function pickBestXI(players: Player[], formation: TacticalFormation): string[] {
   return autoPickStartingXI({ players } as any, formation);
@@ -1291,7 +1317,7 @@ export default function OnlineWorldsModal({
                             👥 {w.player_count}/{w.max_players}
                           </Text>
                         </View>
-                        <Text style={styles.worldName}>{w.name}</Text>
+                        <Text style={styles.worldName}>{formatWorldName(w.name)}</Text>
                       </View>
                       <Text style={styles.worldMeta}>
                         {en
@@ -1374,14 +1400,14 @@ export default function OnlineWorldsModal({
                   </TouchableOpacity>
                   <View style={{ flex: 1, alignItems: "flex-end" }}>
                     <Text style={styles.worldBannerTitle} numberOfLines={1}>
-                      {worldDetails.world.name}
+                      {formatWorldName(worldDetails.world.name)}
                     </Text>
                     <Text style={styles.worldBannerSub} numberOfLines={1}>
                       {en
                         ? `Season ${worldDetails.world.current_season}/${worldDetails.world.max_seasons} · R${worldDetails.world.current_round}/38`
                         : `موسم ${worldDetails.world.current_season}/${worldDetails.world.max_seasons} · جولة ${worldDetails.world.current_round}/38`}
                       {myClaimedClub
-                        ? ` · ${myClaimedClub.club_name_ar} (€${Math.round(myClaimedClub.budget_m)}M)`
+                        ? ` · ${onlineClubName(myClaimedClub.club_name_ar, myClaimedClub.club_id)} (€${Math.round(myClaimedClub.budget_m)}M)`
                         : L(" · لم تحجز نادياً بعد", " · No club claimed yet")}
                     </Text>
                   </View>
@@ -1473,11 +1499,11 @@ export default function OnlineWorldsModal({
                               {compLabel(myNextMatch.competition, myNextMatch.league_id)} · {L(`الجولة ${myNextMatch.round}/38`, `Round ${myNextMatch.round}/38`)}
                             </Text>
                             <View style={styles.matchVersusRow}>
-                              <Text style={styles.matchTeamName}>{myNextMatch.away_club_name}</Text>
+                              <Text style={styles.matchTeamName}>{onlineClubName(myNextMatch.away_club_name, myNextMatch.away_club_id)}</Text>
                               <View style={styles.vsPill}>
                                 <Text style={styles.vsTxt}>VS</Text>
                               </View>
-                              <Text style={styles.matchTeamName}>{myNextMatch.home_club_name}</Text>
+                              <Text style={styles.matchTeamName}>{onlineClubName(myNextMatch.home_club_name, myNextMatch.home_club_id)}</Text>
                             </View>
                             <Text style={styles.nextMatchTimer}>
                               {L("⏱️ تنطلق تلقائياً بعد: ", "⏱️ Kickoff in: ")}
@@ -1531,13 +1557,13 @@ export default function OnlineWorldsModal({
                                   style={[styles.fixtureCard, isUcl && { borderColor: "rgba(96,165,250,0.45)" }]}
                                 >
                                   <View style={styles.fixtureRow}>
-                                    <Text style={styles.fixtureTeam}>{fx.away_club_name}</Text>
+                                    <Text style={styles.fixtureTeam}>{onlineClubName(fx.away_club_name, fx.away_club_id)}</Text>
                                     <View style={styles.scoreBadge}>
                                       <Text style={styles.scoreTxt}>
                                         {fx.away_goals} - {fx.home_goals}
                                       </Text>
                                     </View>
-                                    <Text style={styles.fixtureTeam}>{fx.home_club_name}</Text>
+                                    <Text style={styles.fixtureTeam}>{onlineClubName(fx.home_club_name, fx.home_club_id)}</Text>
                                   </View>
                                   <Text style={styles.fixtureSub}>
                                     {isUcl ? `${compLabel(fx.competition)} · ` : ""}{L(`جولة ${fx.round}`, `R${fx.round}`)} · {fx.summary || L("انتهت المباراة", "Full Time")}
@@ -1559,11 +1585,11 @@ export default function OnlineWorldsModal({
                                   style={[styles.fixtureCard, isUcl && { borderColor: "rgba(96,165,250,0.45)" }]}
                                 >
                                   <View style={styles.fixtureRow}>
-                                    <Text style={styles.fixtureTeam}>{fx.away_club_name}</Text>
+                                    <Text style={styles.fixtureTeam}>{onlineClubName(fx.away_club_name, fx.away_club_id)}</Text>
                                     <Text style={[styles.roundTag, isUcl && { color: "#93C5FD" }]}>
                                       {isUcl ? L("⭐ أبطال · ", "⭐ UCL · ") : ""}{L(`جولة ${fx.round}`, `R${fx.round}`)}
                                     </Text>
-                                    <Text style={styles.fixtureTeam}>{fx.home_club_name}</Text>
+                                    <Text style={styles.fixtureTeam}>{onlineClubName(fx.home_club_name, fx.home_club_id)}</Text>
                                   </View>
                                 </View>
                               );
@@ -1581,13 +1607,13 @@ export default function OnlineWorldsModal({
                             {roundMatches.slice(0, 10).map((fx) => (
                               <View key={fx.id} style={styles.fixtureCard}>
                                 <View style={styles.fixtureRow}>
-                                  <Text style={styles.fixtureTeam}>{fx.away_club_name}</Text>
+                                  <Text style={styles.fixtureTeam}>{onlineClubName(fx.away_club_name, fx.away_club_id)}</Text>
                                   <View style={styles.scoreBadge}>
                                     <Text style={styles.scoreTxt}>
                                       {fx.away_goals} - {fx.home_goals}
                                     </Text>
                                   </View>
-                                  <Text style={styles.fixtureTeam}>{fx.home_club_name}</Text>
+                                  <Text style={styles.fixtureTeam}>{onlineClubName(fx.home_club_name, fx.home_club_id)}</Text>
                                 </View>
                               </View>
                             ))}
@@ -1614,13 +1640,13 @@ export default function OnlineWorldsModal({
                                     {stageLbl}
                                   </Text>
                                   <View style={styles.fixtureRow}>
-                                    <Text style={styles.fixtureTeam}>{fx.away_club_name}</Text>
+                                    <Text style={styles.fixtureTeam}>{onlineClubName(fx.away_club_name, fx.away_club_id)}</Text>
                                     <View style={[styles.scoreBadge, { backgroundColor: fx.played ? "rgba(245,196,81,0.22)" : "rgba(56,189,248,0.16)" }]}>
                                       <Text style={styles.scoreTxt}>
                                         {fx.played ? `${fx.away_goals} - ${fx.home_goals}` : "VS"}
                                       </Text>
                                     </View>
-                                    <Text style={styles.fixtureTeam}>{fx.home_club_name}</Text>
+                                    <Text style={styles.fixtureTeam}>{onlineClubName(fx.home_club_name, fx.home_club_id)}</Text>
                                   </View>
                                   {fx.summary ? (
                                     <Text style={[styles.rosterMeta, { textAlign: "center", marginTop: 3 }]}>{fx.summary}</Text>
@@ -1676,7 +1702,7 @@ export default function OnlineWorldsModal({
                                 {challengesData!.incoming.map((chg) => (
                                   <View key={chg.id} style={styles.offerCard}>
                                     <Text style={styles.offerTitle}>
-                                      {L(`⚔️ تحدي من ${chg.from_club_name} (${chg.from_owner_name})`, `⚔️ Challenge from ${chg.from_club_name} (${chg.from_owner_name})`)}
+                                      {L(`⚔️ تحدي من ${onlineClubName(chg.from_club_name)} (${chg.from_owner_name})`, `⚔️ Challenge from ${onlineClubName(chg.from_club_name)} (${chg.from_owner_name})`)}
                                     </Text>
                                     <Text style={styles.offerMeta}>
                                       {en
@@ -1726,10 +1752,10 @@ export default function OnlineWorldsModal({
                                     >
                                       <Text style={styles.rosterName}>
                                         {rv.owner_is_dev ? "👑 " : "👤 "}
-                                        {rv.club_name_ar} 🔍
+                                        {onlineClubName(rv.club_name_ar, rv.club_id)} 🔍
                                       </Text>
                                       <Text style={styles.rosterMeta}>
-                                        {rv.owner_name} · OVR {rv.ovr} · {L("ميزانية", "Budget")} €{Math.round(rv.budget_m)}M
+                                        {translateOnlineText(rv.owner_name)} · OVR {rv.ovr} · {L("ميزانية", "Budget")} €{Math.round(rv.budget_m)}M
                                       </Text>
                                     </TouchableOpacity>
                                   </View>
@@ -1774,7 +1800,7 @@ export default function OnlineWorldsModal({
                                     <View style={{ flex: 1, alignItems: "flex-end", marginLeft: 8 }}>
                                       <Text style={styles.rosterName}>
                                         {pr.owner_is_dev ? "👑 " : ""}
-                                        {pr.owner_name} · {pr.club_name_ar} 🔍
+                                        {translateOnlineText(pr.owner_name)} · {onlineClubName(pr.club_name_ar)} 🔍
                                       </Text>
                                       <Text style={styles.rosterMeta}>
                                         OVR {pr.ovr} · {pr.points} {L("نق", "pts")} · {L("فوز", "Win")} {pr.winRate}% · 🏆 {pr.trophies} · ⭐ {pr.ucl_trophies}
@@ -1805,7 +1831,7 @@ export default function OnlineWorldsModal({
                                         {formatPlayerName(pl.name)} ({pl.ovr})
                                       </Text>
                                       <Text style={styles.rosterMeta}>
-                                        {pl.club_name_ar} · {L("الرئيس:", "President:")} {pl.owner_name}
+                                        {onlineClubName(pl.club_name_ar)} · {L("الرئيس:", "President:")} {translateOnlineText(pl.owner_name)}
                                       </Text>
                                     </View>
                                   </View>
@@ -1832,7 +1858,7 @@ export default function OnlineWorldsModal({
                                         {formatPlayerName(pl.name)} ({pl.ovr})
                                       </Text>
                                       <Text style={styles.rosterMeta}>
-                                        {pl.club_name_ar} · {L("الرئيس:", "President:")} {pl.owner_name}
+                                        {onlineClubName(pl.club_name_ar)} · {L("الرئيس:", "President:")} {translateOnlineText(pl.owner_name)}
                                       </Text>
                                     </View>
                                   </View>
@@ -1879,12 +1905,12 @@ export default function OnlineWorldsModal({
                                     )}
                                     {hof.ucl_champion_club && (
                                       <Text style={styles.rosterMeta}>
-                                        {L("⭐ بطل دوري الأبطال:", "⭐ UCL Champion:")} {hof.ucl_champion_club}
+                                        {L("⭐ بطل دوري الأبطال:", "⭐ UCL Champion:")} {onlineClubName(hof.ucl_champion_club)}
                                       </Text>
                                     )}
                                     {hof.presidents_cup_winner && (
                                       <Text style={[styles.rosterMeta, { color: "#7DD3FC" }]}>
-                                        {L("⚔️ بطل كأس الرؤساء:", "⚔️ Presidents Cup Winner:")} {hof.presidents_cup_winner}
+                                        {L("⚔️ بطل كأس الرؤساء:", "⚔️ Presidents Cup Winner:")} {onlineClubName(hof.presidents_cup_winner)}
                                       </Text>
                                     )}
                                   </View>
@@ -1919,7 +1945,7 @@ export default function OnlineWorldsModal({
                                   {en ? (myClaimedClub.league_id || "europe").replace("_", " ").toUpperCase() : (LEAGUE_LABELS_AR[myClaimedClub.league_id] || "🇪🇺 ناديك الأوروبي")}
                                 </Text>
                                 <Text style={[styles.matchTeamName, { textAlign: en ? "left" : "right", fontSize: 19 }]}>
-                                  {myClaimedClub.club_name_ar}
+                                  {onlineClubName(myClaimedClub.club_name_ar, myClaimedClub.club_id)}
                                 </Text>
                               </View>
                               {myClubTemplate && (
@@ -2049,7 +2075,7 @@ export default function OnlineWorldsModal({
                                         }}
                                       >
                                         <Text style={{ color: myClaimedClub.president_rank.color, fontWeight: "900", fontSize: 10.5 }}>
-                                          {myClaimedClub.president_rank.emoji} {myClaimedClub.president_rank.title}
+                                          {myClaimedClub.president_rank.emoji} {translateOnlineText(myClaimedClub.president_rank.title)}
                                         </Text>
                                       </View>
                                     )}
@@ -2477,7 +2503,7 @@ export default function OnlineWorldsModal({
                                   {items.map((fx) => (
                                     <View key={fx.id} style={styles.uclMatchCard}>
                                       <View style={styles.fixtureRow}>
-                                        <Text style={styles.fixtureTeam}>{fx.away_club_name}</Text>
+                                        <Text style={styles.fixtureTeam}>{onlineClubName(fx.away_club_name, fx.away_club_id)}</Text>
                                         {fx.played ? (
                                           <View style={[styles.scoreBadge, { borderColor: "#60A5FA", backgroundColor: "rgba(59,130,246,0.22)" }]}>
                                             <Text style={[styles.scoreTxt, { color: "#BFDBFE" }]}>
@@ -2487,7 +2513,7 @@ export default function OnlineWorldsModal({
                                         ) : (
                                           <Text style={[styles.roundTag, { color: "#93C5FD" }]}>{L(`جولة ${fx.round}`, `R${fx.round}`)}</Text>
                                         )}
-                                        <Text style={styles.fixtureTeam}>{fx.home_club_name}</Text>
+                                        <Text style={styles.fixtureTeam}>{onlineClubName(fx.home_club_name, fx.home_club_id)}</Text>
                                       </View>
                                       {fx.played && fx.summary ? (
                                         <Text style={styles.fixtureSub}>{fx.summary}</Text>
@@ -2550,7 +2576,7 @@ export default function OnlineWorldsModal({
                                 </Text>
                                 <View style={{ flex: 1, alignItems: "flex-end" }}>
                                   <Text style={styles.standingClub}>
-                                    #{idx + 1} {c.club_name_ar} {isMe ? L("(أنت)", "(You)") : "🔍"}
+                                    #{idx + 1} {onlineClubName(c.club_name_ar, c.club_id)} {isMe ? L("(أنت)", "(You)") : "🔍"}
                                   </Text>
                                   <Text style={styles.standingOwner}>
                                     {c.owner_is_dev
@@ -2560,8 +2586,8 @@ export default function OnlineWorldsModal({
                                       : c.president_rank
                                       ? `${c.president_rank.emoji} `
                                       : "👤 "}
-                                    {c.owner_name}
-                                    {c.president_rank && !c.is_ai ? ` (${c.president_rank.title})` : ""} · OVR {c.ovr} · €{Math.round(c.budget_m)}M
+                                    {translateOnlineText(c.owner_name)}
+                                    {c.president_rank && !c.is_ai ? ` (${translateOnlineText(c.president_rank.title)})` : ""} · OVR {c.ovr} · €{Math.round(c.budget_m)}M
                                   </Text>
                                 </View>
                               </TouchableOpacity>
@@ -2694,8 +2720,8 @@ export default function OnlineWorldsModal({
                                     </Text>
                                     <Text style={styles.rosterMeta}>
                                       {en
-                                        ? `Age ${pl.age} · Value €${fa.true_value_m}M (+10%) · ${fa.released_by_club}`
-                                        : `عمر ${pl.age} · القيمة الحقيقية €${fa.true_value_m}M (+10%) · ${fa.released_by_club}`}
+                                        ? `Age ${pl.age} · Value €${fa.true_value_m}M (+10%) · ${onlineClubName(fa.released_by_club)}`
+                                        : `عمر ${pl.age} · القيمة الحقيقية €${fa.true_value_m}M (+10%) · ${onlineClubName(fa.released_by_club)}`}
                                     </Text>
                                   </TouchableOpacity>
                                 </View>
@@ -2824,7 +2850,7 @@ export default function OnlineWorldsModal({
                                 return (
                                   <View key={off.id} style={styles.offerCard}>
                                     <Text style={styles.offerTitle}>
-                                      {L("من", "From")} {off.from_club_name} ({off.from_owner_name})
+                                      {L("من", "From")} {onlineClubName(off.from_club_name)} ({off.from_owner_name})
                                     </Text>
                                     <Text style={styles.offerBody}>
                                       {L("يطلب:", "Wants:")} {targetPl?.name || L("لاعب", "Player")} ({targetPl?.ovr || "--"} OVR)
@@ -2884,7 +2910,7 @@ export default function OnlineWorldsModal({
                                         {formatPlayerName(pl.name)}
                                       </Text>
                                       <Text style={styles.auctionMeta}>
-                                        {getExactRole(pl)} · {L(`عمر ${pl.age}`, `Age ${pl.age}`)} · {L("البائع:", "Seller:")} {lst.seller_club_name} ({lst.seller_owner_name})
+                                        {getExactRole(pl)} · {L(`عمر ${pl.age}`, `Age ${pl.age}`)} · {L("البائع:", "Seller:")} {onlineClubName(lst.seller_club_name)} ({lst.seller_owner_name})
                                       </Text>
                                       <Text style={styles.auctionCardHint}>
                                         {L(`القيمة الحقيقية: €${lst.min_value_m}M · 🃏 اضغط لعرض البطاقة`, `True Value: €${lst.min_value_m}M · 🃏 Tap to view card`)}
@@ -3032,8 +3058,8 @@ export default function OnlineWorldsModal({
                         <View style={styles.claimedBanner}>
                           <Text style={styles.claimedBannerTxt}>
                             {en
-                              ? `✅ You are the exclusive President of ${myClaimedClub.club_name_ar}!`
-                              : `✅ أنت الرئيس الحصري لنادي ${myClaimedClub.club_name_ar} في ${LEAGUE_LABELS_AR[myClaimedClub.league_id]}!`}
+                              ? `✅ You are the exclusive President of ${onlineClubName(myClaimedClub.club_name_ar, myClaimedClub.club_id)}!`
+                              : `✅ أنت الرئيس الحصري لنادي ${onlineClubName(myClaimedClub.club_name_ar, myClaimedClub.club_id)} في ${LEAGUE_LABELS_AR[myClaimedClub.league_id]}!`}
                           </Text>
                         </View>
                       ) : (
@@ -3425,7 +3451,7 @@ export default function OnlineWorldsModal({
               return (
                 <>
                   <Text style={styles.popupSub}>
-                    {L("المطلوب:", "Target:")} {tPl ? formatPlayerName(tPl.name) : L("لاعب", "Player")} ({tPl?.ovr} OVR) · {L("من", "from")} {offerModalListing.seller_club_name}
+                    {L("المطلوب:", "Target:")} {tPl ? formatPlayerName(tPl.name) : L("لاعب", "Player")} ({tPl?.ovr} OVR) · {L("من", "from")} {onlineClubName(offerModalListing.seller_club_name)}
                   </Text>
                   <Text style={styles.popupRule}>
                     {L(`🔒 السعر الحقيقي للاعب: €${minRequired}M · قيمة عرضك الحالية: `, `🔒 True Player Value: €${minRequired}M · Your Offer: `)}
@@ -3499,11 +3525,11 @@ export default function OnlineWorldsModal({
             {inspectedClub && (
               <>
                 <Text style={styles.popupTitle}>
-                  🔍 {inspectedClub.club.club_name_ar} · {inspectedClub.club.ovr} OVR
+                  🔍 {onlineClubName(inspectedClub.club.club_name_ar, inspectedClub.club.club_id)} · {inspectedClub.club.ovr} OVR
                 </Text>
                 <Text style={styles.popupSub}>
                   {inspectedClub.club.owner_is_dev ? "👑 " : inspectedClub.club.is_ai ? "🤖 " : "👤 "}
-                  {L("الرئيس:", "President:")} {inspectedClub.club.owner_name}
+                  {L("الرئيس:", "President:")} {translateOnlineText(inspectedClub.club.owner_name)}
                 </Text>
                 <Text style={styles.popupRule}>
                   {en

@@ -86,6 +86,42 @@ export function leagueLabel(league?: { id?: string; name?: string; nameAr?: stri
   return short ? (league.shortAr || league.nameAr || "") : (league.nameAr || league.name || "");
 }
 
+export function formatWorldName(name?: string | null): string {
+  const s = String(name || "").trim();
+  if (!s || currentLocale !== "en") return s;
+  return s
+    .replace(/العالم الأوروبي/g, "European World")
+    .replace(/\(الدوريات الـ\s*5 \+ الأبطال\)/g, "(Big-5 Leagues + UCL)")
+    .replace(/\(الدوريات الخمسة \+ الأبطال\)/g, "(Big-5 Leagues + UCL)")
+    .replace(/سيرفر النخبة/g, "Elite Server")
+    .replace(/عالم أونلاين جديد/g, "New Online World")
+    .replace(/عالم جديد/g, "New World");
+}
+
+const ONLINE_TEXT_EN: Record<string, string> = {
+  "صاعد": "Rookie",
+  "محترف": "Pro",
+  "ذهبي": "Gold",
+  "نخبة": "Elite",
+  "إمبراطور أوروبا": "Emperor of Europe",
+  "الذكاء الاصطناعي": "AI Manager",
+  "أكاديمية الاتحاد": "Free Agency",
+  "البنك المركزي": "Central Bank",
+  "رئيس نادٍ": "Club President",
+  "المطور": "Dev",
+};
+
+export function translateOnlineText(text?: string | null): string {
+  const s = String(text || "").trim();
+  if (!s || currentLocale !== "en") return s;
+  if (ONLINE_TEXT_EN[s]) return ONLINE_TEXT_EN[s];
+  let out = s;
+  for (const [arKey, enVal] of Object.entries(ONLINE_TEXT_EN)) {
+    if (out.includes(arKey)) out = out.split(arKey).join(enVal);
+  }
+  return out;
+}
+
 export async function loadSavedLocale(): Promise<SupportedLocale> {
   try {
     const saved = await AsyncStorage.getItem(LOCALE_KEY);
