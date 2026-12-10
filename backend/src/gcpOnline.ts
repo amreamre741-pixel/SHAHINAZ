@@ -492,6 +492,15 @@ async function ensureGcpOnlineTablesInner(prisma: PrismaClient): Promise<void> {
   await prisma.$executeRawUnsafe(`ALTER TABLE gcp_auctions ADD COLUMN IF NOT EXISTS exact_role TEXT;`);
   await prisma.$executeRawUnsafe(`ALTER TABLE gcp_auctions ADD COLUMN IF NOT EXISTS starting_bid_m DOUBLE PRECISION;`);
   await prisma.$executeRawUnsafe(`ALTER TABLE gcp_auctions ADD COLUMN IF NOT EXISTS bid_history_json TEXT;`);
+  await prisma.$executeRawUnsafe(
+    `UPDATE gcp_auctions SET mythic_trait = 'goat_cr7' WHERE status = 'active' AND (LOWER(player_name) LIKE 'pel%' OR LOWER(player_name) LIKE 'johan cruyff%') AND mythic_trait IS DISTINCT FROM 'goat_cr7'`
+  ).catch(() => {});
+  await prisma.$executeRawUnsafe(
+    `UPDATE gcp_auctions SET mythic_trait = 'goat_pulga' WHERE status = 'active' AND LOWER(player_name) LIKE 'thierry henry%' AND mythic_trait IS DISTINCT FROM 'goat_pulga'`
+  ).catch(() => {});
+  await prisma.$executeRawUnsafe(
+    `UPDATE gcp_auctions SET mythic_trait = 'goat_maestro' WHERE status = 'active' AND LOWER(player_name) LIKE 'kak%' AND mythic_trait IS DISTINCT FROM 'goat_maestro'`
+  ).catch(() => {});
 
   await prisma.$executeRawUnsafe(`
     CREATE TABLE IF NOT EXISTS gcp_world_feed (
