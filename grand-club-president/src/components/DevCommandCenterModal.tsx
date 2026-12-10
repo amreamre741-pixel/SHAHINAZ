@@ -16,6 +16,7 @@ import PlayerCardModal from "./PlayerCardModal";
 import { getAllWorldClubsSnapshot } from "../data/leagues";
 import { advanceCareerDays, autoPickStartingXI, getClubOvr } from "../engine/gameEngine";
 import { formatPlayerName } from "../utils/playerNames";
+import { isEn, L, toggleEnglish, useLocale } from "../i18n";
 import type {
   CareerState,
   MythicTraitId,
@@ -24,24 +25,30 @@ import type {
   PlayerRole,
 } from "../types/game";
 import {
+  adjustUserBudget,
   broadcastDevAnnouncement,
   clearWorldAuctions,
   createOnlineWorld,
   deleteOnlineAuction,
   deleteOnlineWorld,
+  deleteWorldFeedMessage,
   evictWorldClub,
   getAdminFeedback,
   getAdminStats,
   getAdminUsers,
   getWorldDetails,
+  getWorldEconomyRadar,
   giftAllPresidents,
   giftUserBudget,
   giftWorldBudget,
   launchFlashAuction,
   listWorlds,
   manageAdminFeedback,
+  muteOnlineUser,
+  releaseUserClub,
   resetOnlineWorld,
   sendWorldAnnouncement,
+  sendWorldMassGift,
   setAdminUserBan,
   tickWorldMultiRounds,
   type AdminStatsResponse,
@@ -51,6 +58,7 @@ import {
   type OnlineWorldSummary,
   type StoredAuth,
   type WorldDetailsResponse,
+  type WorldEconomyRadar,
 } from "../services/onlineApi";
 
 interface DevCommandCenterModalProps {
@@ -146,8 +154,12 @@ export default function DevCommandCenterModal({
   onUpdateCareer,
   onClose,
 }: DevCommandCenterModalProps) {
+  useLocale();
+  const en = isEn();
   const [tab, setTab] = useState<DevTab>("forge");
   const [busy, setBusy] = useState(false);
+  const [worldRadar, setWorldRadar] = useState<WorldEconomyRadar | null>(null);
+  const [eventGiftReason, setEventGiftReason] = useState("");
 
   // 1. Forge tab state
   const [customName, setCustomName] = useState("");
@@ -235,19 +247,33 @@ export default function DevCommandCenterModal({
       const targetId = wList.some((w) => w.id === selectedWorldId) ? selectedWorldId : wList[0]?.id;
       if (targetId) {
         setSelectedWorldId(targetId);
-        const det = await getWorldDetails(targetId, auth.token);
+        const [det, rad] = await Promise.all([
+          getWorldDetails(targetId, auth.token),
+          getWorldEconomyRadar(auth.token, targetId).catch(() => null),
+        ]);
         setWorldDetails(det);
+        setWorldRadar(rad);
       }
     } catch (e: any) {
-      Alert.alert("تنبيه", e?.message || "تعذر تحميل بيانات السيرفر");
+      Alert.alert(L("تنبيه", "Notice"), e?.message || L("تعذر تحميل بيانات السيرفر", "Could not load server data"));
     } finally {
       setBusy(false);
     }
   };
 
   useEffect(() => {
-    if (visible && auth?.user.isDev && (tab === "worlds" || tab === "users" || tab === "inbox")) {
-      loadOnlineAdminData();
+    if (visible && auth?.user.isDev) {
+      if (tab === "worlds" || tab === "users" || tab === "inbox") {
+        loadOnlineAdminData();
+      } else {
+        // Silently load unread feedback & chat reports for the red Inbox badge
+        getAdminFeedback(auth.token)
+          .then((fbRes) => {
+            setFeedbackList(fbRes.feedback);
+            setChatReports(fbRes.chatReports);
+          })
+          .catch(() => {});
+      }
     }
   }, [visible, tab]);
 
@@ -517,13 +543,14 @@ export default function DevCommandCenterModal({
   };
 
   const openFeedbackCount = feedbackList.filter((f) => f.status !== "resolved").length;
-  const TABS: { id: DevTab; label: string }[] = [
-    { id: "forge", label: "🧬 الأساطير" },
-    { id: "steal", label: "🕵️ خطف" },
-    { id: "career", label: "⚡ المسيرة" },
-    { id: "worlds", label: "🌐 السيرفرات" },
-    { id: "users", label: "👥 اللاعبون" },
-    { id: "inbox", label: `📩 البريد${openFeedbackCount > 0 ? ` (${openFeedbackCount})` : ""}` },
+  const totalUnreadInbox = openFeedbackCount + chatReports.length;
+  const TABS: { id: DevTab; label: string; badge?: number }[] = [
+    { id: "forge", label: L("🧬 الأساطير", "🧬 Forge") },
+    { id: "steal", label: L("🕵️ خطف", "🕵️ Steal") },
+    { id: "career", label: L("⚡ المسيرة", "⚡ Career") },
+    { id: "worlds", label: L("🌐 السيرفرات", "🌐 Worlds") },
+    { id: "users", label: L("👥 اللاعبون", "👥 Users") },
+    { id: "inbox", label: L("📩 البريد", "📩 Inbox"), badge: totalUnreadInbox },
   ];
 
   return (
@@ -531,31 +558,69 @@ export default function DevCommandCenterModal({
       <LinearGradient colors={["#090704", "#151107", "#070B14"]} style={styles.root}>
         {/* Royal Gold Header */}
         <View style={styles.header}>
-          <TouchableOpacity onPress={onClose} style={styles.closeBtn}>
-            <Text style={styles.closeBtnTxt}>✕ إغلاق</Text>
-          </TouchableOpacity>
-          <View style={{ alignItems: "flex-end" }}>
-            <Text style={styles.headerTitle}>👑 مركز قيادة المطور · GOD MODE v19.3</Text>
-            <Text style={styles.headerSub}>صلاحيات كاملة حصرية لـ {auth.user.email}</Text>
+          <View style={{ flexDirection: "row", alignItems: "center", gap: 6 }}>
+            <TouchableOpacity onPress={onClose} style={styles.closeBtn}>
+              <Text style={styles.closeBtnTxt}>{L("✕ إغلاق", "✕ Close")}</Text>
+            </TouchableOpacity>
+            <TouchableOpacity
+              onPress={() => toggleEnglish()}
+              style={{
+                backgroundColor: "rgba(56,189,248,0.16)",
+                borderWidth: 1,
+                borderColor: "rgba(56,189,248,0.45)",
+                borderRadius: 10,
+                paddingHorizontal: 9,
+                paddingVertical: 6,
+              }}
+            >
+              <Text style={{ color: "#7DD3FC", fontWeight: "900", fontSize: 11 }}>
+                {en ? "عربي" : "EN"}
+              </Text>
+            </TouchableOpacity>
+          </View>
+          <View style={{ flex: 1, alignItems: "flex-end", marginLeft: 8 }}>
+            <Text style={styles.headerTitle} numberOfLines={1}>
+              {L("👑 مركز قيادة المطور · GOD MODE v21.0", "👑 Dev Command Center · GOD MODE v21.0")}
+            </Text>
+            <Text style={styles.headerSub} numberOfLines={1}>
+              {L("صلاحيات كاملة حصرية لـ", "Full Live-Ops access for")} {auth.user.displayName}
+            </Text>
           </View>
         </View>
 
         {busy && (
           <View style={styles.busyBar}>
             <ActivityIndicator size="small" color="#F5C451" />
-            <Text style={styles.busyTxt}>جاري تنفيذ أمر المطور...</Text>
+            <Text style={styles.busyTxt}>{L("جاري تنفيذ أمر المطور...", "Executing dev command...")}</Text>
           </View>
         )}
 
-        {/* 5 Command Tabs */}
+        {/* 6 Command Tabs with Red Unread Inbox Badge */}
         <View style={styles.tabsRow}>
-          {TABS.map((t) => (
+          {TABS.map((tb) => (
             <TouchableOpacity
-              key={t.id}
-              onPress={() => setTab(t.id)}
-              style={[styles.tabBtn, tab === t.id && styles.tabBtnActive]}
+              key={tb.id}
+              onPress={() => setTab(tb.id)}
+              style={[styles.tabBtn, tab === tb.id && styles.tabBtnActive, { flexDirection: "row", alignItems: "center", gap: 4 }]}
             >
-              <Text style={[styles.tabTxt, tab === t.id && styles.tabTxtActive]}>{t.label}</Text>
+              <Text style={[styles.tabTxt, tab === tb.id && styles.tabTxtActive]}>{tb.label}</Text>
+              {(tb.badge ?? 0) > 0 && (
+                <View
+                  style={{
+                    backgroundColor: "#EF4444",
+                    borderRadius: 999,
+                    minWidth: 18,
+                    height: 18,
+                    paddingHorizontal: 4,
+                    alignItems: "center",
+                    justifyContent: "center",
+                  }}
+                >
+                  <Text style={{ color: "#FFFFFF", fontWeight: "900", fontSize: 10 }}>
+                    {(tb.badge ?? 0) > 99 ? "99+" : tb.badge}
+                  </Text>
+                </View>
+              )}
             </TouchableOpacity>
           ))}
         </View>
@@ -932,7 +997,7 @@ export default function DevCommandCenterModal({
 
               {/* Select World & Quick Controls */}
               <View style={styles.card}>
-                <Text style={styles.cardTitle}>🌍 التحكم المباشر بالسيرفر</Text>
+                <Text style={styles.cardTitle}>{L("🌍 التحكم المباشر بالسيرفر", "🌍 Live Server Controls")}</Text>
                 <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ gap: 6 }}>
                   {worlds.map((w) => (
                     <TouchableOpacity
@@ -940,7 +1005,12 @@ export default function DevCommandCenterModal({
                       onPress={async () => {
                         setSelectedWorldId(w.id);
                         try {
-                          setWorldDetails(await getWorldDetails(w.id, auth.token));
+                          const [det, rad] = await Promise.all([
+                            getWorldDetails(w.id, auth.token),
+                            getWorldEconomyRadar(auth.token, w.id).catch(() => null),
+                          ]);
+                          setWorldDetails(det);
+                          setWorldRadar(rad);
                         } catch {}
                       }}
                       style={[styles.chip, selectedWorldId === w.id && styles.chipActive]}
@@ -951,6 +1021,114 @@ export default function DevCommandCenterModal({
                     </TouchableOpacity>
                   ))}
                 </ScrollView>
+
+                {/* Live Economy & Auto-Auction Radar */}
+                {worldRadar && (
+                  <View
+                    style={{
+                      backgroundColor: "rgba(15,23,42,0.88)",
+                      borderRadius: 12,
+                      padding: 10,
+                      borderWidth: 1,
+                      borderColor: "rgba(56,189,248,0.38)",
+                      gap: 8,
+                    }}
+                  >
+                    <Text style={{ color: "#7DD3FC", fontWeight: "900", fontSize: 12.5, textAlign: en ? "left" : "right" }}>
+                      {L("📊 رادار الاقتصاد والمزاد التلقائي", "📊 Live Economy & Auto-Auction Radar")}
+                    </Text>
+                    <View style={{ flexDirection: "row", flexWrap: "wrap", gap: 6 }}>
+                      <View style={{ flex: 1, minWidth: "30%", backgroundColor: "rgba(7,11,20,0.8)", borderRadius: 9, padding: 7, alignItems: "center" }}>
+                        <Text style={{ color: "#34D399", fontWeight: "900", fontSize: 13 }}>€{worldRadar.avgBudgetM}M</Text>
+                        <Text style={{ color: "#94A3B8", fontWeight: "700", fontSize: 9.5 }}>{L("متوسط الميزانية", "Avg Budget")}</Text>
+                      </View>
+                      <View style={{ flex: 1, minWidth: "30%", backgroundColor: "rgba(7,11,20,0.8)", borderRadius: 9, padding: 7, alignItems: "center" }}>
+                        <Text style={{ color: "#F5C451", fontWeight: "900", fontSize: 13 }}>€{worldRadar.maxBudgetM}M</Text>
+                        <Text style={{ color: "#94A3B8", fontWeight: "700", fontSize: 9.5 }} numberOfLines={1}>
+                          {L("أغنى نادٍ:", "Richest:")} {worldRadar.richestClubName}
+                        </Text>
+                      </View>
+                      <View style={{ flex: 1, minWidth: "30%", backgroundColor: "rgba(7,11,20,0.8)", borderRadius: 9, padding: 7, alignItems: "center" }}>
+                        <Text style={{ color: worldRadar.inDebtCount > 0 ? "#FB7185" : "#34D399", fontWeight: "900", fontSize: 13 }}>
+                          {worldRadar.inDebtCount}
+                        </Text>
+                        <Text style={{ color: "#94A3B8", fontWeight: "700", fontSize: 9.5 }}>{L("أندية في الدين", "In Debt")}</Text>
+                      </View>
+                      <View style={{ flex: 1, minWidth: "30%", backgroundColor: "rgba(7,11,20,0.8)", borderRadius: 9, padding: 7, alignItems: "center" }}>
+                        <Text style={{ color: "#E879F9", fontWeight: "900", fontSize: 13 }}>
+                          👑 {worldRadar.ownedLegendsCount}/{worldRadar.totalLegendsPool}
+                        </Text>
+                        <Text style={{ color: "#94A3B8", fontWeight: "700", fontSize: 9.5 }}>{L("أساطير مملوكة", "Owned Legends")}</Text>
+                      </View>
+                      <View style={{ flex: 1, minWidth: "30%", backgroundColor: "rgba(7,11,20,0.8)", borderRadius: 9, padding: 7, alignItems: "center" }}>
+                        <Text style={{ color: "#FDE68A", fontWeight: "900", fontSize: 13 }}>
+                          ⏱️ {worldRadar.nextAutoAuctionInMin}m
+                        </Text>
+                        <Text style={{ color: "#94A3B8", fontWeight: "700", fontSize: 9.5 }}>{L("المزاد القادم", "Next Legend")}</Text>
+                      </View>
+                      <View style={{ flex: 1, minWidth: "30%", backgroundColor: "rgba(7,11,20,0.8)", borderRadius: 9, padding: 7, alignItems: "center" }}>
+                        <Text style={{ color: "#7DD3FC", fontWeight: "900", fontSize: 13 }}>
+                          🤝 {worldRadar.activeListingsCount} · ⚔️ {worldRadar.pendingChallengesCount}
+                        </Text>
+                        <Text style={{ color: "#94A3B8", fontWeight: "700", fontSize: 9.5 }}>{L("سوق · تحديات", "P2P · Duels")}</Text>
+                      </View>
+                    </View>
+                  </View>
+                )}
+
+                {/* Server Event Drop: Mass Gift to ALL Human Presidents */}
+                <View
+                  style={{
+                    backgroundColor: "rgba(120,53,15,0.22)",
+                    borderRadius: 12,
+                    padding: 10,
+                    borderWidth: 1,
+                    borderColor: "rgba(245,196,81,0.45)",
+                    gap: 8,
+                  }}
+                >
+                  <Text style={{ color: "#FDE68A", fontWeight: "900", fontSize: 12.5, textAlign: en ? "left" : "right" }}>
+                    {L("🎁 هدية إيفنت جماعية لكل الرؤساء الحقيقيين (Event Drop)", "🎁 Mass Event Gift to All Human Presidents")}
+                  </Text>
+                  <TextInput
+                    value={eventGiftReason}
+                    onChangeText={setEventGiftReason}
+                    placeholder={L("سبب الهدية (اختياري، مثلاً: هدية الجمعة / تعويض صيانة)", "Gift reason (optional, e.g. Weekend Bonus)")}
+                    placeholderTextColor="#64748B"
+                    style={[styles.input, en && { textAlign: "left" }]}
+                  />
+                  <View style={{ flexDirection: en ? "row" : "row-reverse", flexWrap: "wrap", gap: 6 }}>
+                    {[15, 25, 50, 100].map((amt) => (
+                      <TouchableOpacity
+                        key={amt}
+                        onPress={() =>
+                          Alert.alert(
+                            L("🎁 تأكيد الهدية الجماعية", "🎁 Confirm Mass Gift"),
+                            L(
+                              `هل تريد توزيع +€${amt}M لكل الرؤساء الحقيقيين في هذا السيرفر ونشر إعلان رسمي؟`,
+                              `Send +€${amt}M to all human presidents in this world and post an announcement?`
+                            ),
+                            [
+                              { text: L("إلغاء", "Cancel"), style: "cancel" },
+                              {
+                                text: L(`🎁 إرسال +€${amt}M`, `🎁 Send +€${amt}M`),
+                                onPress: () =>
+                                  runOnlineAction(async () => {
+                                    const msg = await sendWorldMassGift(auth.token, selectedWorldId, amt, eventGiftReason);
+                                    setEventGiftReason("");
+                                    return msg;
+                                  }),
+                              },
+                            ]
+                          )
+                        }
+                        style={styles.goldMiniBtn}
+                      >
+                        <Text style={styles.goldMiniTxt}>🎁 +€{amt}M</Text>
+                      </TouchableOpacity>
+                    ))}
+                  </View>
+                </View>
 
                 <View style={styles.wrapRow}>
                   <TouchableOpacity
@@ -1462,19 +1640,19 @@ export default function DevCommandCenterModal({
                   <View style={styles.statsRow}>
                     <View style={styles.statBox}>
                       <Text style={styles.statVal}>{stats.users}</Text>
-                      <Text style={styles.statLbl}>اللاعبون</Text>
+                      <Text style={styles.statLbl}>{L("اللاعبون", "Players")}</Text>
                     </View>
                     <View style={[styles.statBox, { borderColor: "rgba(16,185,129,0.5)" }]}>
                       <Text style={[styles.statVal, { color: "#34D399" }]}>{stats.activeToday ?? 0}</Text>
-                      <Text style={styles.statLbl}>🟢 نشطون اليوم</Text>
+                      <Text style={styles.statLbl}>{L("🟢 نشطون اليوم", "🟢 Active Today")}</Text>
                     </View>
                     <View style={styles.statBox}>
                       <Text style={styles.statVal}>{stats.worlds}</Text>
-                      <Text style={styles.statLbl}>السيرفرات</Text>
+                      <Text style={styles.statLbl}>{L("السيرفرات", "Servers")}</Text>
                     </View>
                     <View style={styles.statBox}>
                       <Text style={styles.statVal}>{stats.claimedClubs}</Text>
-                      <Text style={styles.statLbl}>الأندية</Text>
+                      <Text style={styles.statLbl}>{L("الأندية", "Clubs")}</Text>
                     </View>
                   </View>
                 )}
@@ -1482,82 +1660,49 @@ export default function DevCommandCenterModal({
                 <View style={styles.card}>
                   <View style={{ flexDirection: "row", justifyContent: "space-between", alignItems: "center" }}>
                     <TouchableOpacity onPress={loadOnlineAdminData} style={styles.chip}>
-                      <Text style={styles.chipTxt}>🔄 تحديث</Text>
+                      <Text style={styles.chipTxt}>{L("🔄 تحديث", "🔄 Refresh")}</Text>
                     </TouchableOpacity>
                     <Text style={styles.cardTitle}>
-                      👥 قائمة اللاعبين المسجلين ({filteredUsers.length}/{users.length})
+                      {L(
+                        `👥 قائمة اللاعبين المسجلين (${filteredUsers.length}/${users.length})`,
+                        `👥 Registered Players (${filteredUsers.length}/${users.length})`
+                      )}
                     </Text>
                   </View>
 
                   <TextInput
                     value={userSearch}
                     onChangeText={setUserSearch}
-                    placeholder="🔍 ابحث بالاسم أو البريد أو النادي..."
+                    placeholder={L("🔍 ابحث بالاسم أو البريد أو النادي...", "🔍 Search by name, email or club...")}
                     placeholderTextColor="#64748B"
                     style={styles.input}
                   />
 
                   {filteredUsers.length === 0 ? (
-                    <Text style={styles.emptyTxt}>لا يوجد لاعبون مطابقون للبحث.</Text>
+                    <Text style={styles.emptyTxt}>
+                      {L("لا يوجد لاعبون مطابقون للبحث.", "No matching players found.")}
+                    </Text>
                   ) : (
                     filteredUsers.map((u) => {
                       const lastSeenLabel = formatLastSeen(u.last_seen_at);
                       const isOnlineNow = lastSeenLabel.startsWith("🟢");
+                      const isMuted = Boolean(
+                        u.chat_muted_until && new Date(u.chat_muted_until).getTime() > Date.now()
+                      );
                       return (
-                        <View key={u.id} style={styles.rowItem}>
-                          <View style={{ gap: 6, alignItems: "flex-start" }}>
-                            {u.is_dev ? (
-                              <View style={styles.devTag}>
-                                <Text style={styles.devTagTxt}>👑 المطور</Text>
-                              </View>
-                            ) : (
-                              <TouchableOpacity
-                                onPress={() =>
-                                  Alert.alert(
-                                    u.is_banned ? "تأكيد فك الحظر" : "تأكيد حظر اللاعب",
-                                    u.is_banned
-                                      ? `هل تريد فك الحظر عن "${u.display_name}"؟`
-                                      : `هل أنت متأكد من حظر "${u.display_name}" ومنعه من الدخول؟`,
-                                    [
-                                      { text: "إلغاء", style: "cancel" },
-                                      {
-                                        text: u.is_banned ? "✅ فك الحظر" : "🚫 تأكيد الحظر",
-                                        style: u.is_banned ? "default" : "destructive",
-                                        onPress: () =>
-                                          runOnlineAction(() => setAdminUserBan(auth.token, u.id, !u.is_banned)),
-                                      },
-                                    ]
-                                  )
-                                }
-                                style={[
-                                  styles.stealBtn,
-                                  { backgroundColor: u.is_banned ? "#10B981" : "#F43F5E" },
-                                ]}
-                              >
-                                <Text style={[styles.stealBtnTxt, { color: "#FFF" }]}>
-                                  {u.is_banned ? "✅ فك الحظر" : "🚫 حظر"}
-                                </Text>
-                              </TouchableOpacity>
-                            )}
-                            {u.clubs_count > 0 && (
-                              <TouchableOpacity
-                                onPress={() =>
-                                  runOnlineAction(() => giftUserBudget(auth.token, u.id, 50))
-                                }
-                                style={[styles.stealBtn, { backgroundColor: "#F5C451" }]}
-                              >
-                                <Text style={styles.stealBtnTxt}>🎁 +€50M</Text>
-                              </TouchableOpacity>
-                            )}
-                          </View>
-
-                          <View style={{ flex: 1, alignItems: "flex-end", gap: 2 }}>
+                        <View
+                          key={u.id}
+                          style={[
+                            styles.rowItem,
+                            { flexDirection: "column", alignItems: "stretch", gap: 8 },
+                          ]}
+                        >
+                          <View style={{ alignItems: "flex-end", gap: 2 }}>
                             <Text style={styles.rowMain}>
-                              {u.display_name} {u.is_banned ? "🚫" : ""}
+                              {u.display_name} {u.is_dev ? "👑" : ""} {u.is_banned ? "🚫" : ""}{" "}
+                              {isMuted ? "🔇" : ""}
                             </Text>
-                            <Text style={styles.rowSub}>
-                              {u.email}
-                            </Text>
+                            <Text style={styles.rowSub}>{u.email}</Text>
                             <Text
                               style={[
                                 styles.rowSub,
@@ -1569,8 +1714,124 @@ export default function DevCommandCenterModal({
                                 ? `🏟️ ${u.club_name_ar} · ${u.club_ovr ?? "--"} OVR · €${Math.round(
                                     u.club_budget_m || 0
                                   )}M`
-                                : "بدون نادٍ بعد"}
+                                : L("بدون نادٍ بعد", "No club yet")}
                             </Text>
+                          </View>
+
+                          <View style={{ flexDirection: "row", flexWrap: "wrap", gap: 6, justifyContent: "flex-end" }}>
+                            {u.is_dev ? (
+                              <View style={styles.devTag}>
+                                <Text style={styles.devTagTxt}>{L("👑 المطور", "👑 Dev")}</Text>
+                              </View>
+                            ) : (
+                              <>
+                                <TouchableOpacity
+                                  onPress={() =>
+                                    Alert.alert(
+                                      u.is_banned
+                                        ? L("تأكيد فك الحظر", "Confirm Unban")
+                                        : L("تأكيد حظر اللاعب", "Confirm Ban"),
+                                      u.is_banned
+                                        ? L(
+                                            `هل تريد فك الحظر عن "${u.display_name}"؟`,
+                                            `Unban "${u.display_name}"?`
+                                          )
+                                        : L(
+                                            `هل أنت متأكد من حظر "${u.display_name}" ومنعه من الدخول؟`,
+                                            `Are you sure you want to ban "${u.display_name}"?`
+                                          ),
+                                      [
+                                        { text: L("إلغاء", "Cancel"), style: "cancel" },
+                                        {
+                                          text: u.is_banned
+                                            ? L("✅ فك الحظر", "✅ Unban")
+                                            : L("🚫 تأكيد الحظر", "🚫 Ban"),
+                                          style: u.is_banned ? "default" : "destructive",
+                                          onPress: () =>
+                                            runOnlineAction(() => setAdminUserBan(auth.token, u.id, !u.is_banned)),
+                                        },
+                                      ]
+                                    )
+                                  }
+                                  style={[
+                                    styles.stealBtn,
+                                    { backgroundColor: u.is_banned ? "#10B981" : "#F43F5E" },
+                                  ]}
+                                >
+                                  <Text style={[styles.stealBtnTxt, { color: "#FFF" }]}>
+                                    {u.is_banned ? L("✅ فك الحظر", "✅ Unban") : L("🚫 حظر", "🚫 Ban")}
+                                  </Text>
+                                </TouchableOpacity>
+
+                                <TouchableOpacity
+                                  onPress={() =>
+                                    runOnlineAction(() =>
+                                      muteOnlineUser(auth.token, u.id, isMuted ? 0 : 24)
+                                    )
+                                  }
+                                  style={[
+                                    styles.stealBtn,
+                                    { backgroundColor: isMuted ? "#0EA5E9" : "#F97316" },
+                                  ]}
+                                >
+                                  <Text style={[styles.stealBtnTxt, { color: "#FFF" }]}>
+                                    {isMuted
+                                      ? L("🔊 فك الكتم", "🔊 Unmute")
+                                      : L("🔇 كتم 24س", "🔇 Mute 24h")}
+                                  </Text>
+                                </TouchableOpacity>
+                              </>
+                            )}
+
+                            {u.clubs_count > 0 && (
+                              <>
+                                <TouchableOpacity
+                                  onPress={() =>
+                                    runOnlineAction(() => giftUserBudget(auth.token, u.id, 50))
+                                  }
+                                  style={[styles.stealBtn, { backgroundColor: "#F5C451" }]}
+                                >
+                                  <Text style={styles.stealBtnTxt}>🎁 +€50M</Text>
+                                </TouchableOpacity>
+
+                                <TouchableOpacity
+                                  onPress={() =>
+                                    runOnlineAction(() => adjustUserBudget(auth.token, u.id, -25))
+                                  }
+                                  style={[styles.stealBtn, { backgroundColor: "#E11D48" }]}
+                                >
+                                  <Text style={[styles.stealBtnTxt, { color: "#FFF" }]}>💸 -€25M</Text>
+                                </TouchableOpacity>
+
+                                {!u.is_dev && (
+                                  <TouchableOpacity
+                                    onPress={() =>
+                                      Alert.alert(
+                                        L("🔓 تحرير النادي", "🔓 Release Club"),
+                                        L(
+                                          `هل تريد سحب النادي من "${u.display_name}" وإعادته متاحاً للاعبين الآخرين؟`,
+                                          `Release "${u.display_name}"'s club back to AI so others can claim it?`
+                                        ),
+                                        [
+                                          { text: L("إلغاء", "Cancel"), style: "cancel" },
+                                          {
+                                            text: L("🔓 تأكيد التحرير", "🔓 Release"),
+                                            style: "destructive",
+                                            onPress: () =>
+                                              runOnlineAction(() => releaseUserClub(auth.token, u.id)),
+                                          },
+                                        ]
+                                      )
+                                    }
+                                    style={[styles.stealBtn, { backgroundColor: "#6366F1" }]}
+                                  >
+                                    <Text style={[styles.stealBtnTxt, { color: "#FFF" }]}>
+                                      {L("🔓 تحرير النادي", "🔓 Release")}
+                                    </Text>
+                                  </TouchableOpacity>
+                                )}
+                              </>
+                            )}
                           </View>
                         </View>
                       );
@@ -1587,25 +1848,30 @@ export default function DevCommandCenterModal({
               <View style={styles.card}>
                 <View style={{ flexDirection: "row", justifyContent: "space-between", alignItems: "center" }}>
                   <TouchableOpacity onPress={loadOnlineAdminData} style={styles.chip}>
-                    <Text style={styles.chipTxt}>🔄 تحديث</Text>
+                    <Text style={styles.chipTxt}>{L("🔄 تحديث", "🔄 Refresh")}</Text>
                   </TouchableOpacity>
                   <Text style={styles.cardTitle}>
-                    📩 رسائل وشكاوى واقتراحات اللاعبين ({feedbackList.length})
+                    {L(
+                      `📩 رسائل وشكاوى واقتراحات اللاعبين (${feedbackList.length})`,
+                      `📩 Player Messages & Suggestions (${feedbackList.length})`
+                    )}
                   </Text>
                 </View>
 
                 {feedbackList.length === 0 ? (
-                  <Text style={styles.emptyTxt}>لا توجد رسائل أو بلاغات من اللاعبين حتى الآن.</Text>
+                  <Text style={styles.emptyTxt}>
+                    {L("لا توجد رسائل أو بلاغات من اللاعبين حتى الآن.", "No player messages or reports yet.")}
+                  </Text>
                 ) : (
                   feedbackList.map((fb) => {
                     const catLabel =
                       fb.category === "bug"
-                        ? "🐛 عطل"
+                        ? L("🐛 عطل", "🐛 Bug")
                         : fb.category === "suggestion"
-                        ? "💡 اقتراح"
+                        ? L("💡 اقتراح", "💡 Suggestion")
                         : fb.category === "complaint"
-                        ? "⚖️ شكوى"
-                        : "💬 أخرى";
+                        ? L("⚖️ شكوى", "⚖️ Complaint")
+                        : L("💬 أخرى", "💬 Other");
                     const isResolved = fb.status === "resolved";
                     return (
                       <View
@@ -1629,7 +1895,9 @@ export default function DevCommandCenterModal({
                                 }
                                 style={[styles.stealBtn, { backgroundColor: "#10B981" }]}
                               >
-                                <Text style={[styles.stealBtnTxt, { color: "#FFF" }]}>✅ تم الحل</Text>
+                                <Text style={[styles.stealBtnTxt, { color: "#FFF" }]}>
+                                  {L("✅ تم الحل", "✅ Resolve")}
+                                </Text>
                               </TouchableOpacity>
                             )}
                             <TouchableOpacity
@@ -1658,9 +1926,19 @@ export default function DevCommandCenterModal({
               </View>
 
               <View style={styles.card}>
-                <Text style={styles.cardTitle}>🚩 بلاغات الدردشة العامة ({chatReports.length})</Text>
+                <Text style={styles.cardTitle}>
+                  {L(
+                    `🚩 بلاغات الدردشة العامة (${chatReports.length})`,
+                    `🚩 Global Chat Reports (${chatReports.length})`
+                  )}
+                </Text>
                 {chatReports.length === 0 ? (
-                  <Text style={styles.emptyTxt}>لا توجد بلاغات على الدردشة العامة — المجتمع محترم! ✅</Text>
+                  <Text style={styles.emptyTxt}>
+                    {L(
+                      "لا توجد بلاغات على الدردشة العامة — المجتمع محترم! ✅",
+                      "No chat reports — community is clean! ✅"
+                    )}
+                  </Text>
                 ) : (
                   chatReports.map((rep) => (
                     <View
@@ -1669,18 +1947,50 @@ export default function DevCommandCenterModal({
                         styles.rowItem,
                         {
                           flexDirection: "column",
-                          alignItems: "flex-end",
+                          alignItems: "stretch",
+                          gap: 6,
                           borderColor: "rgba(244,63,94,0.4)",
                         },
                       ]}
                     >
-                      <Text style={[styles.rowMain, { color: "#FDA4AF" }]}>
-                        🚩 المُبلّغ عنه: {rep.reported_author}
-                      </Text>
+                      <View style={{ flexDirection: "row", justifyContent: "space-between", alignItems: "center" }}>
+                        <TouchableOpacity
+                          onPress={() =>
+                            Alert.alert(
+                              L("🗑️ حذف الرسالة", "🗑️ Delete Message"),
+                              L(
+                                `هل تريد حذف رسالة "${rep.reported_author}" من الدردشة العامة وإغلاق البلاغ؟`,
+                                `Delete "${rep.reported_author}"'s message from global chat and close this report?`
+                              ),
+                              [
+                                { text: L("إلغاء", "Cancel"), style: "cancel" },
+                                {
+                                  text: L("🗑️ حذف نهائي", "🗑️ Delete"),
+                                  style: "destructive",
+                                  onPress: () =>
+                                    runOnlineAction(() =>
+                                      deleteWorldFeedMessage(auth.token, rep.world_id, rep.feed_id)
+                                    ),
+                                },
+                              ]
+                            )
+                          }
+                          style={[styles.stealBtn, { backgroundColor: "#F43F5E" }]}
+                        >
+                          <Text style={[styles.stealBtnTxt, { color: "#FFF" }]}>
+                            {L("🗑️ حذف الرسالة", "🗑️ Delete Message")}
+                          </Text>
+                        </TouchableOpacity>
+                        <Text style={[styles.rowMain, { color: "#FDA4AF" }]}>
+                          {L("🚩 المُبلّغ عنه:", "🚩 Reported:")} {rep.reported_author}
+                        </Text>
+                      </View>
                       <Text style={[styles.rowSub, { textAlign: "right", color: "#E2E8F0" }]}>
                         "{rep.message_text}"
                       </Text>
-                      <Text style={styles.rowSub}>السبب: {rep.reason}</Text>
+                      <Text style={[styles.rowSub, { textAlign: "right" }]}>
+                        {L("السبب:", "Reason:")} {rep.reason}
+                      </Text>
                     </View>
                   ))
                 )}

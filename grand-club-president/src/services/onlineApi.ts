@@ -884,6 +884,7 @@ export interface AdminUserRow {
   display_name: string;
   is_dev: boolean;
   is_banned: boolean;
+  chat_muted_until?: string | null;
   clubs_count: number;
   club_name_ar?: string | null;
   club_ovr?: number | null;
@@ -1049,4 +1050,87 @@ export async function manageAdminFeedback(
   );
   return data.message;
 }
+
+export async function adjustUserBudget(
+  token: string,
+  userId: string,
+  deltaM: number
+): Promise<string> {
+  const data = await apiFetch<{ ok: boolean; message: string }>(
+    `/admin/users/${encodeURIComponent(userId)}/adjust-budget`,
+    { method: "POST", token, body: { deltaM } }
+  );
+  return data.message;
+}
+
+export async function releaseUserClub(token: string, userId: string): Promise<string> {
+  const data = await apiFetch<{ ok: boolean; message: string }>(
+    `/admin/users/${encodeURIComponent(userId)}/release-club`,
+    { method: "POST", token }
+  );
+  return data.message;
+}
+
+export async function muteOnlineUser(
+  token: string,
+  userId: string,
+  hours: number
+): Promise<string> {
+  const data = await apiFetch<{ ok: boolean; message: string }>(
+    `/admin/users/${encodeURIComponent(userId)}/mute`,
+    { method: "POST", token, body: { hours } }
+  );
+  return data.message;
+}
+
+export async function deleteWorldFeedMessage(
+  token: string,
+  worldId: string,
+  feedId: string
+): Promise<string> {
+  const data = await apiFetch<{ ok: boolean; message: string }>(
+    `/admin/worlds/${encodeURIComponent(worldId)}/feed/${encodeURIComponent(feedId)}`,
+    { method: "DELETE", token }
+  );
+  return data.message;
+}
+
+export async function sendWorldMassGift(
+  token: string,
+  worldId: string,
+  amountM: number,
+  reason?: string
+): Promise<string> {
+  const data = await apiFetch<{ ok: boolean; message: string }>(
+    `/admin/worlds/${encodeURIComponent(worldId)}/mass-gift`,
+    { method: "POST", token, body: { amountM, reason } }
+  );
+  return data.message;
+}
+
+export interface WorldEconomyRadar {
+  humanClubsCount: number;
+  avgBudgetM: number;
+  maxBudgetM: number;
+  richestClubName: string;
+  inDebtCount: number;
+  ownedLegendsCount: number;
+  totalLegendsPool: number;
+  activeAuctionsCount: number;
+  nextAutoAuctionInMin: number;
+  activeListingsCount: number;
+  pendingChallengesCount: number;
+}
+
+export async function getWorldEconomyRadar(
+  token: string,
+  worldId: string
+): Promise<WorldEconomyRadar> {
+  const data = await apiFetch<{ ok: boolean; radar: WorldEconomyRadar }>(
+    `/admin/worlds/${encodeURIComponent(worldId)}/radar`,
+    { token }
+  );
+  return data.radar;
+}
+
 

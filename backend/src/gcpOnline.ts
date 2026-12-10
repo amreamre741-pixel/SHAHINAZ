@@ -298,6 +298,9 @@ async function ensureGcpOnlineTablesInner(prisma: PrismaClient): Promise<void> {
   await prisma.$executeRawUnsafe(`
     ALTER TABLE gcp_users ADD COLUMN IF NOT EXISTS is_banned BOOLEAN NOT NULL DEFAULT FALSE;
   `);
+  await prisma.$executeRawUnsafe(`
+    ALTER TABLE gcp_users ADD COLUMN IF NOT EXISTS chat_muted_until TIMESTAMPTZ;
+  `);
 
   await prisma.$executeRawUnsafe(`
     CREATE TABLE IF NOT EXISTS gcp_worlds (
@@ -3743,6 +3746,25 @@ export function mountGcpOnlineRoutes(app: Express, rawPrisma: PrismaClient): voi
       const rawMessage = String(req.body?.message || "").trim().slice(0, 220);
       if (!rawMessage) return res.status(400).json({ error: "اكتب رسالة أولاً" });
 
+      // Check chat mute status (Dev Moderation)
+      if (!u.isDev) {
+        const mRows: any[] = await prisma.$queryRawUnsafe(
+          `SELECT chat_muted_until FROM gcp_users WHERE id = $1 LIMIT 1`,
+          u.id
+        );
+        const mutedUntil = mRows[0]?.chat_muted_until ? new Date(mRows[0].chat_muted_until).getTime() : 0;
+        if (mutedUntil > Date.now()) {
+          const minsLeft = Math.max(1, Math.ceil((mutedUntil - Date.now()) / 60000));
+          const hrsLeft = Math.ceil(minsLeft / 60);
+          return res.status(403).json({
+            error:
+              minsLeft >= 60
+                ? `🔇 أنت مكتوم من الدردشة العامة لمدة ${hrsLeft} ساعة متبقية.`
+                : `🔇 أنت مكتوم من الدردشة العامة لمدة ${minsLeft} دقيقة متبقية.`,
+          });
+        }
+      }
+
       // Basic UGC profanity filter (Google Play Store safety compliance)
       const bannedPattern = /\b(fuck|shit|bitch|asshole|whore|dick|pussy)\b|(كس\s*ام|شرموط|قحب|ابن\s*الكلب|يلعن\s*دين|منيوك|خول|عاهر)/gi;
       const message = rawMessage.replace(bannedPattern, "***");
@@ -4088,11 +4110,11 @@ export function mountGcpOnlineRoutes(app: Express, rawPrisma: PrismaClient): voi
     }
   });
 
-  // 10. Dev: List all registered users with club counts & ban status
+  // 10. Dev: List all registered users with club counts, ban & chat mute status
   app.get("/api/gcp/admin/users", requireGcpAuth, requireGcpDev, async (_req: GcpAuthedRequest, res: Response) => {
     try {
       const users: any[] = await prisma.$queryRawUnsafe(`
-        SELECT u.id, u.email, u.display_name, u.is_dev, u.is_banned, u.created_at, u.last_seen_at,
+        SELECT u.id, u.email, u.display_name, u.is_dev, u.is_banned, u.chat_muted_until, u.created_at, u.last_seen_at,
           (SELECT COUNT(*)::int FROM gcp_world_clubs wc WHERE wc.user_id = u.id) AS clubs_count,
           (SELECT wc.club_name_ar FROM gcp_world_clubs wc WHERE wc.user_id = u.id ORDER BY wc.last_active_at DESC LIMIT 1) AS club_name_ar,
           (SELECT wc.ovr FROM gcp_world_clubs wc WHERE wc.user_id = u.id ORDER BY wc.last_active_at DESC LIMIT 1) AS club_ovr,
@@ -4125,6 +4147,235 @@ export function mountGcpOnlineRoutes(app: Express, rawPrisma: PrismaClient): voi
       return res.json({ ok: true, message: `🎁 تم إرسال +€${amountM}M كهدية إلى ${uRows[0].display_name}!` });
     } catch (e: any) {
       return res.status(500).json({ error: e?.message || "تعذر إرسال الهدية" });
+    }
+  });
+
+  // 10c. Dev: Adjust a specific user's club budget (+/-)
+  app.post("/api/gcp/admin/users/:userId/adjust-budget", requireGcpAuth, requireGcpDev, async (req: GcpAuthedRequest, res: Response) => {
+    try {
+      const userId = String(req.params.userId);
+      const rawDelta = Math.round(Number(req.body?.deltaM || 0));
+      const deltaM = Math.max(-500, Math.min(500, rawDelta));
+      if (!deltaM) return res.status(400).json({ error: "أدخل مبلغاً غير صفري" });
+      const uRows: any[] = await prisma.$queryRawUnsafe(`SELECT display_name FROM gcp_users WHERE id = $1 LIMIT 1`, userId);
+      if (uRows.length === 0) return res.status(404).json({ error: "المستخدم غير موجود" });
+      const updated = await prisma.$executeRawUnsafe(
+        `UPDATE gcp_world_clubs SET budget_m = budget_m + $1 WHERE user_id = $2`,
+        deltaM,
+        userId
+      );
+      if (!updated) {
+        return res.status(400).json({ error: "هذا اللاعب لم يحجز نادياً بعد في أي سيرفر" });
+      }
+      return res.json({
+        ok: true,
+        message:
+          deltaM > 0
+            ? `💰 تم إضافة +€${deltaM}M إلى ميزانية ${uRows[0].display_name}!`
+            : `💸 تم خصم €${Math.abs(deltaM)}M من ميزانية ${uRows[0].display_name}.`,
+      });
+    } catch (e: any) {
+      return res.status(500).json({ error: e?.message || "تعذر تعديل الميزانية" });
+    }
+  });
+
+  // 10d. Dev: Release a user's claimed club back to AI (frees club for new players)
+  app.post("/api/gcp/admin/users/:userId/release-club", requireGcpAuth, requireGcpDev, async (req: GcpAuthedRequest, res: Response) => {
+    try {
+      const userId = String(req.params.userId);
+      const uRows: any[] = await prisma.$queryRawUnsafe(`SELECT email, display_name FROM gcp_users WHERE id = $1 LIMIT 1`, userId);
+      if (uRows.length === 0) return res.status(404).json({ error: "المستخدم غير موجود" });
+      if (uRows[0].email.toLowerCase() === DEV_EMAIL) {
+        return res.status(400).json({ error: "لا يمكن تحرير نادي المطور الرئيسي 👑" });
+      }
+      const clubs: any[] = await prisma.$queryRawUnsafe(
+        `SELECT id, world_id, club_name_ar FROM gcp_world_clubs WHERE user_id = $1`,
+        userId
+      );
+      if (clubs.length === 0) {
+        return res.status(400).json({ error: "هذا اللاعب لا يملك أي نادٍ محجوز حالياً" });
+      }
+      await prisma.$executeRawUnsafe(`DELETE FROM gcp_market_offers WHERE from_user_id = $1 OR to_user_id = $1`, userId);
+      await prisma.$executeRawUnsafe(`DELETE FROM gcp_market_listings WHERE seller_user_id = $1`, userId);
+      await prisma.$executeRawUnsafe(
+        `UPDATE gcp_world_clubs
+         SET user_id = NULL, is_ai = TRUE, owner_name = 'الذكاء الاصطناعي', owner_is_dev = FALSE
+         WHERE user_id = $1`,
+        userId
+      );
+      for (const cl of clubs) {
+        const fid = `rel_${Date.now()}_${Math.random().toString(36).slice(2, 5)}`;
+        await prisma.$executeRawUnsafe(
+          `INSERT INTO gcp_world_feed (id, world_id, author_name, message, kind) VALUES ($1, $2, '👑 إدارة السيرفر', $3, 'admin')`,
+          fid,
+          cl.world_id,
+          `🔓 أصبح نادي ${cl.club_name_ar} متاحاً الآن للحجز من قبل الرؤساء الجدد!`
+        );
+      }
+      return res.json({
+        ok: true,
+        message: `🔓 تم تحرير نادي ${clubs[0].club_name_ar} من ${uRows[0].display_name} وإتاحته للاعبين الجدد!`,
+      });
+    } catch (e: any) {
+      return res.status(500).json({ error: e?.message || "تعذر تحرير النادي" });
+    }
+  });
+
+  // 10e. Dev: Mute or Unmute a user in Global Chat
+  app.post("/api/gcp/admin/users/:userId/mute", requireGcpAuth, requireGcpDev, async (req: GcpAuthedRequest, res: Response) => {
+    try {
+      const userId = String(req.params.userId);
+      const hours = Math.max(0, Math.min(720, Math.round(Number(req.body?.hours ?? 24))));
+      const rows: any[] = await prisma.$queryRawUnsafe(`SELECT email, display_name FROM gcp_users WHERE id = $1 LIMIT 1`, userId);
+      if (rows.length === 0) return res.status(404).json({ error: "المستخدم غير موجود" });
+      if (rows[0].email.toLowerCase() === DEV_EMAIL) {
+        return res.status(400).json({ error: "لا يمكن كتم حساب المطور الرئيسي 👑" });
+      }
+      if (hours === 0) {
+        await prisma.$executeRawUnsafe(`UPDATE gcp_users SET chat_muted_until = NULL WHERE id = $1`, userId);
+        return res.json({ ok: true, message: `🔊 تم فك كتم الدردشة عن ${rows[0].display_name}!` });
+      }
+      await prisma.$executeRawUnsafe(
+        `UPDATE gcp_users SET chat_muted_until = NOW() + ($1 || ' hours')::INTERVAL WHERE id = $2`,
+        String(hours),
+        userId
+      );
+      return res.json({ ok: true, message: `🔇 تم كتم ${rows[0].display_name} من الدردشة العامة لمدة ${hours} ساعة.` });
+    } catch (e: any) {
+      return res.status(500).json({ error: e?.message || "تعذر تحديث حالة الكتم" });
+    }
+  });
+
+  // 10f. Dev: Delete an abusive chat message from world feed & resolve related reports
+  app.delete("/api/gcp/admin/worlds/:worldId/feed/:feedId", requireGcpAuth, requireGcpDev, async (req: GcpAuthedRequest, res: Response) => {
+    try {
+      const worldId = String(req.params.worldId);
+      const feedId = String(req.params.feedId);
+      await prisma.$executeRawUnsafe(`DELETE FROM gcp_world_feed WHERE id = $1 AND world_id = $2`, feedId, worldId);
+      await prisma.$executeRawUnsafe(
+        `UPDATE gcp_chat_reports SET status = 'resolved' WHERE feed_id = $1`,
+        feedId
+      );
+      return res.json({ ok: true, message: "🗑️ تم حذف الرسالة من الدردشة العامة وإغلاق البلاغ!" });
+    } catch (e: any) {
+      return res.status(500).json({ error: e?.message || "تعذر حذف الرسالة" });
+    }
+  });
+
+  // 10g. Dev: Server Event Drop — Mass Gift to ALL real human presidents in a world
+  app.post("/api/gcp/admin/worlds/:worldId/mass-gift", requireGcpAuth, requireGcpDev, async (req: GcpAuthedRequest, res: Response) => {
+    try {
+      const worldId = String(req.params.worldId);
+      const amountM = Math.max(5, Math.min(500, Math.round(Number(req.body?.amountM || 25))));
+      const reason = String(req.body?.reason || "").trim().slice(0, 120);
+      const updated = await prisma.$executeRawUnsafe(
+        `UPDATE gcp_world_clubs SET budget_m = budget_m + $1 WHERE world_id = $2 AND is_ai = FALSE AND user_id IS NOT NULL`,
+        amountM,
+        worldId
+      );
+      const fid = `ev_${Date.now()}_${Math.random().toString(36).slice(2, 5)}`;
+      const newsTxt = reason
+        ? `🎁 هدية جماعية من المطور! تم توزيع +€${amountM}M لجميع الرؤساء الحقيقيين (${reason})!`
+        : `🎁 هدية جماعية من المطور! تم توزيع +€${amountM}M لجميع الرؤساء الحقيقيين في السيرفر!`;
+      await prisma.$executeRawUnsafe(
+        `INSERT INTO gcp_world_feed (id, world_id, author_name, message, kind) VALUES ($1, $2, '👑 المطور الرسمي', $3, 'admin')`,
+        fid,
+        worldId,
+        newsTxt
+      );
+      return res.json({
+        ok: true,
+        count: Number(updated || 0),
+        amountM,
+        message: `🎁 تم توزيع +€${amountM}M على ${Number(updated || 0)} رئيساً حقيقياً ونشر الإعلان في السيرفر!`,
+      });
+    } catch (e: any) {
+      return res.status(500).json({ error: e?.message || "تعذر توزيع الهدية الجماعية" });
+    }
+  });
+
+  // 10h. Dev: Live Economy & Auto-Auction Radar for a World
+  app.get("/api/gcp/admin/worlds/:worldId/radar", requireGcpAuth, requireGcpDev, async (req: GcpAuthedRequest, res: Response) => {
+    try {
+      const worldId = String(req.params.worldId);
+      const [clubs, activeAucs, latestAuto, listings, challenges, freeAgents]: any[][] = await Promise.all([
+        prisma.$queryRawUnsafe(
+          `SELECT id, club_name_ar, owner_name, budget_m, is_ai, user_id, squad_json FROM gcp_world_clubs WHERE world_id = $1`,
+          worldId
+        ),
+        prisma.$queryRawUnsafe(
+          `SELECT COUNT(*)::int AS c FROM gcp_auctions WHERE world_id = $1 AND status = 'active' AND ends_at > NOW()`,
+          worldId
+        ),
+        prisma.$queryRawUnsafe(
+          `SELECT created_at FROM gcp_auctions WHERE world_id = $1 AND id LIKE 'auto_%' ORDER BY created_at DESC LIMIT 1`,
+          worldId
+        ),
+        prisma.$queryRawUnsafe(
+          `SELECT COUNT(*)::int AS c FROM gcp_market_listings WHERE world_id = $1 AND status = 'active'`,
+          worldId
+        ),
+        prisma.$queryRawUnsafe(
+          `SELECT COUNT(*)::int AS c FROM gcp_challenges WHERE world_id = $1 AND status = 'pending'`,
+          worldId
+        ),
+        prisma.$queryRawUnsafe(
+          `SELECT player_json FROM gcp_free_agents WHERE world_id = $1`,
+          worldId
+        ),
+      ]);
+
+      const humanClubs = clubs.filter((c) => !c.is_ai && c.user_id);
+      const budgets = humanClubs.map((c) => Number(c.budget_m || 0));
+      const avgBudgetM = budgets.length > 0 ? Math.round((budgets.reduce((s, b) => s + b, 0) / budgets.length) * 10) / 10 : 0;
+      const inDebtCount = budgets.filter((b) => b < 0).length;
+      let richest = humanClubs[0] || null;
+      for (const hc of humanClubs) {
+        if (!richest || Number(hc.budget_m || 0) > Number(richest.budget_m || 0)) richest = hc;
+      }
+
+      const ownedLegends = new Set<string>();
+      for (const c of clubs) {
+        if (!c.squad_json) continue;
+        try {
+          const sq = JSON.parse(c.squad_json);
+          if (Array.isArray(sq)) {
+            for (const p of sq) {
+              if (p?.mythicTrait && p?.name) ownedLegends.add(normalizeLegendName(p.name));
+            }
+          }
+        } catch {}
+      }
+      for (const fa of freeAgents) {
+        try {
+          const p = JSON.parse(fa.player_json);
+          if (p?.mythicTrait && p?.name) ownedLegends.add(normalizeLegendName(p.name));
+        } catch {}
+      }
+
+      const lastAutoTs = latestAuto[0]?.created_at ? new Date(latestAuto[0].created_at).getTime() : 0;
+      const nextAutoAuctionInMin = lastAutoTs
+        ? Math.max(0, Math.ceil((lastAutoTs + 2 * 60 * 60 * 1000 - Date.now()) / 60000))
+        : 0;
+
+      return res.json({
+        ok: true,
+        radar: {
+          humanClubsCount: humanClubs.length,
+          avgBudgetM,
+          maxBudgetM: richest ? Math.round(Number(richest.budget_m || 0)) : 0,
+          richestClubName: richest ? richest.club_name_ar : "-",
+          inDebtCount,
+          ownedLegendsCount: ownedLegends.size,
+          totalLegendsPool: AUTO_AUCTION_LEGENDS.length,
+          activeAuctionsCount: Number(activeAucs[0]?.c || 0),
+          nextAutoAuctionInMin,
+          activeListingsCount: Number(listings[0]?.c || 0),
+          pendingChallengesCount: Number(challenges[0]?.c || 0),
+        },
+      });
+    } catch (e: any) {
+      return res.status(500).json({ error: e?.message || "تعذر تحميل رادار الاقتصاد" });
     }
   });
 
