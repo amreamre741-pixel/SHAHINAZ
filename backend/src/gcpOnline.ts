@@ -1954,6 +1954,49 @@ async function simulateOneWorldRound(prisma: PrismaClient, worldId: string): Pro
           );
         } catch {}
       }
+
+      // End-of-season Free Agents lifecycle: age +1, retire any unsigned free agent (normal or legend) at age 35+, and replenish pool
+      try {
+        const faRows: any[] = await prisma.$queryRawUnsafe<any[]>(
+          `SELECT id, player_json, true_value_m, price_m FROM gcp_free_agents WHERE world_id = $1 AND status = 'available'`,
+          worldId
+        );
+        const retiredIds: string[] = [];
+        for (const fa of faRows) {
+          try {
+            const p = JSON.parse(fa.player_json);
+            if (!p) continue;
+            const nextAge = Number(p.age || 24) + 1;
+            if (nextAge >= 35) {
+              retiredIds.push(fa.id);
+              continue;
+            }
+            const nextOvr =
+              nextAge >= 32
+                ? Math.max(66, Number(p.ovr || 76) - 1)
+                : Number(p.ovr || 76);
+            const updatedPlayer = { ...p, age: nextAge, ovr: nextOvr, goals: 0, assists: 0 };
+            const nextVal = Math.max(4, Math.round(Number(fa.true_value_m || p.valueM || 10) * (nextAge >= 32 ? 0.92 : 1) * 10) / 10);
+            const nextPrice = Math.round(nextVal * 1.1 * 10) / 10;
+            updatedPlayer.valueM = nextVal;
+            await prisma.$executeRawUnsafe(
+              `UPDATE gcp_free_agents SET player_json = $1, true_value_m = $2, price_m = $3 WHERE id = $4`,
+              JSON.stringify(updatedPlayer),
+              nextVal,
+              nextPrice,
+              fa.id
+            );
+          } catch {}
+        }
+        if (retiredIds.length > 0) {
+          await prisma.$executeRawUnsafe(
+            `DELETE FROM gcp_free_agents WHERE world_id = $1 AND id = ANY($2::text[])`,
+            worldId,
+            retiredIds
+          );
+        }
+        await ensureFreeAgentsPool(prisma, worldId);
+      } catch {}
     }
 
     await prisma.$executeRawUnsafe(
