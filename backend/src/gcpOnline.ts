@@ -4490,16 +4490,26 @@ export function mountGcpOnlineRoutes(app: Express, rawPrisma: PrismaClient): voi
     try {
       const u = req.gcpUser!;
       const worldId = String(req.params.worldId);
-      const targetId = decodeURIComponent(String(req.params.targetId || "")).trim();
+      const rawTarget = decodeURIComponent(String(req.params.targetId || "")).trim();
+      const cleanedTarget = rawTarget
+        .replace(/\s*\([^)]*\)/g, "")
+        .replace(/[\u{1F300}-\u{1FAFF}\u{2600}-\u{27BF}\u{FE0F}]/gu, "")
+        .trim();
+      const targetId = cleanedTarget || rawTarget;
 
       const targetRows: any[] = await prisma.$queryRawUnsafe(
         `SELECT c.*, u.display_name AS owner_name, u.is_dev AS owner_is_dev
          FROM gcp_world_clubs c
          LEFT JOIN gcp_users u ON u.id = c.user_id
          WHERE c.world_id = $1
-           AND (c.id = $2 OR c.club_id = $2 OR c.user_id = $2 OR LOWER(COALESCE(u.display_name, '')) = LOWER($2))
+           AND (
+             c.id = $2 OR c.club_id = $2 OR c.user_id = $2
+             OR LOWER(COALESCE(u.display_name, '')) = LOWER($2)
+             OR LOWER(COALESCE(u.display_name, '')) = LOWER($3)
+           )
          LIMIT 1`,
         worldId,
+        rawTarget,
         targetId
       );
       if (targetRows.length === 0) {

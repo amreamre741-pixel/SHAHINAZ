@@ -726,13 +726,35 @@ export default function OnlineWorldsModal({
     );
   };
 
+  const refreshLiveChat = async (worldIdOverride?: string) => {
+    const wid = worldIdOverride || activeWorldId;
+    if (!wid) return;
+    try {
+      const msgs = await getWorldChatMessages(wid);
+      setLiveChatMessages(msgs);
+    } catch {}
+  };
+
+  useEffect(() => {
+    if (!visible || !activeWorldId) {
+      setLiveChatMessages([]);
+      return;
+    }
+    refreshLiveChat(activeWorldId);
+    if (worldSubTab !== "chat") return;
+    const iv = setInterval(() => {
+      refreshLiveChat(activeWorldId);
+    }, 4000);
+    return () => clearInterval(iv);
+  }, [visible, activeWorldId, worldSubTab]);
+
   const handleSendChat = async () => {
     if (!auth || !activeWorldId || !chatText.trim()) return;
     try {
       setBusy(true);
       await sendWorldChat(auth.token, activeWorldId, chatText.trim());
       setChatText("");
-      await refreshActiveWorld();
+      await Promise.all([refreshLiveChat(activeWorldId), refreshActiveWorld()]);
     } catch (e: any) {
       Alert.alert(L("تنبيه", "Notice"), e?.message || L("تعذر إرسال الرسالة", "Could not send message"));
     } finally {
@@ -1636,7 +1658,13 @@ export default function OnlineWorldsModal({
 
                 {/* Live Countdown Strip */}
                 <View style={styles.countdownStrip}>
-                  <TouchableOpacity onPress={() => refreshActiveWorld()} style={styles.refreshMiniBtn}>
+                  <TouchableOpacity
+                    onPress={() => {
+                      refreshActiveWorld();
+                      refreshLiveChat();
+                    }}
+                    style={styles.refreshMiniBtn}
+                  >
                     <Text style={styles.refreshMiniTxt}>{L("🔄 تحديث", "🔄 Refresh")}</Text>
                   </TouchableOpacity>
                   <Text style={styles.countdownTxt}>
@@ -3342,16 +3370,22 @@ export default function OnlineWorldsModal({
                                     <View />
                                   )}
                                   <TouchableOpacity
-                                    disabled={f.kind !== "chat"}
+                                    disabled={f.kind !== "chat" && !f.id.startsWith("chat_")}
                                     activeOpacity={0.75}
                                     onPress={() => {
                                       const cleanName = f.author_name
-                                        .replace(/👑|👤|\(المطور\)|\(Dev\)/g, "")
+                                        .replace(/\s*\([^)]*\)/g, "")
+                                        .replace(/[\u{1F300}-\u{1FAFF}\u{2600}-\u{27BF}\u{FE0F}]/gu, "")
                                         .trim();
                                       if (cleanName) handleOpenPresidentProfile(cleanName);
                                     }}
                                   >
-                                    <Text style={[styles.feedAuthor, f.kind === "chat" && { textDecorationLine: "underline" }]}>
+                                    <Text
+                                      style={[
+                                        styles.feedAuthor,
+                                        (f.kind === "chat" || f.id.startsWith("chat_")) && { textDecorationLine: "underline" },
+                                      ]}
+                                    >
                                       {f.author_name}
                                     </Text>
                                   </TouchableOpacity>
