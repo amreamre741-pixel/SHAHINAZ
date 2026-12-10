@@ -1289,6 +1289,36 @@ export async function leaveKnockoutCup(token: string, worldId: string): Promise<
   return data.message;
 }
 
+export interface SeasonAwardsBundle {
+  ballonDor: { player: string; club: string; ovr: number; goals: number; assists: number } | null;
+  bestPresident: { owner: string; club: string; points: number; won: number } | null;
+  goldenBoot: { player: string; club: string; goals: number } | null;
+  goldenPlaymaker: { player: string; club: string; assists: number } | null;
+  goldenGlove: { club: string; owner: string; ga: number } | null;
+  biggestSurprise: { club: string; owner: string; ovr: number; points: number } | null;
+}
+
+export interface ArchivedSeasonAwards {
+  season: number;
+  uclChampion?: string | null;
+  presidentsCupWinner?: string | null;
+  awards: SeasonAwardsBundle;
+}
+
+export interface WorldAwardsResponse {
+  currentSeason: number;
+  currentRound: number;
+  maxSeasons: number;
+  worldStatus: string;
+  liveAwards: SeasonAwardsBundle;
+  pastSeasons: ArchivedSeasonAwards[];
+}
+
+export async function getWorldAwards(worldId: string): Promise<WorldAwardsResponse> {
+  return await apiFetch<WorldAwardsResponse>(`/worlds/${encodeURIComponent(worldId)}/awards`);
+}
+
+
 
 
 

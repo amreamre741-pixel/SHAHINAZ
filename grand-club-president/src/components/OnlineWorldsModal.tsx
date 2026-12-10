@@ -55,6 +55,8 @@ import {
   KnockoutBracketMatch,
   OnlineFixture,
   OnlineMatchReport,
+  getWorldAwards,
+  WorldAwardsResponse,
   quickSellOnlinePlayer,
   refreshMe,
   registerGcp,
@@ -275,6 +277,21 @@ export default function OnlineWorldsModal({
   const [leadersData, setLeadersData] = useState<OnlineLeadersResponse | null>(null);
   const [challengesData, setChallengesData] = useState<OnlineChallengesResponse | null>(null);
   const [knockoutData, setKnockoutData] = useState<KnockoutCupsResponse | null>(null);
+  const [awardsModalOpen, setAwardsModalOpen] = useState(false);
+  const [awardsData, setAwardsData] = useState<WorldAwardsResponse | null>(null);
+  const [awardsSeasonTab, setAwardsSeasonTab] = useState<"live" | number>("live");
+
+  const handleOpenAwardsCeremony = async () => {
+    if (!activeWorldId) return;
+    setAwardsModalOpen(true);
+    setAwardsSeasonTab("live");
+    try {
+      const data = await getWorldAwards(activeWorldId);
+      setAwardsData(data);
+    } catch (e: any) {
+      Alert.alert(L("تنبيه", "Notice"), e?.message || L("تعذر تحميل حفل الجوائز", "Could not load awards ceremony"));
+    }
+  };
   const [selectedMatchReport, setSelectedMatchReport] = useState<{
     fixture: OnlineFixture;
     report: OnlineMatchReport;
@@ -2336,6 +2353,47 @@ export default function OnlineWorldsModal({
 
                         {matchesSubTab === "leaders" && (
                           <View style={{ gap: 10 }}>
+                            <TouchableOpacity activeOpacity={0.85} onPress={handleOpenAwardsCeremony}>
+                              <LinearGradient
+                                colors={["#451A03", "#78350F", "#1E1B4B"]}
+                                start={{ x: 0, y: 0 }}
+                                end={{ x: 1, y: 1 }}
+                                style={{
+                                  borderRadius: 14,
+                                  padding: 12,
+                                  borderWidth: 1.5,
+                                  borderColor: "#F5C451",
+                                  flexDirection: "row",
+                                  alignItems: "center",
+                                  justifyContent: "space-between",
+                                }}
+                              >
+                                <View
+                                  style={{
+                                    backgroundColor: "#F5C451",
+                                    paddingHorizontal: 10,
+                                    paddingVertical: 6,
+                                    borderRadius: 9,
+                                  }}
+                                >
+                                  <Text style={{ color: "#090B10", fontWeight: "900", fontSize: 11.5 }}>
+                                    {L("فتح الحفل ✨", "Open Gala ✨")}
+                                  </Text>
+                                </View>
+                                <View style={{ flex: 1, alignItems: "flex-end", marginLeft: 10 }}>
+                                  <Text style={{ color: "#FDE68A", fontWeight: "900", fontSize: 13.5 }}>
+                                    {L("🏆 حفل جوائز نهاية الموسم الكبرى", "🏆 Season Awards Ceremony Gala")}
+                                  </Text>
+                                  <Text style={{ color: "#FEF3C7", fontSize: 11, fontWeight: "700" }}>
+                                    {L(
+                                      "الكرة الذهبية · أفضل رئيس · الحذاء الذهبي · القفاز الذهبي · المفاجأة",
+                                      "Ballon d'Or · Best President · Golden Boot · Golden Glove · Surprise"
+                                    )}
+                                  </Text>
+                                </View>
+                              </LinearGradient>
+                            </TouchableOpacity>
+
                             {/* Best Presidents */}
                             <View style={styles.devSection}>
                               <Text style={styles.devSectionTitle}>{L("👑 أفضل الرؤساء في السيرفر", "👑 Top Presidents")}</Text>
@@ -2346,7 +2404,7 @@ export default function OnlineWorldsModal({
                                   <TouchableOpacity
                                     key={pr.clubRowId}
                                     activeOpacity={0.8}
-                                    onPress={() => handleInspectClub(pr.clubRowId)}
+                                    onPress={() => handleOpenPresidentProfile(pr.clubRowId)}
                                     style={styles.leaderRow}
                                   >
                                     <View style={styles.rosterOvrBox}>
@@ -4396,6 +4454,198 @@ export default function OnlineWorldsModal({
                       </View>
                     </View>
                   )}
+                </ScrollView>
+              );
+            })()}
+          </View>
+        </View>
+      </Modal>
+
+      {/* Season Awards Ceremony Gala Modal (Live Race + Archived Seasons up to Season 15) */}
+      <Modal
+        visible={awardsModalOpen}
+        transparent
+        animationType="fade"
+        onRequestClose={() => setAwardsModalOpen(false)}
+      >
+        <View style={styles.popupOverlay}>
+          <View style={[styles.popupCard, { maxHeight: "88%", padding: 16, borderColor: "rgba(245,196,81,0.55)" }]}>
+            <View style={{ flexDirection: "row", justifyContent: "space-between", alignItems: "center", marginBottom: 10 }}>
+              <TouchableOpacity
+                onPress={() => setAwardsModalOpen(false)}
+                style={{ paddingHorizontal: 10, paddingVertical: 5, borderRadius: 8, backgroundColor: "rgba(255,255,255,0.08)" }}
+              >
+                <Text style={{ color: "#CBD5E1", fontWeight: "900", fontSize: 13 }}>✕</Text>
+              </TouchableOpacity>
+              <Text style={{ color: "#FDE68A", fontWeight: "900", fontSize: 15 }}>
+                {L("🏆 حفل جوائز نهاية الموسم الكبرى", "🏆 Season Awards Ceremony")}
+              </Text>
+            </View>
+
+            {!awardsData ? (
+              <View style={{ paddingVertical: 28, alignItems: "center", gap: 10 }}>
+                <ActivityIndicator color="#F5C451" size="large" />
+                <Text style={{ color: "#CBD5E1", fontWeight: "700" }}>
+                  {L("جاري تجهيز قاعة الحفل والجوائز...", "Preparing Awards Gala...")}
+                </Text>
+              </View>
+            ) : (() => {
+              const archivedMatch =
+                awardsSeasonTab === "live"
+                  ? null
+                  : awardsData.pastSeasons.find((s) => s.season === awardsSeasonTab) || null;
+              const bundle = archivedMatch ? archivedMatch.awards : awardsData.liveAwards;
+              const isFinalGala = archivedMatch?.season === awardsData.maxSeasons;
+              const cards: {
+                icon: string;
+                title: string;
+                winner: string;
+                sub: string;
+                color: string;
+                bg: string;
+              }[] = [
+                {
+                  icon: "🟡",
+                  title: L("الكرة الذهبية (Ballon d'Or)", "Ballon d'Or"),
+                  winner: bundle.ballonDor ? formatPlayerName(bundle.ballonDor.player) : L("قيد الحسم...", "TBD..."),
+                  sub: bundle.ballonDor
+                    ? `${onlineClubName(bundle.ballonDor.club)} · ${bundle.ballonDor.ovr} OVR · ⚽ ${bundle.ballonDor.goals} · 🎯 ${bundle.ballonDor.assists}`
+                    : "",
+                  color: "#F5C451",
+                  bg: "rgba(245,196,81,0.16)",
+                },
+                {
+                  icon: "👑",
+                  title: L("أفضل رئيس في الموسم", "Best President"),
+                  winner: bundle.bestPresident ? translateOnlineText(bundle.bestPresident.owner) : L("قيد الحسم...", "TBD..."),
+                  sub: bundle.bestPresident
+                    ? `${onlineClubName(bundle.bestPresident.club)} · ${bundle.bestPresident.points} ${L("نقطة", "pts")} · ${bundle.bestPresident.won} ${L("فوز", "W")}`
+                    : "",
+                  color: "#FBBF24",
+                  bg: "rgba(251,191,36,0.14)",
+                },
+                {
+                  icon: "👟",
+                  title: L("الحذاء الذهبي (الهداف)", "Golden Boot (Top Scorer)"),
+                  winner: bundle.goldenBoot ? formatPlayerName(bundle.goldenBoot.player) : L("لا أهداف بعد", "No goals yet"),
+                  sub: bundle.goldenBoot
+                    ? `${onlineClubName(bundle.goldenBoot.club)} · ⚽ ${bundle.goldenBoot.goals} ${L("هدف", "goals")}`
+                    : "",
+                  color: "#FDA4AF",
+                  bg: "rgba(244,63,94,0.15)",
+                },
+                {
+                  icon: "🎯",
+                  title: L("صانع الألعاب الذهبي", "Golden Playmaker"),
+                  winner: bundle.goldenPlaymaker ? formatPlayerName(bundle.goldenPlaymaker.player) : L("لا أسيست بعد", "No assists yet"),
+                  sub: bundle.goldenPlaymaker
+                    ? `${onlineClubName(bundle.goldenPlaymaker.club)} · 🎯 ${bundle.goldenPlaymaker.assists} ${L("أسيست", "assists")}`
+                    : "",
+                  color: "#7DD3FC",
+                  bg: "rgba(56,189,248,0.15)",
+                },
+                {
+                  icon: "🧤",
+                  title: L("القفاز الذهبي (أقوى دفاع)", "Golden Glove (Best Defense)"),
+                  winner: bundle.goldenGlove ? onlineClubName(bundle.goldenGlove.club) : L("قيد الحسم...", "TBD..."),
+                  sub: bundle.goldenGlove
+                    ? `${translateOnlineText(bundle.goldenGlove.owner)} · ${L("استقبل فقط", "Conceded only")} ${bundle.goldenGlove.ga}`
+                    : "",
+                  color: "#34D399",
+                  bg: "rgba(16,185,129,0.15)",
+                },
+                {
+                  icon: "🌟",
+                  title: L("أقوى مفاجأة في الموسم", "Biggest Surprise"),
+                  winner: bundle.biggestSurprise ? onlineClubName(bundle.biggestSurprise.club) : L("قيد الحسم...", "TBD..."),
+                  sub: bundle.biggestSurprise
+                    ? `${translateOnlineText(bundle.biggestSurprise.owner)} · ${bundle.biggestSurprise.ovr} OVR · ${bundle.biggestSurprise.points} ${L("نقطة", "pts")}`
+                    : "",
+                  color: "#C084FC",
+                  bg: "rgba(168,85,247,0.16)",
+                },
+              ];
+
+              return (
+                <ScrollView showsVerticalScrollIndicator={false} contentContainerStyle={{ gap: 10 }}>
+                  {/* Season Switcher */}
+                  <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ gap: 6 }}>
+                    <TouchableOpacity
+                      onPress={() => setAwardsSeasonTab("live")}
+                      style={[
+                        styles.refreshMiniBtn,
+                        awardsSeasonTab === "live" && { backgroundColor: "rgba(245,196,81,0.28)", borderColor: "#F5C451" },
+                      ]}
+                    >
+                      <Text style={[styles.refreshMiniTxt, awardsSeasonTab === "live" && { color: "#FDE68A" }]}>
+                        {L(
+                          `🔴 سباق موسم #${awardsData.currentSeason} (جولة ${awardsData.currentRound}/38)`,
+                          `🔴 Live S${awardsData.currentSeason} (R${awardsData.currentRound}/38)`
+                        )}
+                      </Text>
+                    </TouchableOpacity>
+                    {awardsData.pastSeasons.map((ps) => (
+                      <TouchableOpacity
+                        key={ps.season}
+                        onPress={() => setAwardsSeasonTab(ps.season)}
+                        style={[
+                          styles.refreshMiniBtn,
+                          awardsSeasonTab === ps.season && { backgroundColor: "rgba(245,196,81,0.28)", borderColor: "#F5C451" },
+                        ]}
+                      >
+                        <Text style={[styles.refreshMiniTxt, awardsSeasonTab === ps.season && { color: "#FDE68A" }]}>
+                          {ps.season === awardsData.maxSeasons
+                            ? L(`👑 الختامي #${ps.season}`, `👑 Final S${ps.season}`)
+                            : L(`🏆 موسم #${ps.season}`, `🏆 S${ps.season}`)}
+                        </Text>
+                      </TouchableOpacity>
+                    ))}
+                  </ScrollView>
+
+                  {isFinalGala && (
+                    <View
+                      style={{
+                        backgroundColor: "rgba(245,196,81,0.22)",
+                        borderRadius: 10,
+                        padding: 8,
+                        borderWidth: 1,
+                        borderColor: "#F5C451",
+                      }}
+                    >
+                      <Text style={{ color: "#FDE68A", fontWeight: "900", fontSize: 12, textAlign: "center" }}>
+                        {L(
+                          `👑 الحفل الختامي التاريخي للموسم #${awardsData.maxSeasons}!`,
+                          `👑 Historic Grand Finale Ceremony — Season #${awardsData.maxSeasons}!`
+                        )}
+                      </Text>
+                    </View>
+                  )}
+
+                  {cards.map((c, idx) => (
+                    <View
+                      key={idx}
+                      style={{
+                        backgroundColor: c.bg,
+                        borderRadius: 12,
+                        padding: 11,
+                        borderWidth: 1,
+                        borderColor: c.color,
+                        gap: 3,
+                      }}
+                    >
+                      <Text style={{ color: c.color, fontSize: 11.5, fontWeight: "900", textAlign: "right" }}>
+                        {c.icon} {c.title}
+                      </Text>
+                      <Text style={{ color: "#F8FAFC", fontSize: 14.5, fontWeight: "900", textAlign: "right" }}>
+                        {c.winner}
+                      </Text>
+                      {c.sub ? (
+                        <Text style={{ color: "#CBD5E1", fontSize: 11, fontWeight: "700", textAlign: "right" }}>
+                          {c.sub}
+                        </Text>
+                      ) : null}
+                    </View>
+                  ))}
                 </ScrollView>
               );
             })()}

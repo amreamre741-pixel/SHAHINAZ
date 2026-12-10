@@ -416,6 +416,7 @@ async function ensureGcpOnlineTablesInner(prisma: PrismaClient): Promise<void> {
     );
   `);
   await prisma.$executeRawUnsafe(`CREATE INDEX IF NOT EXISTS idx_gcp_hof_world ON gcp_hall_of_fame(world_id, season DESC);`);
+  await prisma.$executeRawUnsafe(`ALTER TABLE gcp_hall_of_fame ADD COLUMN IF NOT EXISTS awards_json TEXT;`);
 
   await prisma.$executeRawUnsafe(`
     CREATE TABLE IF NOT EXISTS gcp_chat_reports (
@@ -1984,12 +1985,69 @@ async function simulateOneWorldRound(prisma: PrismaClient, worldId: string): Pro
         );
       }
 
-      // Archive season into Hall of Fame (قاعة الخالدين)
+      // Compute full 6-award Season Awards Ceremony bundle
+      const allSeasonClubs: any[] = await prisma.$queryRawUnsafe<any[]>(
+        `SELECT c.id, c.club_name_ar, c.ovr, c.points, c.won, c.gf, c.ga, c.is_ai, c.user_id,
+                COALESCE(u.display_name, 'AI') AS owner_name
+         FROM gcp_world_clubs c
+         LEFT JOIN gcp_users u ON u.id = c.user_id
+         WHERE c.world_id = $1`,
+        worldId
+      );
+      const humanClubsSeason = allSeasonClubs.filter((x: any) => !x.is_ai && x.user_id);
+      const bestPresPool = humanClubsSeason.length > 0 ? humanClubsSeason : allSeasonClubs;
+      const bestPres = [...bestPresPool].sort(
+        (a: any, b: any) => Number(b.points || 0) - Number(a.points || 0) || (Number(b.gf || 0) - Number(b.ga || 0)) - (Number(a.gf || 0) - Number(a.ga || 0))
+      )[0];
+      const goldenGloveClub = [...allSeasonClubs].sort(
+        (a: any, b: any) => Number(a.ga || 999) - Number(b.ga || 999) || Number(b.points || 0) - Number(a.points || 0)
+      )[0];
+      const surpriseClub = [...allSeasonClubs]
+        .filter((x: any) => Number(x.points || 0) > 0)
+        .sort(
+          (a: any, b: any) =>
+            (Number(b.points || 0) - Math.max(0, Number(b.ovr || 78) - 70) * 3) -
+            (Number(a.points || 0) - Math.max(0, Number(a.ovr || 78) - 70) * 3)
+        )[0];
+
+      const awardsBundle = {
+        ballonDor: ballonDor
+          ? {
+              player: ballonDor.player.name,
+              club: ballonDor.clubName,
+              ovr: Number(ballonDor.player.ovr || 80),
+              goals: Number(ballonDor.player.goals || 0),
+              assists: Number(ballonDor.player.assists || 0),
+            }
+          : null,
+        bestPresident: bestPres
+          ? {
+              owner: bestPres.owner_name,
+              club: bestPres.club_name_ar,
+              points: Number(bestPres.points || 0),
+              won: Number(bestPres.won || 0),
+            }
+          : null,
+        goldenBoot: bestScorer
+          ? { player: bestScorer.name, club: bestScorer.clubName, goals: Number(bestScorer.goals || 0) }
+          : null,
+        goldenPlaymaker: bestAssister
+          ? { player: bestAssister.name, club: bestAssister.clubName, assists: Number(bestAssister.assists || 0) }
+          : null,
+        goldenGlove: goldenGloveClub
+          ? { club: goldenGloveClub.club_name_ar, owner: goldenGloveClub.owner_name, ga: Number(goldenGloveClub.ga || 0) }
+          : null,
+        biggestSurprise: surpriseClub
+          ? { club: surpriseClub.club_name_ar, owner: surpriseClub.owner_name, ovr: Number(surpriseClub.ovr || 78), points: Number(surpriseClub.points || 0) }
+          : null,
+      };
+
+      // Archive season into Hall of Fame (قاعة الخالدين + حفل الجوائز)
       await prisma.$executeRawUnsafe(
         `INSERT INTO gcp_hall_of_fame
-          (id, world_id, season, ballon_dor_player, ballon_dor_club, ballon_dor_ovr, ballon_dor_goals, ballon_dor_assists, ucl_champion_club, presidents_cup_winner, league_champions_json)
-         VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11)
-         ON CONFLICT (world_id, season) DO NOTHING`,
+          (id, world_id, season, ballon_dor_player, ballon_dor_club, ballon_dor_ovr, ballon_dor_goals, ballon_dor_assists, ucl_champion_club, presidents_cup_winner, league_champions_json, awards_json)
+         VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12)
+         ON CONFLICT (world_id, season) DO UPDATE SET awards_json = EXCLUDED.awards_json`,
         `hof_${worldId}_s${curSeason}`,
         worldId,
         curSeason,
@@ -2000,7 +2058,8 @@ async function simulateOneWorldRound(prisma: PrismaClient, worldId: string): Pro
         ballonDor ? Number(ballonDor.player.assists || 0) : null,
         uclWinnerName,
         pcupWinnerName,
-        JSON.stringify(leagueChampionsMap)
+        JSON.stringify(leagueChampionsMap),
+        JSON.stringify(awardsBundle)
       );
 
       // Seasonal sponsor contracts removed to curb inflation
@@ -5302,6 +5361,140 @@ export function mountGcpOnlineRoutes(app: Express, rawPrisma: PrismaClient): voi
       return res.json({ ok: true, message: `↩️ تم الانسحاب من كأس النخبة واسترداد €${entryFee}M إلى ميزانية ناديك.` });
     } catch (e: any) {
       return res.status(500).json({ error: e?.message || "تعذر الانسحاب" });
+    }
+  });
+
+  // 10k. Season Awards Ceremony (Live Current-Season Race + Archived Ceremonies per Season up to Final Season 15)
+  app.get("/api/gcp/worlds/:worldId/awards", async (req: Request, res: Response) => {
+    try {
+      const worldId = String(req.params.worldId);
+      const [wRows, clubs, hofRows] = await Promise.all([
+        prisma.$queryRawUnsafe<any[]>(
+          `SELECT id, current_season, current_round, max_seasons, status FROM gcp_worlds WHERE id = $1 LIMIT 1`,
+          worldId
+        ),
+        prisma.$queryRawUnsafe<any[]>(
+          `SELECT c.id, c.club_name_ar, c.ovr, c.points, c.won, c.played, c.gf, c.ga, c.is_ai, c.user_id, c.squad_json,
+                  COALESCE(u.display_name, 'AI') AS owner_name
+           FROM gcp_world_clubs c
+           LEFT JOIN gcp_users u ON u.id = c.user_id
+           WHERE c.world_id = $1`,
+          worldId
+        ),
+        prisma.$queryRawUnsafe<any[]>(
+          `SELECT * FROM gcp_hall_of_fame WHERE world_id = $1 ORDER BY season DESC LIMIT 20`,
+          worldId
+        ),
+      ]);
+      if (wRows.length === 0) return res.status(404).json({ error: "السيرفر غير موجود" });
+      const w = wRows[0];
+
+      // Compute Live Race for the current season
+      let bestScorer: { player: string; club: string; goals: number } | null = null;
+      let bestAssister: { player: string; club: string; assists: number } | null = null;
+      let ballonDor: { player: string; club: string; ovr: number; goals: number; assists: number; score: number } | null = null;
+
+      for (const c of clubs) {
+        if (!c.squad_json) continue;
+        try {
+          const sq = JSON.parse(c.squad_json);
+          if (!Array.isArray(sq)) continue;
+          const clubBonus = Number(c.points || 0) * 0.4;
+          for (const p of sq) {
+            if (!p?.name) continue;
+            const g = Number(p.goals || 0);
+            const a = Number(p.assists || 0);
+            const ovr = Number(p.ovr || 75);
+            if (g > 0 && (!bestScorer || g > bestScorer.goals)) {
+              bestScorer = { player: String(p.name), club: c.club_name_ar, goals: g };
+            }
+            if (a > 0 && (!bestAssister || a > bestAssister.assists)) {
+              bestAssister = { player: String(p.name), club: c.club_name_ar, assists: a };
+            }
+            const bScore = ovr * 2 + g * 3.5 + a * 2.5 + clubBonus;
+            if (!ballonDor || bScore > ballonDor.score) {
+              ballonDor = { player: String(p.name), club: c.club_name_ar, ovr, goals: g, assists: a, score: bScore };
+            }
+          }
+        } catch {}
+      }
+
+      const humanClubs = clubs.filter((c: any) => !c.is_ai && c.user_id);
+      const bestPresPool = humanClubs.length > 0 ? humanClubs : clubs;
+      const bestPres = [...bestPresPool].sort(
+        (a: any, b: any) => Number(b.points || 0) - Number(a.points || 0) || (Number(b.gf || 0) - Number(b.ga || 0)) - (Number(a.gf || 0) - Number(a.ga || 0))
+      )[0];
+      const playedClubs = clubs.filter((c: any) => Number(c.played || 0) > 0);
+      const goldenGloveClub = [...(playedClubs.length > 0 ? playedClubs : clubs)].sort(
+        (a: any, b: any) => Number(a.ga || 999) - Number(b.ga || 999) || Number(b.points || 0) - Number(a.points || 0)
+      )[0];
+      const surpriseClub = [...(playedClubs.length > 0 ? playedClubs : clubs)].sort(
+        (a: any, b: any) =>
+          (Number(b.points || 0) - Math.max(0, Number(b.ovr || 78) - 70) * 3) -
+          (Number(a.points || 0) - Math.max(0, Number(a.ovr || 78) - 70) * 3)
+      )[0];
+
+      const liveAwards = {
+        ballonDor: ballonDor
+          ? { player: ballonDor.player, club: ballonDor.club, ovr: ballonDor.ovr, goals: ballonDor.goals, assists: ballonDor.assists }
+          : null,
+        bestPresident: bestPres
+          ? { owner: bestPres.owner_name, club: bestPres.club_name_ar, points: Number(bestPres.points || 0), won: Number(bestPres.won || 0) }
+          : null,
+        goldenBoot: bestScorer,
+        goldenPlaymaker: bestAssister,
+        goldenGlove: goldenGloveClub
+          ? { club: goldenGloveClub.club_name_ar, owner: goldenGloveClub.owner_name, ga: Number(goldenGloveClub.ga || 0) }
+          : null,
+        biggestSurprise: surpriseClub
+          ? { club: surpriseClub.club_name_ar, owner: surpriseClub.owner_name, ovr: Number(surpriseClub.ovr || 78), points: Number(surpriseClub.points || 0) }
+          : null,
+      };
+
+      const pastSeasons = hofRows.map((h: any) => {
+        let parsedAwards: any = null;
+        if (h.awards_json) {
+          try {
+            parsedAwards = JSON.parse(h.awards_json);
+          } catch {}
+        }
+        if (!parsedAwards) {
+          parsedAwards = {
+            ballonDor: h.ballon_dor_player
+              ? {
+                  player: h.ballon_dor_player,
+                  club: h.ballon_dor_club || "",
+                  ovr: Number(h.ballon_dor_ovr || 85),
+                  goals: Number(h.ballon_dor_goals || 0),
+                  assists: Number(h.ballon_dor_assists || 0),
+                }
+              : null,
+            bestPresident: null,
+            goldenBoot: null,
+            goldenPlaymaker: null,
+            goldenGlove: null,
+            biggestSurprise: null,
+          };
+        }
+        return {
+          season: Number(h.season),
+          uclChampion: h.ucl_champion_club || null,
+          presidentsCupWinner: h.presidents_cup_winner || null,
+          awards: parsedAwards,
+        };
+      });
+
+      return res.json({
+        ok: true,
+        currentSeason: Number(w.current_season || 1),
+        currentRound: Number(w.current_round || 1),
+        maxSeasons: Number(w.max_seasons || 15),
+        worldStatus: w.status || "open",
+        liveAwards,
+        pastSeasons,
+      });
+    } catch (e: any) {
+      return res.status(500).json({ error: e?.message || "تعذر تحميل حفل جوائز الموسم" });
     }
   });
 
