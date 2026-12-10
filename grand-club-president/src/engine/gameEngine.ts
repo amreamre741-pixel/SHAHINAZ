@@ -2714,8 +2714,8 @@ export function startNextSeason(prev: CareerState): CareerState {
     state.youthAcademy.unshift(goldenKid);
   }
 
-  // Real Promotion & Relegation (all leagues except MLS; bottom 2 for 16-club leagues, bottom 3 otherwise)
-  if (state.leagueId !== "mls" && prevTableIds.length >= 12) {
+  // Real Promotion & Relegation (bottom 2 for 16-club leagues, bottom 3 otherwise)
+  if (prevTableIds.length >= 12) {
     const relegCount = state.clubs.length <= 16 ? 2 : 3;
     const bottomZone = prevTableIds.slice(-relegCount);
     if (bottomZone.includes(userClub.id)) {

@@ -72,8 +72,6 @@ const LEAGUE_NAMES_EN: Record<string, { name: string; short: string }> = {
   eredivisie: { name: "Eredivisie", short: "Eredivisie" },
   super_lig: { name: "Süper Lig", short: "Süper Lig" },
   belgian_pro: { name: "Belgian Pro League", short: "Belgium" },
-  saudi_pro: { name: "Saudi Pro League", short: "Saudi Pro" },
-  mls: { name: "MLS", short: "MLS" },
 };
 
 export function leagueLabel(league?: { id?: string; name?: string; nameAr?: string; shortAr?: string } | null, short = false): string {

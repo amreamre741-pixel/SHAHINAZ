@@ -77,12 +77,6 @@ const PROMO_POOLS: Partial<Record<LeagueId, PromoClubSeed[]>> = {
     { id: "rwdm", nameAr: "مولينبيك", nameEn: "RWDM", shortName: "RWD", cityAr: "بروكسل", stadiumAr: "إدموند ماختنس", cap: 12266, c1: "#DC2626", c2: "#111827", c3: "#FCA5A5", nat: "بلجيكا", baseOvr: 71 },
     { id: "eupen", nameAr: "يوبين", nameEn: "KAS Eupen", shortName: "EUP", cityAr: "يوبين", stadiumAr: "كهرفيغ", cap: 8363, c1: "#111827", c2: "#FFFFFF", c3: "#CBD5E1", nat: "بلجيكا", baseOvr: 70 },
   ],
-  saudi_pro: [
-    { id: "neom_sc", nameAr: "نيوم إس سي", nameEn: "NEOM SC", shortName: "NEO", cityAr: "تبوك", stadiumAr: "ملعب نيوم", cap: 25000, c1: "#06B6D4", c2: "#0F172A", c3: "#67E8F9", nat: "السعودية", baseOvr: 74 },
-    { id: "al_hazem", nameAr: "الحزم", nameEn: "Al-Hazem", shortName: "HAZ", cityAr: "الرس", stadiumAr: "ملعب الحزم", cap: 8000, c1: "#DC2626", c2: "#EAB308", c3: "#FCA5A5", nat: "السعودية", baseOvr: 71 },
-    { id: "abha_fc", nameAr: "أبها", nameEn: "Abha Club", shortName: "ABH", cityAr: "أبها", stadiumAr: "ملعب الأمير سلطان", cap: 20000, c1: "#DC2626", c2: "#2563EB", c3: "#FCA5A5", nat: "السعودية", baseOvr: 71 },
-    { id: "al_tai", nameAr: "الطائي", nameEn: "Al-Tai", shortName: "TAI", cityAr: "حائل", stadiumAr: "ملعب الأمير عبدالعزيز", cap: 12000, c1: "#64748B", c2: "#FFFFFF", c3: "#CBD5E1", nat: "السعودية", baseOvr: 70 },
-  ],
 };
 
 const GEN_FN = ["أليكس", "لوكاس", "ماتيو", "ماركو", "ديفيد", "دانيال", "نيكولاس", "أدريان", "إيمانويل", "سفيان", "يوسف", "توماس"];

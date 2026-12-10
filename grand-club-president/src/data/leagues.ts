@@ -9,7 +9,6 @@ import {
   createLigaPortugalClubs,
   createSuperLigClubs,
 } from "./extraEuropeLeagues";
-import { createMLSClubs, createSaudiProLeagueClubs } from "./worldLeagues";
 import type { Club, LeagueId, LeagueMeta } from "../types/game";
 
 export const LEAGUES: LeagueMeta[] = [
@@ -136,10 +135,6 @@ export function createClubsForLeague(leagueId: LeagueId): Club[] {
       return createSuperLigClubs();
     case "belgian_pro":
       return createBelgianProLeagueClubs();
-    case "saudi_pro":
-      return createSaudiProLeagueClubs();
-    case "mls":
-      return createMLSClubs();
     case "la_liga":
     default:
       return createInitialLaLigaClubs();
