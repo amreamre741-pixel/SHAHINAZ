@@ -659,6 +659,7 @@ function getOnlineStartingXI(club: any, parsedSquads?: Map<string, any[]>): any[
     } catch {}
   }
   if (sq.length === 0) return [];
+  const isFit = (p: any) => Number(p?.injuredDays || 0) === 0 && Number(p?.fitness ?? 100) >= 55;
   let xiIds: string[] = [];
   if (club?.starting_xi_json) {
     try {
@@ -668,10 +669,35 @@ function getOnlineStartingXI(club: any, parsedSquads?: Map<string, any[]>): any[
   }
   if (xiIds.length >= 7) {
     const byId = new Map<string, any>(sq.map((p: any) => [String(p.id), p]));
-    const picked = xiIds.map((id) => byId.get(id)).filter(Boolean);
+    const picked: any[] = [];
+    const usedIds = new Set<string>();
+    const rawXi = xiIds.map((id) => byId.get(id)).filter(Boolean).slice(0, 11);
+    for (const p of rawXi) {
+      if (isFit(p)) {
+        picked.push(p);
+        usedIds.add(String(p.id));
+      } else {
+        // Auto-substitute injured or exhausted starter with best fit player in same position
+        const replacement = [...sq]
+          .filter((c: any) => !usedIds.has(String(c.id)) && isFit(c) && c.position === p.position)
+          .sort((a: any, b: any) => Number(b?.ovr || 75) - Number(a?.ovr || 75))[0]
+          || [...sq]
+            .filter((c: any) => !usedIds.has(String(c.id)) && isFit(c) && c.position !== "GK")
+            .sort((a: any, b: any) => Number(b?.ovr || 75) - Number(a?.ovr || 75))[0];
+        if (replacement) {
+          picked.push(replacement);
+          usedIds.add(String(replacement.id));
+        } else {
+          picked.push(p);
+          usedIds.add(String(p.id));
+        }
+      }
+    }
     if (picked.length >= 7) return picked.slice(0, 11);
   }
-  return [...sq].sort((a: any, b: any) => Number(b?.ovr || 75) - Number(a?.ovr || 75)).slice(0, 11);
+  return [...sq]
+    .sort((a: any, b: any) => (isFit(b) ? 1 : 0) - (isFit(a) ? 1 : 0) || Number(b?.ovr || 75) - Number(a?.ovr || 75))
+    .slice(0, 11);
 }
 
 interface TacticalStrength {

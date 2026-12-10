@@ -184,6 +184,7 @@ export default function LiveMatchModal({
   const [subsUsed, setSubsUsed] = useState(0);
   const [subPickerOpen, setSubPickerOpen] = useState(false);
   const [subbedInIds, setSubbedInIds] = useState<string[]>([]);
+  const [autoSubEnabled, setAutoSubEnabled] = useState(true);
   const [penaltiesWinnerId, setPenaltiesWinnerId] = useState<string | undefined>(undefined);
   const [finished, setFinished] = useState(false);
   const [postTab, setPostTab] = useState<"events" | "ratings">("events");
@@ -227,6 +228,9 @@ export default function LiveMatchModal({
     activeShout: null as { id: TouchlineShoutId; untilMin: number } | null,
     subsUsed: 0,
     subbedInIds: [] as string[],
+    subbedOutIds: [] as string[],
+    autoSubEnabled: true,
+    hadAutoInjury: false,
     goals: [] as BigMatchGoalEvent[],
     shotPoints: [] as ShotPoint[],
     yellowIds: new Set<string>(),
@@ -301,6 +305,9 @@ export default function LiveMatchModal({
       activeShout: null,
       subsUsed: 0,
       subbedInIds: [],
+      subbedOutIds: [],
+      autoSubEnabled: stateRef.current.autoSubEnabled,
+      hadAutoInjury: false,
       goals: [],
       shotPoints: [],
       yellowIds: new Set<string>(),
@@ -498,6 +505,78 @@ export default function LiveMatchModal({
         type: "whistle",
         text: `⏱️ نهاية الشوط الأول: ${homeClub.nameAr} ${cur.homeGoals} - ${cur.awayGoals} ${awayClub.nameAr}`,
       });
+    }
+
+    // Automatic Smart Substitutions (Injury or Fatigue)
+    if (cur.autoSubEnabled && cur.subsUsed < 3 && userClub) {
+      const fitPool = userClub.players
+        .filter((p) => !p.onLoanTo && p.injuredDays === 0)
+        .sort((a, b) => b.ovr - a.ovr);
+      const gkStarter = fitPool.find((p) => p.position === "GK");
+      const xiIds = new Set(
+        (gkStarter ? [gkStarter, ...fitPool.filter((p) => p.id !== gkStarter.id).slice(0, 10)] : fitPool.slice(0, 11)).map((p) => p.id)
+      );
+      const activeStarters = userClub.players.filter(
+        (p) => xiIds.has(p.id) && p.position !== "GK" && !cur.subbedOutIds.includes(p.id) && !cur.redIds.has(p.id)
+      );
+      const fitBench = userClub.players
+        .filter(
+          (p) =>
+            !xiIds.has(p.id) &&
+            p.position !== "GK" &&
+            p.injuredDays === 0 &&
+            !p.onLoanTo &&
+            !cur.subbedInIds.includes(p.id)
+        )
+        .sort((a, b) => b.ovr - a.ovr);
+
+      const pickReplacement = (outPlayer: Player) =>
+        fitBench.find((b) => b.position === outPlayer.position) || fitBench[0] || null;
+
+      // 1) Sudden in-match injury check (mins 20-82, max once per match)
+      const injuryTriggered =
+        !cur.hadAutoInjury && nextMin >= 20 && nextMin <= 82 && activeStarters.length > 0 && fitBench.length > 0 && Math.random() < 0.0038;
+
+      // 2) Fatigue check at tactical windows (62', 72', 80')
+      const fatigueWindow = nextMin === 62 || nextMin === 72 || nextMin === 80;
+      const drainRate = m === "gegenpress" ? 0.58 : m === "attacking" ? 0.5 : 0.43;
+
+      let outTarget: Player | null = null;
+      let reason: "injury" | "fatigue" | null = null;
+
+      if (injuryTriggered) {
+        outTarget = activeStarters[Math.floor(Math.random() * activeStarters.length)];
+        reason = "injury";
+        cur.hadAutoInjury = true;
+      } else if (fatigueWindow && activeStarters.length > 0 && fitBench.length > 0) {
+        const tired = [...activeStarters]
+          .map((p) => ({ p, effFit: (p.fitness ?? 85) - nextMin * drainRate }))
+          .sort((a, b) => a.effFit - b.effFit)[0];
+        if (tired && tired.effFit < 60) {
+          outTarget = tired.p;
+          reason = "fatigue";
+        }
+      }
+
+      if (outTarget && reason) {
+        const subIn = pickReplacement(outTarget);
+        if (subIn) {
+          cur.subsUsed += 1;
+          cur.subbedInIds = [...cur.subbedInIds, subIn.id];
+          cur.subbedOutIds = [...cur.subbedOutIds, outTarget.id];
+          setSubsUsed(cur.subsUsed);
+          setSubbedInIds(cur.subbedInIds);
+          newEvents.push({
+            minute: nextMin,
+            type: "sub",
+            isUser: true,
+            text:
+              reason === "injury"
+                ? `🚑🔄 تبديل تلقائي (إصابة): خروج ${formatPlayerName(outTarget.name)} ودخول ${formatPlayerName(subIn.name)} (${getExactRole(subIn)} · ${subIn.ovr} OVR)`
+                : `😓🔄 تبديل تلقائي (إرهاق): خروج ${formatPlayerName(outTarget.name)} ودخول ${formatPlayerName(subIn.name)} (${getExactRole(subIn)} · ${subIn.ovr} OVR)`,
+          });
+        }
+      }
     }
 
     const roll = Math.random();
@@ -1077,6 +1156,21 @@ export default function LiveMatchModal({
                   style={[styles.speedBtn, subsUsed >= 3 && { opacity: 0.45 }]}
                 >
                   <Text style={styles.speedText}>🔄 ({3 - subsUsed})</Text>
+                </TouchableOpacity>
+                <TouchableOpacity
+                  onPress={() => {
+                    const next = !autoSubEnabled;
+                    setAutoSubEnabled(next);
+                    stateRef.current.autoSubEnabled = next;
+                  }}
+                  style={[
+                    styles.speedBtn,
+                    autoSubEnabled && { backgroundColor: "rgba(16,185,129,0.28)", borderColor: "#34D399" },
+                  ]}
+                >
+                  <Text style={[styles.speedText, autoSubEnabled && { color: "#6EE7B7" }]}>
+                    {autoSubEnabled ? "🤖 تلقائي" : "🤖 يدوي"}
+                  </Text>
                 </TouchableOpacity>
                 <TouchableOpacity onPress={handleInstantFinish} style={styles.skipBtn}>
                   <Text style={styles.skipText}>⏭️ إنهاء</Text>
