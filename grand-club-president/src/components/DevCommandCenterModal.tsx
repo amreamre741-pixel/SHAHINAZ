@@ -1196,10 +1196,23 @@ export default function DevCommandCenterModal({
                   </TouchableOpacity>
                 </View>
 
-                {/* Claimed Clubs in Selected World (Human vs AI) */}
-                {worldDetails && worldDetails.clubs.length > 0 && (() => {
-                  const humanClubs = worldDetails.clubs.filter((c) => !c.is_ai && !!c.user_id);
-                  const aiCount = worldDetails.clubs.length - humanClubs.length;
+                {/* Claimed Clubs in Selected World (Human vs AI across ALL leagues) */}
+                {worldDetails && (worldDetails.clubs.length > 0 || (worldDetails.allClaimed?.length || 0) > 0) && (() => {
+                  const humanClubs =
+                    worldDetails.allClaimed && worldDetails.allClaimed.length > 0
+                      ? worldDetails.allClaimed
+                      : worldDetails.clubs.filter((c) => !c.is_ai && !!c.user_id);
+                  const aiCount =
+                    typeof worldDetails.totalAiCount === "number"
+                      ? worldDetails.totalAiCount
+                      : Math.max(0, (worldDetails.totalClubsCount ?? worldDetails.clubs.length) - humanClubs.length);
+                  const leagueLabelMap: Record<string, string> = {
+                    premier_league: "🏴󠁧󠁢󠁥󠁮󠁧󠁿 الإنجليزي",
+                    la_liga: "🇪🇸 الإسباني",
+                    serie_a: "🇮🇹 الإيطالي",
+                    bundesliga: "🇩🇪 الألماني",
+                    ligue_1: "🇫🇷 الفرنسي",
+                  };
                   return (
                     <View style={{ gap: 6, marginTop: 6 }}>
                       <Text style={styles.subLbl}>
@@ -1210,30 +1223,40 @@ export default function DevCommandCenterModal({
                           لا توجد أندية محجوزة بشرياً بعد
                         </Text>
                       ) : (
-                        humanClubs.map((c) => (
-                          <View key={c.id} style={styles.rowItem}>
-                            <View style={{ flexDirection: "row", gap: 6 }}>
-                              <TouchableOpacity
-                                onPress={() => runOnlineAction(() => evictWorldClub(auth.token, selectedWorldId, c.id))}
-                                style={[styles.stealBtn, { backgroundColor: "#F43F5E" }]}
-                              >
-                                <Text style={[styles.stealBtnTxt, { color: "#FFF" }]}>🔓 تحرير</Text>
-                              </TouchableOpacity>
-                              <TouchableOpacity
-                                onPress={() => runOnlineAction(() => giftWorldBudget(auth.token, selectedWorldId, 100, c.id))}
-                                style={styles.stealBtn}
-                              >
-                                <Text style={styles.stealBtnTxt}>+€100M</Text>
-                              </TouchableOpacity>
+                        humanClubs.map((c) => {
+                          const clubRowId = c.id || c.club_id;
+                          const leagueTag = leagueLabelMap[c.league_id] || "";
+                          return (
+                            <View key={clubRowId} style={styles.rowItem}>
+                              <View style={{ flexDirection: "row", gap: 6 }}>
+                                {c.id && (
+                                  <>
+                                    <TouchableOpacity
+                                      onPress={() => runOnlineAction(() => evictWorldClub(auth.token, selectedWorldId, c.id!))}
+                                      style={[styles.stealBtn, { backgroundColor: "#F43F5E" }]}
+                                    >
+                                      <Text style={[styles.stealBtnTxt, { color: "#FFF" }]}>🔓 تحرير</Text>
+                                    </TouchableOpacity>
+                                    <TouchableOpacity
+                                      onPress={() => runOnlineAction(() => giftWorldBudget(auth.token, selectedWorldId, 100, c.id!))}
+                                      style={styles.stealBtn}
+                                    >
+                                      <Text style={styles.stealBtnTxt}>+€100M</Text>
+                                    </TouchableOpacity>
+                                  </>
+                                )}
+                              </View>
+                              <View style={{ flex: 1, alignItems: "flex-end" }}>
+                                <Text style={styles.rowMain}>
+                                  {c.club_name_ar}{leagueTag ? ` · ${leagueTag}` : ""}
+                                </Text>
+                                <Text style={styles.rowSub}>
+                                  {c.owner_name} · {"\u2066"}€{Math.round(c.budget_m ?? 0)}M{"\u2069"} · {c.points ?? 0} نق
+                                </Text>
+                              </View>
                             </View>
-                            <View style={{ flex: 1, alignItems: "flex-end" }}>
-                              <Text style={styles.rowMain}>{c.club_name_ar}</Text>
-                              <Text style={styles.rowSub}>
-                                {c.owner_name} · €{Math.round(c.budget_m)}M · {c.points} نق
-                              </Text>
-                            </View>
-                          </View>
-                        ))
+                          );
+                        })
                       )}
                     </View>
                   );
@@ -1294,7 +1317,7 @@ export default function DevCommandCenterModal({
                             {auc.player_name} ({auc.ovr} OVR)
                           </Text>
                           <Text style={styles.rowSub}>
-                            {auc.position} · العمر {auc.age} · السعر €{auc.current_bid_m}M · متبقي {minsLeft} د
+                            {"\u2066"}{auc.position}{"\u2069"} · العمر {auc.age} · السعر {"\u2066"}€{auc.current_bid_m}M{"\u2069"} · متبقي {minsLeft} دقيقة
                           </Text>
                         </View>
                         <PlayerAvatar
@@ -1649,6 +1672,11 @@ export default function DevCommandCenterModal({
               return Date.now() - new Date(u.last_seen_at).getTime() < 5 * 60000;
             }).length;
 
+            const todayCount = users.filter((u) => {
+              if (!u.last_seen_at) return false;
+              return Date.now() - new Date(u.last_seen_at).getTime() < 24 * 3600000;
+            }).length;
+
             const inactiveCount = users.filter((u) => {
               if (!u.last_seen_at) return true;
               return Date.now() - new Date(u.last_seen_at).getTime() >= 3 * 24 * 3600000;
@@ -1671,7 +1699,7 @@ export default function DevCommandCenterModal({
                       <Text style={styles.statLbl}>{L("🟢 متصل الآن", "🟢 Online")}</Text>
                     </View>
                     <View style={[styles.statBox, { borderColor: "rgba(56,189,248,0.5)" }]}>
-                      <Text style={[styles.statVal, { color: "#7DD3FC" }]}>{stats.activeToday ?? 0}</Text>
+                      <Text style={[styles.statVal, { color: "#7DD3FC" }]}>{stats.activeToday ?? todayCount}</Text>
                       <Text style={styles.statLbl}>{L("🕒 اليوم", "🕒 Today")}</Text>
                     </View>
                     <View style={[styles.statBox, { borderColor: "rgba(251,113,133,0.45)" }]}>
@@ -1703,7 +1731,7 @@ export default function DevCommandCenterModal({
                       [
                         { id: "all", label: L("الكل", "All") },
                         { id: "online", label: L(`🟢 متصل (${onlineNowCount})`, `🟢 Online (${onlineNowCount})`) },
-                        { id: "today", label: L("🕒 اليوم", "🕒 Today") },
+                        { id: "today", label: L(`🕒 اليوم (${todayCount})`, `🕒 Today (${todayCount})`) },
                         { id: "inactive", label: L(`💤 خامل (${inactiveCount})`, `💤 Idle (${inactiveCount})`) },
                       ] as const
                     ).map((f) => (

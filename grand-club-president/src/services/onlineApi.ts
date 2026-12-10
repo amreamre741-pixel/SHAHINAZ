@@ -152,9 +152,14 @@ export interface OnlineMarketResponse {
 }
 
 export interface OnlineClaimedClubSummary {
+  id?: string;
+  user_id?: string;
   club_id: string;
   league_id: string;
   club_name_ar: string;
+  budget_m?: number;
+  points?: number;
+  ovr?: number;
   owner_name: string;
   owner_is_dev: boolean;
 }
@@ -208,6 +213,8 @@ export interface WorldDetailsResponse {
   activeLeague?: string;
   clubs: OnlineWorldClub[];
   allClaimed?: OnlineClaimedClubSummary[];
+  totalClubsCount?: number;
+  totalAiCount?: number;
   fixtures: OnlineFixture[];
   uclFixtures?: OnlineFixture[];
   pcupFixtures?: OnlineFixture[];
@@ -359,6 +366,8 @@ export async function getWorldDetails(
     activeLeague: data.activeLeague,
     clubs: data.clubs || [],
     allClaimed: data.allClaimed || [],
+    totalClubsCount: data.totalClubsCount,
+    totalAiCount: data.totalAiCount,
     fixtures: data.fixtures || [],
     uclFixtures: data.uclFixtures || [],
     auctions: data.auctions || [],

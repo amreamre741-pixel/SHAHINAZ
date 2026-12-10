@@ -2668,12 +2668,22 @@ export function mountGcpOnlineRoutes(app: Express, rawPrisma: PrismaClient): voi
       );
 
       const allClaimedPromise = prisma.$queryRawUnsafe<any[]>(
-        `SELECT wc.club_id, wc.league_id, wc.club_name_ar,
+        `SELECT wc.id, wc.user_id, wc.club_id, wc.league_id, wc.club_name_ar,
+                wc.budget_m, wc.points, wc.ovr,
                 COALESCE(u.display_name, '') AS owner_name,
                 COALESCE(u.is_dev, FALSE) AS owner_is_dev
          FROM gcp_world_clubs wc
          JOIN gcp_users u ON u.id = wc.user_id
-         WHERE wc.world_id = $1 AND wc.is_ai = FALSE`,
+         WHERE wc.world_id = $1 AND wc.is_ai = FALSE
+         ORDER BY wc.points DESC, wc.ovr DESC`,
+        worldId
+      );
+
+      const worldClubCountsPromise = prisma.$queryRawUnsafe<any[]>(
+        `SELECT COUNT(*)::int AS total_clubs,
+                COUNT(*) FILTER (WHERE is_ai = TRUE)::int AS ai_clubs
+         FROM gcp_world_clubs
+         WHERE world_id = $1`,
         worldId
       );
 
@@ -2749,9 +2759,10 @@ export function mountGcpOnlineRoutes(app: Express, rawPrisma: PrismaClient): voi
         worldId
       );
 
-      const [rawClubs, allClaimed, fixtures, uclFixtures, pcupFixtures, hallOfFame, auctions, feed] = await Promise.all([
+      const [rawClubs, allClaimed, worldCountsRows, fixtures, uclFixtures, pcupFixtures, hallOfFame, auctions, feed] = await Promise.all([
         clubsPromise,
         allClaimedPromise,
+        worldClubCountsPromise,
         fixturesPromise,
         uclFixturesPromise,
         pcupFixturesPromise,
@@ -2759,6 +2770,9 @@ export function mountGcpOnlineRoutes(app: Express, rawPrisma: PrismaClient): voi
         auctionsPromise,
         feedPromise,
       ]);
+
+      const totalClubsCount = Number(worldCountsRows?.[0]?.total_clubs ?? rawClubs.length);
+      const totalAiCount = Number(worldCountsRows?.[0]?.ai_clubs ?? Math.max(0, totalClubsCount - allClaimed.length));
 
       const clubs = rawClubs.map((c: any) => ({
         ...c,
@@ -2787,6 +2801,8 @@ export function mountGcpOnlineRoutes(app: Express, rawPrisma: PrismaClient): voi
         activeLeague,
         clubs,
         allClaimed,
+        totalClubsCount,
+        totalAiCount,
         fixtures,
         uclFixtures,
         pcupFixtures,
