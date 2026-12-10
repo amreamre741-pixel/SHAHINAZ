@@ -2370,7 +2370,7 @@ export function mountGcpOnlineRoutes(app: Express, rawPrisma: PrismaClient): voi
         feedPromise,
       ]);
 
-      const clubs = rawClubs.map((c) => ({
+      const clubs = rawClubs.map((c: any) => ({
         ...c,
         president_rank: c.is_ai ? null : getPresidentRank(c.trophies, c.ucl_trophies, c.won),
       }));
@@ -2384,7 +2384,7 @@ export function mountGcpOnlineRoutes(app: Express, rawPrisma: PrismaClient): voi
       if (auctions.length > 0) {
         nextAuctionExpiryByWorld.set(
           worldId,
-          Math.min(...auctions.map((a) => new Date(a.ends_at).getTime()))
+          Math.min(...auctions.map((a: any) => new Date(a.ends_at).getTime()))
         );
       } else {
         nextAuctionExpiryByWorld.set(worldId, Date.now() + 5 * 60_000);
@@ -4448,37 +4448,37 @@ export function mountGcpOnlineRoutes(app: Express, rawPrisma: PrismaClient): voi
   app.get("/api/gcp/admin/worlds/:worldId/radar", requireGcpAuth, requireGcpDev, async (req: GcpAuthedRequest, res: Response) => {
     try {
       const worldId = String(req.params.worldId);
-      const [clubs, activeAucs, latestAuto, listings, challenges, freeAgents]: any[][] = await Promise.all([
-        prisma.$queryRawUnsafe(
+      const [clubs, activeAucs, latestAuto, listings, challenges, freeAgents] = await Promise.all([
+        prisma.$queryRawUnsafe<any[]>(
           `SELECT id, club_name_ar, budget_m, is_ai, user_id, squad_json FROM gcp_world_clubs WHERE world_id = $1`,
           worldId
         ),
-        prisma.$queryRawUnsafe(
+        prisma.$queryRawUnsafe<any[]>(
           `SELECT COUNT(*)::int AS c FROM gcp_auctions WHERE world_id = $1 AND status = 'active' AND ends_at > NOW()`,
           worldId
         ),
-        prisma.$queryRawUnsafe(
+        prisma.$queryRawUnsafe<any[]>(
           `SELECT created_at FROM gcp_auctions WHERE world_id = $1 AND id LIKE 'auto_%' ORDER BY created_at DESC LIMIT 1`,
           worldId
         ),
-        prisma.$queryRawUnsafe(
+        prisma.$queryRawUnsafe<any[]>(
           `SELECT COUNT(*)::int AS c FROM gcp_p2p_listings WHERE world_id = $1 AND status = 'active'`,
           worldId
         ),
-        prisma.$queryRawUnsafe(
+        prisma.$queryRawUnsafe<any[]>(
           `SELECT COUNT(*)::int AS c FROM gcp_wager_challenges WHERE world_id = $1 AND status = 'pending'`,
           worldId
         ),
-        prisma.$queryRawUnsafe(
+        prisma.$queryRawUnsafe<any[]>(
           `SELECT player_json FROM gcp_free_agents WHERE world_id = $1`,
           worldId
         ),
       ]);
 
-      const humanClubs = clubs.filter((c) => !c.is_ai && c.user_id);
-      const budgets = humanClubs.map((c) => Number(c.budget_m || 0));
-      const avgBudgetM = budgets.length > 0 ? Math.round((budgets.reduce((s, b) => s + b, 0) / budgets.length) * 10) / 10 : 0;
-      const inDebtCount = budgets.filter((b) => b < 0).length;
+      const humanClubs = (clubs as any[]).filter((c: any) => !c.is_ai && c.user_id);
+      const budgets: number[] = humanClubs.map((c: any) => Number(c.budget_m || 0));
+      const avgBudgetM = budgets.length > 0 ? Math.round((budgets.reduce((s: number, b: number) => s + b, 0) / budgets.length) * 10) / 10 : 0;
+      const inDebtCount = budgets.filter((b: number) => b < 0).length;
       let richest = humanClubs[0] || null;
       for (const hc of humanClubs) {
         if (!richest || Number(hc.budget_m || 0) > Number(richest.budget_m || 0)) richest = hc;
@@ -4561,20 +4561,20 @@ export function mountGcpOnlineRoutes(app: Express, rawPrisma: PrismaClient): voi
       }
       const c = targetRows[0];
 
-      const [leaguePeers, myClubRows, wagerRows, hofRows]: any[][] = await Promise.all([
-        prisma.$queryRawUnsafe(
+      const [leaguePeers, myClubRows, wagerRows, hofRows] = await Promise.all([
+        prisma.$queryRawUnsafe<any[]>(
           `SELECT id FROM gcp_world_clubs
            WHERE world_id = $1 AND league_id = $2
            ORDER BY points DESC, (gf - ga) DESC, gf DESC, ovr DESC`,
           worldId,
           c.league_id
         ),
-        prisma.$queryRawUnsafe(
+        prisma.$queryRawUnsafe<any[]>(
           `SELECT id FROM gcp_world_clubs WHERE world_id = $1 AND user_id = $2 LIMIT 1`,
           worldId,
           u.id
         ),
-        prisma.$queryRawUnsafe(
+        prisma.$queryRawUnsafe<any[]>(
           `SELECT from_club_id, to_club_id, stake_m, home_goals, away_goals, winner_club_id
            FROM gcp_wager_challenges
            WHERE world_id = $1 AND status = 'completed'
@@ -4582,14 +4582,14 @@ export function mountGcpOnlineRoutes(app: Express, rawPrisma: PrismaClient): voi
           worldId,
           c.id
         ),
-        prisma.$queryRawUnsafe(
+        prisma.$queryRawUnsafe<any[]>(
           `SELECT ucl_champion_club, presidents_cup_winner, league_champions_json
            FROM gcp_hall_of_fame WHERE world_id = $1`,
           worldId
         ),
       ]);
 
-      const rankIdx = leaguePeers.findIndex((r) => r.id === c.id);
+      const rankIdx = (leaguePeers as any[]).findIndex((r: any) => r.id === c.id);
       const leagueRank = rankIdx >= 0 ? rankIdx + 1 : 0;
 
       // Challenge stats
