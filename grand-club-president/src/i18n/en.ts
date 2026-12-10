@@ -3,18 +3,18 @@ import type { TranslationKeys } from "./ar";
 export const en: TranslationKeys = {
   appNameEn: "Grand Club President",
   appSubtitleAr: "Football Club Owner & President Simulator",
-  versionTag: "v2.0 · Top 5 Leagues + UCL + Club World Cup 🌍🏆",
+  versionTag: "v20.10 · European Leagues + UCL + Presidents Cup 🌍🏆",
   mainMenu: {
     newCareer: "New Presidential Career",
     continueCareer: "Continue Saved Career",
     settings: "Settings & Language",
-    roadmap: "v2.0 EMPIRE Features",
-    roadmapDesc: "5 Leagues (96 Clubs) · Global Negotiations · Incoming Bids · President Decisions · Club World Cup 🌍",
+    roadmap: "v20.10 Features",
+    roadmapDesc: "Big-5 Leagues · Legend Auctions · Presidents Cup · Ballon d'Or · Hall of Fame 🌍",
     languageNote: "English · العربية · Français (Instant Switch)",
   },
   clubSelect: {
     title: "Choose League & Club",
-    subtitle: "Top 5 European Leagues · 96 Real Clubs",
+    subtitle: "Major European Leagues · 166 Real Clubs",
     featured: "League Giants",
     allClubs: "All League Clubs",
     budget: "Budget",

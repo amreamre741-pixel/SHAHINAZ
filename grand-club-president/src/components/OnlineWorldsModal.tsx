@@ -180,7 +180,7 @@ const WorldCountdownText = React.memo(function WorldCountdownText({
   useEffect(() => {
     if (!visible) return;
     if (status === "finished") {
-      setTxt("🏆 انتهت البطولة");
+      setTxt(L("🏆 انتهت البطولة", "🏆 World Finished"));
       return;
     }
     if (!nextRoundAt) {
@@ -191,7 +191,7 @@ const WorldCountdownText = React.memo(function WorldCountdownText({
     const update = () => {
       const diffMs = Math.max(0, new Date(nextRoundAt).getTime() - Date.now());
       if (diffMs === 0) {
-        setTxt("جاري انطلاق الجولة...");
+        setTxt(L("جاري انطلاق الجولة...", "Round starting..."));
         if (onElapsedRef.current && autoKeyRef.current !== nextRoundAt) {
           autoKeyRef.current = nextRoundAt;
           refreshTimer = setTimeout(() => onElapsedRef.current?.(), 2000);
@@ -374,7 +374,7 @@ export default function OnlineWorldsModal({
 
   const handleAuthSubmit = async () => {
     if (!email.trim() || !password.trim()) {
-      Alert.alert("تنبيه", "أدخل بريد Gmail وكلمة المرور");
+      Alert.alert(L("تنبيه", "Notice"), L("أدخل بريد Gmail وكلمة المرور", "Please enter your email and password."));
       return;
     }
     try {
@@ -387,14 +387,20 @@ export default function OnlineWorldsModal({
       onAuthChange?.(next);
       setPassword("");
       Alert.alert(
-        next.user.isDev ? "👑 مرحباً أيها المطور!" : "✅ تم تسجيل الدخول",
+        next.user.isDev ? L("👑 مرحباً أيها المطور!", "👑 Welcome, Developer!") : L("✅ تم تسجيل الدخول", "✅ Signed In"),
         next.user.isDev
-          ? `أهلاً بك ${next.user.displayName}! تم تفعيل صلاحيات المطور الحصرية (🛠️ لوحة المطور).`
-          : `أهلاً بك ${next.user.displayName} في العوالم الأونلاين!`
+          ? L(
+              `أهلاً بك ${next.user.displayName}! تم تفعيل صلاحيات المطور الحصرية (🛠️ لوحة المطور).`,
+              `Welcome ${next.user.displayName}! Exclusive Developer Center permissions enabled.`
+            )
+          : L(
+              `أهلاً بك ${next.user.displayName} في العوالم الأونلاين!`,
+              `Welcome ${next.user.displayName} to European Online Worlds!`
+            )
       );
       loadWorldsList();
     } catch (e: any) {
-      Alert.alert("خطأ", e?.message || "تعذر تسجيل الدخول");
+      Alert.alert(L("خطأ", "Error"), e?.message || L("تعذر تسجيل الدخول", "Sign-in failed"));
     } finally {
       setBusy(false);
     }
@@ -411,12 +417,15 @@ export default function OnlineWorldsModal({
   const handleDeleteAccount = () => {
     if (!auth) return;
     Alert.alert(
-      "🗑️ حذف الحساب نهائياً",
-      "هل أنت متأكد تماماً؟ سيتم حذف بريدك الإلكتروني وحفظك السحابي وناديك الأونلاين بشكل نهائي ولا يمكن التراجع!",
+      L("🗑️ حذف الحساب نهائياً", "🗑️ Delete Account Permanently"),
+      L(
+        "هل أنت متأكد تماماً؟ سيتم حذف بريدك الإلكتروني وحفظك السحابي وناديك الأونلاين بشكل نهائي ولا يمكن التراجع!",
+        "Are you sure? Your email, cloud save, and online club will be permanently deleted and cannot be undone!"
+      ),
       [
-        { text: "إلغاء", style: "cancel" },
+        { text: L("إلغاء", "Cancel"), style: "cancel" },
         {
-          text: "حذف نهائي",
+          text: L("حذف نهائي", "Delete Permanently"),
           style: "destructive",
           onPress: async () => {
             try {
@@ -426,9 +435,9 @@ export default function OnlineWorldsModal({
               onAuthChange?.(null);
               setActiveWorldId(null);
               setTab("worlds");
-              Alert.alert("✅ تم الحذف", msg);
+              Alert.alert(L("✅ تم الحذف", "✅ Account Deleted"), en ? "Your account has been permanently deleted." : msg);
             } catch (e: any) {
-              Alert.alert("خطأ", e?.message || "تعذر حذف الحساب");
+              Alert.alert(L("خطأ", "Error"), e?.message || L("تعذر حذف الحساب", "Could not delete account"));
             } finally {
               setBusy(false);
             }
@@ -441,12 +450,15 @@ export default function OnlineWorldsModal({
   const handleReportChat = (entry: OnlineFeedEntry) => {
     if (!auth || !activeWorldId) return;
     Alert.alert(
-      "🚩 إبلاغ عن رسالة",
-      `هل تريد الإبلاغ عن رسالة "${entry.author_name}" لمخالفتها قواعد الاحترام؟`,
+      L("🚩 إبلاغ عن رسالة", "🚩 Report Message"),
+      L(
+        `هل تريد الإبلاغ عن رسالة "${entry.author_name}" لمخالفتها قواعد الاحترام؟`,
+        `Report message from "${entry.author_name}" for violating community guidelines?`
+      ),
       [
-        { text: "إلغاء", style: "cancel" },
+        { text: L("إلغاء", "Cancel"), style: "cancel" },
         {
-          text: "🚩 إرسال البلاغ",
+          text: L("🚩 إرسال البلاغ", "🚩 Submit Report"),
           style: "destructive",
           onPress: async () => {
             try {
@@ -457,9 +469,9 @@ export default function OnlineWorldsModal({
                 entry.author_name,
                 entry.message
               );
-              Alert.alert("شكراً لك", msg);
+              Alert.alert(L("شكراً لك", "Thank You"), en ? "Your report has been sent to moderation." : msg);
             } catch (e: any) {
-              Alert.alert("تنبيه", e?.message || "تعذر إرسال البلاغ");
+              Alert.alert(L("تنبيه", "Notice"), e?.message || L("تعذر إرسال البلاغ", "Could not submit report"));
             }
           },
         },
@@ -481,13 +493,13 @@ export default function OnlineWorldsModal({
         squadJson: JSON.stringify(club.players),
         startingXiJson: JSON.stringify(initialXI),
       });
-      Alert.alert("🎉 تم حجز النادي!", msg);
+      Alert.alert(L("🎉 تم حجز النادي!", "🎉 Club Claimed!"), en ? `You are now President of ${club.nameEn || club.nameAr}!` : msg);
       setViewingLeague(claimLeagueId);
       await refreshActiveWorld(claimLeagueId);
       loadWorldsList();
       setWorldSubTab("matches");
     } catch (e: any) {
-      Alert.alert("تنبيه", e?.message || "تعذر حجز النادي");
+      Alert.alert(L("تنبيه", "Notice"), e?.message || L("تعذر حجز النادي", "Could not claim club"));
     } finally {
       setBusy(false);
     }
@@ -498,10 +510,10 @@ export default function OnlineWorldsModal({
     try {
       setBusy(true);
       const msg = await placeAuctionBid(auth.token, activeWorldId, auctionId, nextBidM);
-      Alert.alert("🔨 مزايدة ناجحة", msg);
+      Alert.alert(L("🔨 مزايدة ناجحة", "🔨 Bid Placed!"), en ? `Your €${nextBidM}M bid is now the highest bid!` : msg);
       await refreshActiveWorld();
     } catch (e: any) {
-      Alert.alert("تنبيه", e?.message || "تعذرت المزايدة");
+      Alert.alert(L("تنبيه", "Notice"), e?.message || L("تعذرت المزايدة", "Bid failed"));
     } finally {
       setBusy(false);
     }
@@ -515,7 +527,7 @@ export default function OnlineWorldsModal({
       setChatText("");
       await refreshActiveWorld();
     } catch (e: any) {
-      Alert.alert("تنبيه", e?.message || "تعذر إرسال الرسالة");
+      Alert.alert(L("تنبيه", "Notice"), e?.message || L("تعذر إرسال الرسالة", "Could not send message"));
     } finally {
       setBusy(false);
     }
@@ -523,15 +535,15 @@ export default function OnlineWorldsModal({
 
   const handleCloudUpload = async () => {
     if (!auth || !career) {
-      Alert.alert("تنبيه", "ابدأ مسيرة أولاً لتتمكن من حفظها على السحابة.");
+      Alert.alert(L("تنبيه", "Notice"), L("ابدأ مسيرة أولاً لتتمكن من حفظها على السحابة.", "Start a career first to save it to the cloud."));
       return;
     }
     try {
       setBusy(true);
       const msg = await uploadCloudSave(auth.token, career);
-      Alert.alert("☁️ تم الحفظ", msg);
+      Alert.alert(L("☁️ تم الحفظ", "☁️ Saved"), en ? "Your career has been uploaded to the cloud!" : msg);
     } catch (e: any) {
-      Alert.alert("خطأ", e?.message || "تعذر الحفظ السحابي");
+      Alert.alert(L("خطأ", "Error"), e?.message || L("تعذر الحفظ السحابي", "Cloud save failed"));
     } finally {
       setBusy(false);
     }
@@ -543,16 +555,18 @@ export default function OnlineWorldsModal({
       setBusy(true);
       const res = await downloadCloudSave(auth.token);
       if (!res) {
-        Alert.alert("☁️ السحابة", "لا توجد مسيرة محفوظة على هذا الحساب بعد.");
+        Alert.alert(L("☁️ السحابة", "☁️ Cloud"), L("لا توجد مسيرة محفوظة على هذا الحساب بعد.", "No cloud career saved on this account yet."));
         return;
       }
       onUpdateCareer(res.career);
       Alert.alert(
-        "📥 تمت الاستعادة!",
-        `تمت استعادة مسيرة ${res.clubName || "ناديك"} (موسم ${res.season} · 🏆 ${res.trophies}).`
+        L("📥 تمت الاستعادة!", "📥 Career Restored!"),
+        en
+          ? `Restored ${onlineClubName(res.clubName)} (Season ${res.season} · 🏆 ${res.trophies}).`
+          : `تمت استعادة مسيرة ${res.clubName || "ناديك"} (موسم ${res.season} · 🏆 ${res.trophies}).`
       );
     } catch (e: any) {
-      Alert.alert("خطأ", e?.message || "تعذر تحميل المسيرة");
+      Alert.alert(L("خطأ", "Error"), e?.message || L("تعذر تحميل المسيرة", "Could not restore career"));
     } finally {
       setBusy(false);
     }
