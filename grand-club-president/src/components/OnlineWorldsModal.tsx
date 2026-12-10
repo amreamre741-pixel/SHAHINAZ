@@ -47,6 +47,14 @@ import {
   cancelAuctionBid,
   getPresidentProfile,
   PresidentProfile,
+  getKnockoutCups,
+  joinKnockoutCup,
+  leaveKnockoutCup,
+  KnockoutCupsResponse,
+  KnockoutParticipant,
+  KnockoutBracketMatch,
+  OnlineFixture,
+  OnlineMatchReport,
   quickSellOnlinePlayer,
   refreshMe,
   registerGcp,
@@ -261,12 +269,88 @@ export default function OnlineWorldsModal({
   const [offerSwapPlayerId, setOfferSwapPlayerId] = useState<string | null>(null);
   const [upgradingFacility, setUpgradingFacility] = useState<string | null>(null);
   const [signingSponsor, setSigningSponsor] = useState<string | null>(null);
-  const [matchesSubTab, setMatchesSubTab] = useState<"official" | "challenges" | "leaders">("official");
+  const [matchesSubTab, setMatchesSubTab] = useState<"official" | "challenges" | "leaders" | "knockout">("official");
   const [chatSubTab, setChatSubTab] = useState<"chat" | "news">("chat");
   const [liveChatMessages, setLiveChatMessages] = useState<OnlineFeedEntry[]>([]);
   const [leadersData, setLeadersData] = useState<OnlineLeadersResponse | null>(null);
   const [challengesData, setChallengesData] = useState<OnlineChallengesResponse | null>(null);
+  const [knockoutData, setKnockoutData] = useState<KnockoutCupsResponse | null>(null);
+  const [selectedMatchReport, setSelectedMatchReport] = useState<{
+    fixture: OnlineFixture;
+    report: OnlineMatchReport;
+  } | null>(null);
   const [wagerStakeM, setWagerStakeM] = useState<number>(5);
+
+  const refreshKnockout = async (worldIdOverride?: string) => {
+    const wid = worldIdOverride || activeWorldId;
+    if (!wid) return;
+    try {
+      const data = await getKnockoutCups(wid);
+      setKnockoutData(data);
+    } catch {}
+  };
+
+  const handleJoinKnockout = async () => {
+    if (!auth || !activeWorldId) return;
+    try {
+      setBusy(true);
+      const msg = await joinKnockoutCup(auth.token, activeWorldId);
+      Alert.alert(L("🏆 كأس النخبة السريع", "🏆 Live Knockout Cup"), msg);
+      await Promise.all([refreshKnockout(activeWorldId), refreshActiveWorld()]);
+    } catch (e: any) {
+      Alert.alert(L("تنبيه", "Notice"), e?.message || L("تعذر التسجيل في البطولة", "Could not join tournament"));
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const handleLeaveKnockout = async () => {
+    if (!auth || !activeWorldId) return;
+    try {
+      setBusy(true);
+      const msg = await leaveKnockoutCup(auth.token, activeWorldId);
+      Alert.alert(L("↩️ انسحاب", "↩️ Withdrawn"), msg);
+      await Promise.all([refreshKnockout(activeWorldId), refreshActiveWorld()]);
+    } catch (e: any) {
+      Alert.alert(L("تنبيه", "Notice"), e?.message || L("تعذر الانسحاب", "Could not withdraw"));
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const openMatchReport = (fx: OnlineFixture) => {
+    if (!fx.played) return;
+    let parsed: OnlineMatchReport | null = null;
+    if (fx.report_json) {
+      try {
+        parsed = JSON.parse(fx.report_json);
+      } catch {}
+    }
+    if (!parsed) {
+      const hg = Number(fx.home_goals || 0);
+      const ag = Number(fx.away_goals || 0);
+      const possH = Math.max(38, Math.min(62, 50 + (hg - ag) * 4));
+      parsed = {
+        possessionHome: possH,
+        possessionAway: 100 - possH,
+        shotsHome: Math.max(hg + 3, 7 + hg * 2),
+        shotsAway: Math.max(ag + 3, 7 + ag * 2),
+        shotsOnTargetHome: hg + 2,
+        shotsOnTargetAway: ag + 2,
+        events: [],
+        motm: {
+          name: hg >= ag ? onlineClubName(fx.home_club_name, fx.home_club_id) : onlineClubName(fx.away_club_name, fx.away_club_id),
+          clubName: hg >= ag ? fx.home_club_name : fx.away_club_name,
+          rating: Math.min(9.5, 7.6 + Math.max(hg, ag) * 0.4),
+          goals: Math.max(hg, ag),
+          assists: 0,
+        },
+        homeRatings: [],
+        awayRatings: [],
+      };
+    }
+    setSelectedMatchReport({ fixture: fx, report: parsed });
+  };
   const [inspectedClub, setInspectedClub] = useState<InspectOnlineClubResponse | null>(null);
   const [presidentProfile, setPresidentProfile] = useState<PresidentProfile | null>(null);
   const [profileLoading, setProfileLoading] = useState(false);
@@ -1749,7 +1833,7 @@ export default function OnlineWorldsModal({
 
                     return (
                       <View style={{ gap: 12 }}>
-                        {/* 3-Tab Switcher: Official Matches | Prize Challenges | Server Leaders */}
+                        {/* 4-Tab Switcher: Official Matches | Live Knockout Cup | Prize Challenges | Server Leaders */}
                         <View style={styles.marketSubRow}>
                           <TouchableOpacity
                             onPress={() => {
@@ -1764,13 +1848,24 @@ export default function OnlineWorldsModal({
                           </TouchableOpacity>
                           <TouchableOpacity
                             onPress={() => {
+                              setMatchesSubTab("knockout");
+                              refreshKnockout();
+                            }}
+                            style={[styles.marketSubBtn, matchesSubTab === "knockout" && styles.marketSubBtnActive]}
+                          >
+                            <Text style={[styles.marketSubTxt, matchesSubTab === "knockout" && styles.marketSubTxtActive]}>
+                              {L("🥇 الكأس السريع", "🥇 Knockout")}
+                            </Text>
+                          </TouchableOpacity>
+                          <TouchableOpacity
+                            onPress={() => {
                               setMatchesSubTab("challenges");
                               refreshChallenges();
                             }}
                             style={[styles.marketSubBtn, matchesSubTab === "challenges" && styles.marketSubBtnActive]}
                           >
                             <Text style={[styles.marketSubTxt, matchesSubTab === "challenges" && styles.marketSubTxtActive]}>
-                              {L("⚔️ التحديات", "⚔️ Challenges")}{(challengesData?.incoming.length ?? 0) > 0 ? ` (${challengesData?.incoming.length})` : ""}
+                              {L("⚔️ التحديات", "⚔️ Wagers")}{(challengesData?.incoming.length ?? 0) > 0 ? ` (${challengesData?.incoming.length})` : ""}
                             </Text>
                           </TouchableOpacity>
                           <TouchableOpacity
@@ -1782,6 +1877,155 @@ export default function OnlineWorldsModal({
                             </Text>
                           </TouchableOpacity>
                         </View>
+
+                        {matchesSubTab === "knockout" && (() => {
+                          const cup = knockoutData?.activeCup;
+                          let participants: KnockoutParticipant[] = [];
+                          try {
+                            const p = cup?.participants_json ? JSON.parse(cup.participants_json) : [];
+                            if (Array.isArray(p)) participants = p;
+                          } catch {}
+                          const isJoined = Boolean(auth?.user?.id && participants.some((p) => p.userId === auth.user.id));
+                          const entryFee = Number(cup?.entry_fee_m || 15);
+                          const maxP = Number(cup?.max_players || 4);
+                          const totalPrize = entryFee * maxP;
+                          return (
+                            <View style={{ gap: 10 }}>
+                              <LinearGradient
+                                colors={["#2A1742", "#0F172A"]}
+                                style={[styles.devSection, { borderColor: "rgba(245,196,81,0.55)", borderWidth: 1.4 }]}
+                              >
+                                <View style={{ flexDirection: "row", justifyContent: "space-between", alignItems: "center" }}>
+                                  <TouchableOpacity onPress={() => refreshKnockout()} style={styles.refreshMiniBtn}>
+                                    <Text style={styles.refreshMiniTxt}>{L("🔄 تحديث", "🔄 Refresh")}</Text>
+                                  </TouchableOpacity>
+                                  <Text style={[styles.devSectionTitle, { color: "#FDE68A" }]}>
+                                    {L(
+                                      `🥇 كأس النخبة السريع #${cup?.cup_number ?? 1} (للبشر فقط!)`,
+                                      `🥇 Live Knockout Cup #${cup?.cup_number ?? 1} (Humans Only!)`
+                                    )}
+                                  </Text>
+                                </View>
+                                <Text style={[styles.rosterMeta, { textAlign: en ? "left" : "right", color: "#E2E8F0" }]}>
+                                  {en
+                                    ? `4 real presidents · €${entryFee}M entry · Winner takes ALL €${totalPrize}M + Knockout Trophy Badge! Starts immediately when 4 join.`
+                                    : `4 رؤساء حقيقيين بدون AI · رسوم الدخول €${entryFee}M · البطل يحصد الصندوق بالكامل €${totalPrize}M + شارة بطل الكأس السريع! تنطلق القرعة فوراً عند اكتمال 4 رؤساء.`}
+                                </Text>
+
+                                <View style={{ flexDirection: "row", gap: 6, marginVertical: 4 }}>
+                                  <View style={{ flex: 1, backgroundColor: "rgba(15,23,42,0.75)", borderRadius: 10, padding: 8, alignItems: "center" }}>
+                                    <Text style={{ color: "#34D399", fontSize: 15, fontWeight: "900" }}>€{totalPrize}M</Text>
+                                    <Text style={{ color: "#94A3B8", fontSize: 10, fontWeight: "700" }}>{L("💰 جائزة البطل", "💰 Winner Prize")}</Text>
+                                  </View>
+                                  <View style={{ flex: 1, backgroundColor: "rgba(15,23,42,0.75)", borderRadius: 10, padding: 8, alignItems: "center" }}>
+                                    <Text style={{ color: "#F5C451", fontSize: 15, fontWeight: "900" }}>{participants.length}/{maxP}</Text>
+                                    <Text style={{ color: "#94A3B8", fontSize: 10, fontWeight: "700" }}>{L("👥 المسجلون", "👥 Registered")}</Text>
+                                  </View>
+                                  <View style={{ flex: 1, backgroundColor: "rgba(15,23,42,0.75)", borderRadius: 10, padding: 8, alignItems: "center" }}>
+                                    <Text style={{ color: "#38BDF8", fontSize: 15, fontWeight: "900" }}>€{entryFee}M</Text>
+                                    <Text style={{ color: "#94A3B8", fontSize: 10, fontWeight: "700" }}>{L("🎟️ رسوم الدخول", "🎟️ Entry Fee")}</Text>
+                                  </View>
+                                </View>
+
+                                {participants.length > 0 && (
+                                  <View style={{ gap: 5 }}>
+                                    {participants.map((p, idx) => (
+                                      <View
+                                        key={p.userId}
+                                        style={{
+                                          flexDirection: "row",
+                                          justifyContent: "space-between",
+                                          alignItems: "center",
+                                          backgroundColor: "rgba(15,23,42,0.65)",
+                                          borderRadius: 8,
+                                          paddingHorizontal: 10,
+                                          paddingVertical: 6,
+                                          borderWidth: 1,
+                                          borderColor: "rgba(255,255,255,0.08)",
+                                        }}
+                                      >
+                                        <Text style={{ color: "#F5C451", fontWeight: "900", fontSize: 12 }}>{p.ovr} OVR</Text>
+                                        <Text style={{ color: "#F8FAFC", fontWeight: "800", fontSize: 12 }}>
+                                          #{idx + 1} 🏟️ {onlineClubName(p.clubNameAr, p.clubId)} ({p.ownerName})
+                                        </Text>
+                                      </View>
+                                    ))}
+                                  </View>
+                                )}
+
+                                {isJoined ? (
+                                  <TouchableOpacity
+                                    onPress={handleLeaveKnockout}
+                                    style={[styles.primaryBtn, { backgroundColor: "#E11D48", marginTop: 4 }]}
+                                  >
+                                    <Text style={[styles.primaryBtnTxt, { color: "#FFF" }]}>
+                                      {L(`↩️ انسحاب واسترداد €${entryFee}M`, `↩️ Withdraw & Refund €${entryFee}M`)}
+                                    </Text>
+                                  </TouchableOpacity>
+                                ) : (
+                                  <TouchableOpacity
+                                    onPress={handleJoinKnockout}
+                                    style={[styles.primaryBtn, { backgroundColor: "#F5C451", marginTop: 4 }]}
+                                  >
+                                    <Text style={[styles.primaryBtnTxt, { color: "#090B10" }]}>
+                                      {L(`🎟️ سجّل ناديك الآن (-€${entryFee}M)`, `🎟️ Enter Tournament (-€${entryFee}M)`)}
+                                    </Text>
+                                  </TouchableOpacity>
+                                )}
+                              </LinearGradient>
+
+                              {/* Completed Knockout Cups History */}
+                              <View style={styles.devSection}>
+                                <Text style={styles.devSectionTitle}>
+                                  {L(
+                                    `🏆 سجل أبطال الكأس السريع (${knockoutData?.history.length ?? 0})`,
+                                    `🏆 Knockout Cup Champions (${knockoutData?.history.length ?? 0})`
+                                  )}
+                                </Text>
+                                {!knockoutData || knockoutData.history.length === 0 ? (
+                                  <Text style={styles.emptyTxt}>
+                                    {L(
+                                      "لم تُختتم أي نسخة بعد — كن أول بطل لكأس النخبة السريع! 🥇",
+                                      "No completed cups yet — be the first Knockout Cup champion! 🥇"
+                                    )}
+                                  </Text>
+                                ) : (
+                                  knockoutData.history.map((hc) => {
+                                    let br: KnockoutBracketMatch[] = [];
+                                    try {
+                                      const parsed = JSON.parse(hc.bracket_json || "[]");
+                                      if (Array.isArray(parsed)) br = parsed;
+                                    } catch {}
+                                    return (
+                                      <View
+                                        key={hc.id}
+                                        style={{
+                                          backgroundColor: "rgba(15,23,42,0.75)",
+                                          borderRadius: 10,
+                                          padding: 10,
+                                          borderWidth: 1,
+                                          borderColor: "rgba(245,196,81,0.35)",
+                                          gap: 5,
+                                        }}
+                                      >
+                                        <Text style={{ color: "#FDE68A", fontWeight: "900", fontSize: 12.5, textAlign: "right" }}>
+                                          🏆 {L(`النسخة #${hc.cup_number}`, `Edition #${hc.cup_number}`)} · {L("البطل:", "Winner:")}{" "}
+                                          {onlineClubName(hc.champion_club_name || "")} ({hc.champion_owner_name}) · +€{hc.prize_pool_m}M
+                                        </Text>
+                                        {br.map((m, i) => (
+                                          <Text key={i} style={{ color: "#CBD5E1", fontSize: 11, textAlign: "right" }}>
+                                            {m.stage}: {onlineClubName(m.homeClub)} {m.homeGoals}-{m.awayGoals} {onlineClubName(m.awayClub)}
+                                            {m.note || ""}
+                                          </Text>
+                                        ))}
+                                      </View>
+                                    );
+                                  })
+                                )}
+                              </View>
+                            </View>
+                          );
+                        })()}
 
                         {matchesSubTab === "official" && (
                           <>
@@ -1850,12 +2094,16 @@ export default function OnlineWorldsModal({
 
                         {myPlayed.length > 0 && (
                           <View style={{ gap: 6 }}>
-                            <Text style={styles.sectionMiniTitle}>{L("📜 نتائج مبارياتك الأخيرة", "📜 Your Recent Results")}</Text>
+                            <Text style={styles.sectionMiniTitle}>
+                              {L("📜 نتائج مبارياتك الأخيرة (اضغط للتقرير والتقييمات 📊)", "📜 Your Recent Results (Tap for Match Report 📊)")}
+                            </Text>
                             {myPlayed.map((fx) => {
                               const isUcl = fx.competition?.startsWith("ucl_");
                               return (
-                                <View
+                                <TouchableOpacity
                                   key={fx.id}
+                                  activeOpacity={0.8}
+                                  onPress={() => openMatchReport(fx)}
                                   style={[styles.fixtureCard, isUcl && { borderColor: "rgba(96,165,250,0.45)" }]}
                                 >
                                   <View style={styles.fixtureRow}>
@@ -1870,7 +2118,7 @@ export default function OnlineWorldsModal({
                                   <Text style={styles.fixtureSub}>
                                     {isUcl ? `${compLabel(fx.competition)} · ` : ""}{L(`جولة ${fx.round}`, `R${fx.round}`)} · {fx.summary || L("انتهت المباراة", "Full Time")}
                                   </Text>
-                                </View>
+                                </TouchableOpacity>
                               );
                             })}
                           </View>
@@ -1907,7 +2155,12 @@ export default function OnlineWorldsModal({
                                 : `${LEAGUE_LABELS_AR[worldDetails.activeLeague || "la_liga"]} · نتائج الجولة ${lastPlayedRound}`}
                             </Text>
                             {roundMatches.slice(0, 10).map((fx) => (
-                              <View key={fx.id} style={styles.fixtureCard}>
+                              <TouchableOpacity
+                                key={fx.id}
+                                activeOpacity={0.8}
+                                onPress={() => openMatchReport(fx)}
+                                style={styles.fixtureCard}
+                              >
                                 <View style={styles.fixtureRow}>
                                   <Text style={styles.fixtureTeam}>{onlineClubName(fx.away_club_name, fx.away_club_id)}</Text>
                                   <View style={styles.scoreBadge}>
@@ -1917,7 +2170,7 @@ export default function OnlineWorldsModal({
                                   </View>
                                   <Text style={styles.fixtureTeam}>{onlineClubName(fx.home_club_name, fx.home_club_id)}</Text>
                                 </View>
-                              </View>
+                              </TouchableOpacity>
                             ))}
                           </View>
                         )}
@@ -3916,6 +4169,236 @@ export default function OnlineWorldsModal({
                 </View>
               </ScrollView>
             ) : null}
+          </View>
+        </View>
+      </Modal>
+
+      {/* Sofascore-style Match Report, Stats, Player Ratings & MOTM Modal */}
+      <Modal
+        visible={!!selectedMatchReport}
+        transparent
+        animationType="fade"
+        onRequestClose={() => setSelectedMatchReport(null)}
+      >
+        <View style={styles.popupOverlay}>
+          <View style={[styles.popupCard, { maxHeight: "88%", padding: 16 }]}>
+            {selectedMatchReport && (() => {
+              const { fixture: fx, report: rp } = selectedMatchReport;
+              const homeName = onlineClubName(fx.home_club_name, fx.home_club_id);
+              const awayName = onlineClubName(fx.away_club_name, fx.away_club_id);
+              const ratingColor = (r: number) =>
+                r >= 8.5 ? "#F5C451" : r >= 7.5 ? "#34D399" : r >= 6.5 ? "#38BDF8" : "#FB923C";
+              return (
+                <ScrollView showsVerticalScrollIndicator={false} contentContainerStyle={{ gap: 12 }}>
+                  {/* Header & Scoreboard */}
+                  <View style={{ flexDirection: "row", justifyContent: "space-between", alignItems: "center" }}>
+                    <TouchableOpacity
+                      onPress={() => setSelectedMatchReport(null)}
+                      style={{ paddingHorizontal: 10, paddingVertical: 5, borderRadius: 8, backgroundColor: "rgba(255,255,255,0.08)" }}
+                    >
+                      <Text style={{ color: "#CBD5E1", fontWeight: "900", fontSize: 13 }}>✕</Text>
+                    </TouchableOpacity>
+                    <Text style={{ color: "#FDE68A", fontWeight: "900", fontSize: 13.5 }}>
+                      {L(`📊 تقرير المباراة · الجولة ${fx.round}`, `📊 Match Report · Round ${fx.round}`)}
+                    </Text>
+                  </View>
+
+                  <View
+                    style={{
+                      backgroundColor: "rgba(15,23,42,0.85)",
+                      borderRadius: 12,
+                      padding: 12,
+                      borderWidth: 1,
+                      borderColor: "rgba(245,196,81,0.35)",
+                      flexDirection: "row",
+                      alignItems: "center",
+                      justifyContent: "space-between",
+                    }}
+                  >
+                    <Text style={{ flex: 1, color: "#F8FAFC", fontWeight: "900", fontSize: 13, textAlign: "left" }} numberOfLines={2}>
+                      {awayName}
+                    </Text>
+                    <View
+                      style={{
+                        paddingHorizontal: 14,
+                        paddingVertical: 6,
+                        borderRadius: 10,
+                        backgroundColor: "rgba(245,196,81,0.18)",
+                        marginHorizontal: 8,
+                      }}
+                    >
+                      <Text style={{ color: "#F5C451", fontWeight: "900", fontSize: 18 }}>
+                        {fx.away_goals} - {fx.home_goals}
+                      </Text>
+                    </View>
+                    <Text style={{ flex: 1, color: "#F8FAFC", fontWeight: "900", fontSize: 13, textAlign: "right" }} numberOfLines={2}>
+                      {homeName}
+                    </Text>
+                  </View>
+
+                  {/* Man of the Match (MOTM) */}
+                  <LinearGradient
+                    colors={["rgba(245,196,81,0.22)", "rgba(15,23,42,0.85)"]}
+                    style={{
+                      borderRadius: 12,
+                      padding: 10,
+                      borderWidth: 1,
+                      borderColor: "rgba(245,196,81,0.55)",
+                      flexDirection: "row",
+                      alignItems: "center",
+                      justifyContent: "space-between",
+                    }}
+                  >
+                    <View
+                      style={{
+                        backgroundColor: "#F5C451",
+                        paddingHorizontal: 10,
+                        paddingVertical: 5,
+                        borderRadius: 8,
+                      }}
+                    >
+                      <Text style={{ color: "#090B10", fontWeight: "900", fontSize: 14 }}>
+                        ⭐ {rp.motm.rating.toFixed(1)}
+                      </Text>
+                    </View>
+                    <View style={{ flex: 1, alignItems: "flex-end", marginLeft: 10 }}>
+                      <Text style={{ color: "#FDE68A", fontSize: 11, fontWeight: "900" }}>
+                        {L("⭐ رجل المباراة (MOTM)", "⭐ Man of the Match (MOTM)")}
+                      </Text>
+                      <Text style={{ color: "#F8FAFC", fontSize: 13.5, fontWeight: "900" }}>
+                        {formatPlayerName(rp.motm.name)}
+                      </Text>
+                      <Text style={{ color: "#CBD5E1", fontSize: 11, fontWeight: "700" }}>
+                        {onlineClubName(rp.motm.clubName)}
+                        {rp.motm.goals > 0 ? ` · ⚽ ${rp.motm.goals}` : ""}
+                        {rp.motm.assists > 0 ? ` · 🎯 ${rp.motm.assists}` : ""}
+                      </Text>
+                    </View>
+                  </LinearGradient>
+
+                  {/* Match Stats (Possession & Shots) */}
+                  <View
+                    style={{
+                      backgroundColor: "rgba(15,23,42,0.7)",
+                      borderRadius: 10,
+                      padding: 10,
+                      borderWidth: 1,
+                      borderColor: "rgba(255,255,255,0.08)",
+                      gap: 8,
+                    }}
+                  >
+                    {[
+                      { label: L("الاستحواذ", "Possession"), a: `${rp.possessionAway}%`, h: `${rp.possessionHome}%` },
+                      { label: L("التسديدات", "Total Shots"), a: String(rp.shotsAway), h: String(rp.shotsHome) },
+                      { label: L("على المرمى", "On Target"), a: String(rp.shotsOnTargetAway), h: String(rp.shotsOnTargetHome) },
+                    ].map((st, idx) => (
+                      <View key={idx} style={{ flexDirection: "row", justifyContent: "space-between", alignItems: "center" }}>
+                        <Text style={{ color: "#7DD3FC", fontWeight: "900", fontSize: 12, width: 44 }}>{st.a}</Text>
+                        <Text style={{ color: "#94A3B8", fontWeight: "800", fontSize: 11.5 }}>{st.label}</Text>
+                        <Text style={{ color: "#34D399", fontWeight: "900", fontSize: 12, width: 44, textAlign: "right" }}>{st.h}</Text>
+                      </View>
+                    ))}
+                  </View>
+
+                  {/* Goal & Assist Timeline */}
+                  {rp.events.length > 0 ? (
+                    <View style={{ gap: 5 }}>
+                      <Text style={{ color: "#E2E8F0", fontSize: 12, fontWeight: "900", textAlign: "right" }}>
+                        {L("⚽ سجل الأهداف والأسيستات", "⚽ Goals & Assists Timeline")}
+                      </Text>
+                      {rp.events.map((ev, i) => (
+                        <View
+                          key={i}
+                          style={{
+                            flexDirection: "row",
+                            justifyContent: "space-between",
+                            alignItems: "center",
+                            backgroundColor: "rgba(15,23,42,0.65)",
+                            borderRadius: 8,
+                            paddingHorizontal: 10,
+                            paddingVertical: 6,
+                            borderWidth: 1,
+                            borderColor: "rgba(255,255,255,0.06)",
+                          }}
+                        >
+                          <Text style={{ color: "#F5C451", fontWeight: "900", fontSize: 11.5 }}>{ev.minute}'</Text>
+                          <Text style={{ color: "#F8FAFC", fontWeight: "800", fontSize: 11.5, flex: 1, textAlign: "right", marginLeft: 8 }}>
+                            ⚽ {formatPlayerName(ev.scorer)}
+                            {ev.assister ? ` · 🎯 ${formatPlayerName(ev.assister)}` : ""} (
+                            {ev.team === "home" ? homeName : awayName})
+                          </Text>
+                        </View>
+                      ))}
+                    </View>
+                  ) : fx.summary ? (
+                    <Text style={{ color: "#CBD5E1", fontSize: 11.5, textAlign: "right" }}>{fx.summary}</Text>
+                  ) : null}
+
+                  {/* Player Ratings (out of 10) */}
+                  {(rp.homeRatings.length > 0 || rp.awayRatings.length > 0) && (
+                    <View style={{ gap: 8 }}>
+                      <Text style={{ color: "#E2E8F0", fontSize: 12, fontWeight: "900", textAlign: "right" }}>
+                        {L("📈 تقييمات اللاعبين (من 10)", "📈 Player Ratings (out of 10)")}
+                      </Text>
+                      <View style={{ flexDirection: "row", gap: 8 }}>
+                        <View style={{ flex: 1, gap: 4 }}>
+                          <Text numberOfLines={1} style={{ color: "#7DD3FC", fontSize: 11, fontWeight: "900", textAlign: "center" }}>
+                            {awayName}
+                          </Text>
+                          {rp.awayRatings.map((p, i) => (
+                            <View
+                              key={i}
+                              style={{
+                                flexDirection: "row",
+                                justifyContent: "space-between",
+                                alignItems: "center",
+                                backgroundColor: "rgba(15,23,42,0.7)",
+                                borderRadius: 7,
+                                paddingHorizontal: 7,
+                                paddingVertical: 5,
+                              }}
+                            >
+                              <Text style={{ color: ratingColor(p.rating), fontWeight: "900", fontSize: 11 }}>
+                                {p.rating.toFixed(1)}
+                              </Text>
+                              <Text numberOfLines={1} style={{ color: "#E2E8F0", fontSize: 10.5, fontWeight: "700", flex: 1, textAlign: "right", marginLeft: 4 }}>
+                                {formatPlayerName(p.name)}
+                              </Text>
+                            </View>
+                          ))}
+                        </View>
+                        <View style={{ flex: 1, gap: 4 }}>
+                          <Text numberOfLines={1} style={{ color: "#34D399", fontSize: 11, fontWeight: "900", textAlign: "center" }}>
+                            {homeName}
+                          </Text>
+                          {rp.homeRatings.map((p, i) => (
+                            <View
+                              key={i}
+                              style={{
+                                flexDirection: "row",
+                                justifyContent: "space-between",
+                                alignItems: "center",
+                                backgroundColor: "rgba(15,23,42,0.7)",
+                                borderRadius: 7,
+                                paddingHorizontal: 7,
+                                paddingVertical: 5,
+                              }}
+                            >
+                              <Text style={{ color: ratingColor(p.rating), fontWeight: "900", fontSize: 11 }}>
+                                {p.rating.toFixed(1)}
+                              </Text>
+                              <Text numberOfLines={1} style={{ color: "#E2E8F0", fontSize: 10.5, fontWeight: "700", flex: 1, textAlign: "right", marginLeft: 4 }}>
+                                {formatPlayerName(p.name)}
+                              </Text>
+                            </View>
+                          ))}
+                        </View>
+                      </View>
+                    </View>
+                  )}
+                </ScrollView>
+              );
+            })()}
           </View>
         </View>
       </Modal>

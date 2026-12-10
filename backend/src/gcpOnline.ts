@@ -465,11 +465,32 @@ async function ensureGcpOnlineTablesInner(prisma: PrismaClient): Promise<void> {
   `);
   await prisma.$executeRawUnsafe(`ALTER TABLE gcp_world_fixtures ADD COLUMN IF NOT EXISTS league_id TEXT NOT NULL DEFAULT 'la_liga';`);
   await prisma.$executeRawUnsafe(`ALTER TABLE gcp_world_fixtures ADD COLUMN IF NOT EXISTS competition TEXT NOT NULL DEFAULT 'league';`);
+  await prisma.$executeRawUnsafe(`ALTER TABLE gcp_world_fixtures ADD COLUMN IF NOT EXISTS report_json TEXT;`);
   await prisma.$executeRawUnsafe(`
     CREATE INDEX IF NOT EXISTS idx_gcp_fixtures_world_sr ON gcp_world_fixtures(world_id, season, round);
   `);
   await prisma.$executeRawUnsafe(`
     CREATE INDEX IF NOT EXISTS idx_gcp_fixtures_world_comp ON gcp_world_fixtures(world_id, season, competition, league_id, round);
+  `);
+
+  await prisma.$executeRawUnsafe(`
+    CREATE TABLE IF NOT EXISTS gcp_knockout_cups (
+      id TEXT PRIMARY KEY,
+      world_id TEXT NOT NULL REFERENCES gcp_worlds(id) ON DELETE CASCADE,
+      cup_number INT NOT NULL DEFAULT 1,
+      entry_fee_m DOUBLE PRECISION NOT NULL DEFAULT 15,
+      max_players INT NOT NULL DEFAULT 4,
+      prize_pool_m DOUBLE PRECISION NOT NULL DEFAULT 0,
+      status TEXT NOT NULL DEFAULT 'open',
+      participants_json TEXT NOT NULL DEFAULT '[]',
+      bracket_json TEXT NOT NULL DEFAULT '[]',
+      champion_club_id TEXT,
+      champion_user_id TEXT,
+      champion_club_name TEXT,
+      champion_owner_name TEXT,
+      created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+      completed_at TIMESTAMPTZ
+    );
   `);
 
   await prisma.$executeRawUnsafe(`
@@ -675,6 +696,71 @@ function pickScorer(club: any, clubId: string, clubNameAr: string, parsedSquads:
   if (list && list.length > 0) return list[Math.floor(Math.random() * list.length)];
   const generic = ["مهاجم الفريق", "صانع الألعاب", "الجناح السريع", "قائد الوسط"];
   return `${generic[Math.floor(Math.random() * generic.length)]} (${clubNameAr})`;
+}
+
+function buildOnlineMatchReport(
+  home: any,
+  away: any,
+  homeName: string,
+  awayName: string,
+  hg: number,
+  ag: number,
+  events: { minute: number; team: "home" | "away"; scorer: string; assister?: string }[],
+  parsedSquads: Map<string, any[]>
+): string {
+  const hOvr = Number(home?.ovr || 80);
+  const aOvr = Number(away?.ovr || 80);
+  const possHome = Math.max(34, Math.min(66, Math.round(50 + (hOvr - aOvr) * 0.9 + (Math.random() - 0.5) * 10)));
+  const possAway = 100 - possHome;
+  const shotsHome = Math.max(hg + 2, Math.round(6 + (possHome - 40) * 0.28 + hg * 1.4 + Math.random() * 4));
+  const shotsAway = Math.max(ag + 2, Math.round(6 + (possAway - 40) * 0.28 + ag * 1.4 + Math.random() * 4));
+  const sotHome = Math.max(hg, Math.min(shotsHome, Math.round(hg + 1 + Math.random() * 4)));
+  const sotAway = Math.max(ag, Math.min(shotsAway, Math.round(ag + 1 + Math.random() * 4)));
+
+  const buildRatings = (club: any, side: "home" | "away", gf: number, ga: number) => {
+    const sq = club && parsedSquads.has(club.id) ? parsedSquads.get(club.id)! : [];
+    const top6 = [...sq].sort((a: any, b: any) => Number(b?.ovr || 75) - Number(a?.ovr || 75)).slice(0, 6);
+    const sideEvents = events.filter((e) => e.team === side);
+    return top6.map((p: any) => {
+      const nm = String(p?.name || "لاعب");
+      const g = sideEvents.filter((e) => e.scorer === nm).length;
+      const a = sideEvents.filter((e) => e.assister === nm).length;
+      let base = 6.4 + (gf > ga ? 0.45 : gf === ga ? 0.1 : -0.3) + (Math.random() * 0.7 - 0.2);
+      if (p?.position === "GK" && ga === 0) base += 0.9;
+      if (p?.position === "DEF" && ga === 0) base += 0.6;
+      base += g * 1.15 + a * 0.75;
+      const rating = Math.max(5.2, Math.min(9.9, Math.round(base * 10) / 10));
+      return { name: nm, pos: String(p?.position || "MID"), ovr: Number(p?.ovr || 80), rating, goals: g, assists: a };
+    }).sort((a: any, b: any) => b.rating - a.rating);
+  };
+
+  const homeRatings = buildRatings(home, "home", hg, ag);
+  const awayRatings = buildRatings(away, "away", ag, hg);
+  const allRated = [
+    ...homeRatings.map((r: any) => ({ ...r, clubName: homeName })),
+    ...awayRatings.map((r: any) => ({ ...r, clubName: awayName })),
+  ].sort((a: any, b: any) => b.rating - a.rating);
+
+  const motm = allRated[0] || {
+    name: events[0]?.scorer || homeName,
+    clubName: events[0]?.team === "away" ? awayName : homeName,
+    rating: Math.min(9.6, 7.6 + Math.max(hg, ag) * 0.4),
+    goals: Math.max(hg, ag) > 0 ? 1 : 0,
+    assists: 0,
+  };
+
+  return JSON.stringify({
+    possessionHome: possHome,
+    possessionAway: possAway,
+    shotsHome,
+    shotsAway,
+    shotsOnTargetHome: sotHome,
+    shotsOnTargetAway: sotAway,
+    events: [...events].sort((a, b) => a.minute - b.minute),
+    motm,
+    homeRatings,
+    awayRatings,
+  });
 }
 
 function getStyleBonus(a: string, b: string): number {
@@ -1303,22 +1389,45 @@ async function simulateOneWorldRound(prisma: PrismaClient, worldId: string): Pro
       }
 
       const scorers: string[] = [];
+      const matchEvents: { minute: number; team: "home" | "away"; scorer: string; assister?: string }[] = [];
+      const parseScorerEntry = (raw: string, minute: number, team: "home" | "away") => {
+        const m = raw.match(/^(.*?)\s*\(🎯\s*(.*?)\)\s*$/);
+        if (m) matchEvents.push({ minute, team, scorer: m[1].trim(), assister: m[2].trim() || undefined });
+        else matchEvents.push({ minute, team, scorer: raw.trim() });
+      };
       for (let i = 0; i < hg; i++) {
-        scorers.push(`${pickScorer(home, fx.home_club_id, fx.home_club_name, parsedSquads)} (${10 + Math.floor(Math.random() * 79)}')`);
+        const min = 8 + Math.floor(Math.random() * 82);
+        const sTxt = pickScorer(home, fx.home_club_id, fx.home_club_name, parsedSquads);
+        parseScorerEntry(sTxt, min, "home");
+        scorers.push(`${sTxt} (${min}')`);
         if (home && parsedSquads.has(home.id)) dirtySquadClubIds.add(home.id);
       }
       for (let i = 0; i < ag; i++) {
-        scorers.push(`${pickScorer(away, fx.away_club_id, fx.away_club_name, parsedSquads)} (${10 + Math.floor(Math.random() * 79)}')`);
+        const min = 8 + Math.floor(Math.random() * 82);
+        const sTxt = pickScorer(away, fx.away_club_id, fx.away_club_name, parsedSquads);
+        parseScorerEntry(sTxt, min, "away");
+        scorers.push(`${sTxt} (${min}')`);
         if (away && parsedSquads.has(away.id)) dirtySquadClubIds.add(away.id);
       }
       const summary =
         scorers.length > 0 ? `⚽ ${scorers.slice(0, 5).join(" · ")}${etNote}` : "⚔️ تعادل سلبي تكتيكي";
+      const reportJson = buildOnlineMatchReport(
+        home,
+        away,
+        fx.home_club_name,
+        fx.away_club_name,
+        hg,
+        ag,
+        matchEvents,
+        parsedSquads
+      );
 
       const claimed: number = await prisma.$executeRawUnsafe(
-        `UPDATE gcp_world_fixtures SET home_goals = $1, away_goals = $2, played = TRUE, summary = $3, played_at = NOW() WHERE id = $4 AND played = FALSE`,
+        `UPDATE gcp_world_fixtures SET home_goals = $1, away_goals = $2, played = TRUE, summary = $3, report_json = $4, played_at = NOW() WHERE id = $5 AND played = FALSE`,
         hg,
         ag,
         summary,
+        reportJson,
         fx.id
       );
       if (!claimed) continue;
@@ -2305,7 +2414,7 @@ export function mountGcpOnlineRoutes(app: Express, rawPrisma: PrismaClient): voi
       const myClubId = myClub?.club_id || "";
       const fixturesPromise = wantFull
         ? prisma.$queryRawUnsafe<any[]>(
-            `SELECT id, world_id, season, round, league_id, competition, home_club_id, home_club_name, away_club_id, away_club_name, home_goals, away_goals, played, summary
+            `SELECT id, world_id, season, round, league_id, competition, home_club_id, home_club_name, away_club_id, away_club_name, home_goals, away_goals, played, summary, report_json
              FROM gcp_world_fixtures
              WHERE world_id = $1 AND season = $2::int AND competition = 'league' AND league_id = $3
              ORDER BY round ASC, id ASC`,
@@ -2315,7 +2424,7 @@ export function mountGcpOnlineRoutes(app: Express, rawPrisma: PrismaClient): voi
           )
         : myClubId
         ? prisma.$queryRawUnsafe<any[]>(
-            `SELECT id, world_id, season, round, league_id, competition, home_club_id, home_club_name, away_club_id, away_club_name, home_goals, away_goals, played, summary
+            `SELECT id, world_id, season, round, league_id, competition, home_club_id, home_club_name, away_club_id, away_club_name, home_goals, away_goals, played, summary, report_json
              FROM gcp_world_fixtures
              WHERE world_id = $1 AND season = $2::int AND competition = 'league'
                AND (
@@ -2331,7 +2440,7 @@ export function mountGcpOnlineRoutes(app: Express, rawPrisma: PrismaClient): voi
             myClubId
           )
         : prisma.$queryRawUnsafe<any[]>(
-            `SELECT id, world_id, season, round, league_id, competition, home_club_id, home_club_name, away_club_id, away_club_name, home_goals, away_goals, played, summary
+            `SELECT id, world_id, season, round, league_id, competition, home_club_id, home_club_name, away_club_id, away_club_name, home_goals, away_goals, played, summary, report_json
              FROM gcp_world_fixtures
              WHERE world_id = $1 AND season = $2::int AND competition = 'league' AND league_id = $3
                AND round BETWEEN GREATEST(1, $4::int - 1) AND LEAST(38, $4::int + 2)
@@ -2343,7 +2452,7 @@ export function mountGcpOnlineRoutes(app: Express, rawPrisma: PrismaClient): voi
           );
 
       const uclFixturesPromise = prisma.$queryRawUnsafe<any[]>(
-        `SELECT id, world_id, season, round, league_id, competition, home_club_id, home_club_name, away_club_id, away_club_name, home_goals, away_goals, played, summary
+        `SELECT id, world_id, season, round, league_id, competition, home_club_id, home_club_name, away_club_id, away_club_name, home_goals, away_goals, played, summary, report_json
          FROM gcp_world_fixtures
          WHERE world_id = $1 AND season = $2::int AND competition LIKE 'ucl_%'
          ORDER BY round ASC, id ASC`,
@@ -2352,7 +2461,7 @@ export function mountGcpOnlineRoutes(app: Express, rawPrisma: PrismaClient): voi
       );
 
       const pcupFixturesPromise = prisma.$queryRawUnsafe<any[]>(
-        `SELECT id, world_id, season, round, league_id, competition, home_club_id, home_club_name, away_club_id, away_club_name, home_goals, away_goals, played, summary
+        `SELECT id, world_id, season, round, league_id, competition, home_club_id, home_club_name, away_club_id, away_club_name, home_goals, away_goals, played, summary, report_json
          FROM gcp_world_fixtures
          WHERE world_id = $1 AND season = $2::int AND competition LIKE 'pcup_%'
          ORDER BY round ASC, id ASC`,
@@ -4683,9 +4792,19 @@ export function mountGcpOnlineRoutes(app: Express, rawPrisma: PrismaClient): voi
         .slice(0, 3);
 
       // Compute dynamic Live Achievement Badges
+      const koCupRows: any[] = await prisma.$queryRawUnsafe<any[]>(
+        `SELECT COUNT(*)::int AS c FROM gcp_knockout_cups WHERE world_id = $1 AND status = 'completed' AND champion_club_id = $2`,
+        worldId,
+        c.id
+      ).catch(() => [{ c: 0 }]);
+      const koTitles = Number(koCupRows[0]?.c || 0);
+
       const badges: { id: string; icon: string; labelAr: string; labelEn: string; color: string }[] = [];
       if (c.owner_is_dev) {
         badges.push({ id: "dev", icon: "👑", labelAr: "المطور الرسمي", labelEn: "Official Dev", color: "#F5C451" });
+      }
+      if (koTitles >= 1) {
+        badges.push({ id: "kocup", icon: "🥇", labelAr: `بطل الكأس السريع (${koTitles})`, labelEn: `Knockout Champ (${koTitles})`, color: "#F43F5E" });
       }
       if (leagueRank === 1 && Number(c.played || 0) >= 1) {
         badges.push({ id: "leader", icon: "⚡", labelAr: "متصدر الدوري", labelEn: "League Leader", color: "#38BDF8" });
@@ -4755,6 +4874,229 @@ export function mountGcpOnlineRoutes(app: Express, rawPrisma: PrismaClient): voi
       });
     } catch (e: any) {
       return res.status(500).json({ error: e?.message || "تعذر تحميل ملف الرئيس" });
+    }
+  });
+
+  // 10j. Live Knockout Cup (Humans-only Fast Tournament — 4 real presidents, €15M entry, winner takes all €60M + Trophy!)
+  const ensureOpenKnockoutCup = async (worldId: string) => {
+    const openRows: any[] = await prisma.$queryRawUnsafe<any[]>(
+      `SELECT * FROM gcp_knockout_cups WHERE world_id = $1 AND status = 'open' ORDER BY created_at DESC LIMIT 1`,
+      worldId
+    );
+    if (openRows.length > 0) return openRows[0];
+    const countRows: any[] = await prisma.$queryRawUnsafe<any[]>(
+      `SELECT COALESCE(MAX(cup_number), 0)::int AS mx FROM gcp_knockout_cups WHERE world_id = $1`,
+      worldId
+    );
+    const nextNum = Number(countRows[0]?.mx || 0) + 1;
+    const cupId = `kcup_${worldId}_${nextNum}_${Date.now()}`;
+    await prisma.$executeRawUnsafe(
+      `INSERT INTO gcp_knockout_cups (id, world_id, cup_number, entry_fee_m, max_players, prize_pool_m, status, participants_json, bracket_json)
+       VALUES ($1, $2, $3, 15, 4, 0, 'open', '[]', '[]')`,
+      cupId,
+      worldId,
+      nextNum
+    );
+    const created: any[] = await prisma.$queryRawUnsafe<any[]>(
+      `SELECT * FROM gcp_knockout_cups WHERE id = $1 LIMIT 1`,
+      cupId
+    );
+    return created[0];
+  };
+
+  app.get("/api/gcp/worlds/:worldId/knockout", async (req: Request, res: Response) => {
+    try {
+      const worldId = String(req.params.worldId);
+      const activeCup = await ensureOpenKnockoutCup(worldId);
+      const history: any[] = await prisma.$queryRawUnsafe<any[]>(
+        `SELECT * FROM gcp_knockout_cups WHERE world_id = $1 AND status = 'completed' ORDER BY completed_at DESC LIMIT 8`,
+        worldId
+      );
+      return res.json({ ok: true, activeCup, history });
+    } catch (e: any) {
+      return res.status(500).json({ error: e?.message || "تعذر تحميل كأس النخبة السريع" });
+    }
+  });
+
+  app.post("/api/gcp/worlds/:worldId/knockout/join", requireGcpAuth, async (req: GcpAuthedRequest, res: Response) => {
+    try {
+      const u = req.gcpUser!;
+      const worldId = String(req.params.worldId);
+      const clubRows: any[] = await prisma.$queryRawUnsafe<any[]>(
+        `SELECT id, club_id, club_name_ar, ovr, budget_m, play_style FROM gcp_world_clubs WHERE world_id = $1 AND user_id = $2 LIMIT 1`,
+        worldId,
+        u.id
+      );
+      if (clubRows.length === 0) {
+        return res.status(400).json({ error: "يجب حجز نادٍ في هذا السيرفر أولاً قبل التسجيل في كأس النخبة!" });
+      }
+      const myClub = clubRows[0];
+      const cup = await ensureOpenKnockoutCup(worldId);
+      const entryFee = Number(cup.entry_fee_m || 15);
+      const maxPlayers = Number(cup.max_players || 4);
+
+      let participants: any[] = [];
+      try {
+        const parsed = JSON.parse(cup.participants_json || "[]");
+        if (Array.isArray(parsed)) participants = parsed;
+      } catch {}
+
+      if (participants.some((p: any) => p.userId === u.id)) {
+        return res.status(400).json({ error: "أنت مسجّل بالفعل في هذه النسخة من كأس النخبة السريع!" });
+      }
+      if (Number(myClub.budget_m || 0) < entryFee) {
+        return res.status(400).json({ error: `ميزانية ناديك (€${Math.round(Number(myClub.budget_m || 0))}M) لا تكفي رسوم الدخول (€${entryFee}M)!` });
+      }
+
+      // Deduct entry fee and register participant
+      await prisma.$executeRawUnsafe(
+        `UPDATE gcp_world_clubs SET budget_m = budget_m - $1, last_active_at = NOW() WHERE id = $2`,
+        entryFee,
+        myClub.id
+      );
+      participants.push({
+        userId: u.id,
+        ownerName: u.displayName,
+        clubRowId: myClub.id,
+        clubId: myClub.club_id,
+        clubNameAr: myClub.club_name_ar,
+        ovr: Number(myClub.ovr || 80),
+        playStyle: myClub.play_style || "متوازن",
+      });
+      const newPool = Math.round((Number(cup.prize_pool_m || 0) + entryFee) * 10) / 10;
+
+      if (participants.length < maxPlayers) {
+        await prisma.$executeRawUnsafe(
+          `UPDATE gcp_knockout_cups SET participants_json = $1, prize_pool_m = $2 WHERE id = $3`,
+          JSON.stringify(participants),
+          newPool,
+          cup.id
+        );
+        return res.json({
+          ok: true,
+          completed: false,
+          message: `🎟️ تم تسجيل ${myClub.club_name_ar} في كأس النخبة #${cup.cup_number} (${participants.length}/${maxPlayers})!`,
+        });
+      }
+
+      // Full bracket reached! Shuffle & simulate Semi-Finals + Final
+      const shuffled = [...participants].sort(() => Math.random() - 0.5);
+      const simKoMatch = (stage: string, a: any, b: any) => {
+        const diff = (Number(a.ovr) - Number(b.ovr)) * 0.08 + getStyleBonus(a.playStyle, b.playStyle) * 0.1;
+        let ga = Math.max(0, Math.min(5, Math.round(1.35 + diff + (Math.random() - 0.45) * 1.9)));
+        let gb = Math.max(0, Math.min(5, Math.round(1.25 - diff + (Math.random() - 0.45) * 1.9)));
+        let extra = "";
+        if (ga === gb) {
+          if (Math.random() < Math.max(0.28, Math.min(0.72, 0.5 + diff * 0.3))) {
+            ga += 1;
+          } else {
+            gb += 1;
+          }
+          extra = " (وقت إضافي)";
+        }
+        const winner = ga > gb ? a : b;
+        return {
+          stage,
+          homeClub: a.clubNameAr,
+          homeOwner: a.ownerName,
+          awayClub: b.clubNameAr,
+          awayOwner: b.ownerName,
+          homeGoals: ga,
+          awayGoals: gb,
+          winnerClub: winner.clubNameAr,
+          winnerOwner: winner.ownerName,
+          winnerObj: winner,
+          note: extra,
+        };
+      };
+
+      const sf1 = simKoMatch("نصف النهائي 1", shuffled[0], shuffled[1]);
+      const sf2 = simKoMatch("نصف النهائي 2", shuffled[2], shuffled[3]);
+      const fin = simKoMatch("النهائي 🏆", sf1.winnerObj, sf2.winnerObj);
+      const champ = fin.winnerObj;
+
+      const bracket = [
+        { stage: sf1.stage, homeClub: sf1.homeClub, homeOwner: sf1.homeOwner, awayClub: sf1.awayClub, awayOwner: sf1.awayOwner, homeGoals: sf1.homeGoals, awayGoals: sf1.awayGoals, winnerClub: sf1.winnerClub, note: sf1.note },
+        { stage: sf2.stage, homeClub: sf2.homeClub, homeOwner: sf2.homeOwner, awayClub: sf2.awayClub, awayOwner: sf2.awayOwner, homeGoals: sf2.homeGoals, awayGoals: sf2.awayGoals, winnerClub: sf2.winnerClub, note: sf2.note },
+        { stage: fin.stage, homeClub: fin.homeClub, homeOwner: fin.homeOwner, awayClub: fin.awayClub, awayOwner: fin.awayOwner, homeGoals: fin.homeGoals, awayGoals: fin.awayGoals, winnerClub: fin.winnerClub, note: fin.note },
+      ];
+
+      await prisma.$executeRawUnsafe(
+        `UPDATE gcp_knockout_cups
+         SET status = 'completed', participants_json = $1, prize_pool_m = $2, bracket_json = $3,
+             champion_club_id = $4, champion_user_id = $5, champion_club_name = $6, champion_owner_name = $7,
+             completed_at = NOW()
+         WHERE id = $8`,
+        JSON.stringify(participants),
+        newPool,
+        JSON.stringify(bracket),
+        champ.clubRowId,
+        champ.userId,
+        champ.clubNameAr,
+        champ.ownerName,
+        cup.id
+      );
+
+      // Award champion prize pool + trophy
+      await prisma.$executeRawUnsafe(
+        `UPDATE gcp_world_clubs SET budget_m = budget_m + $1, trophies = trophies + 1 WHERE id = $2`,
+        newPool,
+        champ.clubRowId
+      );
+
+      await prisma.$executeRawUnsafe(
+        `INSERT INTO gcp_world_feed (id, world_id, author_name, message, kind) VALUES ($1, $2, '🏆 كأس النخبة السريع', $3, 'admin')`,
+        `kcup_win_${Date.now()}`,
+        worldId,
+        `🏆🔥 تُوّج ${champ.ownerName} (${champ.clubNameAr}) بطلاً لكأس النخبة السريع #${cup.cup_number} بعد فوزه في النهائي ${fin.homeGoals}-${fin.awayGoals} وحصد الجائزة الكبرى +€${newPool}M!`
+      );
+
+      // Immediately open the next edition
+      await ensureOpenKnockoutCup(worldId);
+
+      return res.json({
+        ok: true,
+        completed: true,
+        champion: champ.clubNameAr,
+        prizeM: newPool,
+        message: `🏆 انطلقت البطولة فوراً! تُوّج ${champ.clubNameAr} (${champ.ownerName}) بطلاً لكأس النخبة #${cup.cup_number} وربح €${newPool}M!`,
+      });
+    } catch (e: any) {
+      return res.status(500).json({ error: e?.message || "تعذر التسجيل في كأس النخبة" });
+    }
+  });
+
+  app.post("/api/gcp/worlds/:worldId/knockout/leave", requireGcpAuth, async (req: GcpAuthedRequest, res: Response) => {
+    try {
+      const u = req.gcpUser!;
+      const worldId = String(req.params.worldId);
+      const cup = await ensureOpenKnockoutCup(worldId);
+      let participants: any[] = [];
+      try {
+        const parsed = JSON.parse(cup.participants_json || "[]");
+        if (Array.isArray(parsed)) participants = parsed;
+      } catch {}
+      const me = participants.find((p: any) => p.userId === u.id);
+      if (!me) return res.status(400).json({ error: "أنت غير مسجّل في هذه البطولة!" });
+
+      const remaining = participants.filter((p: any) => p.userId !== u.id);
+      const entryFee = Number(cup.entry_fee_m || 15);
+      const nextPool = Math.max(0, Math.round((Number(cup.prize_pool_m || 0) - entryFee) * 10) / 10);
+
+      await prisma.$executeRawUnsafe(
+        `UPDATE gcp_knockout_cups SET participants_json = $1, prize_pool_m = $2 WHERE id = $3`,
+        JSON.stringify(remaining),
+        nextPool,
+        cup.id
+      );
+      await prisma.$executeRawUnsafe(
+        `UPDATE gcp_world_clubs SET budget_m = budget_m + $1 WHERE id = $2`,
+        entryFee,
+        me.clubRowId
+      );
+      return res.json({ ok: true, message: `↩️ تم الانسحاب من كأس النخبة واسترداد €${entryFee}M إلى ميزانية ناديك.` });
+    } catch (e: any) {
+      return res.status(500).json({ error: e?.message || "تعذر الانسحاب" });
     }
   });
 
@@ -4923,6 +5265,7 @@ export function mountGcpOnlineRoutes(app: Express, rawPrisma: PrismaClient): voi
       await prisma.$executeRawUnsafe(`DELETE FROM gcp_wager_challenges WHERE world_id = $1`, worldId);
       await prisma.$executeRawUnsafe(`DELETE FROM gcp_auctions WHERE world_id = $1`, worldId);
       await prisma.$executeRawUnsafe(`DELETE FROM gcp_hall_of_fame WHERE world_id = $1`, worldId);
+      await prisma.$executeRawUnsafe(`DELETE FROM gcp_knockout_cups WHERE world_id = $1`, worldId);
       for (const k of Array.from(seededWorldSeasons)) {
         if (k.startsWith(`${worldId}_s`)) seededWorldSeasons.delete(k);
       }

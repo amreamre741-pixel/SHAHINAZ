@@ -174,6 +174,7 @@ export interface OnlineFixture {
   away_goals: number | null;
   played: boolean;
   summary?: string | null;
+  report_json?: string | null;
   played_at?: string | null;
 }
 
@@ -1207,6 +1208,87 @@ export async function getPresidentProfile(
   );
   return data.profile;
 }
+
+export interface OnlineMatchReport {
+  possessionHome: number;
+  possessionAway: number;
+  shotsHome: number;
+  shotsAway: number;
+  shotsOnTargetHome: number;
+  shotsOnTargetAway: number;
+  events: { minute: number; team: "home" | "away"; scorer: string; assister?: string }[];
+  motm: { name: string; clubName: string; rating: number; goals: number; assists: number };
+  homeRatings: { name: string; pos: string; ovr: number; rating: number; goals: number; assists: number }[];
+  awayRatings: { name: string; pos: string; ovr: number; rating: number; goals: number; assists: number }[];
+}
+
+export interface KnockoutParticipant {
+  userId: string;
+  ownerName: string;
+  clubRowId: string;
+  clubId: string;
+  clubNameAr: string;
+  ovr: number;
+}
+
+export interface KnockoutBracketMatch {
+  stage: string;
+  homeClub: string;
+  homeOwner: string;
+  awayClub: string;
+  awayOwner: string;
+  homeGoals: number;
+  awayGoals: number;
+  winnerClub: string;
+  note?: string;
+}
+
+export interface KnockoutCupRow {
+  id: string;
+  world_id: string;
+  cup_number: number;
+  entry_fee_m: number;
+  max_players: number;
+  prize_pool_m: number;
+  status: "open" | "completed" | string;
+  participants_json: string;
+  bracket_json: string;
+  champion_club_id?: string | null;
+  champion_user_id?: string | null;
+  champion_club_name?: string | null;
+  champion_owner_name?: string | null;
+  created_at: string;
+  completed_at?: string | null;
+}
+
+export interface KnockoutCupsResponse {
+  activeCup: KnockoutCupRow;
+  history: KnockoutCupRow[];
+}
+
+export async function getKnockoutCups(worldId: string): Promise<KnockoutCupsResponse> {
+  const data = await apiFetch<{ ok: boolean; activeCup: KnockoutCupRow; history: KnockoutCupRow[] }>(
+    `/worlds/${encodeURIComponent(worldId)}/knockout`
+  );
+  return { activeCup: data.activeCup, history: data.history || [] };
+}
+
+export async function joinKnockoutCup(token: string, worldId: string): Promise<string> {
+  const data = await apiFetch<{ ok: boolean; message: string }>(
+    `/worlds/${encodeURIComponent(worldId)}/knockout/join`,
+    { method: "POST", token }
+  );
+  return data.message;
+}
+
+export async function leaveKnockoutCup(token: string, worldId: string): Promise<string> {
+  const data = await apiFetch<{ ok: boolean; message: string }>(
+    `/worlds/${encodeURIComponent(worldId)}/knockout/leave`,
+    { method: "POST", token }
+  );
+  return data.message;
+}
+
 
 
 
