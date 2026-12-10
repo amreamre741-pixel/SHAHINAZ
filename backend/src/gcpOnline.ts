@@ -322,6 +322,9 @@ async function ensureGcpOnlineTablesInner(prisma: PrismaClient): Promise<void> {
     UPDATE gcp_worlds SET max_seasons = 15 WHERE max_seasons = 30;
   `);
   await prisma.$executeRawUnsafe(`
+    UPDATE gcp_worlds SET max_players = 96 WHERE max_players = 100;
+  `);
+  await prisma.$executeRawUnsafe(`
     ALTER TABLE gcp_worlds ADD COLUMN IF NOT EXISTS next_round_at TIMESTAMPTZ NOT NULL DEFAULT (NOW() + INTERVAL '114 minutes');
   `);
   await prisma.$executeRawUnsafe(`
@@ -379,6 +382,7 @@ async function ensureGcpOnlineTablesInner(prisma: PrismaClient): Promise<void> {
   await prisma.$executeRawUnsafe(`ALTER TABLE gcp_world_clubs ADD COLUMN IF NOT EXISTS last_round_finance TEXT;`);
   await prisma.$executeRawUnsafe(`ALTER TABLE gcp_world_clubs ADD COLUMN IF NOT EXISTS scout_uses_season INT NOT NULL DEFAULT 0;`);
   await prisma.$executeRawUnsafe(`ALTER TABLE gcp_world_clubs ADD COLUMN IF NOT EXISTS scout_season INT NOT NULL DEFAULT 0;`);
+  await prisma.$executeRawUnsafe(`UPDATE gcp_world_clubs SET budget_m = 100 WHERE is_ai = TRUE AND budget_m > 250;`);
 
   await prisma.$executeRawUnsafe(`
     CREATE TABLE IF NOT EXISTS gcp_free_agents (
@@ -1555,14 +1559,14 @@ async function simulateOneWorldRound(prisma: PrismaClient, worldId: string): Pro
         const min = 8 + Math.floor(Math.random() * 82);
         const sTxt = pickScorer(home, fx.home_club_id, fx.home_club_name, parsedSquads);
         parseScorerEntry(sTxt, min, "home");
-        scorers.push(`${sTxt} (${min}')`);
+        scorers.push(`\u2066${sTxt} (${min}')\u2069`);
         if (home && parsedSquads.has(home.id)) dirtySquadClubIds.add(home.id);
       }
       for (let i = 0; i < ag; i++) {
         const min = 8 + Math.floor(Math.random() * 82);
         const sTxt = pickScorer(away, fx.away_club_id, fx.away_club_name, parsedSquads);
         parseScorerEntry(sTxt, min, "away");
-        scorers.push(`${sTxt} (${min}')`);
+        scorers.push(`\u2066${sTxt} (${min}')\u2069`);
         if (away && parsedSquads.has(away.id)) dirtySquadClubIds.add(away.id);
       }
       const summary =
@@ -2657,7 +2661,7 @@ export function mountGcpOnlineRoutes(app: Express, rawPrisma: PrismaClient): voi
                 wc.budget_m, wc.ovr, wc.formation, wc.play_style, wc.is_ai,
                 wc.points, wc.played, wc.won, wc.drawn, wc.lost, wc.gf, wc.ga,
                 wc.trophies, wc.ucl_trophies,
-                COALESCE(u.display_name, 'ذكاء اصطناعي 🤖') AS owner_name,
+                COALESCE(u.display_name, 'ذكاء اصطناعي') AS owner_name,
                 COALESCE(u.is_dev, FALSE) AS owner_is_dev
          FROM gcp_world_clubs wc
          LEFT JOIN gcp_users u ON u.id = wc.user_id

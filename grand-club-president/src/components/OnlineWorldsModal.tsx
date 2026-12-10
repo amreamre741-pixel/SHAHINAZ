@@ -1503,7 +1503,7 @@ export default function OnlineWorldsModal({
             </TouchableOpacity>
           </View>
           <View style={{ flex: 1, alignItems: "flex-end", marginLeft: 10 }}>
-            <Text style={styles.headerTitle} numberOfLines={1}>{L("🌐 العوالم الأوروبية · v20.9", "🌐 European Worlds · v20.9")}</Text>
+            <Text style={styles.headerTitle} numberOfLines={1}>{L("🌐 العوالم الأوروبية · v22.7", "🌐 European Worlds · v22.7")}</Text>
             {auth && (
               <Text style={styles.headerSub} numberOfLines={1} ellipsizeMode="tail">
                 {auth.user.isDev ? L("👑 المطور · ", "👑 Dev · ") : "👤 "}
@@ -1670,7 +1670,7 @@ export default function OnlineWorldsModal({
                       </Text>
                       <View style={styles.enterRow}>
                         <Text style={styles.enterTxt}>
-                          {L("دخول السيرفر واختيار ناديك الحصري ◀", "Enter World & Claim Your Club ▶")}
+                          {L("دخول السيرفر وإدارة ناديك ◀", "Enter World & Manage Your Club ▶")}
                         </Text>
                       </View>
                     </LinearGradient>
@@ -1976,7 +1976,7 @@ export default function OnlineWorldsModal({
                                     style={[styles.primaryBtn, { backgroundColor: "#E11D48", marginTop: 4 }]}
                                   >
                                     <Text style={[styles.primaryBtnTxt, { color: "#FFF" }]}>
-                                      {L(`↩️ انسحاب واسترداد €${entryFee}M`, `↩️ Withdraw & Refund €${entryFee}M`)}
+                                      {L(`↩️ انسحاب واسترداد \u2066€${entryFee}M\u2069`, `↩️ Withdraw & Refund €${entryFee}M`)}
                                     </Text>
                                   </TouchableOpacity>
                                 ) : (
@@ -1985,7 +1985,7 @@ export default function OnlineWorldsModal({
                                     style={[styles.primaryBtn, { backgroundColor: "#F5C451", marginTop: 4 }]}
                                   >
                                     <Text style={[styles.primaryBtnTxt, { color: "#090B10" }]}>
-                                      {L(`🎟️ سجّل ناديك الآن (-€${entryFee}M)`, `🎟️ Enter Tournament (-€${entryFee}M)`)}
+                                      {L(`🎟️ سجّل ناديك الآن (\u2066-€${entryFee}M\u2069)`, `🎟️ Enter Tournament (-€${entryFee}M)`)}
                                     </Text>
                                   </TouchableOpacity>
                                 )}
@@ -2245,7 +2245,7 @@ export default function OnlineWorldsModal({
                             {/* Stake Selector: 5, 15, 30, 50, 100, 500 €M */}
                             <View style={styles.devSection}>
                               <Text style={styles.devSectionTitle}>
-                                {L("💰 اختر قيمة الجائزة (€M)", "💰 Choose Prize Pool (€M)")}
+                                {L("💰 اختر قيمة الجائزة (\u2066€M\u2069)", "💰 Choose Prize Pool (€M)")}
                               </Text>
                               <View style={{ flexDirection: en ? "row" : "row-reverse", flexWrap: "wrap", gap: 6 }}>
                                 {[5, 15, 30, 50, 100, 500].map((st) => {
@@ -2279,7 +2279,7 @@ export default function OnlineWorldsModal({
                                     <Text style={styles.offerMeta}>
                                       {en
                                         ? `Prize Pool: 💰 €${chg.stake_m}M (Winner takes €${chg.stake_m}M instantly!)`
-                                        : `قيمة الجائزة: 💰 €${chg.stake_m}M (الفائز يأخذ €${chg.stake_m}M فوراً!)`}
+                                        : `قيمة الجائزة: 💰 \u2066€${chg.stake_m}M\u2069 (الفائز يأخذ \u2066€${chg.stake_m}M\u2069 فوراً!)`}
                                     </Text>
                                     <View style={{ flexDirection: en ? "row" : "row-reverse", gap: 8, marginTop: 6 }}>
                                       <TouchableOpacity
@@ -2316,7 +2316,7 @@ export default function OnlineWorldsModal({
                                       onPress={() => handleSendChallenge(rv.id, wagerStakeM)}
                                       style={styles.facUpgradeBtn}
                                     >
-                                      <Text style={styles.facUpgradeTxt}>{L(`⚔️ تحدّي €${wagerStakeM}M`, `⚔️ Challenge €${wagerStakeM}M`)}</Text>
+                                      <Text style={styles.facUpgradeTxt}>{L(`⚔️ تحدّي \u2066€${wagerStakeM}M\u2069`, `⚔️ Challenge €${wagerStakeM}M`)}</Text>
                                     </TouchableOpacity>
                                     <TouchableOpacity
                                       onPress={() => handleInspectClub(rv.id)}
@@ -2327,7 +2327,7 @@ export default function OnlineWorldsModal({
                                         {onlineClubName(rv.club_name_ar, rv.club_id)} 🔍
                                       </Text>
                                       <Text style={styles.rosterMeta}>
-                                        {translateOnlineText(rv.owner_name)} · OVR {rv.ovr} · {L("ميزانية", "Budget")} €{Math.round(rv.budget_m)}M
+                                        {"\u2066"}{translateOnlineText(rv.owner_name)}{"\u2069"} · {"\u2066"}OVR {rv.ovr}{"\u2069"} · {L("ميزانية", "Budget")} {"\u2066"}€{Math.round(rv.budget_m)}M{"\u2069"}
                                       </Text>
                                     </TouchableOpacity>
                                   </View>
@@ -2416,7 +2416,7 @@ export default function OnlineWorldsModal({
                                         {translateOnlineText(pr.owner_name)} · {onlineClubName(pr.club_name_ar)} 🔍
                                       </Text>
                                       <Text style={styles.rosterMeta}>
-                                        OVR {pr.ovr} · {pr.points} {L("نق", "pts")} · {L("فوز", "Win")} {pr.winRate}% · 🏆 {pr.trophies} · ⭐ {pr.ucl_trophies}
+                                        {"\u2066"}OVR {pr.ovr}{"\u2069"} · {"\u2067"}{pr.points} {L("نق", "pts")}{"\u2069"} · {"\u2067"}{L("فوز", "Win")} {pr.winRate}%{"\u2069"} · {"\u2066"}🏆 {pr.trophies}{"\u2069"} · {"\u2066"}⭐ {pr.ucl_trophies}{"\u2069"}
                                       </Text>
                                       {pr.badges.length > 0 && (
                                         <Text style={styles.badgeLine}>{pr.badges.join(" · ")}</Text>
@@ -2796,7 +2796,7 @@ export default function OnlineWorldsModal({
                             </Text>
                             <Text style={styles.naturalGrowNote}>
                               {L(
-                                "⚡ التطوير بالمال مُلغى — يتطور اللاعبون تلقائياً حسب المشاركة والعمر ومركز التدريب! (صيانة €0.2M/جولة لكل مستوى تطوير)",
+                                "⚡ التطوير بالمال مُلغى — يتطور اللاعبون تلقائياً حسب المشاركة والعمر ومركز التدريب! (صيانة \u2066€0.2M\u2069/جولة لكل مستوى تطوير)",
                                 "⚡ Pay-to-upgrade OVR disabled — players grow naturally by playtime, age & Training Center! (€0.2M/rd maintenance per upgrade)"
                               )}
                             </Text>
@@ -2804,13 +2804,13 @@ export default function OnlineWorldsModal({
                               {
                                 key: "stadium" as const,
                                 label: L("🏟️ الملعب", "🏟️ Stadium"),
-                                desc: L("+€1.25M دخل تذاكر إضافي لكل مستوى (حتى €6M على أرضك)", "+€1.25M matchday ticket income per level (up to €6M at home)"),
+                                desc: L("دخل تذاكر إضافي \u2066+€1.25M\u2069 لكل مستوى (حتى \u2066€6M\u2069 على أرضك)", "+€1.25M matchday ticket income per level (up to €6M at home)"),
                                 lvl: Math.max(1, Number(myClaimedClub.stadium_level || 1)),
                               },
                               {
                                 key: "marketing" as const,
-                                label: L("📣 التسويق والرعاة", "📣 Marketing"),
-                                desc: L("+€1.0M دخل رعاة ثابت لكل مستوى (حتى €5M كل جولة)", "+€1.0M steady commercial income per level (up to €5M/round)"),
+                                label: L("📣 التسويق التجاري وحقوق البث", "📣 Commercial & Broadcast"),
+                                desc: L("دخل تجاري ثابت \u2066+€1.0M\u2069 لكل مستوى (حتى \u2066€5M\u2069 كل جولة)", "+€1.0M steady commercial income per level (up to €5M/round)"),
                                 lvl: Math.max(1, Number(myClaimedClub.marketing_level || 1)),
                               },
                               {
@@ -2835,7 +2835,7 @@ export default function OnlineWorldsModal({
                                     ]}
                                   >
                                     <Text style={styles.facUpgradeTxt}>
-                                      {isMax ? "MAX ★" : isUp ? "..." : L(`تطوير €${costM}M`, `Upgrade €${costM}M`)}
+                                      {isMax ? "MAX ★" : isUp ? "..." : L(`تطوير \u2066€${costM}M\u2069`, `Upgrade €${costM}M`)}
                                     </Text>
                                   </TouchableOpacity>
                                   <View style={{ flex: 1, alignItems: "flex-end", marginLeft: 8 }}>
@@ -3011,9 +3011,9 @@ export default function OnlineWorldsModal({
                                               </View>
                                             </View>
                                             <Text style={styles.rosterMeta}>
-                                              {isStarter ? L("⭐ أساسي", "⭐ Starter") : L("بديل", "Sub")} · {L(`عمر ${p.age}`, `Age ${p.age}`)} · {L("قيمة", "Val")} €{minVal}M
-                                              {(p.goals || 0) > 0 ? ` · ⚽ ${p.goals}` : ""}
-                                              {(p.assists || 0) > 0 ? ` · 🎯 ${p.assists}` : ""}
+                                              {isStarter ? L("⭐ أساسي", "⭐ Starter") : L("بديل", "Sub")} · {L(`عمر ${p.age}`, `Age ${p.age}`)} · {L("قيمة", "Val")} {"\u2066"}€{minVal}M{"\u2069"}
+                                              {(p.goals || 0) > 0 ? ` · \u2066⚽ ${p.goals}\u2069` : ""}
+                                              {(p.assists || 0) > 0 ? ` · \u2066🎯 ${p.assists}\u2069` : ""}
                                             </Text>
                                           </View>
                                           <PlayerAvatar
@@ -3156,7 +3156,7 @@ export default function OnlineWorldsModal({
                                 <Text style={styles.refreshBtnTxt}>{L("✍️ احجز نادياً", "✍️ Claim Club")}</Text>
                               </TouchableOpacity>
                             ) : (
-                              <Text style={styles.fixtureSub}>{L("🟢 Top 4 أبطال · 🔴 هبوط", "🟢 Top 4 UCL · 🔴 Relegation")}</Text>
+                              <Text style={styles.fixtureSub}>{L("🟢 أبطال (\u2066Top 4\u2069) · 🔴 هبوط", "🟢 Top 4 UCL · 🔴 Relegation")}</Text>
                             )}
                             <Text style={styles.sectionMiniTitle}>
                               {en
@@ -3200,8 +3200,8 @@ export default function OnlineWorldsModal({
                                       : c.president_rank
                                       ? `${c.president_rank.emoji} `
                                       : "👤 "}
-                                    {translateOnlineText(c.owner_name)}
-                                    {c.president_rank && !c.is_ai ? ` (${translateOnlineText(c.president_rank.title)})` : ""} · OVR {c.ovr} · €{Math.round(c.budget_m)}M
+                                    {translateOnlineText(c.owner_name).replace(/\s*🤖\s*/g, "").trim()}
+                                    {c.president_rank && !c.is_ai ? ` (${translateOnlineText(c.president_rank.title)})` : ""} · {"\u2066"}OVR {c.ovr}{"\u2069"} · {"\u2066"}€{Math.round(c.budget_m)}M{"\u2069"}
                                   </Text>
                                 </View>
                               </TouchableOpacity>
@@ -3405,7 +3405,7 @@ export default function OnlineWorldsModal({
                                       <Text style={styles.auctionMeta}>
                                         {en
                                           ? `${auc.position} · Age ${auc.age} · ⏱️ ${minsLeft}m left · Top Bid: ${auc.highest_bidder_name || "None"}`
-                                          : `${auc.position} · العمر ${auc.age} · ⏱️ متبقي ${minsLeft} د · أعلى مزايد: ${auc.highest_bidder_name || "لا يوجد بعد"}`}
+                                          : `\u2066${auc.position}\u2069 · العمر ${auc.age} · ⏱️ متبقي ${minsLeft} دقيقة · أعلى مزايد: ${auc.highest_bidder_name || "لا يوجد بعد"}`}
                                       </Text>
                                       <Text style={styles.auctionCardHint}>
                                         {L("🃏 اضغط لعرض البطاقة والمهارات", "🃏 Tap to view Card & Skills")}{auc.mythic_trait ? L(" · 👑 أسطوري", " · 👑 Mythic") : ""}
