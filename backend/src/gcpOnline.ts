@@ -1069,6 +1069,89 @@ async function ensureActiveAuctions(prisma: PrismaClient, worldId: string): Prom
   nextAuctionExpiryByWorld.delete(worldId);
 }
 
+const UCL_GUEST_CLUBS: { club_id: string; club_name_ar: string; ovr: number; flag: string }[] = [
+  { club_id: "benfica", club_name_ar: "بنفيكا", ovr: 84, flag: "🇵🇹" },
+  { club_id: "sporting_cp", club_name_ar: "سبورتينغ لشبونة", ovr: 84, flag: "🇵🇹" },
+  { club_id: "porto", club_name_ar: "بورتو", ovr: 83, flag: "🇵🇹" },
+  { club_id: "braga", club_name_ar: "سبورتينغ براغا", ovr: 79, flag: "🇵🇹" },
+  { club_id: "psv", club_name_ar: "آيندهوفن", ovr: 83, flag: "🇳🇱" },
+  { club_id: "ajax", club_name_ar: "أياكس أمستردام", ovr: 82, flag: "🇳🇱" },
+  { club_id: "feyenoord", club_name_ar: "فينورد", ovr: 81, flag: "🇳🇱" },
+  { club_id: "galatasaray", club_name_ar: "غلطة سراي", ovr: 82, flag: "🇹🇷" },
+  { club_id: "fenerbahce", club_name_ar: "فنربخشة", ovr: 81, flag: "🇹🇷" },
+  { club_id: "besiktas", club_name_ar: "بشكتاش", ovr: 79, flag: "🇹🇷" },
+  { club_id: "club_brugge", club_name_ar: "كلوب بروج", ovr: 80, flag: "🇧🇪" },
+  { club_id: "anderlecht", club_name_ar: "أندرلخت", ovr: 78, flag: "🇧🇪" },
+  { club_id: "celtic", club_name_ar: "سيلتك", ovr: 79, flag: "🏴󠁧󠁢󠁳󠁣󠁴󠁿" },
+  { club_id: "rangers", club_name_ar: "رينجرز", ovr: 78, flag: "🏴󠁧󠁢󠁳󠁣󠁴󠁿" },
+  { club_id: "salzburg", club_name_ar: "ريد بول سالزبورغ", ovr: 79, flag: "🇦🇹" },
+  { club_id: "shakhtar", club_name_ar: "شاختار دونيتسك", ovr: 79, flag: "🇺🇦" },
+];
+
+const UCL_GUEST_MAP = new Map(UCL_GUEST_CLUBS.map((g) => [g.club_id, g]));
+
+const UCL_SWISS_ROUNDS = [3, 6, 9, 12, 15, 18, 21, 24];
+
+interface UclStandingRow {
+  club_id: string;
+  club_name_ar: string;
+  played: number;
+  won: number;
+  drawn: number;
+  lost: number;
+  gf: number;
+  ga: number;
+  gd: number;
+  points: number;
+}
+
+function computeUclSwissTable(uclFixtures: any[]): UclStandingRow[] {
+  const lpFixtures = uclFixtures.filter((f: any) => f.competition === "ucl_lp");
+  if (lpFixtures.length === 0) return [];
+  const map = new Map<string, UclStandingRow>();
+  const ensure = (id: string, name: string): UclStandingRow => {
+    let row = map.get(id);
+    if (!row) {
+      row = { club_id: id, club_name_ar: name, played: 0, won: 0, drawn: 0, lost: 0, gf: 0, ga: 0, gd: 0, points: 0 };
+      map.set(id, row);
+    }
+    return row;
+  };
+  for (const fx of lpFixtures) {
+    const h = ensure(String(fx.home_club_id), String(fx.home_club_name));
+    const a = ensure(String(fx.away_club_id), String(fx.away_club_name));
+    if (fx.played && fx.home_goals !== null && fx.away_goals !== null) {
+      const hg = Number(fx.home_goals);
+      const ag = Number(fx.away_goals);
+      h.played += 1;
+      a.played += 1;
+      h.gf += hg;
+      h.ga += ag;
+      a.gf += ag;
+      a.ga += hg;
+      if (hg > ag) {
+        h.won += 1;
+        h.points += 3;
+        a.lost += 1;
+      } else if (ag > hg) {
+        a.won += 1;
+        a.points += 3;
+        h.lost += 1;
+      } else {
+        h.drawn += 1;
+        a.drawn += 1;
+        h.points += 1;
+        a.points += 1;
+      }
+      h.gd = h.gf - h.ga;
+      a.gd = a.gf - a.ga;
+    }
+  }
+  return Array.from(map.values()).sort(
+    (x, y) => y.points - x.points || y.gd - x.gd || y.gf - x.gf || x.club_name_ar.localeCompare(y.club_name_ar)
+  );
+}
+
 async function seedUclRound16(prisma: PrismaClient, worldId: string, season: number): Promise<void> {
   const existing: any[] = await prisma.$queryRawUnsafe(
     `SELECT COUNT(*)::int AS c FROM gcp_world_fixtures WHERE world_id = $1 AND season = $2 AND competition LIKE 'ucl_%'`,
@@ -1077,36 +1160,44 @@ async function seedUclRound16(prisma: PrismaClient, worldId: string, season: num
   );
   if ((existing[0]?.c || 0) > 0) return;
 
-  const quotas: Record<string, number> = {
-    la_liga: 4,
-    premier_league: 4,
-    serie_a: 3,
-    bundesliga: 3,
-    ligue_1: 2,
-  };
+  // Real UEFA Champions League: Top 4 ONLY from each of the 5 Big Leagues (20) + 16 European Giant Guests = 36 clubs!
   const qualified: { club_id: string; club_name_ar: string }[] = [];
   for (const lg of EUROPE_BIG5_LEAGUES) {
     const rows: any[] = await prisma.$queryRawUnsafe(
       `SELECT club_id, club_name_ar FROM gcp_world_clubs
        WHERE world_id = $1 AND league_id = $2
        ORDER BY is_ai ASC, points DESC, ovr DESC
-       LIMIT $3`,
+       LIMIT 4`,
       worldId,
-      lg,
-      quotas[lg]
+      lg
     );
     qualified.push(...rows);
   }
-  if (qualified.length < 16) return;
-  const shuffled = [...qualified.slice(0, 16)].sort(() => Math.random() - 0.5);
+  for (const g of UCL_GUEST_CLUBS) {
+    qualified.push({ club_id: g.club_id, club_name_ar: g.club_name_ar });
+  }
+  const pool = qualified.slice(0, 36).sort(() => Math.random() - 0.5);
+  if (pool.length < 36) return;
+
+  // Circle-method Swiss League Phase: 8 distinct matchdays (18 matches/day = 144 fixtures, 4H + 4A per club)
   const vals: string[] = [];
-  for (let i = 0; i < 8; i++) {
-    const h = shuffled[i * 2];
-    const a = shuffled[i * 2 + 1];
-    const id = `ucl_${worldId}_s${season}_r16_${i}`;
-    vals.push(
-      `('${sqlEsc(id)}','${sqlEsc(worldId)}',${season},10,'ucl','ucl_r16','${sqlEsc(h.club_id)}','${sqlEsc(h.club_name_ar)}','${sqlEsc(a.club_id)}','${sqlEsc(a.club_name_ar)}',FALSE)`
-    );
+  const fixedTeam = pool[0];
+  const rotating = pool.slice(1); // 35 clubs
+  for (let md = 0; md < 8; md++) {
+    const roundNum = UCL_SWISS_ROUNDS[md];
+    const order = [fixedTeam, ...rotating];
+    for (let i = 0; i < 18; i++) {
+      const t1 = order[i];
+      const t2 = order[35 - i];
+      const flip = (md + i) % 2 === 1;
+      const h = flip ? t2 : t1;
+      const a = flip ? t1 : t2;
+      const id = `ucl_${worldId}_s${season}_lp_m${md + 1}_${i}`;
+      vals.push(
+        `('${sqlEsc(id)}','${sqlEsc(worldId)}',${season},${roundNum},'ucl','ucl_lp','${sqlEsc(h.club_id)}','${sqlEsc(h.club_name_ar)}','${sqlEsc(a.club_id)}','${sqlEsc(a.club_name_ar)}',FALSE)`
+      );
+    }
+    rotating.unshift(rotating.pop()!);
   }
   await prisma.$executeRawUnsafe(
     `INSERT INTO gcp_world_fixtures (id, world_id, season, round, league_id, competition, home_club_id, home_club_name, away_club_id, away_club_name, played)
@@ -1576,6 +1667,95 @@ async function advanceUclBracket(
   }
 }
 
+async function advanceUclSwissToPlayoffs(prisma: PrismaClient, worldId: string, season: number): Promise<void> {
+  const already: any[] = await prisma.$queryRawUnsafe(
+    `SELECT COUNT(*)::int AS c FROM gcp_world_fixtures WHERE world_id = $1 AND season = $2 AND competition = 'ucl_po'`,
+    worldId,
+    season
+  );
+  if ((already[0]?.c || 0) > 0) return;
+
+  const lpRows: any[] = await prisma.$queryRawUnsafe(
+    `SELECT competition, home_club_id, home_club_name, away_club_id, away_club_name, home_goals, away_goals, played
+     FROM gcp_world_fixtures
+     WHERE world_id = $1 AND season = $2 AND competition = 'ucl_lp'`,
+    worldId,
+    season
+  );
+  if (lpRows.length === 0) return;
+  const ranked = computeUclSwissTable(lpRows);
+  if (ranked.length < 24) return;
+
+  // Real UEFA Swiss Play-offs: Ranks 9–16 vs Ranks 17–24 (8 ties) on round 27
+  const vals: string[] = [];
+  for (let i = 0; i < 8; i++) {
+    const h = ranked[8 + i];
+    const a = ranked[23 - i];
+    const id = `ucl_${worldId}_s${season}_po_${i}`;
+    vals.push(
+      `('${sqlEsc(id)}','${sqlEsc(worldId)}',${season},27,'ucl','ucl_po','${sqlEsc(h.club_id)}','${sqlEsc(h.club_name_ar)}','${sqlEsc(a.club_id)}','${sqlEsc(a.club_name_ar)}',FALSE)`
+    );
+  }
+  await prisma.$executeRawUnsafe(
+    `INSERT INTO gcp_world_fixtures (id, world_id, season, round, league_id, competition, home_club_id, home_club_name, away_club_id, away_club_name, played)
+     VALUES ${vals.join(",")} ON CONFLICT (id) DO NOTHING`
+  );
+  await prisma.$executeRawUnsafe(
+    `INSERT INTO gcp_world_feed (id, world_id, author_name, message, kind) VALUES ($1, $2, 'دوري أبطال أوروبا ⭐', $3, 'admin')`,
+    `ucl_po_seed_${Date.now()}`,
+    worldId,
+    `⭐ انتهت مرحلة الدوري الموحّد (36 نادياً)! تأهلت المراكز 1–8 مباشرة لدور الـ 16، وانطلقت قرعة الملحق الإقصائي (المراكز 9–24) للجولة 27!`
+  ).catch(() => {});
+}
+
+async function advanceUclPlayoffsToR16(prisma: PrismaClient, worldId: string, season: number): Promise<void> {
+  const already: any[] = await prisma.$queryRawUnsafe(
+    `SELECT COUNT(*)::int AS c FROM gcp_world_fixtures WHERE world_id = $1 AND season = $2 AND competition = 'ucl_r16'`,
+    worldId,
+    season
+  );
+  if ((already[0]?.c || 0) > 0) return;
+
+  const [lpRows, poRows] = await Promise.all([
+    prisma.$queryRawUnsafe<any[]>(
+      `SELECT competition, home_club_id, home_club_name, away_club_id, away_club_name, home_goals, away_goals, played
+       FROM gcp_world_fixtures
+       WHERE world_id = $1 AND season = $2 AND competition = 'ucl_lp'`,
+      worldId,
+      season
+    ),
+    prisma.$queryRawUnsafe<any[]>(
+      `SELECT home_club_id, home_club_name, away_club_id, away_club_name, home_goals, away_goals
+       FROM gcp_world_fixtures
+       WHERE world_id = $1 AND season = $2 AND competition = 'ucl_po' AND played = TRUE
+       ORDER BY id ASC`,
+      worldId,
+      season
+    ),
+  ]);
+  const top8 = computeUclSwissTable(lpRows).slice(0, 8);
+  const poWinners = poRows.map((m: any) =>
+    Number(m.home_goals || 0) >= Number(m.away_goals || 0)
+      ? { club_id: m.home_club_id, club_name_ar: m.home_club_name }
+      : { club_id: m.away_club_id, club_name_ar: m.away_club_name }
+  );
+  if (top8.length < 8 || poWinners.length < 8) return;
+
+  const vals: string[] = [];
+  for (let i = 0; i < 8; i++) {
+    const h = top8[i];
+    const a = poWinners[7 - i];
+    const id = `ucl_${worldId}_s${season}_r16_${i}`;
+    vals.push(
+      `('${sqlEsc(id)}','${sqlEsc(worldId)}',${season},30,'ucl','ucl_r16','${sqlEsc(h.club_id)}','${sqlEsc(h.club_name_ar)}','${sqlEsc(a.club_id)}','${sqlEsc(a.club_name_ar)}',FALSE)`
+    );
+  }
+  await prisma.$executeRawUnsafe(
+    `INSERT INTO gcp_world_fixtures (id, world_id, season, round, league_id, competition, home_club_id, home_club_name, away_club_id, away_club_name, played)
+     VALUES ${vals.join(",")} ON CONFLICT (id) DO NOTHING`
+  );
+}
+
 const tickingWorlds = new Set<string>();
 
 async function simulateOneWorldRound(prisma: PrismaClient, worldId: string): Promise<{ season: number; round: number }> {
@@ -1632,11 +1812,19 @@ async function simulateOneWorldRound(prisma: PrismaClient, worldId: string): Pro
     for (const fx of fixtures) {
       const home = clubById.get(fx.home_club_id);
       const away = clubById.get(fx.away_club_id);
+      const homeGuest = !home ? UCL_GUEST_MAP.get(fx.home_club_id) : undefined;
+      const awayGuest = !away ? UCL_GUEST_MAP.get(fx.away_club_id) : undefined;
       const isUcl = String(fx.competition || "league").startsWith("ucl_");
+      const isUclLeaguePhase = fx.competition === "ucl_lp";
       const isPcup = String(fx.competition || "league").startsWith("pcup_");
-      const { hg, ag, etNote } = simulateTacticalOnlineScore(home, away, parsedSquads, {
-        knockout: isUcl || isPcup,
-      });
+      const { hg, ag, etNote } = simulateTacticalOnlineScore(
+        home || (homeGuest ? { ovr: homeGuest.ovr, club_name_ar: homeGuest.club_name_ar } : undefined),
+        away || (awayGuest ? { ovr: awayGuest.ovr, club_name_ar: awayGuest.club_name_ar } : undefined),
+        parsedSquads,
+        {
+          knockout: (isUcl && !isUclLeaguePhase) || isPcup,
+        }
+      );
 
       const scorers: string[] = [];
       const matchEvents: { minute: number; team: "home" | "away"; scorer: string; assister?: string }[] = [];
@@ -1719,8 +1907,12 @@ async function simulateOneWorldRound(prisma: PrismaClient, worldId: string): Pro
         }
       } else if (isUcl) {
         const isFinal = fx.competition === "ucl_final";
-        const hCash = hg > ag ? (isFinal ? 5 : 13) : 0.5;
-        const aCash = ag > hg ? (isFinal ? 5 : 13) : 0.5;
+        const hCash = isUclLeaguePhase
+          ? hg > ag ? 2.5 : hg === ag ? 1.0 : 0.3
+          : hg > ag ? (isFinal ? 5 : 13) : 0.5;
+        const aCash = isUclLeaguePhase
+          ? ag > hg ? 2.5 : hg === ag ? 1.0 : 0.3
+          : ag > hg ? (isFinal ? 5 : 13) : 0.5;
         if (home) {
           addClubIncome(home.id, hCash);
           await prisma.$executeRawUnsafe(`UPDATE gcp_world_clubs SET budget_m = budget_m + $1 WHERE id = $2`, hCash, home.id);
@@ -1933,9 +2125,23 @@ async function simulateOneWorldRound(prisma: PrismaClient, worldId: string): Pro
     }
 
     // Advance UEFA Champions League & Presidents Cup knockout brackets on milestone rounds
-    if (curRound === 10) await advanceUclBracket(prisma, worldId, curSeason, "ucl_r16", "ucl_qf", 20);
-    if (curRound === 20) await advanceUclBracket(prisma, worldId, curSeason, "ucl_qf", "ucl_sf", 28);
-    if (curRound === 28) await advanceUclBracket(prisma, worldId, curSeason, "ucl_sf", "ucl_final", 36);
+    // Real 36-Club Swiss UCL Progression (rounds 24 -> 27 -> 30 -> 33 -> 35 -> 37) + Legacy 16-Club Fallback (10 -> 20 -> 28 -> 36)
+    const hasSwissUclRows: any[] = await prisma.$queryRawUnsafe(
+      `SELECT 1 FROM gcp_world_fixtures WHERE world_id = $1 AND season = $2 AND competition = 'ucl_lp' LIMIT 1`,
+      worldId,
+      curSeason
+    );
+    if (hasSwissUclRows.length > 0) {
+      if (curRound === 24) await advanceUclSwissToPlayoffs(prisma, worldId, curSeason);
+      if (curRound === 27) await advanceUclPlayoffsToR16(prisma, worldId, curSeason);
+      if (curRound === 30) await advanceUclBracket(prisma, worldId, curSeason, "ucl_r16", "ucl_qf", 33);
+      if (curRound === 33) await advanceUclBracket(prisma, worldId, curSeason, "ucl_qf", "ucl_sf", 35);
+      if (curRound === 35) await advanceUclBracket(prisma, worldId, curSeason, "ucl_sf", "ucl_final", 37);
+    } else {
+      if (curRound === 10) await advanceUclBracket(prisma, worldId, curSeason, "ucl_r16", "ucl_qf", 20);
+      if (curRound === 20) await advanceUclBracket(prisma, worldId, curSeason, "ucl_qf", "ucl_sf", 28);
+      if (curRound === 28) await advanceUclBracket(prisma, worldId, curSeason, "ucl_sf", "ucl_final", 36);
+    }
     if (curRound === 12) await advanceUclBracket(prisma, worldId, curSeason, "pcup_r1", "pcup_sf", 24);
     if (curRound === 24) await advanceUclBracket(prisma, worldId, curSeason, "pcup_sf", "pcup_final", 34);
 
@@ -3201,6 +3407,8 @@ export function mountGcpOnlineRoutes(app: Express, rawPrisma: PrismaClient): voi
         nextAuctionExpiryByWorld.set(worldId, Date.now() + 5 * 60_000);
       }
 
+      const uclStandings = computeUclSwissTable(uclFixtures);
+
       return res.json({
         ok: true,
         world,
@@ -3212,6 +3420,7 @@ export function mountGcpOnlineRoutes(app: Express, rawPrisma: PrismaClient): voi
         totalAiCount,
         fixtures,
         uclFixtures,
+        uclStandings,
         pcupFixtures,
         hallOfFame,
         auctions,

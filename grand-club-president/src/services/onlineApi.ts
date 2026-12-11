@@ -207,6 +207,19 @@ export interface OnlineFeedEntry {
   created_at: string;
 }
 
+export interface OnlineUclStandingRow {
+  club_id: string;
+  club_name_ar: string;
+  played: number;
+  won: number;
+  drawn: number;
+  lost: number;
+  gf: number;
+  ga: number;
+  gd: number;
+  points: number;
+}
+
 export interface WorldDetailsResponse {
   world: OnlineWorldSummary;
   myClub?: OnlineWorldClub | null;
@@ -217,6 +230,7 @@ export interface WorldDetailsResponse {
   totalAiCount?: number;
   fixtures: OnlineFixture[];
   uclFixtures?: OnlineFixture[];
+  uclStandings?: OnlineUclStandingRow[];
   pcupFixtures?: OnlineFixture[];
   hallOfFame?: HallOfFameEntry[];
   auctions: OnlineAuction[];
@@ -403,6 +417,7 @@ export async function getWorldDetails(
     totalAiCount: data.totalAiCount,
     fixtures: data.fixtures || [],
     uclFixtures: data.uclFixtures || [],
+    uclStandings: data.uclStandings || [],
     auctions: data.auctions || [],
     feed: data.feed || [],
   };

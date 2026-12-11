@@ -328,7 +328,8 @@ function generateKnockoutFixtures(
   competition: "ucl" | "uel" | "cwc",
   pairs: [string, string][],
   round: number,
-  dayOfSeason: number
+  dayOfSeason: number,
+  customLabel?: string
 ): MatchFixture[] {
   const compTitle =
     competition === "ucl"
@@ -344,7 +345,7 @@ function generateKnockoutFixtures(
     id: `${competition}_ko_r${round}_${idx + 1}_${dayOfSeason}`,
     competition,
     round,
-    roundLabel: labels[round] || compTitle,
+    roundLabel: customLabel || labels[round] || compTitle,
     dayOfSeason,
     homeId,
     awayId,
@@ -488,13 +489,7 @@ function buildSeasonCompetitions(
     const fClubs = createClubsForLeague(lg.id)
       .map((c) => ageForeignClubForSeason(c, season))
       .sort((a, b) => b.reputation - a.reputation);
-    const uclQuota =
-      lg.id === "liga_portugal" ||
-      lg.id === "eredivisie" ||
-      lg.id === "super_lig" ||
-      lg.id === "belgian_pro"
-        ? 2
-        : 3;
+    const uclQuota = 4; // Top 4 from each of the 9 European leagues = 36 clubs exact!
     const topUcl = fClubs.slice(0, uclQuota);
     const nextUel = fClubs.slice(uclQuota, uclQuota + 2);
     europeClubs.push(...topUcl, ...nextUel);
@@ -502,37 +497,40 @@ function buildSeasonCompetitions(
     foreignUelIds.push(...nextUel.map((c) => c.id));
   }
 
-  // Modern UEFA Champions League Format: Unified 16-club League Phase (8 matchdays, 4H + 4A)
+  // Real UEFA Champions League Format: Unified 36-club Swiss League Phase (8 matchdays, 4H + 4A)
   const uclPool = [
-    ...domesticUclIds,
-    ...foreignUclIds.sort(() => Math.random() - 0.5).slice(0, 12),
+    ...domesticUclIds.slice(0, 4),
+    ...foreignUclIds.slice(0, 32),
   ].sort(() => Math.random() - 0.5);
+  const poolSize = uclPool.length % 2 === 0 ? uclPool.length : uclPool.length - 1;
+  const activeUclPool = uclPool.slice(0, poolSize);
 
   const uclGroups: EuropeGroup[] = [
     {
       name: "LEAGUE",
-      rows: uclPool.map((id) => makeEmptyRow(id)),
+      rows: activeUclPool.map((id) => makeEmptyRow(id)),
     },
   ];
 
-  // Circle-method pairing for 16 clubs across 8 distinct matchdays (every team plays 8 different opponents)
+  // Circle-method pairing for 36 clubs across 8 distinct matchdays (every team plays 8 different opponents)
   const uclDays = [23, 44, 65, 86, 100, 114, 128, 142];
   const uclGroupFixtures: MatchFixture[] = [];
   let uSeq = 1;
-  const fixedTeam = uclPool[0];
-  const rotating = uclPool.slice(1); // 15 teams
+  const fixedTeam = activeUclPool[0];
+  const rotating = activeUclPool.slice(1); // 35 teams
+  const half = activeUclPool.length / 2;
   for (let md = 0; md < 8; md++) {
     const order = [fixedTeam, ...rotating];
-    for (let i = 0; i < 8; i++) {
+    for (let i = 0; i < half; i++) {
       const t1 = order[i];
-      const t2 = order[15 - i];
+      const t2 = order[activeUclPool.length - 1 - i];
       const flip = (md + i) % 2 === 1;
       uclGroupFixtures.push({
         id: `ucl_lp_${uSeq++}`,
         competition: "ucl",
         round: md + 1,
         groupName: "LEAGUE",
-        roundLabel: `دوري الأبطال · دور الدوري (ج${md + 1})`,
+        roundLabel: `دوري الأبطال · الدوري الموحّد (ج${md + 1}/8)`,
         dayOfSeason: uclDays[md],
         homeId: flip ? t2 : t1,
         awayId: flip ? t1 : t2,
@@ -1767,47 +1765,72 @@ export function advanceCareerDays(
       }
     }
 
-    // Advance UCL League Phase (or legacy Groups) -> QF
+    // Advance UCL League Phase (36-club Real Swiss Format -> Play-offs 9–24 -> R16 -> QF -> SF -> Final)
     if (uclGroupPlayedToday && state.uclRound === 0) {
       const remainingUclGroups = state.fixtures.some((f) => f.competition === "ucl" && f.groupName && !f.played);
       if (!remainingUclGroups) {
-        state.uclRound = 1;
-        let qfPairs: [string, string][] = [];
-        if (state.uclGroups.length === 1) {
-          // Modern UEFA League Phase: Top 8 qualify (#1 vs #8, #2 vs #7, #3 vs #6, #4 vs #5)
+        if (state.uclGroups.length === 1 && state.uclGroups[0].rows.length >= 24) {
           const ranked = sortLeagueTable(state.uclGroups[0].rows);
           state.uclGroups[0].rows = ranked;
-          qfPairs = [
-            [ranked[0].clubId, ranked[7].clubId],
-            [ranked[1].clubId, ranked[6].clubId],
-            [ranked[2].clubId, ranked[5].clubId],
-            [ranked[3].clubId, ranked[4].clubId],
+          state.uclRound = 1; // 1 = Knockout Play-offs (Ranks 9–24)
+          const poPairs: [string, string][] = [
+            [ranked[8].clubId, ranked[23].clubId],
+            [ranked[9].clubId, ranked[22].clubId],
+            [ranked[10].clubId, ranked[21].clubId],
+            [ranked[11].clubId, ranked[20].clubId],
+            [ranked[12].clubId, ranked[19].clubId],
+            [ranked[13].clubId, ranked[18].clubId],
+            [ranked[14].clubId, ranked[17].clubId],
+            [ranked[15].clubId, ranked[16].clubId],
           ];
+          state.fixtures.push(...generateKnockoutFixtures("ucl", poPairs, 1, 162, "ملحق دوري الأبطال ⚔️"));
+          const top8Ids = ranked.slice(0, 8).map((r) => r.clubId);
+          if (top8Ids.includes(userClub.id)) {
+            awardUserMoney(15);
+            pushNews("🟢🌟 تأهل مباشر لدور الـ 16!", `أنهى ${userClub.nameAr} مرحلة الدوري ضمن الـ 8 الكبار (+€15M)!`, "europe", d);
+          } else if (poPairs.flat().includes(userClub.id)) {
+            awardUserMoney(6);
+            pushNews("🟡⚔️ ملحق دوري الأبطال!", `تأهل ${userClub.nameAr} للملحق الإقصائي (المراكز 9–24) (+€6M)!`, "europe", d);
+          }
         } else {
-          const gA = sortLeagueTable(state.uclGroups[0].rows);
-          const gB = sortLeagueTable(state.uclGroups[1].rows);
-          const gC = sortLeagueTable(state.uclGroups[2].rows);
-          const gD = sortLeagueTable(state.uclGroups[3].rows);
-          qfPairs = [
-            [gA[0].clubId, gB[1].clubId],
-            [gB[0].clubId, gA[1].clubId],
-            [gC[0].clubId, gD[1].clubId],
-            [gD[0].clubId, gC[1].clubId],
-          ];
-        }
-        state.fixtures.push(...generateKnockoutFixtures("ucl", qfPairs, 1, 177));
-        if (qfPairs.flat().includes(userClub.id)) {
-          awardUserMoney(12);
-          pushNews("🌟 تأهل لربع نهائي دوري الأبطال!", `حصل ${userClub.nameAr} على مكافأة تأهل €12M!`, "europe", d);
+          // Legacy 16-club save fallback: Top 8 -> QF
+          state.uclRound = 3;
+          let qfPairs: [string, string][] = [];
+          if (state.uclGroups.length === 1) {
+            const ranked = sortLeagueTable(state.uclGroups[0].rows);
+            state.uclGroups[0].rows = ranked;
+            qfPairs = [
+              [ranked[0].clubId, ranked[7].clubId],
+              [ranked[1].clubId, ranked[6].clubId],
+              [ranked[2].clubId, ranked[5].clubId],
+              [ranked[3].clubId, ranked[4].clubId],
+            ];
+          } else {
+            const gA = sortLeagueTable(state.uclGroups[0].rows);
+            const gB = sortLeagueTable(state.uclGroups[1].rows);
+            const gC = sortLeagueTable(state.uclGroups[2].rows);
+            const gD = sortLeagueTable(state.uclGroups[3].rows);
+            qfPairs = [
+              [gA[0].clubId, gB[1].clubId],
+              [gB[0].clubId, gA[1].clubId],
+              [gC[0].clubId, gD[1].clubId],
+              [gD[0].clubId, gC[1].clubId],
+            ];
+          }
+          state.fixtures.push(...generateKnockoutFixtures("ucl", qfPairs, 3, 177, "ربع نهائي دوري الأبطال ⚡"));
+          if (qfPairs.flat().includes(userClub.id)) {
+            awardUserMoney(12);
+            pushNews("🌟 تأهل لربع نهائي دوري الأبطال!", `حصل ${userClub.nameAr} على مكافأة تأهل €12M!`, "europe", d);
+          }
         }
       }
     }
 
-    // Advance UCL Knockouts
+    // Advance UCL Knockouts (1: Play-offs -> 2: R16 -> 3: QF -> 4: SF -> 5: Final -> 6: Done)
     if (uclKoWinners.length > 0) {
       if (uclKoWinners.length === 1) {
         state.uclWinnerId = uclKoWinners[0];
-        state.uclRound = 4;
+        state.uclRound = 6;
         const champ = clubMap.get(state.uclWinnerId)!;
         if (champ.id === userClub.id) {
           state.trophiesUcl += 1;
@@ -1817,12 +1840,32 @@ export function advanceCareerDays(
         } else {
           pushNews(`🌟 ${champ.nameAr} يتوّج بدوري أبطال أوروبا`, "نهائي أوروبي مثير!", "europe", d);
         }
+      } else if (state.uclRound === 1 && state.uclGroups.length === 1 && state.uclGroups[0].rows.length >= 24) {
+        // Play-offs finished: Top 8 from League Phase join the 8 Play-off winners in Round of 16!
+        state.uclRound = 2;
+        const top8 = sortLeagueTable(state.uclGroups[0].rows).slice(0, 8).map((r) => r.clubId);
+        const r16Pairs: [string, string][] = [];
+        for (let i = 0; i < Math.min(8, top8.length, uclKoWinners.length); i++) {
+          r16Pairs.push([top8[i], uclKoWinners[uclKoWinners.length - 1 - i]]);
+        }
+        state.fixtures.push(...generateKnockoutFixtures("ucl", r16Pairs, 2, 188, "دور الـ 16 · دوري الأبطال ⭐"));
+        if (uclKoWinners.includes(userClub.id)) {
+          awardUserMoney(11);
+          pushNews("⭐ عبور الملحق إلى دور الـ 16!", `تأهل ${userClub.nameAr} إلى دور الـ 16 (+€11M)!`, "europe", d);
+        }
       } else {
         state.uclRound += 1;
         const pairs: [string, string][] = [];
         for (let i = 0; i + 1 < uclKoWinners.length; i += 2) pairs.push([uclKoWinners[i], uclKoWinners[i + 1]]);
-        const nextDay = state.uclRound === 2 ? 212 : 262;
-        state.fixtures.push(...generateKnockoutFixtures("ucl", pairs, state.uclRound, nextDay));
+        const nextDay =
+          state.uclRound === 3 ? 215 : state.uclRound === 4 ? 242 : 268;
+        const roundLbl =
+          state.uclRound === 3
+            ? "ربع نهائي دوري الأبطال ⚡"
+            : state.uclRound === 4
+            ? "نصف نهائي دوري الأبطال 🔥"
+            : "نهائي دوري أبطال أوروبا 🏆";
+        state.fixtures.push(...generateKnockoutFixtures("ucl", pairs, state.uclRound, nextDay, roundLbl));
         if (uclKoWinners.includes(userClub.id)) awardUserMoney(18);
       }
     }

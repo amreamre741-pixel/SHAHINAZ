@@ -3132,28 +3132,88 @@ export default function OnlineWorldsModal({
                         })}
                       </ScrollView>
 
-                      {/* UEFA CHAMPIONS LEAGUE KNOCKOUT BRACKET */}
+                      {/* UEFA CHAMPIONS LEAGUE — REAL 36-CLUB SWISS FORMAT + KNOCKOUT BRACKET */}
                       {viewingLeague === "ucl" ? (() => {
                         const uclList = worldDetails.uclFixtures || [];
-                        const stages: { key: string; title: string; round: number }[] = [
-                          { key: "ucl_final", title: L("🏆 النهائي الكبير (جولة 36)", "🏆 Grand Final (Round 36)"), round: 36 },
-                          { key: "ucl_sf", title: L("🔥 نصف النهائي (جولة 28)", "🔥 Semi-Finals (Round 28)"), round: 28 },
-                          { key: "ucl_qf", title: L("⚡ ربع النهائي (جولة 20)", "⚡ Quarter-Finals (Round 20)"), round: 20 },
-                          { key: "ucl_r16", title: L("⭐ دور الـ 16 (جولة 10)", "⭐ Round of 16 (Round 10)"), round: 10 },
-                        ];
+                        const uclTable = worldDetails.uclStandings || [];
+                        const isSwiss = uclTable.length > 0;
+                        const stages: { key: string; title: string; round: number }[] = isSwiss
+                          ? [
+                              { key: "ucl_final", title: L("🏆 النهائي الكبير (جولة 37)", "🏆 Grand Final (Round 37)"), round: 37 },
+                              { key: "ucl_sf", title: L("🔥 نصف النهائي (جولة 35)", "🔥 Semi-Finals (Round 35)"), round: 35 },
+                              { key: "ucl_qf", title: L("⚡ ربع النهائي (جولة 33)", "⚡ Quarter-Finals (Round 33)"), round: 33 },
+                              { key: "ucl_r16", title: L("⭐ دور الـ 16 (جولة 30)", "⭐ Round of 16 (Round 30)"), round: 30 },
+                              { key: "ucl_po", title: L("⚔️ الملحق الإقصائي 9–24 (جولة 27)", "⚔️ Knockout Play-offs 9–24 (Round 27)"), round: 27 },
+                            ]
+                          : [
+                              { key: "ucl_final", title: L("🏆 النهائي الكبير (جولة 36)", "🏆 Grand Final (Round 36)"), round: 36 },
+                              { key: "ucl_sf", title: L("🔥 نصف النهائي (جولة 28)", "🔥 Semi-Finals (Round 28)"), round: 28 },
+                              { key: "ucl_qf", title: L("⚡ ربع النهائي (جولة 20)", "⚡ Quarter-Finals (Round 20)"), round: 20 },
+                              { key: "ucl_r16", title: L("⭐ دور الـ 16 (جولة 10)", "⭐ Round of 16 (Round 10)"), round: 10 },
+                            ];
                         return (
                           <View style={{ gap: 10 }}>
                             <LinearGradient colors={["#172554", "#090E1D"]} style={styles.uclHero}>
                               <Text style={styles.uclHeroTitle}>
-                                {L(`⭐ دوري أبطال أوروبا · موسم #${worldDetails.world.current_season}`, `⭐ UEFA Champions League · Season #${worldDetails.world.current_season}`)}
-                              </Text>
-                              <Text style={styles.uclHeroSub}>
                                 {L(
-                                  "أقوى 16 نادياً من الدوريات الأوروبية الخمس الكبرى يتنافسون على الكأس ذات الأذنين (€40M للبطل)",
-                                  "Top 16 clubs from the Big-5 European leagues battle for the trophy (€40M champion prize)"
+                                  `⭐ دوري أبطال أوروبا${isSwiss ? " (36 نادياً)" : ""} · موسم #${worldDetails.world.current_season}`,
+                                  `⭐ UEFA Champions League${isSwiss ? " (36 Clubs)" : ""} · Season #${worldDetails.world.current_season}`
                                 )}
                               </Text>
+                              <Text style={styles.uclHeroSub}>
+                                {isSwiss
+                                  ? L(
+                                      "النظام الحقيقي: Top 4 من الدوريات الـ 5 الكبرى (20) + 16 عملاقاً أوروبياً · 8 جولات دوري موحّد ← الملحق (9–24) ← الإقصائيات!",
+                                      "Real Format: Top 4 from Big-5 Leagues (20) + 16 European Giants · 8-Matchday League Phase → Play-offs (9–24) → Knockouts!"
+                                    )
+                                  : L(
+                                      "أقوى 16 نادياً من الدوريات الأوروبية الخمس الكبرى يتنافسون على الكأس ذات الأذنين (\u2066€40M\u2069 للبطل) — النظام الجديد (36 نادياً) ينطلق تلقائياً من الموسم القادم!",
+                                      "Top 16 clubs battle for the trophy (€40M champion prize) — New 36-club Swiss format starts automatically next season!"
+                                    )}
+                              </Text>
                             </LinearGradient>
+
+                            {isSwiss && (
+                              <View style={{ gap: 6 }}>
+                                <View style={styles.sectionHeader}>
+                                  <Text style={styles.fixtureSub}>
+                                    {L("🟢 1–8 دور الـ16 · 🟡 9–24 ملحق · 🔴 25–36 خروج", "🟢 1–8 R16 · 🟡 9–24 Play-offs · 🔴 25–36 Out")}
+                                  </Text>
+                                  <Text style={styles.uclStageTitle}>
+                                    {L("📊 الدوري الموحّد (36 نادياً · 8 جولات)", "📊 League Phase Table (36 Clubs)")}
+                                  </Text>
+                                </View>
+                                {uclTable.map((row, idx) => {
+                                  const rank = idx + 1;
+                                  const isMe = myClaimedClub?.club_id === row.club_id;
+                                  const zoneColor = rank <= 8 ? "#34D399" : rank <= 24 ? "#F5C451" : "#F43F5E";
+                                  return (
+                                    <View
+                                      key={row.club_id}
+                                      style={[
+                                        styles.standingRow,
+                                        { borderLeftWidth: 3, borderLeftColor: zoneColor },
+                                        isMe && styles.standingRowMe,
+                                      ]}
+                                    >
+                                      <Text style={[styles.standingPts, { color: zoneColor }]}>
+                                        {row.points} {L("نق", "pts")}
+                                      </Text>
+                                      <Text style={styles.standingStat}>
+                                        {en
+                                          ? `${row.played}P · ${row.won}W · ${row.gd >= 0 ? `+${row.gd}` : row.gd}`
+                                          : `${row.played}ل · ${row.won}ف · ${row.gd >= 0 ? `+${row.gd}` : row.gd}`}
+                                      </Text>
+                                      <View style={{ flex: 1, alignItems: "flex-end" }}>
+                                        <Text style={styles.standingClub} numberOfLines={1}>
+                                          #{rank} {onlineClubName(row.club_name_ar, row.club_id)} {isMe ? L("(أنت)", "(You)") : ""}
+                                        </Text>
+                                      </View>
+                                    </View>
+                                  );
+                                })}
+                              </View>
+                            )}
 
                             {stages.map((st) => {
                               const items = uclList.filter((f) => f.competition === st.key);
