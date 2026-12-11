@@ -1,0 +1,114 @@
+name: Grand Club President — Deploy Web / iPhone PWA (GitHub Pages)
+
+on:
+  push:
+    branches: ["main"]
+    paths:
+      - "grand-club-president/**"
+      - ".github/workflows/gcp-web-pages.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  pages: write
+  id-token: write
+
+concurrency:
+  group: "pages"
+  cancel-in-progress: true
+
+jobs:
+  build-and-deploy:
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: 20
+
+      - name: Install dependencies
+        working-directory: grand-club-president
+        run: npm install --legacy-peer-deps
+
+      - name: Export Expo Web App (PWA)
+        working-directory: grand-club-president
+        run: npx expo export --platform web --output-dir dist
+
+      - name: Configure iPhone PWA Meta, Icon & Relative Asset Paths
+        working-directory: grand-club-president
+        run: |
+          cp assets/icon.png dist/apple-touch-icon.png
+          cp assets/icon.png dist/favicon.png
+          touch dist/.nojekyll
+
+          cat << 'EOF' > dist/manifest.json
+          {
+            "name": "Grand Club President",
+            "short_name": "Club President",
+            "start_url": "./",
+            "scope": "./",
+            "display": "standalone",
+            "orientation": "portrait",
+            "background_color": "#070B14",
+            "theme_color": "#070B14",
+            "icons": [
+              {
+                "src": "./apple-touch-icon.png",
+                "sizes": "512x512",
+                "type": "image/png",
+                "purpose": "any maskable"
+              }
+            ]
+          }
+          EOF
+
+          node -e '
+            const fs = require("fs");
+            const path = require("path");
+            const htmlPath = "dist/index.html";
+            let html = fs.readFileSync(htmlPath, "utf8");
+            html = html.replace(/src="\/_expo\//g, "src=\"./_expo/");
+            html = html.replace(/href="\/_expo\//g, "href=\"./_expo/");
+            const pwaHead = `
+              <meta name="apple-mobile-web-app-capable" content="yes" />
+              <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
+              <meta name="apple-mobile-web-app-title" content="Grand Club President" />
+              <meta name="theme-color" content="#070B14" />
+              <link rel="apple-touch-icon" href="./apple-touch-icon.png" />
+              <link rel="icon" type="image/png" href="./favicon.png" />
+              <link rel="manifest" href="./manifest.json" />
+              <style>html,body{background-color:#070B14;margin:0;padding:0;}</style>
+            `;
+            html = html.replace("</head>", pwaHead + "\n</head>");
+            fs.writeFileSync(htmlPath, html, "utf8");
+
+            // Ensure bundled asset paths resolve cleanly under /SHAHINAZ/
+            const jsDir = "dist/_expo/static/js/web";
+            if (fs.existsSync(jsDir)) {
+              for (const f of fs.readdirSync(jsDir)) {
+                if (!f.endsWith(".js")) continue;
+                const fp = path.join(jsDir, f);
+                let js = fs.readFileSync(fp, "utf8");
+                js = js.replace(/"\/assets\//g, "\"./assets/");
+                fs.writeFileSync(fp, js, "utf8");
+              }
+            }
+          '
+
+      - name: Setup GitHub Pages
+        uses: actions/configure-pages@v5
+
+      - name: Upload Pages Artifact
+        uses: actions/upload-pages-artifact@v3
+        with:
+          path: grand-club-president/dist
+
+      - name: Deploy to GitHub Pages
+        id: deployment
+        uses: actions/deploy-pages@v4
