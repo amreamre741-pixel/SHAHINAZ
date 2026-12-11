@@ -136,7 +136,8 @@ function calcFacilityMaintenanceM(club: any): number {
   const s = Math.max(0, Number(club?.stadium_level || 1) - 1);
   const m = Math.max(0, Number(club?.marketing_level || 1) - 1);
   const t = Math.max(0, Number(club?.training_level || 1) - 1);
-  return Math.round((s + m + t) * 0.2 * 10) / 10;
+  const med = Math.max(0, Number(club?.medical_level || 1) - 1);
+  return Math.round((s + m + t + med) * 0.2 * 10) / 10;
 }
 
 async function addPlayerToFreeAgents(
@@ -376,6 +377,7 @@ async function ensureGcpOnlineTablesInner(prisma: PrismaClient): Promise<void> {
   await prisma.$executeRawUnsafe(`ALTER TABLE gcp_world_clubs ADD COLUMN IF NOT EXISTS stadium_level INT NOT NULL DEFAULT 1;`);
   await prisma.$executeRawUnsafe(`ALTER TABLE gcp_world_clubs ADD COLUMN IF NOT EXISTS marketing_level INT NOT NULL DEFAULT 1;`);
   await prisma.$executeRawUnsafe(`ALTER TABLE gcp_world_clubs ADD COLUMN IF NOT EXISTS training_level INT NOT NULL DEFAULT 1;`);
+  await prisma.$executeRawUnsafe(`ALTER TABLE gcp_world_clubs ADD COLUMN IF NOT EXISTS medical_level INT NOT NULL DEFAULT 1;`);
   await prisma.$executeRawUnsafe(`ALTER TABLE gcp_world_clubs ADD COLUMN IF NOT EXISTS debt_rounds INT NOT NULL DEFAULT 0;`);
   await prisma.$executeRawUnsafe(`ALTER TABLE gcp_world_clubs ADD COLUMN IF NOT EXISTS sponsor_id TEXT;`);
   await prisma.$executeRawUnsafe(`ALTER TABLE gcp_world_clubs ADD COLUMN IF NOT EXISTS sponsor_season INT NOT NULL DEFAULT 0;`);
@@ -1988,22 +1990,89 @@ async function simulateOneWorldRound(prisma: PrismaClient, worldId: string): Pro
       }
     }
 
-    // Natural per-round player progression & decline (participation + age + training_level)
+    // Natural per-round player progression, decline, fitness & realistic injuries (participation + age + training_level + medical_level)
     for (const club of clubs) {
       if (club.is_ai) continue;
       const sq = parsedSquads.get(club.id);
       if (!sq || sq.length === 0) continue;
       const xiIds = new Set<string>(JSON.parse(sanitizeStartingXi(sq, club.starting_xi_json)));
       const trainingLvl = Math.max(1, Math.min(5, Number(club.training_level || 1)));
+      const medicalLvl = Math.max(1, Math.min(5, Number(club.medical_level || 1)));
       let squadChanged = false;
+      let activeInjuries = sq.filter((p: any) => Number(p?.injuredDays || 0) > 0).length;
+
       for (const pl of sq) {
         if (!pl) continue;
         const isStarter = xiIds.has(pl.id);
         const age = Number(pl.age || 24);
         const ovr = Number(pl.ovr || 75);
+        const curInj = Math.max(0, Number(pl.injuredDays || 0));
+
+        // 1. Injury recovery (-1 round per round, plus bonus fast recovery at Medical Lv 3-5)
+        if (curInj > 0) {
+          const extraHeal = medicalLvl >= 3 && Math.random() < (medicalLvl - 2) * 0.15 ? 1 : 0;
+          const nextInj = Math.max(0, curInj - 1 - extraHeal);
+          pl.injuredDays = nextInj;
+          if (nextInj === 0) {
+            pl.injuryName = undefined;
+            pl.fitness = Math.max(Number(pl.fitness || 80), 86);
+            activeInjuries = Math.max(0, activeInjuries - 1);
+          }
+          squadChanged = true;
+        } else {
+          // 2. Realistic fitness drain on starters / recovery on bench
+          const curFit = typeof pl.fitness === "number" ? pl.fitness : 95;
+          if (isStarter) {
+            const drain = Math.max(2, 6 - Math.floor((medicalLvl - 1) * 0.8));
+            const nextFit = Math.max(58, curFit - drain);
+            if (nextFit !== curFit) {
+              pl.fitness = nextFit;
+              squadChanged = true;
+            }
+            // 3. Realistic starter injury chance (~2.5% base, up to -50% at Medical Lv 5, capped at 2 injured players/club)
+            if (activeInjuries < 2 && pl.position !== "GK") {
+              const medFactor = 1 - (medicalLvl - 1) * 0.125; // Lv1: 1.0 -> Lv5: 0.5
+              const ageFactor = age >= 32 ? 1.35 : 1.0;
+              const fitFactor = nextFit < 65 ? 1.45 : 1.0;
+              const injProb = 0.025 * medFactor * ageFactor * fitFactor;
+              if (Math.random() < injProb) {
+                const roll = Math.random();
+                let roundsOut = 1;
+                let injLabel = "شد عضلي خفيف";
+                if (roll < 0.6) {
+                  roundsOut = 1 + Math.floor(Math.random() * 2); // 1–2 rounds
+                  injLabel = "شد عضلي خفيف";
+                } else if (roll < 0.88) {
+                  roundsOut = 3 + Math.floor(Math.random() * 2); // 3–4 rounds
+                  injLabel = "التواء في الكاحل";
+                } else {
+                  roundsOut = 5 + Math.floor(Math.random() * 2); // 5–6 rounds
+                  injLabel = "تمزق عضلي";
+                }
+                pl.injuredDays = roundsOut;
+                pl.injuryName = injLabel;
+                activeInjuries += 1;
+                squadChanged = true;
+                await prisma.$executeRawUnsafe(
+                  `INSERT INTO gcp_world_feed (id, world_id, author_name, message, kind) VALUES ($1, $2, '🏥 التقرير الطبي', $3, 'system')`,
+                  `inj_${Date.now()}_${Math.random().toString(36).slice(2, 6)}`,
+                  worldId,
+                  `🏥 إصابة ${pl.name} (${club.club_name_ar}) — ${injLabel} (يغيب ${roundsOut} ${roundsOut <= 2 ? "جولة" : "جولات"})!`
+                ).catch(() => {});
+              }
+            }
+          } else {
+            const nextFit = Math.min(100, curFit + 12);
+            if (nextFit !== curFit) {
+              pl.fitness = nextFit;
+              squadChanged = true;
+            }
+          }
+        }
+
         const maxCap = pl.mythicTrait ? 99 : Math.min(93, Math.max(ovr, Number(pl.potential || 91)));
 
-        if (isStarter && age <= 25 && ovr < maxCap) {
+        if (isStarter && curInj === 0 && age <= 25 && ovr < maxCap) {
           const growChance = 0.025 + (trainingLvl - 1) * 0.015;
           if (Math.random() < growChance) {
             pl.ovr = ovr + 1;
@@ -2017,7 +2086,7 @@ async function simulateOneWorldRound(prisma: PrismaClient, worldId: string): Pro
             pl.valueM = Math.max(2, Math.round(Number(pl.valueM || 10) * 0.92 * 10) / 10);
             squadChanged = true;
           }
-        } else if (!isStarter && age >= 26 && ovr > 70 && Math.random() < 0.008) {
+        } else if (!isStarter && curInj === 0 && age >= 26 && ovr > 70 && Math.random() < 0.008) {
           pl.ovr = ovr - 1;
           squadChanged = true;
         }
@@ -3695,8 +3764,9 @@ export function mountGcpOnlineRoutes(app: Express, rawPrisma: PrismaClient): voi
       const facility = String(req.body?.facility || "").trim();
       const colMap: Record<string, { col: string; label: string }> = {
         stadium: { col: "stadium_level", label: "🏟️ الملعب" },
-        marketing: { col: "marketing_level", label: "📣 التسويق والرعاة" },
+        marketing: { col: "marketing_level", label: "📣 التسويق التجاري وحقوق البث" },
         training: { col: "training_level", label: "🏋️ مركز التدريب" },
+        medical: { col: "medical_level", label: "🏥 المركز الطبي" },
       };
       const meta = colMap[facility];
       if (!meta) return res.status(400).json({ error: "منشأة غير صالحة" });
@@ -3737,6 +3807,58 @@ export function mountGcpOnlineRoutes(app: Express, rawPrisma: PrismaClient): voi
       });
     } catch (e: any) {
       return res.status(500).json({ error: e?.message || "تعذر تطوير المنشأة" });
+    }
+  });
+
+  // 7b-4b. Instant Medical Heal for an injured online player (€3M per round out, discounted at Medical Lv 4+)
+  app.post("/api/gcp/worlds/:worldId/squad/heal", requireGcpAuth, async (req: GcpAuthedRequest, res: Response) => {
+    try {
+      const u = req.gcpUser!;
+      const worldId = String(req.params.worldId);
+      const playerId = String(req.body?.playerId || "").trim();
+      if (!playerId) return res.status(400).json({ error: "معرّف اللاعب مطلوب" });
+
+      const rows: any[] = await prisma.$queryRawUnsafe(
+        `SELECT * FROM gcp_world_clubs WHERE world_id = $1 AND user_id = $2 LIMIT 1`,
+        worldId,
+        u.id
+      );
+      if (rows.length === 0) return res.status(404).json({ error: "لم تحجز نادياً في هذا السيرفر بعد" });
+      const club = rows[0];
+      let sq: any[] = [];
+      try {
+        if (club.squad_json) sq = JSON.parse(club.squad_json);
+      } catch {}
+      const pl = sq.find((p: any) => String(p?.id) === playerId);
+      if (!pl) return res.status(404).json({ error: "اللاعب غير موجود في تشكيلتك" });
+      const roundsOut = Math.max(0, Number(pl.injuredDays || 0));
+      if (roundsOut <= 0) return res.status(400).json({ error: "هذا اللاعب سليم وجاهز بالفعل!" });
+
+      const medicalLvl = Math.max(1, Math.min(5, Number(club.medical_level || 1)));
+      const discount = medicalLvl >= 4 ? 1 : 0;
+      const costM = Math.max(2, roundsOut * 3 - discount);
+      if (Number(club.budget_m) < costM) {
+        return res.status(400).json({ error: `تحتاج €${costM}M للعلاج العاجل وميزانيتك €${Math.round(club.budget_m)}M` });
+      }
+
+      pl.injuredDays = 0;
+      pl.injuryName = undefined;
+      pl.fitness = 92;
+      const nextBudgetM = Math.round((Number(club.budget_m) - costM) * 10) / 10;
+      await prisma.$executeRawUnsafe(
+        `UPDATE gcp_world_clubs SET squad_json = $1, budget_m = $2, last_active_at = NOW() WHERE id = $3`,
+        JSON.stringify(sq),
+        nextBudgetM,
+        club.id
+      );
+      return res.json({
+        ok: true,
+        message: `💉 تم علاج ${pl.name} بنجاح بتكلفة €${costM}M — عاد جاهزاً للمشاركة فوراً!`,
+        budgetM: nextBudgetM,
+        squad: sq,
+      });
+    } catch (e: any) {
+      return res.status(500).json({ error: e?.message || "تعذر علاج اللاعب" });
     }
   });
 

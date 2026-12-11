@@ -59,6 +59,7 @@ import {
   WorldAwardsResponse,
   getWorldRecords,
   WorldRecordsResponse,
+  healOnlinePlayer,
   quickSellOnlinePlayer,
   refreshMe,
   registerGcp,
@@ -1244,18 +1245,46 @@ export default function OnlineWorldsModal({
     }
   }, [visible, auth, activeWorldId, worldSubTab]);
 
-  const handleUpgradeFacility = async (facility: "stadium" | "marketing" | "training") => {
+  const handleUpgradeFacility = async (facility: "stadium" | "marketing" | "training" | "medical") => {
     if (!auth || !activeWorldId) return;
     try {
       setUpgradingFacility(facility);
       const res = await upgradeOnlineFacility(auth.token, activeWorldId, facility);
-      Alert.alert("🏟️ تطوير ناجح", res.message);
+      Alert.alert(L("🏟️ تطوير ناجح", "🏟️ Upgrade Complete"), res.message);
       await refreshActiveWorld();
     } catch (e: any) {
-      Alert.alert("تنبيه", e?.message || "تعذر تطوير المنشأة");
+      Alert.alert(L("تنبيه", "Notice"), e?.message || L("تعذر تطوير المنشأة", "Could not upgrade facility"));
     } finally {
       setUpgradingFacility(null);
     }
+  };
+
+  const handleHealOnlinePlayer = (playerId: string, playerName: string, roundsOut: number) => {
+    if (!auth || !activeWorldId) return;
+    const medLvl = Math.max(1, Number(myClaimedClub?.medical_level || 1));
+    const costM = Math.max(2, roundsOut * 3 - (medLvl >= 4 ? 1 : 0));
+    Alert.alert(
+      L("💉 علاج طبي عاجل", "💉 Instant Medical Recovery"),
+      L(
+        `هل تريد علاج ${playerName} فوراً وإعادته للملعب بتكلفة €${costM}M؟`,
+        `Heal ${playerName} immediately for €${costM}M?`
+      ),
+      [
+        { text: L("إلغاء", "Cancel"), style: "cancel" },
+        {
+          text: L(`💉 علاج (€${costM}M)`, `💉 Heal (€${costM}M)`),
+          onPress: async () => {
+            try {
+              const res = await healOnlinePlayer(auth.token, activeWorldId, playerId);
+              Alert.alert(L("💉 تم الشفاء!", "💉 Healed!"), res.message);
+              await refreshActiveWorld();
+            } catch (e: any) {
+              Alert.alert(L("تنبيه", "Notice"), e?.message || L("تعذر علاج اللاعب", "Could not heal player"));
+            }
+          },
+        },
+      ]
+    );
   };
 
   const handleSignSponsor = async (sponsorId: "safe" | "ambitious" | "champions") => {
@@ -2875,6 +2904,12 @@ export default function OnlineWorldsModal({
                                 desc: L("يسرّع التطور الطبيعي للشباب المشاركين كأساسيين", "Accelerates natural growth for young starting XI players"),
                                 lvl: Math.max(1, Number(myClaimedClub.training_level || 1)),
                               },
+                              {
+                                key: "medical" as const,
+                                label: L("🏥 المركز الطبي", "🏥 Medical Center"),
+                                desc: L("يقلّل خطر الإصابات حتى \u2066-50%\u2069 ويسرّع شفاء المصابين تلقائياً", "Reduces injury risk up to -50% & speeds up player recovery"),
+                                lvl: Math.max(1, Number(myClaimedClub.medical_level || 1)),
+                              },
                             ]).map((fac) => {
                               const isMax = fac.lvl >= 5;
                               const costM = fac.lvl * 25;
@@ -3021,6 +3056,8 @@ export default function OnlineWorldsModal({
                                       const isStarter = xiSet.has(p.id);
                                       const isMythic = Boolean(p.mythicTrait);
                                       const minVal = getMinPlayerValueM(p);
+                                      const injRounds = Math.max(0, Number(p.injuredDays || 0));
+                                      const isInjured = injRounds > 0;
                                       return (
                                         <TouchableOpacity
                                           key={p.id}
@@ -3033,18 +3070,40 @@ export default function OnlineWorldsModal({
                                               borderColor: "rgba(245,196,81,0.68)",
                                               borderWidth: 1.4,
                                             },
+                                            isInjured && {
+                                              borderColor: "rgba(244,63,94,0.75)",
+                                              borderWidth: 1.4,
+                                            },
                                           ]}
                                         >
-                                          <TouchableOpacity
-                                            onPress={(e) => {
-                                              e.stopPropagation();
-                                              setSellModalPlayer(p);
-                                              setSellPriceInput(String(minVal));
-                                            }}
-                                            style={styles.sellListBtn}
-                                          >
-                                            <Text style={styles.sellListBtnTxt}>{L("💰 بيع", "💰 Sell")}</Text>
-                                          </TouchableOpacity>
+                                          <View style={{ gap: 4 }}>
+                                            <TouchableOpacity
+                                              onPress={(e) => {
+                                                e.stopPropagation();
+                                                setSellModalPlayer(p);
+                                                setSellPriceInput(String(minVal));
+                                              }}
+                                              style={styles.sellListBtn}
+                                            >
+                                              <Text style={styles.sellListBtnTxt}>{L("💰 بيع", "💰 Sell")}</Text>
+                                            </TouchableOpacity>
+                                            {isInjured && (
+                                              <TouchableOpacity
+                                                onPress={(e) => {
+                                                  e.stopPropagation();
+                                                  handleHealOnlinePlayer(p.id, formatPlayerName(p.name), injRounds);
+                                                }}
+                                                style={[
+                                                  styles.sellListBtn,
+                                                  { backgroundColor: "rgba(16,185,129,0.22)", borderColor: "#34D399" },
+                                                ]}
+                                              >
+                                                <Text style={[styles.sellListBtnTxt, { color: "#6EE7B7" }]}>
+                                                  {L("💉 علاج", "💉 Heal")}
+                                                </Text>
+                                              </TouchableOpacity>
+                                            )}
+                                          </View>
                                           <View
                                             style={[
                                               styles.rosterOvrBox,
@@ -3071,6 +3130,14 @@ export default function OnlineWorldsModal({
                                               {(p.goals || 0) > 0 ? ` · \u2066⚽ ${p.goals}\u2069` : ""}
                                               {(p.assists || 0) > 0 ? ` · \u2066🎯 ${p.assists}\u2069` : ""}
                                             </Text>
+                                            {isInjured && (
+                                              <Text style={{ color: "#FDA4AF", fontSize: 10.5, fontWeight: "800", marginTop: 2 }}>
+                                                {L(
+                                                  `🏥 مصاب (باقي ${injRounds} ${injRounds <= 2 ? "جولة" : "جولات"}) — يُعوَّض تلقائياً`,
+                                                  `🏥 Injured (${injRounds}r left) — auto-subbed`
+                                                )}
+                                              </Text>
+                                            )}
                                           </View>
                                           <PlayerAvatar
                                             name={p.name}

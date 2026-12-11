@@ -78,6 +78,7 @@ export interface OnlineWorldClub {
   stadium_level?: number;
   marketing_level?: number;
   training_level?: number;
+  medical_level?: number;
   debt_rounds?: number;
   sponsor_id?: "safe" | "ambitious" | "champions" | string | null;
   sponsor_season?: number;
@@ -493,13 +494,25 @@ export async function upgradeOnlineClubOvr(
 export async function upgradeOnlineFacility(
   token: string,
   worldId: string,
-  facility: "stadium" | "marketing" | "training"
+  facility: "stadium" | "marketing" | "training" | "medical"
 ): Promise<{ message: string; level: number; budgetM: number }> {
   const data = await apiFetch<{ ok: boolean; message: string; level: number; budgetM: number }>(
     `/worlds/${encodeURIComponent(worldId)}/upgrade-facility`,
     { method: "POST", token, body: { facility } }
   );
   return { message: data.message, level: data.level, budgetM: data.budgetM };
+}
+
+export async function healOnlinePlayer(
+  token: string,
+  worldId: string,
+  playerId: string
+): Promise<{ message: string; budgetM: number; squad: any[] }> {
+  const data = await apiFetch<{ ok: boolean; message: string; budgetM: number; squad: any[] }>(
+    `/worlds/${encodeURIComponent(worldId)}/squad/heal`,
+    { method: "POST", token, body: { playerId } }
+  );
+  return { message: data.message, budgetM: data.budgetM, squad: data.squad || [] };
 }
 
 export async function signOnlineSponsor(
