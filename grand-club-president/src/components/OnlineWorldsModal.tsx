@@ -137,19 +137,44 @@ const ONLINE_ROLE_ORDER: PlayerRole[] = [
 
 let _clubEnById: Map<string, string> | null = null;
 let _clubEnByAr: Map<string, string> | null = null;
+let _clubMetaById: Map<string, { id: string; shortName: string; primaryColor: string; secondaryColor: string; accentColor: string }> | null = null;
 
 function ensureClubEnMaps() {
-  if (_clubEnById && _clubEnByAr) return;
+  if (_clubEnById && _clubEnByAr && _clubMetaById) return;
   _clubEnById = new Map();
   _clubEnByAr = new Map();
-  for (const lgId of ONLINE_BIG5_IDS) {
-    for (const c of createClubsForLeague(lgId)) {
+  _clubMetaById = new Map();
+  for (const lg of LEAGUES) {
+    for (const c of createClubsForLeague(lg.id)) {
       if (c.nameEn) {
         _clubEnById.set(c.id, c.nameEn);
         if (c.nameAr) _clubEnByAr.set(c.nameAr.trim(), c.nameEn);
       }
+      _clubMetaById.set(c.id, {
+        id: c.id,
+        shortName: c.shortName,
+        primaryColor: c.primaryColor,
+        secondaryColor: c.secondaryColor,
+        accentColor: c.accentColor,
+      });
     }
   }
+}
+
+function renderClubCrest(clubId?: string | null, fallbackName?: string | null, size = 24) {
+  ensureClubEnMaps();
+  const meta = clubId ? _clubMetaById?.get(clubId) : undefined;
+  const short = meta?.shortName || String(fallbackName || "FC").replace(/[^A-Za-z\u0600-\u06FF]/g, "").slice(0, 3).toUpperCase() || "FC";
+  return (
+    <ClubCrest
+      clubId={meta?.id || clubId || "fc"}
+      shortName={short}
+      primaryColor={meta?.primaryColor || "#1E3A8A"}
+      secondaryColor={meta?.secondaryColor || "#0F172A"}
+      accentColor={meta?.accentColor || "#F5C451"}
+      size={size}
+    />
+  );
 }
 
 function onlineClubName(nameAr?: string | null, clubId?: string | null): string {
@@ -1524,38 +1549,195 @@ export default function OnlineWorldsModal({
   return (
     <Modal visible={visible} animationType="slide" onRequestClose={onClose}>
       <LinearGradient colors={["#060A14", "#0C1426", "#070B14"]} style={styles.root}>
-        {/* Top Header */}
-        <View style={styles.header}>
-          <View style={{ flexDirection: "row", alignItems: "center", gap: 6 }}>
-            <TouchableOpacity onPress={onClose} style={styles.closeBtn}>
-              <Text style={styles.closeBtnTxt}>{L("✕ إغلاق", "✕ Close")}</Text>
-            </TouchableOpacity>
-            <TouchableOpacity
-              onPress={() => toggleEnglish()}
+        {/* Top Header — Compact Luxury Club HQ when inside a world, standard header on Worlds/Auth */}
+        {auth && tab === "worlds" && activeWorldId && worldDetails ? (
+          <View
+            style={{
+              paddingHorizontal: 12,
+              paddingTop: 10,
+              paddingBottom: 8,
+              borderBottomWidth: 1,
+              borderBottomColor: "rgba(245,196,81,0.18)",
+              backgroundColor: "rgba(10,16,32,0.92)",
+              gap: 6,
+            }}
+          >
+            {/* Row 1: Quick controls + Club Crest + Club Name + Budget */}
+            <View style={{ flexDirection: "row", alignItems: "center", justifyContent: "space-between", gap: 6 }}>
+              <View style={{ flexDirection: "row", alignItems: "center", gap: 5 }}>
+                <TouchableOpacity
+                  onPress={onClose}
+                  style={{
+                    backgroundColor: "rgba(255,255,255,0.08)",
+                    borderRadius: 9,
+                    paddingHorizontal: 8,
+                    paddingVertical: 5,
+                    borderWidth: 1,
+                    borderColor: "rgba(255,255,255,0.12)",
+                  }}
+                >
+                  <Text style={{ color: "#E2E8F0", fontWeight: "900", fontSize: 11.5 }}>✕</Text>
+                </TouchableOpacity>
+                <TouchableOpacity
+                  onPress={() => {
+                    setActiveWorldId(null);
+                    setWorldDetails(null);
+                    loadWorldsList();
+                  }}
+                  style={{
+                    backgroundColor: "rgba(56,189,248,0.14)",
+                    borderRadius: 9,
+                    paddingHorizontal: 8,
+                    paddingVertical: 5,
+                    borderWidth: 1,
+                    borderColor: "rgba(56,189,248,0.35)",
+                  }}
+                >
+                  <Text style={{ color: "#7DD3FC", fontWeight: "900", fontSize: 11 }}>🌍</Text>
+                </TouchableOpacity>
+                {auth.user.isDev && (
+                  <TouchableOpacity
+                    onPress={() => {
+                      if (onOpenDevCenter) {
+                        onClose();
+                        onOpenDevCenter();
+                      } else {
+                        setTab("dev");
+                        loadDevStats();
+                      }
+                    }}
+                    style={{
+                      backgroundColor: "rgba(245,196,81,0.18)",
+                      borderRadius: 9,
+                      paddingHorizontal: 8,
+                      paddingVertical: 5,
+                      borderWidth: 1,
+                      borderColor: "rgba(245,196,81,0.55)",
+                    }}
+                  >
+                    <Text style={{ color: "#FDE68A", fontWeight: "900", fontSize: 11 }}>👑</Text>
+                  </TouchableOpacity>
+                )}
+                <TouchableOpacity
+                  onPress={() => toggleEnglish()}
+                  style={{
+                    backgroundColor: "rgba(56,189,248,0.14)",
+                    borderWidth: 1,
+                    borderColor: "rgba(56,189,248,0.35)",
+                    borderRadius: 9,
+                    paddingHorizontal: 7,
+                    paddingVertical: 5,
+                  }}
+                >
+                  <Text style={{ color: "#7DD3FC", fontWeight: "900", fontSize: 10.5 }}>
+                    {en ? "ع" : "EN"}
+                  </Text>
+                </TouchableOpacity>
+              </View>
+
+              <View style={{ flex: 1, flexDirection: "row", alignItems: "center", justifyContent: "flex-end", gap: 7 }}>
+                <View style={{ alignItems: "flex-end", flex: 1 }}>
+                  <Text style={{ color: "#F8FAFC", fontWeight: "900", fontSize: 13.5 }} numberOfLines={1}>
+                    {myClaimedClub
+                      ? onlineClubName(myClaimedClub.club_name_ar, myClaimedClub.club_id)
+                      : formatWorldName(worldDetails.world.name)}
+                  </Text>
+                  <View style={{ flexDirection: "row", alignItems: "center", gap: 6 }}>
+                    {myClaimedClub && (
+                      <Text style={{ color: "#34D399", fontWeight: "900", fontSize: 11 }}>
+                        {"\u2066"}€{Math.round(myClaimedClub.budget_m)}M{"\u2069"}
+                      </Text>
+                    )}
+                    <Text style={{ color: "#94A3B8", fontWeight: "700", fontSize: 10.5 }} numberOfLines={1}>
+                      {en
+                        ? `S${worldDetails.world.current_season}/${worldDetails.world.max_seasons} · R${worldDetails.world.current_round}/38`
+                        : `م${worldDetails.world.current_season}/${worldDetails.world.max_seasons} · ج${worldDetails.world.current_round}/38`}
+                    </Text>
+                  </View>
+                </View>
+                {myClaimedClub && renderClubCrest(myClaimedClub.club_id, myClaimedClub.club_name_ar, 30)}
+              </View>
+            </View>
+
+            {/* Row 2: Slim Live Countdown + Refresh Pill */}
+            <View
               style={{
-                backgroundColor: "rgba(56,189,248,0.16)",
-                borderWidth: 1,
-                borderColor: "rgba(56,189,248,0.45)",
+                flexDirection: "row",
+                alignItems: "center",
+                justifyContent: "space-between",
+                backgroundColor: "rgba(15,23,42,0.72)",
                 borderRadius: 10,
                 paddingHorizontal: 9,
-                paddingVertical: 6,
+                paddingVertical: 5,
+                borderWidth: 1,
+                borderColor: "rgba(255,255,255,0.07)",
               }}
             >
-              <Text style={{ color: "#7DD3FC", fontWeight: "900", fontSize: 11 }}>
-                {en ? "عربي" : "EN"}
+              <TouchableOpacity
+                onPress={() => {
+                  refreshActiveWorld();
+                  refreshLiveChat();
+                }}
+                style={{
+                  backgroundColor: "rgba(56,189,248,0.14)",
+                  paddingHorizontal: 8,
+                  paddingVertical: 3,
+                  borderRadius: 7,
+                  borderWidth: 1,
+                  borderColor: "rgba(56,189,248,0.35)",
+                }}
+              >
+                <Text style={{ color: "#7DD3FC", fontWeight: "900", fontSize: 10.5 }}>
+                  {L("🔄 تحديث", "🔄 Sync")}
+                </Text>
+              </TouchableOpacity>
+              <Text style={{ color: "#CBD5E1", fontWeight: "800", fontSize: 11 }}>
+                {en
+                  ? `⏱️ Round ${worldDetails.world.current_round}/38 in: `
+                  : `⏱️ الجولة ${worldDetails.world.current_round}/38 بعد: `}
+                <WorldCountdownText
+                  visible={visible}
+                  nextRoundAt={worldDetails.world.next_round_at}
+                  status={worldDetails.world.status}
+                  onElapsed={() => refreshActiveWorld()}
+                  style={{ color: "#FDE68A", fontWeight: "900" }}
+                />
               </Text>
-            </TouchableOpacity>
+            </View>
           </View>
-          <View style={{ flex: 1, alignItems: "flex-end", marginLeft: 10 }}>
-            <Text style={styles.headerTitle} numberOfLines={1}>{L("🌐 العوالم الأوروبية · v22.7", "🌐 European Worlds · v22.7")}</Text>
-            {auth && (
-              <Text style={styles.headerSub} numberOfLines={1} ellipsizeMode="tail">
-                {auth.user.isDev ? L("👑 المطور · ", "👑 Dev · ") : "👤 "}
-                {auth.user.displayName}
-              </Text>
-            )}
+        ) : (
+          <View style={styles.header}>
+            <View style={{ flexDirection: "row", alignItems: "center", gap: 6 }}>
+              <TouchableOpacity onPress={onClose} style={styles.closeBtn}>
+                <Text style={styles.closeBtnTxt}>{L("✕ إغلاق", "✕ Close")}</Text>
+              </TouchableOpacity>
+              <TouchableOpacity
+                onPress={() => toggleEnglish()}
+                style={{
+                  backgroundColor: "rgba(56,189,248,0.16)",
+                  borderWidth: 1,
+                  borderColor: "rgba(56,189,248,0.45)",
+                  borderRadius: 10,
+                  paddingHorizontal: 9,
+                  paddingVertical: 6,
+                }}
+              >
+                <Text style={{ color: "#7DD3FC", fontWeight: "900", fontSize: 11 }}>
+                  {en ? "عربي" : "EN"}
+                </Text>
+              </TouchableOpacity>
+            </View>
+            <View style={{ flex: 1, alignItems: "flex-end", marginLeft: 10 }}>
+              <Text style={styles.headerTitle} numberOfLines={1}>{L("🌐 العوالم الأوروبية · v24.0", "🌐 European Worlds · v24.0")}</Text>
+              {auth && (
+                <Text style={styles.headerSub} numberOfLines={1} ellipsizeMode="tail">
+                  {auth.user.isDev ? L("👑 المطور · ", "👑 Dev · ") : "👤 "}
+                  {auth.user.displayName}
+                </Text>
+              )}
+            </View>
           </View>
-        </View>
+        )}
 
         {busy && (
           <View style={styles.busyBar}>
@@ -1636,7 +1818,8 @@ export default function OnlineWorldsModal({
           </ScrollView>
         ) : (
           <View style={{ flex: 1 }}>
-            {/* Main Modal Tabs */}
+            {/* Main Modal Tabs (shown on Worlds List / Cloud / Dev; hidden inside an active world to maximize screen space) */}
+            {!(tab === "worlds" && activeWorldId && worldDetails) && (
             <View style={styles.tabsRow}>
               <TouchableOpacity
                 onPress={() => {
@@ -1683,6 +1866,7 @@ export default function OnlineWorldsModal({
                 <Text style={styles.logoutChipTxt}>{L("خروج", "Logout")}</Text>
               </TouchableOpacity>
             </View>
+            )}
 
             {/* ==================== TAB 1: WORLDS ==================== */}
             {tab === "worlds" && !activeWorldId && (
@@ -1771,61 +1955,9 @@ export default function OnlineWorldsModal({
               </ScrollView>
             )}
 
-            {/* ==================== INSIDE AN ONLINE WORLD (v18.0) ==================== */}
+            {/* ==================== INSIDE AN ONLINE WORLD (v24.0) ==================== */}
             {tab === "worlds" && activeWorldId && worldDetails && (
               <View style={{ flex: 1 }}>
-                {/* Compact World Banner */}
-                <View style={styles.worldBanner}>
-                  <TouchableOpacity
-                    onPress={() => {
-                      setActiveWorldId(null);
-                      setWorldDetails(null);
-                      loadWorldsList();
-                    }}
-                    style={styles.backChip}
-                  >
-                    <Text style={styles.backChipTxt}>{L("← السيرفرات", "← Worlds")}</Text>
-                  </TouchableOpacity>
-                  <View style={{ flex: 1, alignItems: "flex-end" }}>
-                    <Text style={styles.worldBannerTitle} numberOfLines={1}>
-                      {formatWorldName(worldDetails.world.name)}
-                    </Text>
-                    <Text style={styles.worldBannerSub} numberOfLines={1}>
-                      {en
-                        ? `Season ${worldDetails.world.current_season}/${worldDetails.world.max_seasons} · R${worldDetails.world.current_round}/38`
-                        : `موسم ${worldDetails.world.current_season}/${worldDetails.world.max_seasons} · جولة ${worldDetails.world.current_round}/38`}
-                      {myClaimedClub
-                        ? ` · ${onlineClubName(myClaimedClub.club_name_ar, myClaimedClub.club_id)} (€${Math.round(myClaimedClub.budget_m)}M)`
-                        : L(" · لم تحجز نادياً بعد", " · No club claimed yet")}
-                    </Text>
-                  </View>
-                </View>
-
-                {/* Live Countdown Strip */}
-                <View style={styles.countdownStrip}>
-                  <TouchableOpacity
-                    onPress={() => {
-                      refreshActiveWorld();
-                      refreshLiveChat();
-                    }}
-                    style={styles.refreshMiniBtn}
-                  >
-                    <Text style={styles.refreshMiniTxt}>{L("🔄 تحديث", "🔄 Refresh")}</Text>
-                  </TouchableOpacity>
-                  <Text style={styles.countdownTxt}>
-                    {en
-                      ? `⏱️ Round (${worldDetails.world.current_round}/38) in: `
-                      : `⏱️ الجولة (${worldDetails.world.current_round}/38) بعد: `}
-                    <WorldCountdownText
-                      visible={visible}
-                      nextRoundAt={worldDetails.world.next_round_at}
-                      status={worldDetails.world.status}
-                      onElapsed={() => refreshActiveWorld()}
-                      style={{ color: "#FDE68A", fontWeight: "900" }}
-                    />
-                  </Text>
-                </View>
-
                 {/* Live Smart Alerts Bar (Outbid / Incoming Challenges / Market Offers / Legend Drops) */}
                 {liveAlerts.length > 0 && (
                   <View style={{ paddingHorizontal: 10, paddingTop: 6, gap: 5 }}>
@@ -2090,38 +2222,82 @@ export default function OnlineWorldsModal({
 
                         {matchesSubTab === "official" && (
                           <>
-                        {myNextMatch ? (
+                        {myNextMatch ? (() => {
+                          const isUclMatch = Boolean(myNextMatch.competition?.startsWith("ucl_"));
+                          const homeObj = worldDetails.clubs.find((c) => c.club_id === myNextMatch.home_club_id);
+                          const awayObj = worldDetails.clubs.find((c) => c.club_id === myNextMatch.away_club_id);
+                          return (
                           <LinearGradient
                             colors={
-                              myNextMatch.competition?.startsWith("ucl_")
-                                ? ["#172554", "#0B132B"]
-                                : ["#1B2A4A", "#0F172A"]
+                              isUclMatch
+                                ? ["#1E3A8A", "#0F172A", "#070B18"]
+                                : ["#1E293B", "#0F172A", "#090E1A"]
                             }
+                            start={{ x: 0, y: 0 }}
+                            end={{ x: 1, y: 1 }}
                             style={[
                               styles.nextMatchCard,
-                              myNextMatch.competition?.startsWith("ucl_") && { borderColor: "#60A5FA" },
+                              {
+                                borderWidth: 1.4,
+                                borderColor: isUclMatch ? "rgba(96,165,250,0.65)" : "rgba(245,196,81,0.45)",
+                                paddingVertical: 14,
+                              },
                             ]}
                           >
-                            <Text style={styles.nextMatchBadge}>
-                              {compLabel(myNextMatch.competition, myNextMatch.league_id)} · {L(`الجولة ${myNextMatch.round}/38`, `Round ${myNextMatch.round}/38`)}
-                            </Text>
-                            <View style={styles.matchVersusRow}>
-                              <Text style={styles.matchTeamName}>{onlineClubName(myNextMatch.away_club_name, myNextMatch.away_club_id)}</Text>
-                              <View style={styles.vsPill}>
-                                <Text style={styles.vsTxt}>VS</Text>
-                              </View>
-                              <Text style={styles.matchTeamName}>{onlineClubName(myNextMatch.home_club_name, myNextMatch.home_club_id)}</Text>
+                            <View
+                              style={{
+                                alignSelf: "center",
+                                backgroundColor: isUclMatch ? "rgba(59,130,246,0.22)" : "rgba(245,196,81,0.16)",
+                                borderWidth: 1,
+                                borderColor: isUclMatch ? "rgba(96,165,250,0.55)" : "rgba(245,196,81,0.45)",
+                                paddingHorizontal: 12,
+                                paddingVertical: 4,
+                                borderRadius: 20,
+                                marginBottom: 6,
+                              }}
+                            >
+                              <Text style={[styles.nextMatchBadge, { color: isUclMatch ? "#93C5FD" : "#FDE68A" }]}>
+                                {compLabel(myNextMatch.competition, myNextMatch.league_id)} · {L(`الجولة ${myNextMatch.round}/38`, `Round ${myNextMatch.round}/38`)}
+                              </Text>
                             </View>
-                            <Text style={styles.nextMatchTimer}>
-                              {L("⏱️ تنطلق تلقائياً بعد: ", "⏱️ Kickoff in: ")}
-                              <WorldCountdownText
-                                visible={visible}
-                                nextRoundAt={worldDetails.world.next_round_at}
-                                status={worldDetails.world.status}
-                                style={{ color: "#FDE68A", fontWeight: "900" }}
-                              />
-                            </Text>
-                            <View style={{ flexDirection: "row", gap: 8, justifyContent: "center", marginTop: 4 }}>
+                            <View style={[styles.matchVersusRow, { alignItems: "center", paddingHorizontal: 4 }]}>
+                              <View style={{ flex: 1, alignItems: "center", gap: 5 }}>
+                                {renderClubCrest(myNextMatch.away_club_id, myNextMatch.away_club_name, 44)}
+                                <Text style={[styles.matchTeamName, { fontSize: 13.5, textAlign: "center" }]} numberOfLines={1}>
+                                  {onlineClubName(myNextMatch.away_club_name, myNextMatch.away_club_id)}
+                                </Text>
+                                {awayObj && (
+                                  <View style={{ backgroundColor: "rgba(255,255,255,0.08)", paddingHorizontal: 7, paddingVertical: 2, borderRadius: 8 }}>
+                                    <Text style={{ color: "#CBD5E1", fontSize: 10, fontWeight: "800" }}>OVR {awayObj.ovr}</Text>
+                                  </View>
+                                )}
+                              </View>
+                              <View style={{ alignItems: "center", gap: 4, marginHorizontal: 6 }}>
+                                <View style={[styles.vsPill, { paddingHorizontal: 12, paddingVertical: 5, borderRadius: 12 }]}>
+                                  <Text style={styles.vsTxt}>VS</Text>
+                                </View>
+                                <View style={{ backgroundColor: "rgba(0,0,0,0.4)", paddingHorizontal: 8, paddingVertical: 3, borderRadius: 8, borderWidth: 1, borderColor: "rgba(245,196,81,0.3)" }}>
+                                  <WorldCountdownText
+                                    visible={visible}
+                                    nextRoundAt={worldDetails.world.next_round_at}
+                                    status={worldDetails.world.status}
+                                    style={{ color: "#FDE68A", fontWeight: "900", fontSize: 11 }}
+                                  />
+                                </View>
+                              </View>
+                              <View style={{ flex: 1, alignItems: "center", gap: 5 }}>
+                                {renderClubCrest(myNextMatch.home_club_id, myNextMatch.home_club_name, 44)}
+                                <Text style={[styles.matchTeamName, { fontSize: 13.5, textAlign: "center" }]} numberOfLines={1}>
+                                  {onlineClubName(myNextMatch.home_club_name, myNextMatch.home_club_id)}
+                                </Text>
+                                {homeObj && (
+                                  <View style={{ backgroundColor: "rgba(255,255,255,0.08)", paddingHorizontal: 7, paddingVertical: 2, borderRadius: 8 }}>
+                                    <Text style={{ color: "#CBD5E1", fontSize: 10, fontWeight: "800" }}>OVR {homeObj.ovr}</Text>
+                                  </View>
+                                )}
+                              </View>
+                            </View>
+                            <View style={{ flexDirection: "row", gap: 8, justifyContent: "center", marginTop: 8 }}>
                               <TouchableOpacity
                                 onPress={() => setWorldSubTab("squad")}
                                 style={styles.secondaryMiniBtn}
@@ -2138,7 +2314,8 @@ export default function OnlineWorldsModal({
                               )}
                             </View>
                           </LinearGradient>
-                        ) : (
+                          );
+                        })() : (
                           <View style={styles.emptyBox}>
                             <Text style={styles.emptyTxt}>
                               {myClaimedClub
@@ -2168,13 +2345,23 @@ export default function OnlineWorldsModal({
                                   style={[styles.fixtureCard, isUcl && { borderColor: "rgba(96,165,250,0.45)" }]}
                                 >
                                   <View style={styles.fixtureRow}>
-                                    <Text style={styles.fixtureTeam}>{onlineClubName(fx.away_club_name, fx.away_club_id)}</Text>
+                                    <View style={{ flex: 1, flexDirection: "row", alignItems: "center", justifyContent: "flex-end", gap: 6 }}>
+                                      <Text style={[styles.fixtureTeam, { flex: 0 }]} numberOfLines={1}>
+                                        {onlineClubName(fx.away_club_name, fx.away_club_id)}
+                                      </Text>
+                                      {renderClubCrest(fx.away_club_id, fx.away_club_name, 20)}
+                                    </View>
                                     <View style={styles.scoreBadge}>
                                       <Text style={styles.scoreTxt}>
                                         {fx.away_goals} - {fx.home_goals}
                                       </Text>
                                     </View>
-                                    <Text style={styles.fixtureTeam}>{onlineClubName(fx.home_club_name, fx.home_club_id)}</Text>
+                                    <View style={{ flex: 1, flexDirection: "row", alignItems: "center", justifyContent: "flex-start", gap: 6 }}>
+                                      {renderClubCrest(fx.home_club_id, fx.home_club_name, 20)}
+                                      <Text style={[styles.fixtureTeam, { flex: 0 }]} numberOfLines={1}>
+                                        {onlineClubName(fx.home_club_name, fx.home_club_id)}
+                                      </Text>
+                                    </View>
                                   </View>
                                   <Text style={styles.fixtureSub}>
                                     {isUcl ? `${compLabel(fx.competition)} · ` : ""}{L(`جولة ${fx.round}`, `R${fx.round}`)} · {fx.summary || L("انتهت المباراة", "Full Time")}
@@ -3353,6 +3540,7 @@ export default function OnlineWorldsModal({
                             const isUclZone = idx < 4;
                             const isRelZone = idx >= worldDetails.clubs.length - 3;
                             const gd = c.gf - c.ga;
+                            const formArr = c.form || [];
                             return (
                               <TouchableOpacity
                                 key={c.id}
@@ -3365,27 +3553,63 @@ export default function OnlineWorldsModal({
                                   isMe && styles.standingRowMe,
                                 ]}
                               >
-                                <Text style={styles.standingPts}>{c.points} {L("نق", "pts")}</Text>
-                                <Text style={styles.standingStat}>
-                                  {en
-                                    ? `${c.played}P · ${c.won}W · ${gd >= 0 ? `+${gd}` : gd}`
-                                    : `${c.played}ل · ${c.won}ف · ${gd >= 0 ? `+${gd}` : gd}`}
-                                </Text>
-                                <View style={{ flex: 1, alignItems: "flex-end" }}>
-                                  <Text style={styles.standingClub}>
-                                    #{idx + 1} {onlineClubName(c.club_name_ar, c.club_id)} {isMe ? L("(أنت)", "(You)") : "🔍"}
-                                  </Text>
-                                  <Text style={styles.standingOwner}>
-                                    {c.owner_is_dev
-                                      ? "👑 "
-                                      : c.is_ai
-                                      ? "🤖 "
-                                      : c.president_rank
-                                      ? `${c.president_rank.emoji} `
-                                      : "👤 "}
-                                    {translateOnlineText(c.owner_name).replace(/\s*🤖\s*/g, "").trim()}
-                                    {c.president_rank && !c.is_ai ? ` (${translateOnlineText(c.president_rank.title)})` : ""} · {"\u2066"}OVR {c.ovr}{"\u2069"} · {"\u2066"}€{Math.round(c.budget_m)}M{"\u2069"}
-                                  </Text>
+                                <View style={{ alignItems: "flex-start", gap: 3 }}>
+                                  <View style={{ flexDirection: "row", alignItems: "center", gap: 6 }}>
+                                    <Text style={styles.standingPts}>{c.points} {L("نق", "pts")}</Text>
+                                    <Text style={styles.standingStat}>
+                                      {en
+                                        ? `${c.played}P · ${c.won}W · ${gd >= 0 ? `+${gd}` : gd}`
+                                        : `${c.played}ل · ${c.won}ف · ${gd >= 0 ? `+${gd}` : gd}`}
+                                    </Text>
+                                  </View>
+                                  {formArr.length > 0 && (
+                                    <View style={{ flexDirection: "row", gap: 3 }}>
+                                      {formArr.map((resChar, fi) => {
+                                        const bg =
+                                          resChar === "W"
+                                            ? "#10B981"
+                                            : resChar === "D"
+                                            ? "#F59E0B"
+                                            : "#EF4444";
+                                        return (
+                                          <View
+                                            key={`${c.id}_f_${fi}`}
+                                            style={{
+                                              width: 14,
+                                              height: 14,
+                                              borderRadius: 4,
+                                              backgroundColor: bg,
+                                              alignItems: "center",
+                                              justifyContent: "center",
+                                            }}
+                                          >
+                                            <Text style={{ color: "#070B14", fontSize: 8.5, fontWeight: "900" }}>
+                                              {resChar}
+                                            </Text>
+                                          </View>
+                                        );
+                                      })}
+                                    </View>
+                                  )}
+                                </View>
+                                <View style={{ flex: 1, flexDirection: "row", alignItems: "center", justifyContent: "flex-end", gap: 7, marginLeft: 6 }}>
+                                  <View style={{ flex: 1, alignItems: "flex-end" }}>
+                                    <Text style={styles.standingClub} numberOfLines={1}>
+                                      #{idx + 1} {onlineClubName(c.club_name_ar, c.club_id)} {isMe ? L("(أنت)", "(You)") : ""}
+                                    </Text>
+                                    <Text style={styles.standingOwner} numberOfLines={1}>
+                                      {c.owner_is_dev
+                                        ? "👑 "
+                                        : c.is_ai
+                                        ? "🤖 "
+                                        : c.president_rank
+                                        ? `${c.president_rank.emoji} `
+                                        : "👤 "}
+                                      {translateOnlineText(c.owner_name).replace(/\s*🤖\s*/g, "").trim()}
+                                      {" · "}{"\u2066"}OVR {c.ovr}{"\u2069"} · {"\u2066"}€{Math.round(c.budget_m)}M{"\u2069"}
+                                    </Text>
+                                  </View>
+                                  {renderClubCrest(c.club_id, c.club_name_ar, 26)}
                                 </View>
                               </TouchableOpacity>
                             );
@@ -3973,33 +4197,105 @@ export default function OnlineWorldsModal({
                   )}
                 </ScrollView>
 
-                {/* Fixed 5-Tab Bottom Navigation Bar (matches offline game UX, never squishes!) */}
-                <View style={[styles.bottomNav, en && { flexDirection: "row" }]}>
-                  {[
-                    { id: "chat" as const, icon: "💬", label: L("الأخبار", "Chat") },
-                    { id: "auctions" as const, icon: "🔨", label: L(`المزادات (${worldDetails.auctions.length})`, `Market (${worldDetails.auctions.length})`) },
-                    { id: "leagues" as const, icon: "🏆", label: L("الدوريات", "Leagues") },
-                    { id: "squad" as const, icon: "👥", label: L("التشكيلة", "Squad") },
-                    { id: "matches" as const, icon: "⚽", label: L("المباريات", "Matches") },
-                  ].map((item) => {
-                    const active = worldSubTab === item.id;
-                    return (
-                      <TouchableOpacity
-                        key={item.id}
-                        onPress={() => setWorldSubTab(item.id)}
-                        style={[styles.bottomNavItem, active && styles.bottomNavItemActive]}
-                      >
-                        <Text style={styles.bottomNavIcon}>{item.icon}</Text>
-                        <Text
-                          style={[styles.bottomNavLbl, active && styles.bottomNavLblActive]}
-                          numberOfLines={1}
-                        >
-                          {item.label}
-                        </Text>
-                      </TouchableOpacity>
-                    );
-                  })}
-                </View>
+                {/* Floating Glass 5-Tab Bottom Dock (v24.0) */}
+                {(() => {
+                  const injuredCount = onlineSquad.filter((p: Player) => Number(p?.injuredDays || 0) > 0).length;
+                  const aucCount = worldDetails.auctions.length;
+                  return (
+                    <View
+                      style={{
+                        flexDirection: en ? "row" : "row-reverse",
+                        backgroundColor: "rgba(10,17,34,0.96)",
+                        marginHorizontal: 10,
+                        marginBottom: 8,
+                        marginTop: 4,
+                        paddingHorizontal: 6,
+                        paddingVertical: 6,
+                        borderRadius: 20,
+                        borderWidth: 1.2,
+                        borderColor: "rgba(245,196,81,0.24)",
+                        gap: 4,
+                        shadowColor: "#000",
+                        shadowOpacity: 0.45,
+                        shadowRadius: 12,
+                        elevation: 10,
+                      }}
+                    >
+                      {[
+                        { id: "matches" as const, icon: "⚽", label: L("المباريات", "Matches"), badge: 0 },
+                        { id: "squad" as const, icon: "👥", label: L("التشكيلة", "Squad"), badge: injuredCount, badgeColor: "#EF4444" },
+                        { id: "leagues" as const, icon: "🏆", label: L("الدوريات", "Leagues"), badge: 0 },
+                        { id: "auctions" as const, icon: "🔨", label: L("المزادات", "Market"), badge: aucCount, badgeColor: "#F59E0B" },
+                        { id: "chat" as const, icon: "💬", label: L("الأخبار", "Chat"), badge: 0 },
+                      ].map((item) => {
+                        const active = worldSubTab === item.id;
+                        return (
+                          <TouchableOpacity
+                            key={item.id}
+                            onPress={() => setWorldSubTab(item.id)}
+                            activeOpacity={0.85}
+                            style={{
+                              flex: 1,
+                              alignItems: "center",
+                              justifyContent: "center",
+                              paddingVertical: 6,
+                              borderRadius: 14,
+                              backgroundColor: active ? "rgba(245,196,81,0.16)" : "transparent",
+                              borderWidth: active ? 1 : 0,
+                              borderColor: active ? "rgba(245,196,81,0.55)" : "transparent",
+                              position: "relative",
+                            }}
+                          >
+                            {active && (
+                              <View
+                                style={{
+                                  position: "absolute",
+                                  top: 0,
+                                  width: 24,
+                                  height: 2.5,
+                                  borderRadius: 2,
+                                  backgroundColor: "#F5C451",
+                                }}
+                              />
+                            )}
+                            {item.badge > 0 && (
+                              <View
+                                style={{
+                                  position: "absolute",
+                                  top: 2,
+                                  right: 8,
+                                  minWidth: 16,
+                                  height: 16,
+                                  borderRadius: 8,
+                                  paddingHorizontal: 4,
+                                  backgroundColor: item.badgeColor || "#EF4444",
+                                  alignItems: "center",
+                                  justifyContent: "center",
+                                }}
+                              >
+                                <Text style={{ color: "#090B10", fontSize: 9, fontWeight: "900" }}>
+                                  {item.badge}
+                                </Text>
+                              </View>
+                            )}
+                            <Text style={{ fontSize: 16 }}>{item.icon}</Text>
+                            <Text
+                              style={{
+                                color: active ? "#FDE68A" : "#94A3B8",
+                                fontWeight: active ? "900" : "700",
+                                fontSize: 9.5,
+                                marginTop: 2,
+                              }}
+                              numberOfLines={1}
+                            >
+                              {item.label}
+                            </Text>
+                          </TouchableOpacity>
+                        );
+                      })}
+                    </View>
+                  );
+                })()}
               </View>
             )}
 

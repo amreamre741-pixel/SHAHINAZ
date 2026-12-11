@@ -3441,11 +3441,22 @@ export function mountGcpOnlineRoutes(app: Express, rawPrisma: PrismaClient): voi
         worldId
       );
 
-      const [rawClubs, allClaimed, worldCountsRows, fixtures, uclFixtures, pcupFixtures, hallOfFame, auctions, feed] = await Promise.all([
+      const leagueFormPromise = prisma.$queryRawUnsafe<any[]>(
+        `SELECT home_club_id, away_club_id, home_goals, away_goals
+         FROM gcp_world_fixtures
+         WHERE world_id = $1 AND season = $2::int AND competition = 'league' AND league_id = $3 AND played = TRUE
+         ORDER BY round DESC, id DESC`,
+        worldId,
+        seasonNum,
+        activeLeague
+      );
+
+      const [rawClubs, allClaimed, worldCountsRows, fixtures, leagueFormRows, uclFixtures, pcupFixtures, hallOfFame, auctions, feed] = await Promise.all([
         clubsPromise,
         allClaimedPromise,
         worldClubCountsPromise,
         fixturesPromise,
+        leagueFormPromise,
         uclFixturesPromise,
         pcupFixturesPromise,
         hallOfFamePromise,
@@ -3453,11 +3464,30 @@ export function mountGcpOnlineRoutes(app: Express, rawPrisma: PrismaClient): voi
         feedPromise,
       ]);
 
+      const formMap = new Map<string, ("W" | "D" | "L")[]>();
+      for (const fx of leagueFormRows) {
+        const hg = Number(fx.home_goals ?? 0);
+        const ag = Number(fx.away_goals ?? 0);
+        const hId = String(fx.home_club_id);
+        const aId = String(fx.away_club_id);
+        const hArr = formMap.get(hId) || [];
+        if (hArr.length < 5) {
+          hArr.push(hg > ag ? "W" : hg === ag ? "D" : "L");
+          formMap.set(hId, hArr);
+        }
+        const aArr = formMap.get(aId) || [];
+        if (aArr.length < 5) {
+          aArr.push(ag > hg ? "W" : ag === hg ? "D" : "L");
+          formMap.set(aId, aArr);
+        }
+      }
+
       const totalClubsCount = Number(worldCountsRows?.[0]?.total_clubs ?? rawClubs.length);
       const totalAiCount = Number(worldCountsRows?.[0]?.ai_clubs ?? Math.max(0, totalClubsCount - allClaimed.length));
 
       const clubs = rawClubs.map((c: any) => ({
         ...c,
+        form: (formMap.get(String(c.club_id)) || []).slice().reverse(),
         president_rank: c.is_ai ? null : getPresidentRank(c.trophies, c.ucl_trophies, c.won),
       }));
       if (myClub) {

@@ -94,6 +94,7 @@ export interface OnlineWorldClub {
     netM: number;
   } | null;
   president_rank?: PresidentRank | null;
+  form?: ("W" | "D" | "L")[];
   owner_name: string;
   owner_is_dev: boolean;
 }
