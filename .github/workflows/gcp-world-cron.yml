@@ -2,8 +2,8 @@ name: Grand Club President — 24/7 World Ticker & Auction Rotation
 
 on:
   schedule:
-    # Runs every 10 minutes, 24/7, even when 0 players are in the app
-    - cron: "*/10 * * * *"
+    # Runs every 5 minutes to keep Render awake & advance rounds/auctions 24/7
+    - cron: "*/5 * * * *"
   workflow_dispatch:
 
 jobs:

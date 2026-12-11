@@ -237,21 +237,54 @@ async function apiFetch<T = any>(
 ): Promise<T> {
   const headers: Record<string, string> = { "Content-Type": "application/json" };
   if (options.token) headers.Authorization = `Bearer ${options.token}`;
-  const res = await fetch(`${GCP_API_BASE}${path}`, {
-    method: options.method || "GET",
-    headers,
-    body: options.body !== undefined ? JSON.stringify(options.body) : undefined,
-  });
-  let data: any = null;
-  try {
-    data = await res.json();
-  } catch {
-    throw new Error("تعذر الاتصال بالسيرفر، حاول مجدداً");
+  const maxAttempts = 3;
+  let lastErr: Error | null = null;
+
+  for (let attempt = 1; attempt <= maxAttempts; attempt++) {
+    try {
+      const res = await fetch(`${GCP_API_BASE}${path}`, {
+        method: options.method || "GET",
+        headers,
+        body: options.body !== undefined ? JSON.stringify(options.body) : undefined,
+      });
+
+      // Render cold-start returns 502/503/504 or HTML while waking up — retry automatically
+      if ((res.status === 502 || res.status === 503 || res.status === 504) && attempt < maxAttempts) {
+        await new Promise((r) => setTimeout(r, attempt * 2500));
+        continue;
+      }
+
+      let data: any = null;
+      try {
+        data = await res.json();
+      } catch {
+        if (attempt < maxAttempts) {
+          await new Promise((r) => setTimeout(r, attempt * 2500));
+          continue;
+        }
+        throw new Error("السيرفر يستيقظ الآن — حاول مرة أخرى بعد ثوانٍ ⏳");
+      }
+
+      if (!res.ok) {
+        throw new Error(data?.error || `خطأ في السيرفر (${res.status})`);
+      }
+      return data as T;
+    } catch (e: any) {
+      lastErr = e instanceof Error ? e : new Error(String(e || "تعذر الاتصال بالسيرفر"));
+      const msg = lastErr.message || "";
+      const isNetworkOrWake =
+        msg.includes("Network request failed") ||
+        msg.includes("Failed to fetch") ||
+        msg.includes("Aborted") ||
+        msg.includes("يستيقظ");
+      if (isNetworkOrWake && attempt < maxAttempts) {
+        await new Promise((r) => setTimeout(r, attempt * 2500));
+        continue;
+      }
+      throw lastErr;
+    }
   }
-  if (!res.ok) {
-    throw new Error(data?.error || `خطأ في السيرفر (${res.status})`);
-  }
-  return data as T;
+  throw lastErr || new Error("تعذر الاتصال بالسيرفر، حاول مجدداً");
 }
 
 export async function getStoredAuth(): Promise<StoredAuth | null> {
