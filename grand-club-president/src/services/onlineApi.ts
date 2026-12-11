@@ -190,6 +190,7 @@ export interface OnlineAuction {
   world_id: string;
   player_name: string;
   position: string;
+  exact_role?: string | null;
   ovr: number;
   age: number;
   mythic_trait?: string | null;

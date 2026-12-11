@@ -2,6 +2,7 @@ import React, { useEffect, useMemo, useRef, useState } from "react";
 import {
   ActivityIndicator,
   Alert,
+  Animated,
   Linking,
   Modal,
   ScrollView,
@@ -332,6 +333,18 @@ export default function OnlineWorldsModal({
     } catch (e: any) {
       Alert.alert(L("تنبيه", "Notice"), e?.message || L("تعذر تحميل كتاب الأرقام القياسية", "Could not load server records book"));
     }
+  };
+  const [packReveal, setPackReveal] = useState<{ player: Player; subtitle: string } | null>(null);
+  const packScale = useRef(new Animated.Value(0.4)).current;
+  const packOpacity = useRef(new Animated.Value(0)).current;
+  const triggerPackReveal = (player: Player, subtitle: string) => {
+    packScale.setValue(0.35);
+    packOpacity.setValue(0);
+    setPackReveal({ player, subtitle });
+    Animated.parallel([
+      Animated.spring(packScale, { toValue: 1, friction: 5, tension: 80, useNativeDriver: true }),
+      Animated.timing(packOpacity, { toValue: 1, duration: 260, useNativeDriver: true }),
+    ]).start();
   };
   const [selectedMatchReport, setSelectedMatchReport] = useState<{
     fixture: OnlineFixture;
@@ -1345,11 +1358,14 @@ export default function OnlineWorldsModal({
     try {
       setScoutingTier(tier);
       const res = await scoutOnlinePlayer(auth.token, activeWorldId, scoutRole, tier);
-      Alert.alert("🕵️ صفقة الكشّاف", res.message);
-      if (res.player) setInspectPlayer(res.player);
+      if (res.player) {
+        triggerPackReveal(res.player, res.message);
+      } else {
+        Alert.alert(L("🕵️ صفقة الكشّاف", "🕵️ Scout Signing"), res.message);
+      }
       await refreshActiveWorld();
     } catch (e: any) {
-      Alert.alert("تنبيه", e?.message || "تعذر إرسال الكشّاف");
+      Alert.alert(L("تنبيه", "Notice"), e?.message || L("تعذر إرسال الكشّاف", "Could not scout player"));
     } finally {
       setScoutingTier(null);
     }
@@ -1395,10 +1411,18 @@ export default function OnlineWorldsModal({
     try {
       setBusy(true);
       const msg = await buyListedPlayer(auth.token, activeWorldId, listing.id);
-      Alert.alert("🤝 صفقة رسمية", msg);
+      let boughtPl: Player | null = null;
+      try {
+        boughtPl = JSON.parse(listing.player_json);
+      } catch {}
+      if (boughtPl) {
+        triggerPackReveal(boughtPl, msg);
+      } else {
+        Alert.alert(L("🤝 صفقة رسمية", "🤝 Official Transfer"), msg);
+      }
       await Promise.all([refreshActiveWorld(), refreshMarket()]);
     } catch (e: any) {
-      Alert.alert("تنبيه", e?.message || "تعذر شراء اللاعب");
+      Alert.alert(L("تنبيه", "Notice"), e?.message || L("تعذر شراء اللاعب", "Could not buy player"));
     } finally {
       setBusy(false);
     }
@@ -3794,35 +3818,109 @@ export default function OnlineWorldsModal({
                                   mythicTrait: (auc.mythic_trait || undefined) as MythicTraitId | undefined,
                                 });
                               };
+                              const isMythicAuc = Boolean(auc.mythic_trait);
+                              const isSuperstarAuc = !isMythicAuc && Number(auc.ovr) >= 90;
+                              const cardColors: [string, string, string] = isMythicAuc
+                                ? ["#3B0764", "#1E1B4B", "#090D1F"]
+                                : isSuperstarAuc
+                                ? ["#451A03", "#1C1917", "#090D1F"]
+                                : ["#172554", "#0F172A", "#090D1F"];
+                              const cardBorder = isMythicAuc
+                                ? "#F5C451"
+                                : isSuperstarAuc
+                                ? "rgba(245,196,81,0.75)"
+                                : "rgba(56,189,248,0.55)";
+                              const traitObj = auc.mythic_trait
+                                ? MYTHIC_TRAITS.find((mt) => mt.id === auc.mythic_trait)
+                                : null;
                               return (
-                                <LinearGradient key={auc.id} colors={["#1C1838", "#0F172A"]} style={styles.auctionCard}>
+                                <LinearGradient
+                                  key={auc.id}
+                                  colors={cardColors}
+                                  start={{ x: 0, y: 0 }}
+                                  end={{ x: 1, y: 1 }}
+                                  style={[
+                                    styles.auctionCard,
+                                    {
+                                      borderWidth: isMythicAuc ? 1.8 : 1.2,
+                                      borderColor: cardBorder,
+                                      borderRadius: 16,
+                                      overflow: "hidden",
+                                    },
+                                  ]}
+                                >
                                   <TouchableOpacity
-                                    activeOpacity={0.8}
+                                    activeOpacity={0.85}
                                     onPress={openAuctionCard}
                                     style={styles.auctionTop}
                                   >
-                                    <View style={styles.ovrBadge}>
-                                      <Text style={styles.ovrBadgeTxt}>{auc.ovr}</Text>
-                                    </View>
-                                    <View style={{ flex: 1, alignItems: "flex-end", marginHorizontal: 8 }}>
-                                      <Text style={styles.auctionPlayer}>
-                                        {auc.mythic_trait ? "👑 " : ""}
-                                        {cleanName}
+                                    {/* EA FC Shield OVR + Position Badge */}
+                                    <LinearGradient
+                                      colors={isMythicAuc ? ["#F5C451", "#B45309"] : isSuperstarAuc ? ["#FDE68A", "#CA8A04"] : ["#38BDF8", "#1D4ED8"]}
+                                      style={{
+                                        width: 48,
+                                        paddingVertical: 6,
+                                        borderRadius: 12,
+                                        borderBottomLeftRadius: 20,
+                                        borderBottomRightRadius: 20,
+                                        alignItems: "center",
+                                        justifyContent: "center",
+                                        borderWidth: 1.2,
+                                        borderColor: "rgba(255,255,255,0.45)",
+                                      }}
+                                    >
+                                      <Text style={{ color: "#090B10", fontWeight: "900", fontSize: 18, lineHeight: 20 }}>
+                                        {auc.ovr}
                                       </Text>
+                                      <Text style={{ color: "#090B10", fontWeight: "900", fontSize: 9.5, letterSpacing: 0.4 }}>
+                                        {auc.exact_role || auc.position}
+                                      </Text>
+                                    </LinearGradient>
+                                    <View style={{ flex: 1, alignItems: "flex-end", marginHorizontal: 9, gap: 2 }}>
+                                      <View style={{ flexDirection: "row", alignItems: "center", gap: 5 }}>
+                                        {traitObj && (
+                                          <View
+                                            style={{
+                                              backgroundColor: "rgba(245,196,81,0.2)",
+                                              borderWidth: 1,
+                                              borderColor: "rgba(245,196,81,0.65)",
+                                              paddingHorizontal: 6,
+                                              paddingVertical: 2,
+                                              borderRadius: 7,
+                                            }}
+                                          >
+                                            <Text style={{ color: "#FDE68A", fontSize: 9.5, fontWeight: "900" }}>
+                                              {traitObj.emoji} {traitObj.label}
+                                            </Text>
+                                          </View>
+                                        )}
+                                        <Text style={[styles.auctionPlayer, isMythicAuc && { color: "#FDE68A" }]} numberOfLines={1}>
+                                          {cleanName}
+                                        </Text>
+                                      </View>
                                       <Text style={styles.auctionMeta}>
                                         {en
                                           ? `${auc.position} · Age ${auc.age} · ⏱️ ${minsLeft}m left · Top Bid: ${auc.highest_bidder_name || "None"}`
                                           : `\u2066${auc.position}\u2069 · العمر ${auc.age} · ⏱️ متبقي ${minsLeft} دقيقة · أعلى مزايد: ${auc.highest_bidder_name || "لا يوجد بعد"}`}
                                       </Text>
                                       <Text style={styles.auctionCardHint}>
-                                        {L("🃏 اضغط لعرض البطاقة والمهارات", "🃏 Tap to view Card & Skills")}{auc.mythic_trait ? L(" · 👑 أسطوري", " · 👑 Mythic") : ""}
+                                        {L("🃏 اضغط لعرض البطاقة والمهارات", "🃏 Tap to view Card & Skills")}{isMythicAuc ? L(" · 👑 أسطوري", " · 👑 Mythic") : ""}
                                       </Text>
                                     </View>
-                                    <PlayerAvatar
-                                      name={cleanName}
-                                      ovr={auc.ovr}
-                                      size={48}
-                                    />
+                                    <View
+                                      style={{
+                                        borderRadius: 28,
+                                        padding: 2,
+                                        borderWidth: isMythicAuc ? 2 : 1,
+                                        borderColor: cardBorder,
+                                      }}
+                                    >
+                                      <PlayerAvatar
+                                        name={cleanName}
+                                        ovr={auc.ovr}
+                                        size={50}
+                                      />
+                                    </View>
                                   </TouchableOpacity>
                                   <View style={styles.auctionFooter}>
                                     {auth?.user?.id && auc.highest_bidder_id === auth.user.id ? (
@@ -4937,6 +5035,175 @@ export default function OnlineWorldsModal({
               );
             })()}
           </View>
+        </View>
+      </Modal>
+
+      {/* Cinematic EA FC Pack Reveal Modal (🎉 فتح بطاقة الصفقة الجديدة!) */}
+      <Modal
+        visible={Boolean(packReveal)}
+        transparent
+        animationType="fade"
+        onRequestClose={() => setPackReveal(null)}
+      >
+        <View
+          style={{
+            flex: 1,
+            backgroundColor: "rgba(3,6,15,0.88)",
+            alignItems: "center",
+            justifyContent: "center",
+            padding: 20,
+          }}
+        >
+          {packReveal && (() => {
+            const p = packReveal.player;
+            const isMythicP = Boolean(p.mythicTrait);
+            const isStarP = !isMythicP && Number(p.ovr || 0) >= 88;
+            const grad: [string, string, string] = isMythicP
+              ? ["#581C87", "#312E81", "#090D1F"]
+              : isStarP
+              ? ["#78350F", "#451A03", "#0F172A"]
+              : ["#1E3A8A", "#0F172A", "#070B14"];
+            const borderC = isMythicP ? "#F5C451" : isStarP ? "#FDE68A" : "#38BDF8";
+            const traitMeta = p.mythicTrait ? MYTHIC_TRAITS.find((m) => m.id === p.mythicTrait) : null;
+            return (
+              <Animated.View
+                style={{
+                  width: "100%",
+                  maxWidth: 330,
+                  opacity: packOpacity,
+                  transform: [{ scale: packScale }],
+                }}
+              >
+                <LinearGradient
+                  colors={grad}
+                  start={{ x: 0, y: 0 }}
+                  end={{ x: 1, y: 1 }}
+                  style={{
+                    borderRadius: 24,
+                    borderBottomLeftRadius: 42,
+                    borderBottomRightRadius: 42,
+                    borderWidth: 2.2,
+                    borderColor: borderC,
+                    padding: 20,
+                    alignItems: "center",
+                    gap: 10,
+                    shadowColor: borderC,
+                    shadowOpacity: 0.55,
+                    shadowRadius: 24,
+                    elevation: 16,
+                  }}
+                >
+                  <Text style={{ color: "#FDE68A", fontWeight: "900", fontSize: 13, letterSpacing: 1 }}>
+                    {isMythicP
+                      ? L("✨👑 صفقة أسطورية خالدة! 👑✨", "✨👑 MYTHIC ICON SIGNING! 👑✨")
+                      : L("✨🎉 صفقة جديدة رسمية! 🎉✨", "✨🎉 OFFICIAL NEW SIGNING! 🎉✨")}
+                  </Text>
+
+                  <View style={{ flexDirection: "row", alignItems: "center", justifyContent: "center", gap: 14, marginTop: 4 }}>
+                    <View style={{ alignItems: "center" }}>
+                      <Text style={{ color: "#FDE68A", fontWeight: "900", fontSize: 44, lineHeight: 48 }}>
+                        {p.ovr}
+                      </Text>
+                      <View
+                        style={{
+                          backgroundColor: borderC,
+                          paddingHorizontal: 10,
+                          paddingVertical: 3,
+                          borderRadius: 8,
+                        }}
+                      >
+                        <Text style={{ color: "#090B10", fontWeight: "900", fontSize: 12 }}>
+                          {getExactRole(p)}
+                        </Text>
+                      </View>
+                    </View>
+                    <View
+                      style={{
+                        borderRadius: 52,
+                        padding: 3,
+                        borderWidth: 2.5,
+                        borderColor: borderC,
+                        backgroundColor: "rgba(0,0,0,0.35)",
+                      }}
+                    >
+                      <PlayerAvatar
+                        name={p.name}
+                        nationality={p.nationality}
+                        ovr={p.ovr}
+                        size={92}
+                      />
+                    </View>
+                  </View>
+
+                  <Text style={{ color: "#FFFFFF", fontWeight: "900", fontSize: 22, textAlign: "center", marginTop: 4 }}>
+                    {formatPlayerName(p.name)}
+                  </Text>
+
+                  {traitMeta && (
+                    <View
+                      style={{
+                        backgroundColor: "rgba(245,196,81,0.22)",
+                        borderWidth: 1.2,
+                        borderColor: "#F5C451",
+                        paddingHorizontal: 12,
+                        paddingVertical: 5,
+                        borderRadius: 12,
+                      }}
+                    >
+                      <Text style={{ color: "#FDE68A", fontWeight: "900", fontSize: 12 }}>
+                        {traitMeta.emoji} {traitMeta.label}
+                      </Text>
+                    </View>
+                  )}
+
+                  <Text style={{ color: "#CBD5E1", fontSize: 12, fontWeight: "700", textAlign: "center" }}>
+                    {L(`العمر ${p.age}`, `Age ${p.age}`)} · {"\u2066"}€{getMinPlayerValueM(p)}M{"\u2069"}
+                  </Text>
+
+                  <Text style={{ color: "#94A3B8", fontSize: 11.5, fontWeight: "700", textAlign: "center" }}>
+                    {packReveal.subtitle}
+                  </Text>
+
+                  <View style={{ flexDirection: "row", gap: 8, width: "100%", marginTop: 8 }}>
+                    <TouchableOpacity
+                      onPress={() => {
+                        const target = p;
+                        setPackReveal(null);
+                        setInspectPlayer(target);
+                      }}
+                      style={{
+                        flex: 1,
+                        backgroundColor: "rgba(255,255,255,0.12)",
+                        borderWidth: 1,
+                        borderColor: "rgba(255,255,255,0.25)",
+                        paddingVertical: 11,
+                        borderRadius: 12,
+                        alignItems: "center",
+                      }}
+                    >
+                      <Text style={{ color: "#F8FAFC", fontWeight: "900", fontSize: 12.5 }}>
+                        {L("🃏 عرض البطاقة", "🃏 View Card")}
+                      </Text>
+                    </TouchableOpacity>
+                    <TouchableOpacity
+                      onPress={() => setPackReveal(null)}
+                      style={{
+                        flex: 1,
+                        backgroundColor: "#F5C451",
+                        paddingVertical: 11,
+                        borderRadius: 12,
+                        alignItems: "center",
+                      }}
+                    >
+                      <Text style={{ color: "#090B10", fontWeight: "900", fontSize: 12.5 }}>
+                        {L("🔥 رائع!", "🔥 Awesome!")}
+                      </Text>
+                    </TouchableOpacity>
+                  </View>
+                </LinearGradient>
+              </Animated.View>
+            );
+          })()}
         </View>
       </Modal>
 

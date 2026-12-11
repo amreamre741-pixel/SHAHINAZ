@@ -298,6 +298,25 @@ export default function PitchView({
               <Text style={{ fontSize: 9.5 }}>{topStyle.meta.emoji}</Text>
             </View>
           )}
+          {(pl.injuredDays || 0) > 0 && (
+            <View
+              style={{
+                position: "absolute",
+                bottom: -2,
+                left: -5,
+                width: 18,
+                height: 18,
+                borderRadius: 9,
+                backgroundColor: "#9F1239",
+                borderWidth: 1.3,
+                borderColor: "#FDA4AF",
+                alignItems: "center",
+                justifyContent: "center",
+              }}
+            >
+              <Text style={{ fontSize: 9 }}>🏥</Text>
+            </View>
+          )}
         </View>
         <View
           style={{
@@ -391,12 +410,22 @@ export default function PitchView({
       })()}
 
       <View style={styles.pitch}>
-        {/* EA FC Style Striped SVG Stadium Pitch + Chemistry Links */}
+        {/* Pro Night Stadium SVG Pitch: Dual Floodlights + Mowed Stripes + Chemistry Links */}
         <Svg width="100%" height="100%" viewBox="0 0 320 380" preserveAspectRatio="none" style={StyleSheet.absoluteFill}>
           <Defs>
             <RadialGradient id="pitchGlow" cx="50%" cy="45%" r="65%">
-              <Stop offset="0%" stopColor="#34D399" stopOpacity="0.16" />
-              <Stop offset="100%" stopColor="#02190F" stopOpacity="0.45" />
+              <Stop offset="0%" stopColor="#34D399" stopOpacity="0.18" />
+              <Stop offset="100%" stopColor="#02190F" stopOpacity="0.5" />
+            </RadialGradient>
+            <RadialGradient id="floodLeft" cx="0%" cy="0%" r="55%">
+              <Stop offset="0%" stopColor="#FEF08A" stopOpacity="0.22" />
+              <Stop offset="55%" stopColor="#38BDF8" stopOpacity="0.06" />
+              <Stop offset="100%" stopColor="#000000" stopOpacity="0" />
+            </RadialGradient>
+            <RadialGradient id="floodRight" cx="100%" cy="0%" r="55%">
+              <Stop offset="0%" stopColor="#FEF08A" stopOpacity="0.22" />
+              <Stop offset="55%" stopColor="#38BDF8" stopOpacity="0.06" />
+              <Stop offset="100%" stopColor="#000000" stopOpacity="0" />
             </RadialGradient>
           </Defs>
           {[0, 1, 2, 3, 4, 5, 6, 7, 8, 9].map((s) => (
@@ -406,18 +435,27 @@ export default function PitchView({
               y={s * 38}
               width={320}
               height={38}
-              fill={s % 2 === 0 ? "#0B5332" : "#0F663E"}
+              fill={s % 2 === 0 ? "#0A4F2F" : "#0F6840"}
             />
           ))}
           <Rect x={0} y={0} width={320} height={380} fill="url(#pitchGlow)" />
-          <Rect x={10} y={10} width={300} height={360} fill="none" stroke="rgba(255,255,255,0.35)" strokeWidth={1.4} />
-          <Line x1={10} y1={190} x2={310} y2={190} stroke="rgba(255,255,255,0.35)" strokeWidth={1.3} />
-          <Circle cx={160} cy={190} r={34} fill="none" stroke="rgba(255,255,255,0.35)" strokeWidth={1.3} />
-          <Circle cx={160} cy={190} r={2.5} fill="rgba(255,255,255,0.7)" />
-          <Rect x={78} y={10} width={164} height={54} fill="none" stroke="rgba(255,255,255,0.34)" strokeWidth={1.3} />
-          <Rect x={118} y={10} width={84} height={20} fill="none" stroke="rgba(255,255,255,0.28)" strokeWidth={1.1} />
-          <Rect x={78} y={316} width={164} height={54} fill="none" stroke="rgba(255,255,255,0.34)" strokeWidth={1.3} />
-          <Rect x={118} y={350} width={84} height={20} fill="none" stroke="rgba(255,255,255,0.28)" strokeWidth={1.1} />
+          <Rect x={0} y={0} width={320} height={380} fill="url(#floodLeft)" />
+          <Rect x={0} y={0} width={320} height={380} fill="url(#floodRight)" />
+          <Rect x={10} y={10} width={300} height={360} fill="none" stroke="rgba(255,255,255,0.4)" strokeWidth={1.4} />
+          <Line x1={10} y1={190} x2={310} y2={190} stroke="rgba(255,255,255,0.38)" strokeWidth={1.3} />
+          <Circle cx={160} cy={190} r={34} fill="none" stroke="rgba(255,255,255,0.38)" strokeWidth={1.3} />
+          <Circle cx={160} cy={190} r={2.8} fill="rgba(255,255,255,0.8)" />
+          <Rect x={78} y={10} width={164} height={54} fill="none" stroke="rgba(255,255,255,0.36)" strokeWidth={1.3} />
+          <Rect x={118} y={10} width={84} height={20} fill="none" stroke="rgba(255,255,255,0.3)" strokeWidth={1.1} />
+          <Circle cx={160} cy={46} r={1.8} fill="rgba(255,255,255,0.65)" />
+          <Rect x={78} y={316} width={164} height={54} fill="none" stroke="rgba(255,255,255,0.36)" strokeWidth={1.3} />
+          <Rect x={118} y={350} width={84} height={20} fill="none" stroke="rgba(255,255,255,0.3)" strokeWidth={1.1} />
+          <Circle cx={160} cy={334} r={1.8} fill="rgba(255,255,255,0.65)" />
+          {/* Corner Arcs */}
+          <Circle cx={10} cy={10} r={8} fill="none" stroke="rgba(255,255,255,0.32)" strokeWidth={1.1} />
+          <Circle cx={310} cy={10} r={8} fill="none" stroke="rgba(255,255,255,0.32)" strokeWidth={1.1} />
+          <Circle cx={10} cy={370} r={8} fill="none" stroke="rgba(255,255,255,0.32)" strokeWidth={1.1} />
+          <Circle cx={310} cy={370} r={8} fill="none" stroke="rgba(255,255,255,0.32)" strokeWidth={1.1} />
 
           {/* Glowing Tactical Chemistry Links */}
           {chemLines.map((ln, idx) => (
@@ -428,8 +466,8 @@ export default function PitchView({
               x2={ln.x2}
               y2={ln.y2}
               stroke={ln.strength === "gold" ? "#F5C451" : "#34D399"}
-              strokeWidth={ln.strength === "gold" ? 2.6 : 1.8}
-              strokeOpacity={ln.strength === "gold" ? 0.72 : 0.48}
+              strokeWidth={ln.strength === "gold" ? 2.8 : 1.9}
+              strokeOpacity={ln.strength === "gold" ? 0.78 : 0.52}
               strokeDasharray={ln.strength === "gold" ? undefined : "5,3"}
             />
           ))}
