@@ -382,7 +382,27 @@ async function ensureGcpOnlineTablesInner(prisma: PrismaClient): Promise<void> {
   await prisma.$executeRawUnsafe(`ALTER TABLE gcp_world_clubs ADD COLUMN IF NOT EXISTS last_round_finance TEXT;`);
   await prisma.$executeRawUnsafe(`ALTER TABLE gcp_world_clubs ADD COLUMN IF NOT EXISTS scout_uses_season INT NOT NULL DEFAULT 0;`);
   await prisma.$executeRawUnsafe(`ALTER TABLE gcp_world_clubs ADD COLUMN IF NOT EXISTS scout_season INT NOT NULL DEFAULT 0;`);
+  await prisma.$executeRawUnsafe(`ALTER TABLE gcp_world_clubs ADD COLUMN IF NOT EXISTS win_streak INT NOT NULL DEFAULT 0;`);
   await prisma.$executeRawUnsafe(`UPDATE gcp_world_clubs SET budget_m = 100 WHERE is_ai = TRUE AND budget_m > 250;`);
+
+  await prisma.$executeRawUnsafe(`
+    CREATE TABLE IF NOT EXISTS gcp_world_records (
+      id TEXT PRIMARY KEY,
+      world_id TEXT NOT NULL REFERENCES gcp_worlds(id) ON DELETE CASCADE,
+      record_key TEXT NOT NULL,
+      value_num DOUBLE PRECISION NOT NULL,
+      value_display TEXT NOT NULL,
+      holder_club TEXT NOT NULL,
+      holder_owner TEXT NOT NULL DEFAULT '',
+      holder_club_row_id TEXT,
+      detail_ar TEXT NOT NULL DEFAULT '',
+      detail_en TEXT NOT NULL DEFAULT '',
+      season INT NOT NULL DEFAULT 1,
+      round INT NOT NULL DEFAULT 1,
+      updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+      UNIQUE(world_id, record_key)
+    );
+  `);
 
   await prisma.$executeRawUnsafe(`
     CREATE TABLE IF NOT EXISTS gcp_free_agents (
@@ -1749,7 +1769,8 @@ async function simulateOneWorldRound(prisma: PrismaClient, worldId: string): Pro
           addClubIncome(home.id, hCash);
           await prisma.$executeRawUnsafe(
             `UPDATE gcp_world_clubs SET played = played + 1, won = won + $1, drawn = drawn + $2, lost = lost + $3,
-             gf = gf + $4, ga = ga + $5, points = points + $6, budget_m = budget_m + $7 WHERE id = $8`,
+             gf = gf + $4, ga = ga + $5, points = points + $6, budget_m = budget_m + $7,
+             win_streak = CASE WHEN $1 = 1 THEN win_streak + 1 ELSE 0 END WHERE id = $8`,
             hg > ag ? 1 : 0, hg === ag ? 1 : 0, hg < ag ? 1 : 0, hg, ag, hPts, hCash, home.id
           );
         }
@@ -1757,7 +1778,8 @@ async function simulateOneWorldRound(prisma: PrismaClient, worldId: string): Pro
           addClubIncome(away.id, aCash);
           await prisma.$executeRawUnsafe(
             `UPDATE gcp_world_clubs SET played = played + 1, won = won + $1, drawn = drawn + $2, lost = lost + $3,
-             gf = gf + $4, ga = ga + $5, points = points + $6, budget_m = budget_m + $7 WHERE id = $8`,
+             gf = gf + $4, ga = ga + $5, points = points + $6, budget_m = budget_m + $7,
+             win_streak = CASE WHEN $1 = 1 THEN win_streak + 1 ELSE 0 END WHERE id = $8`,
             ag > hg ? 1 : 0, hg === ag ? 1 : 0, ag < hg ? 1 : 0, ag, hg, aPts, aCash, away.id
           );
         }
@@ -2298,6 +2320,8 @@ async function simulateOneWorldRound(prisma: PrismaClient, worldId: string): Pro
       worldId
     );
 
+    await syncWorldRecords(prisma, worldId, true).catch(() => {});
+
     if (nextRound === 1) {
       await ensureWorldLeagueSeeded(prisma, worldId, nextSeason);
     }
@@ -2305,6 +2329,315 @@ async function simulateOneWorldRound(prisma: PrismaClient, worldId: string): Pro
   } finally {
     tickingWorlds.delete(worldId);
   }
+}
+
+const WORLD_RECORD_META: Record<string, { titleAr: string; titleEn: string; emoji: string }> = {
+  biggest_win: { titleAr: "أكبر فوز تاريخي", titleEn: "Biggest Historic Win", emoji: "💥" },
+  most_goals_match: { titleAr: "أكثر مباراة أهدافاً", titleEn: "Highest-Scoring Match", emoji: "⚽" },
+  longest_win_streak: { titleAr: "أطول سلسلة انتصارات", titleEn: "Longest Win Streak", emoji: "🔥" },
+  richest_transfer: { titleAr: "أغلى صفقة في السيرفر", titleEn: "Most Expensive Transfer", emoji: "💸" },
+  season_top_scorer: { titleAr: "أكثر أهداف في موسم واحد", titleEn: "Most Goals in a Season", emoji: "👟" },
+  season_top_assister: { titleAr: "أكثر صناعة أهداف في موسم", titleEn: "Most Assists in a Season", emoji: "🎯" },
+  highest_season_points: { titleAr: "أعلى رصيد نقاط في موسم", titleEn: "Highest Season Points", emoji: "👑" },
+  highest_club_ovr: { titleAr: "أقوى تشكيلة في التاريخ", titleEn: "Strongest Squad (OVR)", emoji: "⚡" },
+};
+
+async function syncWorldRecords(prisma: PrismaClient, worldId: string, awardBonus: boolean): Promise<any[]> {
+  const [wRows, existingRows, clubsRows, fixRows, aucRows] = await Promise.all([
+    prisma.$queryRawUnsafe<any[]>(`SELECT current_season, current_round FROM gcp_worlds WHERE id = $1 LIMIT 1`, worldId),
+    prisma.$queryRawUnsafe<any[]>(`SELECT * FROM gcp_world_records WHERE world_id = $1`, worldId),
+    prisma.$queryRawUnsafe<any[]>(
+      `SELECT wc.id, wc.club_id, wc.club_name_ar, wc.is_ai, wc.ovr, wc.points, wc.won, wc.win_streak, wc.squad_json,
+              COALESCE(u.display_name, 'ذكاء اصطناعي') AS owner_name
+       FROM gcp_world_clubs wc
+       LEFT JOIN gcp_users u ON u.id = wc.user_id
+       WHERE wc.world_id = $1`,
+      worldId
+    ),
+    prisma.$queryRawUnsafe<any[]>(
+      `SELECT season, round, home_club_id, home_club_name, away_club_id, away_club_name, home_goals, away_goals
+       FROM gcp_world_fixtures
+       WHERE world_id = $1 AND played = TRUE AND home_goals IS NOT NULL AND away_goals IS NOT NULL`,
+      worldId
+    ),
+    prisma.$queryRawUnsafe<any[]>(
+      `SELECT player_name, ovr, current_bid_m, highest_bidder_name, highest_bidder_id
+       FROM gcp_auctions
+       WHERE world_id = $1 AND status = 'sold' AND current_bid_m IS NOT NULL
+       ORDER BY current_bid_m DESC LIMIT 1`,
+      worldId
+    ),
+  ]);
+
+  const curSeason = Number(wRows?.[0]?.current_season || 1);
+  const curRound = Number(wRows?.[0]?.current_round || 1);
+  const existingByKey = new Map<string, any>();
+  for (const r of existingRows) existingByKey.set(String(r.record_key), r);
+
+  const clubById = new Map<string, any>();
+  for (const c of clubsRows) clubById.set(String(c.club_id), c);
+
+  type Candidate = {
+    key: string;
+    valueNum: number;
+    valueDisplay: string;
+    holderClub: string;
+    holderOwner: string;
+    holderClubRowId: string | null;
+    isHuman: boolean;
+    detailAr: string;
+    detailEn: string;
+    season: number;
+    round: number;
+  };
+  const candidates: Candidate[] = [];
+
+  // 1 & 2. Biggest Win & Most Goals Match
+  let bestDiff = 0;
+  let bestDiffFx: any = null;
+  let bestTotalGoals = 0;
+  let bestTotalFx: any = null;
+  for (const fx of fixRows) {
+    const hg = Number(fx.home_goals || 0);
+    const ag = Number(fx.away_goals || 0);
+    const diff = Math.abs(hg - ag);
+    const tot = hg + ag;
+    if (diff > bestDiff) {
+      bestDiff = diff;
+      bestDiffFx = fx;
+    }
+    if (tot > bestTotalGoals) {
+      bestTotalGoals = tot;
+      bestTotalFx = fx;
+    }
+  }
+  if (bestDiffFx && bestDiff >= 2) {
+    const hg = Number(bestDiffFx.home_goals);
+    const ag = Number(bestDiffFx.away_goals);
+    const homeWon = hg > ag;
+    const winClubId = homeWon ? bestDiffFx.home_club_id : bestDiffFx.away_club_id;
+    const winName = homeWon ? bestDiffFx.home_club_name : bestDiffFx.away_club_name;
+    const loseName = homeWon ? bestDiffFx.away_club_name : bestDiffFx.home_club_name;
+    const wClub = clubById.get(String(winClubId));
+    candidates.push({
+      key: "biggest_win",
+      valueNum: bestDiff,
+      valueDisplay: `${Math.max(hg, ag)} - ${Math.min(hg, ag)}`,
+      holderClub: winName,
+      holderOwner: wClub?.owner_name || "ذكاء اصطناعي",
+      holderClubRowId: wClub?.id || null,
+      isHuman: Boolean(wClub && !wClub.is_ai),
+      detailAr: `${winName} ضد ${loseName} (فارق +${bestDiff})`,
+      detailEn: `${winName} vs ${loseName} (+${bestDiff} GD)`,
+      season: Number(bestDiffFx.season || curSeason),
+      round: Number(bestDiffFx.round || curRound),
+    });
+  }
+  if (bestTotalFx && bestTotalGoals >= 4) {
+    const hg = Number(bestTotalFx.home_goals);
+    const ag = Number(bestTotalFx.away_goals);
+    const hClub = clubById.get(String(bestTotalFx.home_club_id));
+    candidates.push({
+      key: "most_goals_match",
+      valueNum: bestTotalGoals,
+      valueDisplay: `${bestTotalGoals} ⚽`,
+      holderClub: `${bestTotalFx.home_club_name} × ${bestTotalFx.away_club_name}`,
+      holderOwner: hClub?.owner_name || "",
+      holderClubRowId: hClub?.id || null,
+      isHuman: Boolean(hClub && !hClub.is_ai),
+      detailAr: `النتيجة: ${hg} - ${ag}`,
+      detailEn: `Final Score: ${hg} - ${ag}`,
+      season: Number(bestTotalFx.season || curSeason),
+      round: Number(bestTotalFx.round || curRound),
+    });
+  }
+
+  // 3, 5, 6, 7, 8. Club & Squad Records
+  let bestStreakClub: any = null;
+  let bestStreakVal = 0;
+  let bestOvrClub: any = null;
+  let bestPtsClub: any = null;
+  let bestScorer: { name: string; goals: number; club: any } | null = null;
+  let bestAssister: { name: string; assists: number; club: any } | null = null;
+
+  for (const c of clubsRows) {
+    const streak = Math.max(Number(c.win_streak || 0), Number(c.won || 0) === Number(curRound - 1) ? Number(c.won || 0) : 0);
+    if (streak > bestStreakVal) {
+      bestStreakVal = streak;
+      bestStreakClub = c;
+    }
+    if (!bestOvrClub || Number(c.ovr || 0) > Number(bestOvrClub.ovr || 0) || (Number(c.ovr) === Number(bestOvrClub.ovr) && !c.is_ai && bestOvrClub.is_ai)) {
+      bestOvrClub = c;
+    }
+    if (!bestPtsClub || Number(c.points || 0) > Number(bestPtsClub.points || 0)) {
+      bestPtsClub = c;
+    }
+    if (c.squad_json) {
+      try {
+        const sq = JSON.parse(c.squad_json);
+        if (Array.isArray(sq)) {
+          for (const p of sq) {
+            const g = Number(p?.goals || 0);
+            const a = Number(p?.assists || 0);
+            if (g > (bestScorer?.goals || 0)) bestScorer = { name: String(p.name || ""), goals: g, club: c };
+            if (a > (bestAssister?.assists || 0)) bestAssister = { name: String(p.name || ""), assists: a, club: c };
+          }
+        }
+      } catch {}
+    }
+  }
+
+  if (bestStreakClub && bestStreakVal >= 2) {
+    candidates.push({
+      key: "longest_win_streak",
+      valueNum: bestStreakVal,
+      valueDisplay: `${bestStreakVal} 🔥`,
+      holderClub: bestStreakClub.club_name_ar,
+      holderOwner: bestStreakClub.owner_name,
+      holderClubRowId: bestStreakClub.id,
+      isHuman: !bestStreakClub.is_ai,
+      detailAr: `${bestStreakVal} انتصارات متتالية بدون تعثر`,
+      detailEn: `${bestStreakVal} consecutive league wins`,
+      season: curSeason,
+      round: curRound,
+    });
+  }
+  if (bestOvrClub && Number(bestOvrClub.ovr || 0) > 0) {
+    candidates.push({
+      key: "highest_club_ovr",
+      valueNum: Number(bestOvrClub.ovr),
+      valueDisplay: `${bestOvrClub.ovr} OVR`,
+      holderClub: bestOvrClub.club_name_ar,
+      holderOwner: bestOvrClub.owner_name,
+      holderClubRowId: bestOvrClub.id,
+      isHuman: !bestOvrClub.is_ai,
+      detailAr: `أقوى تقييم إجمالي لتشكيلة نادٍ`,
+      detailEn: `Highest overall squad rating`,
+      season: curSeason,
+      round: curRound,
+    });
+  }
+  if (bestPtsClub && Number(bestPtsClub.points || 0) > 0) {
+    candidates.push({
+      key: "highest_season_points",
+      valueNum: Number(bestPtsClub.points),
+      valueDisplay: `${bestPtsClub.points} نق`,
+      holderClub: bestPtsClub.club_name_ar,
+      holderOwner: bestPtsClub.owner_name,
+      holderClubRowId: bestPtsClub.id,
+      isHuman: !bestPtsClub.is_ai,
+      detailAr: `حصيلة نقاط الموسم #${curSeason}`,
+      detailEn: `Season #${curSeason} points tally`,
+      season: curSeason,
+      round: curRound,
+    });
+  }
+  if (bestScorer && bestScorer.goals > 0) {
+    candidates.push({
+      key: "season_top_scorer",
+      valueNum: bestScorer.goals,
+      valueDisplay: `${bestScorer.goals} ⚽`,
+      holderClub: bestScorer.club.club_name_ar,
+      holderOwner: bestScorer.club.owner_name,
+      holderClubRowId: bestScorer.club.id,
+      isHuman: !bestScorer.club.is_ai,
+      detailAr: `الهداف: ${bestScorer.name}`,
+      detailEn: `Scorer: ${bestScorer.name}`,
+      season: curSeason,
+      round: curRound,
+    });
+  }
+  if (bestAssister && bestAssister.assists > 0) {
+    candidates.push({
+      key: "season_top_assister",
+      valueNum: bestAssister.assists,
+      valueDisplay: `${bestAssister.assists} 🎯`,
+      holderClub: bestAssister.club.club_name_ar,
+      holderOwner: bestAssister.club.owner_name,
+      holderClubRowId: bestAssister.club.id,
+      isHuman: !bestAssister.club.is_ai,
+      detailAr: `الصانع: ${bestAssister.name}`,
+      detailEn: `Playmaker: ${bestAssister.name}`,
+      season: curSeason,
+      round: curRound,
+    });
+  }
+
+  // 4. Richest Transfer (from sold auctions)
+  if (aucRows.length > 0 && Number(aucRows[0].current_bid_m || 0) > 0) {
+    const topAuc = aucRows[0];
+    const buyerClub = clubsRows.find((c: any) => !c.is_ai && c.owner_name === topAuc.highest_bidder_name) || null;
+    candidates.push({
+      key: "richest_transfer",
+      valueNum: Number(topAuc.current_bid_m),
+      valueDisplay: `€${Math.round(Number(topAuc.current_bid_m))}M`,
+      holderClub: buyerClub?.club_name_ar || topAuc.highest_bidder_name || "مزاد الأساطير",
+      holderOwner: topAuc.highest_bidder_name || "",
+      holderClubRowId: buyerClub?.id || null,
+      isHuman: Boolean(buyerClub),
+      detailAr: `صفقة ${topAuc.player_name} (${topAuc.ovr} OVR)`,
+      detailEn: `Signing of ${topAuc.player_name} (${topAuc.ovr} OVR)`,
+      season: curSeason,
+      round: curRound,
+    });
+  }
+
+  // Upsert broken records & award €15M bonus when a human breaks a prior record!
+  for (const cand of candidates) {
+    const prev = existingByKey.get(cand.key);
+    if (!prev || cand.valueNum > Number(prev.value_num || 0)) {
+      const wasExisting = Boolean(prev);
+      const id = prev?.id || `rec_${worldId}_${cand.key}`;
+      await prisma.$executeRawUnsafe(
+        `INSERT INTO gcp_world_records
+           (id, world_id, record_key, value_num, value_display, holder_club, holder_owner, holder_club_row_id, detail_ar, detail_en, season, round, updated_at)
+         VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, NOW())
+         ON CONFLICT (world_id, record_key) DO UPDATE SET
+           value_num = EXCLUDED.value_num,
+           value_display = EXCLUDED.value_display,
+           holder_club = EXCLUDED.holder_club,
+           holder_owner = EXCLUDED.holder_owner,
+           holder_club_row_id = EXCLUDED.holder_club_row_id,
+           detail_ar = EXCLUDED.detail_ar,
+           detail_en = EXCLUDED.detail_en,
+           season = EXCLUDED.season,
+           round = EXCLUDED.round,
+           updated_at = NOW()`,
+        id,
+        worldId,
+        cand.key,
+        cand.valueNum,
+        cand.valueDisplay,
+        cand.holderClub,
+        cand.holderOwner,
+        cand.holderClubRowId,
+        cand.detailAr,
+        cand.detailEn,
+        cand.season,
+        cand.round
+      );
+
+      // Award €15M + golden feed announcement ONLY when breaking an ALREADY EXISTING record by a different/stronger feat
+      if (awardBonus && wasExisting && cand.isHuman && cand.holderClubRowId && cand.holderClubRowId !== prev.holder_club_row_id) {
+        const meta = WORLD_RECORD_META[cand.key];
+        await prisma.$executeRawUnsafe(
+          `UPDATE gcp_world_clubs SET budget_m = budget_m + 15 WHERE id = $1 AND is_ai = FALSE`,
+          cand.holderClubRowId
+        ).catch(() => {});
+        await prisma.$executeRawUnsafe(
+          `INSERT INTO gcp_world_feed (id, world_id, author_name, message, kind) VALUES ($1, $2, '📖 كتاب الأرقام القياسية', $3, 'admin')`,
+          `rec_feed_${Date.now()}_${cand.key}`,
+          worldId,
+          `${meta?.emoji || "🏆"} رقم قياسي عالمي جديد (${meta?.titleAr || cand.key}): ${cand.holderClub} (${cand.holderOwner}) حقق ${cand.valueDisplay} — ${cand.detailAr}! (+€15M مكافأة كسر الرقم القياسي!)`
+        ).catch(() => {});
+      }
+    }
+  }
+
+  return prisma.$queryRawUnsafe<any[]>(
+    `SELECT * FROM gcp_world_records WHERE world_id = $1`,
+    worldId
+  );
 }
 
 async function maybeAutoTickWorld(prisma: PrismaClient, worldId: string): Promise<number> {
@@ -5740,7 +6073,7 @@ export function mountGcpOnlineRoutes(app: Express, rawPrisma: PrismaClient): voi
       );
       await prisma.$executeRawUnsafe(
         `UPDATE gcp_world_clubs
-         SET played = 0, won = 0, drawn = 0, lost = 0, gf = 0, ga = 0, points = 0,
+         SET played = 0, won = 0, drawn = 0, lost = 0, gf = 0, ga = 0, points = 0, win_streak = 0,
              trophies = 0, ucl_trophies = 0, budget_m = 100, debt_rounds = 0,
              squad_json = NULL, starting_xi_json = NULL
          WHERE world_id = $1`,
@@ -5754,6 +6087,7 @@ export function mountGcpOnlineRoutes(app: Express, rawPrisma: PrismaClient): voi
       await prisma.$executeRawUnsafe(`DELETE FROM gcp_auctions WHERE world_id = $1`, worldId);
       await prisma.$executeRawUnsafe(`DELETE FROM gcp_hall_of_fame WHERE world_id = $1`, worldId);
       await prisma.$executeRawUnsafe(`DELETE FROM gcp_knockout_cups WHERE world_id = $1`, worldId);
+      await prisma.$executeRawUnsafe(`DELETE FROM gcp_world_records WHERE world_id = $1`, worldId);
       for (const k of Array.from(seededWorldSeasons)) {
         if (k.startsWith(`${worldId}_s`)) seededWorldSeasons.delete(k);
       }
@@ -5786,6 +6120,49 @@ export function mountGcpOnlineRoutes(app: Express, rawPrisma: PrismaClient): voi
       return res.json({ ok: true, message: "تم حذف السيرفر بنجاح 🗑️" });
     } catch (e: any) {
       return res.status(500).json({ error: e?.message || "تعذر حذف السيرفر" });
+    }
+  });
+
+  // Server Records Book (📖 كتاب الأرقام القياسية العالمية للسيرفر)
+  app.get("/api/gcp/worlds/:worldId/records", async (req: Request, res: Response) => {
+    try {
+      const worldId = String(req.params.worldId);
+      const rows = await syncWorldRecords(prisma, worldId, false);
+      const byKey = new Map<string, any>();
+      for (const r of rows) byKey.set(String(r.record_key), r);
+      const order = [
+        "biggest_win",
+        "most_goals_match",
+        "longest_win_streak",
+        "richest_transfer",
+        "season_top_scorer",
+        "season_top_assister",
+        "highest_season_points",
+        "highest_club_ovr",
+      ];
+      const records = order.map((k) => {
+        const meta = WORLD_RECORD_META[k];
+        const row = byKey.get(k);
+        return {
+          key: k,
+          emoji: meta.emoji,
+          titleAr: meta.titleAr,
+          titleEn: meta.titleEn,
+          valueNum: row ? Number(row.value_num || 0) : 0,
+          valueDisplay: row ? String(row.value_display || "—") : "—",
+          holderClub: row ? String(row.holder_club || "") : "",
+          holderOwner: row ? String(row.holder_owner || "") : "",
+          holderClubRowId: row?.holder_club_row_id || null,
+          detailAr: row ? String(row.detail_ar || "") : "",
+          detailEn: row ? String(row.detail_en || "") : "",
+          season: row ? Number(row.season || 1) : 1,
+          round: row ? Number(row.round || 1) : 1,
+          updatedAt: row?.updated_at || null,
+        };
+      });
+      return res.json({ ok: true, records, bonusM: 15 });
+    } catch (e: any) {
+      return res.status(500).json({ error: e?.message || "تعذر تحميل كتاب الأرقام القياسية" });
     }
   });
 

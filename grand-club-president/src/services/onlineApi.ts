@@ -1360,6 +1360,32 @@ export async function getWorldAwards(worldId: string): Promise<WorldAwardsRespon
   return await apiFetch<WorldAwardsResponse>(`/worlds/${encodeURIComponent(worldId)}/awards`);
 }
 
+export interface WorldRecordEntry {
+  key: string;
+  emoji: string;
+  titleAr: string;
+  titleEn: string;
+  valueNum: number;
+  valueDisplay: string;
+  holderClub: string;
+  holderOwner: string;
+  holderClubRowId: string | null;
+  detailAr: string;
+  detailEn: string;
+  season: number;
+  round: number;
+  updatedAt: string | null;
+}
+
+export interface WorldRecordsResponse {
+  records: WorldRecordEntry[];
+  bonusM: number;
+}
+
+export async function getWorldRecords(worldId: string): Promise<WorldRecordsResponse> {
+  return await apiFetch<WorldRecordsResponse>(`/worlds/${encodeURIComponent(worldId)}/records`);
+}
+
 
 
 

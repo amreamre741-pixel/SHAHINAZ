@@ -57,6 +57,8 @@ import {
   OnlineMatchReport,
   getWorldAwards,
   WorldAwardsResponse,
+  getWorldRecords,
+  WorldRecordsResponse,
   quickSellOnlinePlayer,
   refreshMe,
   registerGcp,
@@ -291,6 +293,18 @@ export default function OnlineWorldsModal({
       setAwardsData(data);
     } catch (e: any) {
       Alert.alert(L("تنبيه", "Notice"), e?.message || L("تعذر تحميل حفل الجوائز", "Could not load awards ceremony"));
+    }
+  };
+  const [recordsModalOpen, setRecordsModalOpen] = useState(false);
+  const [recordsData, setRecordsData] = useState<WorldRecordsResponse | null>(null);
+  const handleOpenRecordsBook = async () => {
+    if (!activeWorldId) return;
+    setRecordsModalOpen(true);
+    try {
+      const data = await getWorldRecords(activeWorldId);
+      setRecordsData(data);
+    } catch (e: any) {
+      Alert.alert(L("تنبيه", "Notice"), e?.message || L("تعذر تحميل كتاب الأرقام القياسية", "Could not load server records book"));
     }
   };
   const [selectedMatchReport, setSelectedMatchReport] = useState<{
@@ -2395,6 +2409,47 @@ export default function OnlineWorldsModal({
                               </LinearGradient>
                             </TouchableOpacity>
 
+                            <TouchableOpacity activeOpacity={0.85} onPress={handleOpenRecordsBook}>
+                              <LinearGradient
+                                colors={["#1E1B4B", "#312E81", "#0F172A"]}
+                                start={{ x: 0, y: 0 }}
+                                end={{ x: 1, y: 1 }}
+                                style={{
+                                  borderRadius: 14,
+                                  padding: 12,
+                                  borderWidth: 1.5,
+                                  borderColor: "#A78BFA",
+                                  flexDirection: "row",
+                                  alignItems: "center",
+                                  justifyContent: "space-between",
+                                }}
+                              >
+                                <View
+                                  style={{
+                                    backgroundColor: "#A78BFA",
+                                    paddingHorizontal: 10,
+                                    paddingVertical: 6,
+                                    borderRadius: 9,
+                                  }}
+                                >
+                                  <Text style={{ color: "#090B10", fontWeight: "900", fontSize: 11.5 }}>
+                                    {L("فتح الكتاب 📖", "Open Book 📖")}
+                                  </Text>
+                                </View>
+                                <View style={{ flex: 1, alignItems: "flex-end", marginLeft: 10 }}>
+                                  <Text style={{ color: "#E9D5FF", fontWeight: "900", fontSize: 13.5 }}>
+                                    {L("📖 كتاب الأرقام القياسية العالمية", "📖 Server World Records Book")}
+                                  </Text>
+                                  <Text style={{ color: "#C4B5FD", fontSize: 11, fontWeight: "700" }}>
+                                    {L(
+                                      "أكبر فوز · أغلى صفقة · أطول سلسلة · مكافأة \u2066+€15M\u2069 لكسر أي رقم!",
+                                      "Biggest Win · Richest Signing · Win Streak · +€15M Record Bonus!"
+                                    )}
+                                  </Text>
+                                </View>
+                              </LinearGradient>
+                            </TouchableOpacity>
+
                             {/* Best Presidents */}
                             <View style={styles.devSection}>
                               <Text style={styles.devSectionTitle}>{L("👑 أفضل الرؤساء في السيرفر", "👑 Top Presidents")}</Text>
@@ -4458,6 +4513,118 @@ export default function OnlineWorldsModal({
                 </ScrollView>
               );
             })()}
+          </View>
+        </View>
+      </Modal>
+
+      {/* Server World Records Book Modal (📖 كتاب الأرقام القياسية العالمية للسيرفر) */}
+      <Modal
+        visible={recordsModalOpen}
+        transparent
+        animationType="fade"
+        onRequestClose={() => setRecordsModalOpen(false)}
+      >
+        <View style={styles.popupOverlay}>
+          <View style={[styles.popupCard, { maxHeight: "88%", padding: 16, borderColor: "rgba(167,139,250,0.65)" }]}>
+            <View style={{ flexDirection: "row", justifyContent: "space-between", alignItems: "center", marginBottom: 10 }}>
+              <TouchableOpacity
+                onPress={() => setRecordsModalOpen(false)}
+                style={{ paddingHorizontal: 10, paddingVertical: 5, borderRadius: 8, backgroundColor: "rgba(255,255,255,0.08)" }}
+              >
+                <Text style={{ color: "#CBD5E1", fontWeight: "900", fontSize: 13 }}>✕</Text>
+              </TouchableOpacity>
+              <Text style={{ color: "#E9D5FF", fontWeight: "900", fontSize: 16 }}>
+                {L("📖 كتاب الأرقام القياسية للسيرفر", "📖 Server World Records Book")}
+              </Text>
+            </View>
+
+            <View
+              style={{
+                backgroundColor: "rgba(167,139,250,0.14)",
+                borderWidth: 1,
+                borderColor: "rgba(167,139,250,0.45)",
+                borderRadius: 11,
+                padding: 10,
+                marginBottom: 10,
+              }}
+            >
+              <Text style={{ color: "#DDD6FE", fontSize: 11.5, fontWeight: "800", textAlign: en ? "left" : "right" }}>
+                {L(
+                  `🏆 كل رقم قياسي يُحفظ للأبد عبر جميع المواسم! أي رئيس يكسر رقماً قياسياً قائماً يحصل فوراً على مكافأة \u2066+€${recordsData?.bonusM ?? 15}M\u2069 وإعلان ذهبي في السيرفر!`,
+                  `🏆 Every record is immortalized across all seasons! Any President who breaks an existing record earns an instant +€${recordsData?.bonusM ?? 15}M bonus & a golden server announcement!`
+                )}
+              </Text>
+            </View>
+
+            {!recordsData ? (
+              <ActivityIndicator color="#A78BFA" style={{ marginVertical: 30 }} />
+            ) : (
+              <ScrollView showsVerticalScrollIndicator={false} contentContainerStyle={{ gap: 9, paddingBottom: 10 }}>
+                {recordsData.records.map((rec) => {
+                  const hasHolder = Boolean(rec.holderClub && rec.valueNum > 0);
+                  return (
+                    <TouchableOpacity
+                      key={rec.key}
+                      activeOpacity={rec.holderClubRowId ? 0.8 : 1}
+                      onPress={() => {
+                        if (rec.holderClubRowId) {
+                          setRecordsModalOpen(false);
+                          handleOpenPresidentProfile(rec.holderClubRowId);
+                        }
+                      }}
+                      style={{
+                        backgroundColor: hasHolder ? "rgba(30,27,75,0.68)" : "rgba(15,23,42,0.55)",
+                        borderWidth: 1,
+                        borderColor: hasHolder ? "rgba(245,196,81,0.42)" : "rgba(255,255,255,0.08)",
+                        borderRadius: 12,
+                        padding: 11,
+                        flexDirection: "row",
+                        alignItems: "center",
+                        justifyContent: "space-between",
+                        gap: 10,
+                      }}
+                    >
+                      <View
+                        style={{
+                          minWidth: 68,
+                          paddingHorizontal: 10,
+                          paddingVertical: 7,
+                          borderRadius: 10,
+                          backgroundColor: hasHolder ? "rgba(245,196,81,0.18)" : "rgba(255,255,255,0.05)",
+                          borderWidth: 1,
+                          borderColor: hasHolder ? "rgba(245,196,81,0.55)" : "rgba(255,255,255,0.1)",
+                          alignItems: "center",
+                        }}
+                      >
+                        <Text style={{ color: hasHolder ? "#FDE68A" : "#64748B", fontWeight: "900", fontSize: 13 }}>
+                          {"\u2066"}{rec.valueDisplay}{"\u2069"}
+                        </Text>
+                      </View>
+                      <View style={{ flex: 1, alignItems: "flex-end" }}>
+                        <Text style={{ color: "#F8FAFC", fontWeight: "900", fontSize: 13 }}>
+                          {rec.emoji} {en ? rec.titleEn : rec.titleAr}
+                        </Text>
+                        {hasHolder ? (
+                          <>
+                            <Text style={{ color: "#F5C451", fontWeight: "800", fontSize: 11.5, marginTop: 2 }}>
+                              🏟️ {onlineClubName(rec.holderClub)}
+                              {rec.holderOwner ? ` · 👤 ${translateOnlineText(rec.holderOwner)}` : ""}
+                            </Text>
+                            <Text style={{ color: "#CBD5E1", fontWeight: "600", fontSize: 11, marginTop: 2 }}>
+                              {en ? rec.detailEn : rec.detailAr} · {L(`موسم ${rec.season} / جولة ${rec.round}`, `S${rec.season} R${rec.round}`)}
+                            </Text>
+                          </>
+                        ) : (
+                          <Text style={{ color: "#64748B", fontSize: 11, fontWeight: "700", marginTop: 2 }}>
+                            {L("لم يُسجَّل بعد — كن أول من يكتب التاريخ!", "Not yet set — be the first to make history!")}
+                          </Text>
+                        )}
+                      </View>
+                    </TouchableOpacity>
+                  );
+                })}
+              </ScrollView>
+            )}
           </View>
         </View>
       </Modal>
