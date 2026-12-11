@@ -530,6 +530,55 @@ async function ensureGcpOnlineTablesInner(prisma: PrismaClient): Promise<void> {
   await prisma.$executeRawUnsafe(
     `UPDATE gcp_auctions SET mythic_trait = 'goat_joga' WHERE status = 'active' AND (LOWER(player_name) LIKE 'ronaldinho%' OR LOWER(player_name) LIKE 'neymar%' OR LOWER(player_name) LIKE 'garrincha%' OR LOWER(player_name) LIKE 'george best%') AND mythic_trait IS DISTINCT FROM 'goat_joga'`
   ).catch(() => {});
+  // Also migrate already-purchased Ronaldinho / Neymar / Garrincha / George Best inside club squads & free agents!
+  try {
+    const jogaNames = ["ronaldinho", "neymar", "garrincha", "george best"];
+    const clubsWithJoga: any[] = await prisma.$queryRawUnsafe(
+      `SELECT id, squad_json FROM gcp_world_clubs
+       WHERE squad_json IS NOT NULL
+         AND (squad_json ILIKE '%ronaldinho%' OR squad_json ILIKE '%neymar%' OR squad_json ILIKE '%garrincha%' OR squad_json ILIKE '%george best%')`
+    );
+    for (const c of clubsWithJoga) {
+      try {
+        const sq = JSON.parse(c.squad_json);
+        if (!Array.isArray(sq)) continue;
+        let changed = false;
+        for (const p of sq) {
+          const nm = String(p?.name || "").toLowerCase();
+          if (jogaNames.some((jn) => nm.startsWith(jn)) && p.mythicTrait !== "goat_joga") {
+            p.mythicTrait = "goat_joga";
+            changed = true;
+          }
+        }
+        if (changed) {
+          await prisma.$executeRawUnsafe(
+            `UPDATE gcp_world_clubs SET squad_json = $1 WHERE id = $2`,
+            JSON.stringify(sq),
+            c.id
+          );
+        }
+      } catch {}
+    }
+    const faWithJoga: any[] = await prisma.$queryRawUnsafe(
+      `SELECT id, player_json FROM gcp_free_agents
+       WHERE player_json IS NOT NULL
+         AND (player_json ILIKE '%ronaldinho%' OR player_json ILIKE '%neymar%' OR player_json ILIKE '%garrincha%' OR player_json ILIKE '%george best%')`
+    );
+    for (const fa of faWithJoga) {
+      try {
+        const p = JSON.parse(fa.player_json);
+        const nm = String(p?.name || "").toLowerCase();
+        if (jogaNames.some((jn) => nm.startsWith(jn)) && p.mythicTrait !== "goat_joga") {
+          p.mythicTrait = "goat_joga";
+          await prisma.$executeRawUnsafe(
+            `UPDATE gcp_free_agents SET player_json = $1 WHERE id = $2`,
+            JSON.stringify(p),
+            fa.id
+          );
+        }
+      } catch {}
+    }
+  } catch {}
 
   await prisma.$executeRawUnsafe(`
     CREATE TABLE IF NOT EXISTS gcp_world_feed (
