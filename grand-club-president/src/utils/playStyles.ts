@@ -27,6 +27,18 @@ export const MYTHIC_TRAITS: Record<MythicTraitId, MythicTraitMeta> = {
     assistMult: 1.75,
     teamOvrAura: 1.5,
   },
+  goat_joga: {
+    id: "goat_joga",
+    nameAr: "ساحر المراوغة (Joga Bonito)",
+    nameEn: "Joga Bonito Dribbler",
+    shortBadge: "🎭 JOGA",
+    emoji: "🎭",
+    color: "#EC4899",
+    effectAr: "يشتّت دفاع الخصم (-2.5 دفاع للخصم) ويفتح المساحات للمهاجمين + فرصة كسب ركلات جزاء · سقف 99 OVR",
+    goalMult: 1.55,
+    assistMult: 1.9,
+    teamOvrAura: 1.6,
+  },
   goat_cr7: {
     id: "goat_cr7",
     nameAr: "آلة الأهداف (نسخة كريستيانو)",

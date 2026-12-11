@@ -527,6 +527,9 @@ async function ensureGcpOnlineTablesInner(prisma: PrismaClient): Promise<void> {
   await prisma.$executeRawUnsafe(
     `UPDATE gcp_auctions SET mythic_trait = 'goat_maestro' WHERE status = 'active' AND LOWER(player_name) LIKE 'kak%' AND mythic_trait IS DISTINCT FROM 'goat_maestro'`
   ).catch(() => {});
+  await prisma.$executeRawUnsafe(
+    `UPDATE gcp_auctions SET mythic_trait = 'goat_joga' WHERE status = 'active' AND (LOWER(player_name) LIKE 'ronaldinho%' OR LOWER(player_name) LIKE 'neymar%' OR LOWER(player_name) LIKE 'garrincha%' OR LOWER(player_name) LIKE 'george best%') AND mythic_trait IS DISTINCT FROM 'goat_joga'`
+  ).catch(() => {});
 
   await prisma.$executeRawUnsafe(`
     CREATE TABLE IF NOT EXISTS gcp_world_feed (
@@ -714,13 +717,14 @@ interface TacticalStrength {
   midBoost: number;
   defReduce: number;
   hasGoatTrio: boolean;
+  hasJoga: boolean;
 }
 
 function computeOnlineMatchStrength(club: any, parsedSquads?: Map<string, any[]>): TacticalStrength {
   const baseOvr = Number(club?.ovr || 80);
   const xi = getOnlineStartingXI(club, parsedSquads);
   if (xi.length === 0) {
-    return { attOvr: baseOvr, midOvr: baseOvr, defOvr: baseOvr, overall: baseOvr, attBoost: 0, midBoost: 0, defReduce: 0, hasGoatTrio: false };
+    return { attOvr: baseOvr, midOvr: baseOvr, defOvr: baseOvr, overall: baseOvr, attBoost: 0, midBoost: 0, defReduce: 0, hasGoatTrio: false, hasJoga: false };
   }
   const avg = (arr: any[]) =>
     arr.length > 0 ? arr.reduce((s: number, p: any) => s + Number(p?.ovr || baseOvr), 0) / arr.length : baseOvr;
@@ -747,6 +751,9 @@ function computeOnlineMatchStrength(club: any, parsedSquads?: Map<string, any[]>
     else if (mt === "goat_pulga") {
       attBoost += 0.25;
       midBoost += 0.18;
+    } else if (mt === "goat_joga") {
+      attBoost += 0.22;
+      midBoost += 0.16;
     } else if (mt === "goat_maestro") {
       midBoost += 0.24;
       attBoost += 0.10;
@@ -763,7 +770,8 @@ function computeOnlineMatchStrength(club: any, parsedSquads?: Map<string, any[]>
     }
   }
 
-  const hasGoatTrio = mythicSet.has("goat_pulga") && mythicSet.has("goat_cr7") && mythicSet.has("goat_maestro");
+  const hasJoga = mythicSet.has("goat_joga");
+  const hasGoatTrio = (mythicSet.has("goat_pulga") || hasJoga) && mythicSet.has("goat_cr7") && mythicSet.has("goat_maestro");
   if (hasGoatTrio) {
     attBoost += 0.25;
     midBoost += 0.15;
@@ -778,6 +786,7 @@ function computeOnlineMatchStrength(club: any, parsedSquads?: Map<string, any[]>
     midBoost: Math.min(0.65, midBoost),
     defReduce: Math.min(0.75, defReduce),
     hasGoatTrio,
+    hasJoga,
   };
 }
 
@@ -794,9 +803,13 @@ function simulateTacticalOnlineScore(
   const hStyle = getStyleBonus(home?.play_style || "متوازن", away?.play_style || "متوازن");
   const aStyle = getStyleBonus(away?.play_style || "متوازن", home?.play_style || "متوازن");
 
+  // Joga Bonito (🎭 ساحر المراوغة) forces double-marking, weakening opponent defense by -2.5 OVR!
+  const effAwayDef = aStr.defOvr - (hStr.hasJoga ? 2.5 : 0);
+  const effHomeDef = hStr.defOvr - (aStr.hasJoga ? 2.5 : 0);
+
   // Line-vs-Line comparison: Home Attack vs Away Defense + Midfield battle + Tactics + Mythic Traits
-  const hEdge = (hStr.attOvr - aStr.defOvr) * 0.055 + (hStr.midOvr - aStr.midOvr) * 0.035 + (homeAdv + hStyle - aStyle) * 0.05;
-  const aEdge = (aStr.attOvr - hStr.defOvr) * 0.055 + (aStr.midOvr - hStr.midOvr) * 0.035 + (aStyle - hStyle - homeAdv) * 0.05;
+  const hEdge = (hStr.attOvr - effAwayDef) * 0.055 + (hStr.midOvr - aStr.midOvr) * 0.035 + (homeAdv + hStyle - aStyle) * 0.05;
+  const aEdge = (aStr.attOvr - effHomeDef) * 0.055 + (aStr.midOvr - hStr.midOvr) * 0.035 + (aStyle - hStyle - homeAdv) * 0.05;
 
   const hMythicNet = hStr.attBoost + hStr.midBoost * 0.45 - aStr.defReduce;
   const aMythicNet = aStr.attBoost + aStr.midBoost * 0.45 - hStr.defReduce;
@@ -806,6 +819,10 @@ function simulateTacticalOnlineScore(
 
   let hg = Math.max(0, Math.min(6, Math.round(hLambda + (Math.random() - 0.45))));
   let ag = Math.max(0, Math.min(6, Math.round(aLambda + (Math.random() - 0.45))));
+
+  // Joga Bonito penalty-draw bonus (16% chance to win & convert a penalty!)
+  if (hStr.hasJoga && hg < 6 && Math.random() < 0.16) hg += 1;
+  if (aStr.hasJoga && ag < 6 && Math.random() < 0.16) ag += 1;
 
   let etNote = "";
   if (opts?.knockout && hg === ag) {
@@ -826,7 +843,8 @@ function pickScorer(club: any, clubId: string, clubNameAr: string, parsedSquads:
     if (attackers.length > 0) {
       const weights = attackers.map((p) => {
         const mt = String(p.mythicTrait || "");
-        const mythicMult = mt === "goat_cr7" ? 1.65 : mt === "goat_pulga" ? 1.45 : mt === "goat_maestro" ? 1.2 : 1;
+        const mythicMult =
+          mt === "goat_cr7" ? 1.65 : mt === "goat_pulga" ? 1.45 : mt === "goat_joga" ? 1.4 : mt === "goat_maestro" ? 1.2 : 1;
         return (p.position === "FWD" ? 5 : p.position === "MID" ? 2.2 : 0.4) * Math.max(1, (Number(p.ovr) || 75) - 60) * mythicMult;
       });
       const total = weights.reduce((a, b) => a + b, 0);
@@ -847,7 +865,7 @@ function pickScorer(club: any, clubId: string, clubNameAr: string, parsedSquads:
           const pWeights = providers.map((p) => {
             const mt = String(p.mythicTrait || "");
             const mythicAssistMult =
-              mt === "goat_pulga" || mt === "goat_maestro" ? 1.75 : mt === "goat_carlos" ? 1.35 : mt === "goat_cr7" ? 1.15 : 1;
+              mt === "goat_joga" ? 1.85 : mt === "goat_pulga" || mt === "goat_maestro" ? 1.75 : mt === "goat_carlos" ? 1.35 : mt === "goat_cr7" ? 1.15 : 1;
             const roleBoost = p.position === "MID" ? 4.8 : p.position === "FWD" ? 3.4 : 0.9;
             return roleBoost * Math.max(1, (Number(p.ovr) || 75) - 58) * mythicAssistMult;
           });
@@ -1290,7 +1308,10 @@ const AUTO_AUCTION_LEGENDS: {
   { name: "Diego Maradona", position: "FWD", role: "RW", ovr: 98, age: 23, bidM: 145, mythicTrait: "goat_pulga" },
   { name: "Johan Cruyff", position: "FWD", role: "CF", ovr: 97, age: 24, bidM: 135, mythicTrait: "goat_cr7" },
   { name: "Marco van Basten", position: "FWD", role: "CF", ovr: 96, age: 23, bidM: 130, mythicTrait: "goat_cr7" },
-  { name: "Ronaldinho", position: "FWD", role: "LW", ovr: 96, age: 24, bidM: 130, mythicTrait: "goat_pulga" },
+  { name: "Ronaldinho", position: "FWD", role: "LW", ovr: 96, age: 24, bidM: 130, mythicTrait: "goat_joga" },
+  { name: "Neymar Jr", position: "FWD", role: "LW", ovr: 95, age: 23, bidM: 125, mythicTrait: "goat_joga" },
+  { name: "Garrincha", position: "FWD", role: "RW", ovr: 96, age: 24, bidM: 130, mythicTrait: "goat_joga" },
+  { name: "George Best", position: "FWD", role: "LW", ovr: 95, age: 23, bidM: 120, mythicTrait: "goat_joga" },
   { name: "Thierry Henry", position: "FWD", role: "LW", ovr: 96, age: 24, bidM: 125, mythicTrait: "goat_pulga" },
   { name: "Alessandro Del Piero", position: "FWD", role: "LW", ovr: 95, age: 23, bidM: 120, mythicTrait: "goat_pulga" },
   { name: "Zlatan Ibrahimović", position: "FWD", role: "CF", ovr: 95, age: 25, bidM: 115, mythicTrait: "goat_cr7" },

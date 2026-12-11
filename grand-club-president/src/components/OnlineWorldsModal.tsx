@@ -164,6 +164,7 @@ function pickBestXI(players: Player[], formation: TacticalFormation): string[] {
 
 const MYTHIC_TRAITS: { id: MythicTraitId; label: string; emoji: string }[] = [
   { id: "goat_pulga", label: "البرغوث (ميسي)", emoji: "🐐" },
+  { id: "goat_joga", label: "ساحر المراوغة (Joga)", emoji: "🎭" },
   { id: "goat_cr7", label: "الدون (رونالدو)", emoji: "⚡" },
   { id: "goat_maestro", label: "المايسترو (زيدان)", emoji: "🎩" },
   { id: "goat_vieira", label: "المحرك (فييرا)", emoji: "🦁" },

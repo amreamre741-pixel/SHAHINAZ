@@ -30,6 +30,7 @@ export type CoachStyle = "هجومي" | "استحواذ" | "متوازن" | "م�
 
 export type MythicTraitId =
   | "goat_pulga"
+  | "goat_joga"
   | "goat_cr7"
   | "goat_maestro"
   | "goat_vieira"

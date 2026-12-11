@@ -73,6 +73,7 @@ type DevTab = "forge" | "steal" | "career" | "worlds" | "users" | "inbox";
 
 const MYTHIC_TRAITS: { id: MythicTraitId; label: string; emoji: string }[] = [
   { id: "goat_pulga", label: "البرغوث (ميسي)", emoji: "🐐" },
+  { id: "goat_joga", label: "ساحر المراوغة (Joga)", emoji: "🎭" },
   { id: "goat_cr7", label: "الدون (رونالدو)", emoji: "⚡" },
   { id: "goat_maestro", label: "المايسترو (زيدان)", emoji: "🎩" },
   { id: "goat_vieira", label: "المحرك (فييرا)", emoji: "🦁" },
@@ -111,12 +112,14 @@ const AUCTION_LEGEND_PRESETS: {
   { label: "👑 بيليه 98", name: "Pelé", pos: "FWD", role: "CF", ovr: "98", age: "21", bid: "155", trait: "goat_cr7" },
   { label: "🇦🇷 مارادونا 98", name: "Diego Maradona", pos: "FWD", role: "RW", ovr: "98", age: "23", bid: "155", trait: "goat_pulga" },
   { label: "🦢 فان باستن 96", name: "Marco van Basten", pos: "FWD", role: "CF", ovr: "96", age: "23", bid: "140", trait: "goat_cr7" },
-  { label: "🪄 رونالدينيو 96", name: "Ronaldinho", pos: "FWD", role: "LW", ovr: "96", age: "24", bid: "140", trait: "goat_pulga" },
+  { label: "🎭 رونالدينيو 96", name: "Ronaldinho", pos: "FWD", role: "LW", ovr: "96", age: "24", bid: "140", trait: "goat_joga" },
+  { label: "🎭 نيمار 95", name: "Neymar Jr", pos: "FWD", role: "LW", ovr: "95", age: "23", bid: "130", trait: "goat_joga" },
+  { label: "🎭 غارينشا 96", name: "Garrincha", pos: "FWD", role: "RW", ovr: "96", age: "24", bid: "135", trait: "goat_joga" },
+  { label: "🎭 جورج بيست 95", name: "George Best", pos: "FWD", role: "LW", ovr: "95", age: "23", bid: "125", trait: "goat_joga" },
   { label: "👑 كرويف 97", name: "Johan Cruyff", pos: "FWD", role: "CF", ovr: "97", age: "24", bid: "145", trait: "goat_cr7" },
   { label: "⚡ هنري 96", name: "Thierry Henry", pos: "FWD", role: "LW", ovr: "96", age: "24", bid: "135", trait: "goat_pulga" },
   { label: "🇮🇹 ديل بييرو 95", name: "Alessandro Del Piero", pos: "FWD", role: "LW", ovr: "95", age: "23", bid: "130", trait: "goat_pulga" },
   { label: "🦁 إبراهيموفيتش 95", name: "Zlatan Ibrahimović", pos: "FWD", role: "CF", ovr: "95", age: "25", bid: "125", trait: "goat_cr7" },
-  { label: "⭐ نيمار 93 (عادي)", name: "Neymar Jr", pos: "FWD", role: "LW", ovr: "93", age: "24", bid: "95", trait: null },
 
   // الوسط (MID)
   { label: "🎩 زيدان 97", name: "Zinedine Zidane", pos: "MID", role: "CAM", ovr: "97", age: "25", bid: "145", trait: "goat_maestro" },

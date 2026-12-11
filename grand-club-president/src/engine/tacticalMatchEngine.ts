@@ -109,6 +109,9 @@ export function getClubLineRatings(club: Club, startingXIIds?: string[]): ClubLi
       if (mt.id === "goat_pulga") {
         atk += 3.2;
         mid += 1.8;
+      } else if (mt.id === "goat_joga") {
+        atk += 3.4;
+        mid += 2.0;
       } else if (mt.id === "goat_cr7") {
         atk += 3.8;
       } else if (mt.id === "goat_maestro") {
@@ -378,6 +381,7 @@ export function simulateTacticalMatch(
       let conv = baseShotConv;
       // Mythic GOAT clinical finishing & Clash-of-Titans wall piercing!
       if (mt?.id === "goat_pulga") conv *= 1.42;
+      if (mt?.id === "goat_joga") conv *= 1.38;
       else if (mt?.id === "goat_cr7") conv *= needsWinner ? 1.52 : 1.45;
       else if (hasPlayStyle(shooter, "finesse") === "gold") conv *= 1.1;
       else if (hasPlayStyle(shooter, "clutch") === "gold" && needsWinner) conv *= 1.14;

@@ -365,7 +365,7 @@ export default function PitchView({
 
       {(() => {
         const mythicSet = new Set(starters.map((s) => s.mythicTrait).filter(Boolean));
-        if (mythicSet.has("goat_pulga") && mythicSet.has("goat_cr7") && mythicSet.has("goat_maestro")) {
+        if ((mythicSet.has("goat_pulga") || mythicSet.has("goat_joga")) && mythicSet.has("goat_cr7") && mythicSet.has("goat_maestro")) {
           return (
             <View
               style={{
