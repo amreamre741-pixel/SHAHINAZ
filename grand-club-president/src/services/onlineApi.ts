@@ -421,6 +421,8 @@ export async function getWorldDetails(
     fixtures: data.fixtures || [],
     uclFixtures: data.uclFixtures || [],
     uclStandings: data.uclStandings || [],
+    pcupFixtures: data.pcupFixtures || [],
+    hallOfFame: data.hallOfFame || [],
     auctions: data.auctions || [],
     feed: data.feed || [],
   };

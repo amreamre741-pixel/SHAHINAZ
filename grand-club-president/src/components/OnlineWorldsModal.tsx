@@ -12,6 +12,7 @@ import {
   TouchableOpacity,
   View,
 } from "react-native";
+import AsyncStorage from "@react-native-async-storage/async-storage";
 import { LinearGradient } from "expo-linear-gradient";
 import ClubCrest from "./ClubCrest";
 import PitchView from "./PitchView";
@@ -80,6 +81,7 @@ import {
   upgradeOnlineFacility,
   uploadCloudSave,
   type AdminStatsResponse,
+  type HallOfFameEntry,
   type InspectOnlineClubResponse,
   type OnlineChallengesResponse,
   type OnlineFeedEntry,
@@ -120,6 +122,31 @@ const LEAGUE_LABELS_AR: Record<string, string> = {
   ligue_1: "🇫🇷 الدوري الفرنسي",
   ucl: "⭐ دوري أبطال أوروبا",
 };
+
+function parseLeagueChampions(
+  raw: string | null | undefined,
+  english: boolean
+): { league: string; club: string }[] {
+  if (!raw) return [];
+  try {
+    const parsed = JSON.parse(raw);
+    if (!parsed || typeof parsed !== "object") return [];
+    const mapLabel = (k: string): string => {
+      const s = String(k).trim();
+      if (s === "la_liga" || s.includes("الإسباني")) return english ? "🇪🇸 La Liga" : "🇪🇸 الدوري الإسباني";
+      if (s === "premier_league" || s.includes("الإنجليزي")) return english ? "🏴󠁧󠁢󠁥󠁮󠁧󠁿 Premier League" : "🏴󠁧󠁢󠁥󠁮󠁧󠁿 الدوري الإنجليزي";
+      if (s === "serie_a" || s.includes("الإيطالي")) return english ? "🇮🇹 Serie A" : "🇮🇹 الدوري الإيطالي";
+      if (s === "bundesliga" || s.includes("الألماني")) return english ? "🇩🇪 Bundesliga" : "🇩🇪 الدوري الألماني";
+      if (s === "ligue_1" || s.includes("الفرنسي")) return english ? "🇫🇷 Ligue 1" : "🇫🇷 الدوري الفرنسي";
+      return `🏆 ${s}`;
+    };
+    return Object.entries(parsed)
+      .filter(([, v]) => Boolean(v))
+      .map(([k, v]) => ({ league: mapLabel(k), club: String(v) }));
+  } catch {
+    return [];
+  }
+}
 
 const ONLINE_FORMATIONS: TacticalFormation[] = ["4-3-3", "4-2-3-1", "3-5-2", "4-4-2", "5-3-2"];
 const ONLINE_STYLES = ["هجومي", "استحواذ", "متوازن", "مرتدات", "دفاعي"];
@@ -310,6 +337,25 @@ export default function OnlineWorldsModal({
   const [awardsModalOpen, setAwardsModalOpen] = useState(false);
   const [awardsData, setAwardsData] = useState<WorldAwardsResponse | null>(null);
   const [awardsSeasonTab, setAwardsSeasonTab] = useState<"live" | number>("live");
+  const [seasonSummaryHof, setSeasonSummaryHof] = useState<HallOfFameEntry | null>(null);
+
+  useEffect(() => {
+    const latestHof = worldDetails?.hallOfFame?.[0];
+    if (!visible || !activeWorldId || !latestHof) return;
+    const seenKey = `gcp_seen_hof_${activeWorldId}_s${latestHof.season}`;
+    let cancelled = false;
+    AsyncStorage.getItem(seenKey)
+      .then((seen) => {
+        if (!cancelled && !seen) {
+          setSeasonSummaryHof(latestHof);
+          AsyncStorage.setItem(seenKey, "1").catch(() => {});
+        }
+      })
+      .catch(() => {});
+    return () => {
+      cancelled = true;
+    };
+  }, [visible, activeWorldId, worldDetails?.hallOfFame?.[0]?.id]);
 
   const handleOpenAwardsCeremony = async () => {
     if (!activeWorldId) return;
@@ -2791,39 +2837,102 @@ export default function OnlineWorldsModal({
                                   )}
                                 </Text>
                               ) : (
-                                (worldDetails.hallOfFame || []).map((hof) => (
-                                  <View
-                                    key={hof.id}
-                                    style={[
-                                      styles.facilityRow,
-                                      {
-                                        flexDirection: "column",
-                                        alignItems: en ? "flex-start" : "flex-end",
-                                        borderColor: "rgba(245,196,81,0.45)",
-                                        gap: 4,
-                                      },
-                                    ]}
-                                  >
-                                    <Text style={{ color: "#F5C451", fontWeight: "900", fontSize: 13 }}>
-                                      {L(`🏛️ سجل الموسم #${hof.season}`, `🏛️ Season #${hof.season} Record`)}
-                                    </Text>
-                                    {hof.ballon_dor_player && (
-                                      <Text style={[styles.rosterName, { color: "#FDE68A" }]}>
-                                        {L("🟡 الكرة الذهبية:", "🟡 Ballon d'Or:")} {formatPlayerName(hof.ballon_dor_player)} ({hof.ballon_dor_club} · {hof.ballon_dor_ovr} OVR · ⚽{hof.ballon_dor_goals ?? 0} 🎯{hof.ballon_dor_assists ?? 0})
-                                      </Text>
-                                    )}
-                                    {hof.ucl_champion_club && (
-                                      <Text style={styles.rosterMeta}>
-                                        {L("⭐ بطل دوري الأبطال:", "⭐ UCL Champion:")} {onlineClubName(hof.ucl_champion_club)}
-                                      </Text>
-                                    )}
-                                    {hof.presidents_cup_winner && (
-                                      <Text style={[styles.rosterMeta, { color: "#7DD3FC" }]}>
-                                        {L("⚔️ بطل كأس الرؤساء:", "⚔️ Presidents Cup Winner:")} {onlineClubName(hof.presidents_cup_winner)}
-                                      </Text>
-                                    )}
-                                  </View>
-                                ))
+                                (worldDetails.hallOfFame || []).map((hof) => {
+                                  const leagueChamps = parseLeagueChampions(hof.league_champions_json, en);
+                                  return (
+                                    <TouchableOpacity
+                                      key={hof.id}
+                                      activeOpacity={0.85}
+                                      onPress={() => setSeasonSummaryHof(hof)}
+                                      style={[
+                                        styles.facilityRow,
+                                        {
+                                          flexDirection: "column",
+                                          alignItems: en ? "flex-start" : "flex-end",
+                                          borderColor: "rgba(245,196,81,0.45)",
+                                          gap: 5,
+                                        },
+                                      ]}
+                                    >
+                                      <View
+                                        style={{
+                                          width: "100%",
+                                          flexDirection: en ? "row" : "row-reverse",
+                                          justifyContent: "space-between",
+                                          alignItems: "center",
+                                        }}
+                                      >
+                                        <Text style={{ color: "#F5C451", fontWeight: "900", fontSize: 13.5 }}>
+                                          {L(`🏛️ أبطال الموسم #${hof.season}`, `🏛️ Season #${hof.season} Champions`)}
+                                        </Text>
+                                        <Text style={{ color: "#38BDF8", fontWeight: "800", fontSize: 10.5 }}>
+                                          {L("عرض البطاقة 🏆", "View Card 🏆")}
+                                        </Text>
+                                      </View>
+
+                                      {hof.ucl_champion_club && (
+                                        <View
+                                          style={{
+                                            width: "100%",
+                                            backgroundColor: "rgba(37,99,235,0.22)",
+                                            borderWidth: 1,
+                                            borderColor: "rgba(96,165,250,0.45)",
+                                            borderRadius: 10,
+                                            paddingHorizontal: 10,
+                                            paddingVertical: 6,
+                                            flexDirection: en ? "row" : "row-reverse",
+                                            justifyContent: "space-between",
+                                            alignItems: "center",
+                                          }}
+                                        >
+                                          <Text style={{ color: "#93C5FD", fontWeight: "800", fontSize: 11.5 }}>
+                                            {L("⭐ بطل دوري الأبطال", "⭐ UCL Champion")}
+                                          </Text>
+                                          <Text style={{ color: "#FFFFFF", fontWeight: "900", fontSize: 12.5 }}>
+                                            {onlineClubName(hof.ucl_champion_club)}
+                                          </Text>
+                                        </View>
+                                      )}
+
+                                      {leagueChamps.length > 0 && (
+                                        <View style={{ width: "100%", gap: 3, marginTop: 2 }}>
+                                          {leagueChamps.map((lc) => (
+                                            <View
+                                              key={lc.league}
+                                              style={{
+                                                flexDirection: en ? "row" : "row-reverse",
+                                                justifyContent: "space-between",
+                                                alignItems: "center",
+                                                backgroundColor: "rgba(255,255,255,0.03)",
+                                                borderRadius: 8,
+                                                paddingHorizontal: 9,
+                                                paddingVertical: 4,
+                                              }}
+                                            >
+                                              <Text style={{ color: "#94A3B8", fontWeight: "700", fontSize: 11 }}>
+                                                {lc.league}
+                                              </Text>
+                                              <Text style={{ color: "#F8FAFC", fontWeight: "900", fontSize: 11.5 }}>
+                                                🏆 {onlineClubName(lc.club)}
+                                              </Text>
+                                            </View>
+                                          ))}
+                                        </View>
+                                      )}
+
+                                      {hof.presidents_cup_winner && (
+                                        <Text style={[styles.rosterMeta, { color: "#7DD3FC" }]}>
+                                          {L("⚔️ بطل كأس الرؤساء:", "⚔️ Presidents Cup:")} {onlineClubName(hof.presidents_cup_winner)}
+                                        </Text>
+                                      )}
+                                      {hof.ballon_dor_player && (
+                                        <Text style={[styles.rosterName, { color: "#FDE68A", fontSize: 11.5 }]}>
+                                          {L("🟡 الكرة الذهبية:", "🟡 Ballon d'Or:")} {formatPlayerName(hof.ballon_dor_player)} ({onlineClubName(hof.ballon_dor_club || "")} · ⚽{hof.ballon_dor_goals ?? 0} 🎯{hof.ballon_dor_assists ?? 0})
+                                        </Text>
+                                      )}
+                                    </TouchableOpacity>
+                                  );
+                                })
                               )}
                             </View>
                           </View>
@@ -3409,6 +3518,67 @@ export default function OnlineWorldsModal({
                           );
                         })}
                       </ScrollView>
+
+                      {/* Defending Champion / Previous Season Champions Banner */}
+                      {worldDetails.hallOfFame && worldDetails.hallOfFame.length > 0 && (() => {
+                        const latestHof = worldDetails.hallOfFame[0];
+                        const parsedChamps = parseLeagueChampions(latestHof.league_champions_json, en);
+                        const matchKeyMap: Record<string, string> = {
+                          la_liga: en ? "La Liga" : "الإسباني",
+                          premier_league: en ? "Premier League" : "الإنجليزي",
+                          serie_a: en ? "Serie A" : "الإيطالي",
+                          bundesliga: en ? "Bundesliga" : "الألماني",
+                          ligue_1: en ? "Ligue 1" : "الفرنسي",
+                        };
+                        const defendingChamp =
+                          viewingLeague === "ucl"
+                            ? latestHof.ucl_champion_club
+                            : parsedChamps.find((c) => c.league.includes(matchKeyMap[viewingLeague] || "___"))?.club;
+                        return (
+                          <TouchableOpacity
+                            activeOpacity={0.85}
+                            onPress={() => setSeasonSummaryHof(latestHof)}
+                            style={{
+                              backgroundColor: "rgba(245,196,81,0.11)",
+                              borderWidth: 1,
+                              borderColor: "rgba(245,196,81,0.42)",
+                              borderRadius: 12,
+                              paddingHorizontal: 11,
+                              paddingVertical: 8,
+                              flexDirection: en ? "row" : "row-reverse",
+                              alignItems: "center",
+                              justifyContent: "space-between",
+                              gap: 8,
+                            }}
+                          >
+                            <View style={{ flex: 1, alignItems: en ? "flex-start" : "flex-end" }}>
+                              <Text style={{ color: "#F5C451", fontWeight: "900", fontSize: 11 }}>
+                                {L(
+                                  `🏆 حامل اللقب (الموسم #${latestHof.season})`,
+                                  `🏆 Defending Champion (Season #${latestHof.season})`
+                                )}
+                              </Text>
+                              <Text style={{ color: "#F8FAFC", fontWeight: "900", fontSize: 12.5, marginTop: 1 }} numberOfLines={1}>
+                                {defendingChamp
+                                  ? onlineClubName(defendingChamp)
+                                  : L("عرض أبطال الموسم السابق", "View Previous Season Champions")}
+                              </Text>
+                            </View>
+                            <View
+                              style={{
+                                backgroundColor: "rgba(245,196,81,0.22)",
+                                borderRadius: 9,
+                                paddingHorizontal: 9,
+                                paddingVertical: 5,
+                              }}
+                            >
+                              <Text style={{ color: "#FDE68A", fontWeight: "900", fontSize: 10.5 }}>
+                                {L("كل الأبطال 🏛️", "All Winners 🏛️")}
+                              </Text>
+                            </View>
+                          </TouchableOpacity>
+                        );
+                      })()}
 
                       {/* UEFA CHAMPIONS LEAGUE — REAL 36-CLUB SWISS FORMAT + KNOCKOUT BRACKET */}
                       {viewingLeague === "ucl" ? (() => {
@@ -5764,6 +5934,250 @@ export default function OnlineWorldsModal({
                 </TouchableOpacity>
               </>
             )}
+          </View>
+        </View>
+      </Modal>
+
+      {/* ==================== END-OF-SEASON CHAMPIONS SUMMARY MODAL ==================== */}
+      <Modal
+        visible={Boolean(seasonSummaryHof)}
+        transparent
+        animationType="fade"
+        onRequestClose={() => setSeasonSummaryHof(null)}
+      >
+        <View style={styles.popupOverlay}>
+          <View
+            style={[
+              styles.popupCard,
+              {
+                maxHeight: "88%",
+                borderColor: "rgba(245,196,81,0.7)",
+                padding: 0,
+                overflow: "hidden",
+              },
+            ]}
+          >
+            {seasonSummaryHof && (() => {
+              const allHof = worldDetails?.hallOfFame || [seasonSummaryHof];
+              const leagueChamps = parseLeagueChampions(seasonSummaryHof.league_champions_json, en);
+              return (
+                <>
+                  <LinearGradient
+                    colors={["#1E1B4B", "#0F172A"]}
+                    style={{
+                      paddingHorizontal: 16,
+                      paddingVertical: 14,
+                      borderBottomWidth: 1,
+                      borderBottomColor: "rgba(245,196,81,0.35)",
+                      alignItems: "center",
+                      gap: 4,
+                    }}
+                  >
+                    <Text style={{ fontSize: 28 }}>🏆</Text>
+                    <Text style={{ color: "#F5C451", fontWeight: "900", fontSize: 17, textAlign: "center" }}>
+                      {L(
+                        `أبطال الموسم #${seasonSummaryHof.season}`,
+                        `Season #${seasonSummaryHof.season} Champions`
+                      )}
+                    </Text>
+                    <Text style={{ color: "#94A3B8", fontWeight: "700", fontSize: 11.5, textAlign: "center" }}>
+                      {L(
+                        "الملخص الرسمي لأبطال دوري الأبطال والدوريات الأوروبية الخمسة",
+                        "Official Champions League & Big-5 European Leagues Summary"
+                      )}
+                    </Text>
+                    {allHof.length > 1 && (
+                      <ScrollView
+                        horizontal
+                        showsHorizontalScrollIndicator={false}
+                        style={{ flexGrow: 0, marginTop: 6 }}
+                        contentContainerStyle={{ gap: 6, flexDirection: en ? "row" : "row-reverse" }}
+                      >
+                        {allHof.map((h) => {
+                          const active = h.id === seasonSummaryHof.id;
+                          return (
+                            <TouchableOpacity
+                              key={h.id}
+                              onPress={() => setSeasonSummaryHof(h)}
+                              style={{
+                                paddingHorizontal: 10,
+                                paddingVertical: 4,
+                                borderRadius: 999,
+                                backgroundColor: active ? "#F5C451" : "rgba(255,255,255,0.08)",
+                                borderWidth: 1,
+                                borderColor: active ? "#FDE68A" : "rgba(255,255,255,0.16)",
+                              }}
+                            >
+                              <Text
+                                style={{
+                                  color: active ? "#090B10" : "#CBD5E1",
+                                  fontWeight: "900",
+                                  fontSize: 11,
+                                }}
+                              >
+                                {L(`الموسم #${h.season}`, `Season #${h.season}`)}
+                              </Text>
+                            </TouchableOpacity>
+                          );
+                        })}
+                      </ScrollView>
+                    )}
+                  </LinearGradient>
+
+                  <ScrollView
+                    style={{ maxHeight: 420 }}
+                    contentContainerStyle={{ padding: 14, gap: 10 }}
+                    showsVerticalScrollIndicator={false}
+                  >
+                    {/* UCL Hero Banner */}
+                    {seasonSummaryHof.ucl_champion_club && (
+                      <LinearGradient
+                        colors={["#1D4ED8", "#0F172A"]}
+                        style={{
+                          borderRadius: 14,
+                          padding: 13,
+                          borderWidth: 1.2,
+                          borderColor: "rgba(96,165,250,0.65)",
+                          alignItems: "center",
+                          gap: 4,
+                        }}
+                      >
+                        <Text style={{ color: "#93C5FD", fontWeight: "900", fontSize: 11.5 }}>
+                          {L("⭐ بطل دوري أبطال أوروبا", "⭐ UEFA Champions League Winner")}
+                        </Text>
+                        <Text style={{ color: "#FFFFFF", fontWeight: "900", fontSize: 18, textAlign: "center" }}>
+                          🏆 {onlineClubName(seasonSummaryHof.ucl_champion_club)}
+                        </Text>
+                      </LinearGradient>
+                    )}
+
+                    {/* Big-5 European League Champions */}
+                    {leagueChamps.length > 0 && (
+                      <View
+                        style={{
+                          backgroundColor: "rgba(15,23,42,0.88)",
+                          borderRadius: 14,
+                          padding: 12,
+                          borderWidth: 1,
+                          borderColor: "rgba(245,196,81,0.3)",
+                          gap: 7,
+                        }}
+                      >
+                        <Text
+                          style={{
+                            color: "#F5C451",
+                            fontWeight: "900",
+                            fontSize: 12.5,
+                            textAlign: en ? "left" : "right",
+                          }}
+                        >
+                          {L("🏆 أبطال الدوريات الأوروبية الخمسة", "🏆 Big-5 European League Champions")}
+                        </Text>
+                        {leagueChamps.map((lc) => (
+                          <View
+                            key={lc.league}
+                            style={{
+                              flexDirection: en ? "row" : "row-reverse",
+                              justifyContent: "space-between",
+                              alignItems: "center",
+                              backgroundColor: "rgba(255,255,255,0.04)",
+                              borderRadius: 10,
+                              paddingHorizontal: 10,
+                              paddingVertical: 7,
+                            }}
+                          >
+                            <Text style={{ color: "#CBD5E1", fontWeight: "700", fontSize: 12 }}>
+                              {lc.league}
+                            </Text>
+                            <Text style={{ color: "#FDE68A", fontWeight: "900", fontSize: 12.5 }}>
+                              🥇 {onlineClubName(lc.club)}
+                            </Text>
+                          </View>
+                        ))}
+                      </View>
+                    )}
+
+                    {/* Presidents Cup & Ballon d'Or */}
+                    <View style={{ gap: 8 }}>
+                      {seasonSummaryHof.presidents_cup_winner && (
+                        <View
+                          style={{
+                            backgroundColor: "rgba(14,116,144,0.18)",
+                            borderRadius: 12,
+                            paddingHorizontal: 12,
+                            paddingVertical: 9,
+                            borderWidth: 1,
+                            borderColor: "rgba(56,189,248,0.4)",
+                            flexDirection: en ? "row" : "row-reverse",
+                            justifyContent: "space-between",
+                            alignItems: "center",
+                          }}
+                        >
+                          <Text style={{ color: "#7DD3FC", fontWeight: "800", fontSize: 12 }}>
+                            {L("⚔️ بطل كأس الرؤساء", "⚔️ Presidents Cup")}
+                          </Text>
+                          <Text style={{ color: "#F8FAFC", fontWeight: "900", fontSize: 13 }}>
+                            {onlineClubName(seasonSummaryHof.presidents_cup_winner)}
+                          </Text>
+                        </View>
+                      )}
+
+                      {seasonSummaryHof.ballon_dor_player && (
+                        <View
+                          style={{
+                            backgroundColor: "rgba(245,196,81,0.12)",
+                            borderRadius: 12,
+                            padding: 11,
+                            borderWidth: 1,
+                            borderColor: "rgba(245,196,81,0.45)",
+                            alignItems: en ? "flex-start" : "flex-end",
+                            gap: 2,
+                          }}
+                        >
+                          <Text style={{ color: "#F5C451", fontWeight: "900", fontSize: 11.5 }}>
+                            {L("🟡 الفائز بالكرة الذهبية", "🟡 Ballon d'Or Winner")}
+                          </Text>
+                          <Text style={{ color: "#FFFFFF", fontWeight: "900", fontSize: 14 }}>
+                            {formatPlayerName(seasonSummaryHof.ballon_dor_player)}
+                          </Text>
+                          <Text style={{ color: "#CBD5E1", fontWeight: "700", fontSize: 11.5 }}>
+                            {onlineClubName(seasonSummaryHof.ballon_dor_club || "")} · {seasonSummaryHof.ballon_dor_ovr ?? 90} OVR · ⚽{seasonSummaryHof.ballon_dor_goals ?? 0} · 🎯{seasonSummaryHof.ballon_dor_assists ?? 0}
+                          </Text>
+                        </View>
+                      )}
+                    </View>
+                  </ScrollView>
+
+                  <View
+                    style={{
+                      flexDirection: en ? "row" : "row-reverse",
+                      gap: 8,
+                      padding: 12,
+                      borderTopWidth: 1,
+                      borderTopColor: "rgba(255,255,255,0.08)",
+                    }}
+                  >
+                    <TouchableOpacity
+                      onPress={() => {
+                        setSeasonSummaryHof(null);
+                        handleOpenAwardsCeremony();
+                      }}
+                      style={[styles.primaryBtn, { flex: 1, paddingVertical: 10 }]}
+                    >
+                      <Text style={styles.primaryBtnTxt}>
+                        {L("🏆 حفل الجوائز", "🏆 Awards Gala")}
+                      </Text>
+                    </TouchableOpacity>
+                    <TouchableOpacity
+                      onPress={() => setSeasonSummaryHof(null)}
+                      style={[styles.rejectOfferBtn, { flex: 1, paddingVertical: 10 }]}
+                    >
+                      <Text style={styles.rejectOfferTxt}>{L("إغلاق", "Close")}</Text>
+                    </TouchableOpacity>
+                  </View>
+                </>
+              );
+            })()}
           </View>
         </View>
       </Modal>
