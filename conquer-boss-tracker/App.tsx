@@ -54,6 +54,7 @@ const DEFAULT_STATE: PersistedState = {
     immortal_thrilling_spook: true,
     immortal_nether_tyrant: true,
     immortal_bloody_banshee: true,
+    evil_labyrinth_boss: true,
     nemesis_tyrant: true,
     blood_mine_boss: true,
     blue_octopus: true,

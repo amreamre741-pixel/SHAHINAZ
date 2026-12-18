@@ -40,6 +40,7 @@ export const DEFAULT_EU_SERVERS: string[] = [
 
 export const MAP_NAMES_AR: Record<string, string> = {
   "Immortal Land": "الأرض الخالدة",
+  "Evil Labyrinth": "المتاهة",
   "Bloodshed Sea": "بحر الدماء",
   "Frozen Grotto": "الكهف المتجمد",
   "Demon Cave": "كهف الشيطان",
@@ -186,6 +187,29 @@ export const OFFICIAL_BOSSES: BossDefinition[] = [
   },
 
   // ==================== MAJOR WORLD BOSSES ====================
+  {
+    id: "evil_labyrinth_boss",
+    nameAr: "الزعيم الشرير (المتاهة — طابق 2 و 4)",
+    nameEn: "Evil Boss (Evil Labyrinth 2F & 4F)",
+    category: "major",
+    level: "110+",
+    hp: "World Boss",
+    mapId: "Evil Labyrinth",
+    mapAr: "المتاهة — طابق 2 و 4",
+    mapEn: "Evil Labyrinth (2F & 4F)",
+    coords: "422, 402",
+    coordsNoteAr:
+      "موثق من NPC سايمون في سهل الريح (422, 402): يظهر الزعيم الشرير بمكان عشوائي بالطابق 2 و 4 في المتاهة كل 4 ساعات، ويصل إشعار بث بموقعه فور ظهوره. اضغط «سجّل القتل» ليبدأ العد التنازلي للـ 4 ساعات.",
+    coordsNoteEn:
+      "Confirmed from NPC Simon in Wind Plain (422, 402): Spawns at a random location on Labyrinth 2F & 4F every 4 hours with a server broadcast. Tap 'Log Kill' to start the 4-hour timer.",
+    x: 422,
+    y: 402,
+    scheduleType: "respawn",
+    respawnMinutes: 240,
+    dropsAr: "ألماس، صناديق داكنة، لؤلؤ روح، وفرصة للحصول على روح تنين م7 (P7)",
+    dropsEn: "Diamonds, Dark Chests, Soul Pearls, chance for P7 Dragon Soul",
+    source: "Talent_EU NPC سايمون + co.99.com/guide/quests/labyrinth.shtml",
+  },
   {
     id: "nemesis_tyrant",
     nameAr: "الطاغية نيميسيس (زعيم البحر)",
