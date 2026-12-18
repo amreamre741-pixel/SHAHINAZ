@@ -48,6 +48,7 @@ const DEFAULT_STATE: PersistedState = {
   servers: DEFAULT_EU_SERVERS,
   kills: {},
   alerts: {
+    immortal_queen_of_evil: true,
     immortal_angry_dragon: true,
     immortal_thrilling_spook: true,
     immortal_nether_tyrant: true,
