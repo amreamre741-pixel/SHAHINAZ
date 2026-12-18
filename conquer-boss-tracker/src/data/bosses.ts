@@ -229,9 +229,9 @@ export const OFFICIAL_BOSSES: BossDefinition[] = [
     mapEn: "Bloodshed Sea",
     coords: "66, 87",
     coordsNoteAr:
-      "الدخول عبر Shark Soldier في Gale Shallow (66, 87). يظهر مرتين كل ساعة (:15 و :45)، وتظهر الصناديق الذهبية لإحداثياته قبله بـ 5 دقائق (:10 و :40).",
+      "1) من سهل الريح (المدينة التوأم) اذهب إلى (397, 365) وكلم GaleShallow Teleport (أو من الصحراء 467, 633) لدخول Gale Shallow (ولادة 2+). 2) داخل Gale Shallow كلم Shark Soldier عند (66, 87) لدخول بحر الدماء. يظهر كل ساعة (:15 و :45) والصناديق الذهبية لإحداثياته (:10 و :40).",
     coordsNoteEn:
-      "Enter via Shark Soldier at Gale Shallow (66, 87). Spawns twice every hour (:15 & :45); Gold Boxes spawn 5m prior (:10 & :40) showing exact coords.",
+      "1) From Twin City (397, 365) talk to GaleShallow Teleport (or Desert 467, 633) to enter Gale Shallow (2nd RB+). 2) Talk to Shark Soldier at (66, 87) to enter Bloodshed Sea. Spawns :15 & :45 hourly; Gold Boxes at :10 & :40.",
     x: 660,
     y: 520,
     scheduleType: "fixed_minutes",

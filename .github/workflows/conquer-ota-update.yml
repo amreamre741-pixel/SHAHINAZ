@@ -33,4 +33,4 @@ jobs:
         run: npm ci || npm install --legacy-peer-deps
 
       - name: Publish EAS OTA Update (preview)
-        run: eas update --branch preview --message "${{ github.event.head_commit.message || 'Auto OTA update' }}" --non-interactive
+        run: eas update --channel preview --message "${{ github.event.head_commit.message || 'Auto OTA update' }}" --non-interactive

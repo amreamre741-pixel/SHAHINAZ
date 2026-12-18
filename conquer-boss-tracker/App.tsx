@@ -16,6 +16,7 @@ import { LinearGradient } from "expo-linear-gradient";
 import { StatusBar } from "expo-status-bar";
 import * as Haptics from "expo-haptics";
 import * as Notifications from "expo-notifications";
+import * as Updates from "expo-updates";
 import {
   BossDefinition,
   DEFAULT_EU_SERVERS,
@@ -460,6 +461,31 @@ export default function App() {
     setServerModalOpen(false);
   };
 
+  const handleCheckOtaUpdate = async () => {
+    Haptics.selectionAsync().catch(() => {});
+    if (Platform.OS === "web" || __DEV__) {
+      Alert.alert(L("🔄 التحديثات", "🔄 Updates"), L("التطبيق على أحدث نسخة.", "App is up to date."));
+      return;
+    }
+    try {
+      const check = await Updates.checkForUpdateAsync();
+      if (check.isAvailable) {
+        await Updates.fetchUpdateAsync();
+        await Updates.reloadAsync();
+      } else {
+        Alert.alert(
+          L("✅ التطبيق محدّث", "✅ Up to Date"),
+          L("أنت تستخدم أحدث نسخة من أوقات وخرائط الزعماء.", "You already have the latest boss timers & maps.")
+        );
+      }
+    } catch {
+      Alert.alert(
+        L("تنبيه", "Notice"),
+        L("تعذر فحص التحديث الآن، تأكد من اتصال الإنترنت.", "Could not check for updates right now. Check internet.")
+      );
+    }
+  };
+
   const dzClock = formatUtcWallClock(nowMs + 3600 * 1000);
   const euClock = formatUtcWallClock(nowMs + (data.euSummerDst ? 3600 * 1000 : 0));
 
@@ -480,6 +506,9 @@ export default function App() {
                 </Text>
               </View>
               <View style={{ flexDirection: "row", gap: 6 }}>
+                <TouchableOpacity onPress={handleCheckOtaUpdate} style={styles.smallPillBtn}>
+                  <Text style={styles.smallPillTxt}>🔄</Text>
+                </TouchableOpacity>
                 <TouchableOpacity onPress={handleTestNotification} style={styles.smallPillBtn}>
                   <Text style={styles.smallPillTxt}>🔔</Text>
                 </TouchableOpacity>
