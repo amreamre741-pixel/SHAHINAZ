@@ -1,0 +1,53 @@
+{
+  "expo": {
+    "name": "Conquer EU Bosses",
+    "slug": "conquer-boss-tracker",
+    "owner": "shahinaz-1994",
+    "version": "1.0.0",
+    "orientation": "portrait",
+    "userInterfaceStyle": "dark",
+    "scheme": "conquerbosstracker",
+    "icon": "./assets/icon.png",
+    "splash": {
+      "image": "./assets/icon.png",
+      "resizeMode": "contain",
+      "backgroundColor": "#070B14"
+    },
+    "runtimeVersion": {
+      "policy": "appVersion"
+    },
+    "platforms": ["android", "ios", "web"],
+    "plugins": [
+      [
+        "expo-notifications",
+        {
+          "icon": "./assets/icon.png",
+          "color": "#F5C451"
+        }
+      ]
+    ],
+    "android": {
+      "package": "com.conquerbosstracker.app",
+      "versionCode": 1,
+      "permissions": [
+        "POST_NOTIFICATIONS",
+        "VIBRATE",
+        "SCHEDULE_EXACT_ALARM"
+      ],
+      "adaptiveIcon": {
+        "foregroundImage": "./assets/icon.png",
+        "backgroundColor": "#070B14"
+      }
+    },
+    "ios": {
+      "bundleIdentifier": "com.conquerbosstracker.app",
+      "supportsTablet": false
+    },
+    "web": {
+      "bundler": "metro"
+    },
+    "extra": {
+      "supportsRTL": true
+    }
+  }
+}
