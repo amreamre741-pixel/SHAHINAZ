@@ -1,5 +1,5 @@
 export type BossCategory = "major" | "sea" | "small";
-export type BossScheduleType = "fixed_minutes" | "daily_eu" | "respawn";
+export type BossScheduleType = "fixed_minutes" | "daily_eu" | "respawn" | "summon";
 
 export interface BossDefinition {
   id: string;
@@ -20,7 +20,11 @@ export interface BossDefinition {
   scheduleType: BossScheduleType;
   minutes?: number[];
   euHours?: { h: number; m: number }[];
+  euDaysOfWeek?: number[]; // 0=Sun..6=Sat in EU Server Time
+  euActiveHours?: { start: number; end: number }; // Active EU hours [start, end)
   respawnMinutes?: number;
+  scheduleLabelAr?: string;
+  scheduleLabelEn?: string;
   dropsAr: string;
   dropsEn: string;
   source: string;
@@ -85,6 +89,8 @@ export const OFFICIAL_BOSSES: BossDefinition[] = [
       { h: 19, m: 10 },
       { h: 21, m: 10 },
     ],
+    scheduleLabelAr: "👑 يومياً 19:10 و 21:10 بتوقيت السيرفر",
+    scheduleLabelEn: "👑 Daily 19:10 & 21:10 EU Server Time",
     dropsAr: "Super Soul Essence، مفاتيح الصناديق الأسطورية، أرواح تنين P7، كرات تنين",
     dropsEn: "Super Soul Essence, Legendary Chest Keys, P7 Dragon Souls, Dragon Balls",
     source: "co.99.com/guide/quest/deity_land.shtml",
@@ -236,7 +242,7 @@ export const OFFICIAL_BOSSES: BossDefinition[] = [
   },
   {
     id: "snow_banshee",
-    nameAr: "ساحرة الثلج",
+    nameAr: "ساحرة الثلج (شؤم الثلوج)",
     nameEn: "Snow Banshee",
     category: "major",
     level: "130+",
@@ -246,13 +252,13 @@ export const OFFICIAL_BOSSES: BossDefinition[] = [
     mapEn: "Frozen Grotto Floor 2",
     coords: "341, 362",
     coordsNoteAr:
-      "تظهر في الكهف المتجمد الطابق الثاني عند الإحداثيات الرسمية (341, 362). وفي سيرفرات Origin تُستدعى في Dungeon Wine Region عبر Alcoholist (674, 342).",
+      "موثق من co.99.com: تظهر في الكهف المتجمد طابق 2 عند (341, 362) وتتجدد رسمياً كل 30 دقيقة (نصف ساعة). وفي سيرفرات Origin تُستدعى عبر Alcoholist (674, 342).",
     coordsNoteEn:
-      "Spawns in Frozen Grotto 2 at official coords (341, 362). On Origin servers summoned via Alcoholist (674, 342).",
+      "Verified from co.99.com: Spawns in Frozen Grotto 2 (341, 362) and refreshes every 30 minutes (half hour). On Origin servers summoned via Alcoholist (674, 342).",
     x: 341,
     y: 362,
     scheduleType: "respawn",
-    respawnMinutes: 60,
+    respawnMinutes: 30,
     dropsAr: "100 Study Points، أرواح تنين، كرات تنين (Dragon Balls)، صناديق CPs",
     dropsEn: "100 Study Points, Dragon Souls, Dragon Balls, CP Boxes",
     source: "co.99.com/guide/monsters/snow_banshee.shtml",
@@ -282,7 +288,7 @@ export const OFFICIAL_BOSSES: BossDefinition[] = [
   },
   {
     id: "terato_dragon",
-    nameAr: "التنين تراتو",
+    nameAr: "التنين الشيطاني (تراتو)",
     nameEn: "Terato Dragon",
     category: "major",
     level: "135+",
@@ -290,18 +296,19 @@ export const OFFICIAL_BOSSES: BossDefinition[] = [
     mapId: "Frozen Grotto",
     mapAr: "الكهف المتجمد — طابق 6",
     mapEn: "Frozen Grotto Floor 6",
-    coords: "Frozen Grotto 6F",
+    coords: "340, 335",
     coordsNoteAr:
-      "يظهر في أعمق طابق من الكهف المتجمد (Frozen Grotto 6F). وفي سيرفرات Origin يُستدعى بحبة التنين (Dragon Pill).",
+      "موثق من qahr.99.com و co.99.com: متاح طوال اليوم بالاستدعاء فقط! اجمع الحبوب الـ 7 عند حارس الكهف ط6 (477, 759) لصنع «حبة التنين (Dragon Pill)» واستخدمها عند (340, 335) لإيقاظه (أو عبر Realm Minion بالمدينة التوأم 567, 790).",
     coordsNoteEn:
-      "Found in Frozen Grotto Floor 6 (deepest floor). On Origin servers can also be summoned with a Dragon Pill.",
-    x: 500,
-    y: 500,
-    scheduleType: "respawn",
-    respawnMinutes: 60,
-    dropsAr: "أرواح تنين (Waterflow / Whirlpool Armor)، كرات تنين، جوائز ترتيب الضرر",
-    dropsEn: "Dragon Souls (Waterflow / Whirlpool Armor), Dragon Balls, DMG Ranking rewards",
-    source: "co.99.com/guide/quests/boss_hunt.shtml",
+      "Verified from co.99.com: Available All Day via summon only! Craft a Dragon Pill at F6 Guardian (477, 759) and use it at (340, 335) to awaken Terato Dragon (or via Realm Minion at Twin City 567, 790).",
+    x: 340,
+    y: 335,
+    scheduleType: "summon",
+    scheduleLabelAr: "🔮 استدعاء بحبة التنين (طوال اليوم)",
+    scheduleLabelEn: "🔮 Summon with Dragon Pill (All Day)",
+    dropsAr: "50 Study Points، أرواح تنين، باقات صقل فاخرة، إكسسوارات عتاد",
+    dropsEn: "50 Study Points, Dragon Souls, Superior Refinery Packs, Equipment Accessories",
+    source: "co.99.com/guide/quests/10expansion/terato_dragon.shtml",
   },
   {
     id: "thrilling_spook",
@@ -315,13 +322,15 @@ export const OFFICIAL_BOSSES: BossDefinition[] = [
     mapEn: "Black Burrow",
     coords: "423, 397",
     coordsNoteAr:
-      "تحدث مع «سيد السماء» في سهل الريح عند (423, 397) بجانب يعقوب ومدير المهام اليومية، ثم ادخل الجحر الأسود وكلم Earth Master في (36, 22). يتجدد يومياً 00:00 بتوقيت السيرفر.",
+      "تحدث مع «سيد السماء» في سهل الريح عند (423, 397) بجانب يعقوب ومدير المهام اليومية، ثم ادخل الجحر الأسود وكلم Earth Master في (36, 22). يتجدد يومياً 00:00 بتوقيت السيرفر (= 01:00 الجزائر شتاءً).",
     coordsNoteEn:
       "Talk to Heavenly Master in Wind Plain / Twin City (423, 397) next to Yakub, then enter Black Burrow & talk to Earth Master (36, 22). Resets daily at 00:00 EU Time.",
     x: 423,
     y: 397,
     scheduleType: "daily_eu",
     euHours: [{ h: 0, m: 0 }],
+    scheduleLabelAr: "🔄 تجديد المحاولة اليومية 00:00 EU",
+    scheduleLabelEn: "🔄 Daily Reset at 00:00 EU Time",
     dropsAr: "أرواح تنين P3–P4، إكسسوارات أسلحة، 50 Study Points + Exorcism Token",
     dropsEn: "P3–P4 Dragon Souls, Weapon Accessories, 50 Study Points + Exorcism Token",
     source: "Talent_EU Live + co.99.com/guide/monsters/thrilling_spook.shtml",
@@ -338,13 +347,15 @@ export const OFFICIAL_BOSSES: BossDefinition[] = [
     mapEn: "House Territory",
     coords: "أرض المنزل",
     coordsNoteAr:
-      "يُستدعى داخل أرضك (أرض المنزل) باستخدام 1 Sword Soul مرة واحدة يومياً. يتجدد يومياً 00:00 بتوقيت السيرفر.",
+      "يُستدعى داخل أرضك (أرض المنزل) باستخدام 1 Sword Soul مرة واحدة يومياً. يتجدد يومياً 00:00 بتوقيت السيرفر (= 01:00 الجزائر شتاءً).",
     coordsNoteEn:
       "Summoned inside your House Territory with 1 Sword Soul (once daily). Resets daily at 00:00 EU Server Time.",
     x: 500,
     y: 450,
     scheduleType: "daily_eu",
     euHours: [{ h: 0, m: 0 }],
+    scheduleLabelAr: "🔄 تجديد المحاولة اليومية 00:00 EU",
+    scheduleLabelEn: "🔄 Daily Reset at 00:00 EU Time",
     dropsAr: "أرواح تنين P1–P3، كرات تنين، جوائز نادرة",
     dropsEn: "P1–P3 Dragon Souls, Dragon Balls, Rare Treasures",
     source: "co.99.com/guide/quests/boss_hunt.shtml",
@@ -364,9 +375,9 @@ export const OFFICIAL_BOSSES: BossDefinition[] = [
     mapEn: "Sea of Pride / Abyss Vault",
     coords: "423, 397",
     coordsNoteAr:
-      "في سيرفرات الموبايل: كلم «يعقوب <قبو الهاوية>» في سهل الريح (423, 397) لدخول قبو الهاوية ومتاهة البحر، أو «مغامر البحار» (463, 367) لفترتي 12:30 و 20:30 بتوقيت السيرفر.",
+      "موثق من co.99.com و qahr.99.com: يفتح من الإثنين إلى السبت فقط (مغلق يوم الأحد) فترتين: 12:30–13:30 و 20:30–21:30 بتوقيت السيرفر. في الموبايل كلم «يعقوب <قبو الهاوية>» بسهل الريح (423, 397) أو «مغامر البحار» (463, 367).",
     coordsNoteEn:
-      "On Mobile: Talk to Yakub <Abyss Vault> in Wind Plain (423, 397) for Sea/Abyss Vault, or Sea Adventurer (463, 367) Mon–Sat at 12:30 & 20:30 EU Time.",
+      "Verified from co.99.com: Open Monday–Saturday ONLY (Closed Sunday) at 12:30–13:30 & 20:30–21:30 EU Time. On Mobile talk to Yakub <Abyss Vault> (423, 397) or Sea Adventurer (463, 367).",
     x: 423,
     y: 397,
     scheduleType: "daily_eu",
@@ -374,14 +385,17 @@ export const OFFICIAL_BOSSES: BossDefinition[] = [
       { h: 12, m: 30 },
       { h: 20, m: 30 },
     ],
+    euDaysOfWeek: [1, 2, 3, 4, 5, 6], // Mon–Sat ONLY (closed Sunday)
+    scheduleLabelAr: "📅 الإثنين–السبت 12:30 و 20:30 EU (مغلق الأحد)",
+    scheduleLabelEn: "📅 Mon–Sat 12:30 & 20:30 EU (Closed Sun)",
     dropsAr: "عملات ذهبية وفضية، بطاقة روح تنين، بطاقة صقل، نيازك، تميمة توبة",
     dropsEn: "Gold/Silver Coins, Dragon Soul Pack, Refinery Pack, Meteors, Penitence Amulet",
-    source: "qahr.99.com/guide/quests/2012/blue_treasure.shtml",
+    source: "co.99.com/guide/quests/2012/blue_treasure.shtml",
   },
   {
     id: "sea_of_death_wraith",
-    nameAr: "زعماء بحر الموت (Wraith Lord & Ocean Ghost)",
-    nameEn: "Sea of Death Bosses (Wraith Lord & Demon Ghost)",
+    nameAr: "وحوش بحر الموت (Wraith Lord & Ocean Ghost)",
+    nameEn: "Sea of Death Monsters (Wraith Lord & Demon Ghost)",
     category: "sea",
     isSea: true,
     level: "133–137",
@@ -391,13 +405,14 @@ export const OFFICIAL_BOSSES: BossDefinition[] = [
     mapEn: "Sea of Death",
     coords: "127, 42",
     coordsNoteAr:
-      "الإحداثيات الرسمية في بحر الموت: Wraith Lord (127, 42) · Ocean Ghost (372, 253) · Demon Ghost (43, 115).",
+      "موثق من co.99.com: وحوش خريطة بحر الموت تظهر باستمرار بدون مؤقت ساعة — Wraith Lord (127, 42) · Ocean Ghost (372, 253) · Demon Ghost (43, 115).",
     coordsNoteEn:
-      "Official Sea of Death coords: Wraith Lord (127, 42) · Ocean Ghost (372, 253) · Demon Ghost (43, 115).",
+      "Verified from co.99.com: Regular Sea of Death map monsters (continuous spawn, no fixed boss timer) — Wraith Lord (127, 42) · Ocean Ghost (372, 253) · Demon Ghost (43, 115).",
     x: 127,
     y: 142,
-    scheduleType: "respawn",
-    respawnMinutes: 30,
+    scheduleType: "summon",
+    scheduleLabelAr: "🌊 وحوش خريطة بحر الموت (ظهور مستمر)",
+    scheduleLabelEn: "🌊 Sea of Death Map Mobs (Continuous Spawn)",
     dropsAr: "مواد نادرة لبحر الموت، خبرة عالية، دروب لفل 130+",
     dropsEn: "Sea of Death rare materials, High EXP, Lv.130+ loot",
     source: "co.99.com/guide/monsters/sea_of_death.shtml",
@@ -412,15 +427,18 @@ export const OFFICIAL_BOSSES: BossDefinition[] = [
     mapId: "Blood Mine",
     mapAr: "منجم الدم",
     mapEn: "Blood Mine",
-    coords: "340, 323",
+    coords: "344, 327",
     coordsNoteAr:
-      "الدخول عبر Mr. Coar في المدينة التوأم (340, 323). الزعيم يظهر رسمياً كل رأس ساعة (:00).",
+      "موثق من co.99.com: الدخول عبر Blood Mine في المدينة التوأم (344, 327) أو Mr. Coar (340, 323) من 00:00 حتى 21:00 بتوقيت السيرفر فقط (وفي Origin من 10:00 حتى 21:00 عند 313, 279). مغلق من 21:00 إلى 23:59 لقرعة وتوزيع الأرباح. يظهر الزعيم مرة كل ساعة (:00).",
     coordsNoteEn:
-      "Enter via Mr. Coar at Twin City (340, 323). Boss officially spawns once every hour at :00.",
-    x: 340,
-    y: 323,
+      "Verified from co.99.com: Enter via Blood Mine at Twin City (344, 327) or Mr. Coar (340, 323) from 00:00–21:00 EU Time only (Origin: 10:00–21:00 at 313, 279). Closed 21:00–23:59. Boss spawns hourly (:00).",
+    x: 344,
+    y: 327,
     scheduleType: "fixed_minutes",
     minutes: [0],
+    euActiveHours: { start: 0, end: 21 }, // Open 00:00–21:00 EU (closed 21:00–23:59)
+    scheduleLabelAr: "⏰ كل ساعة (:00) من 00:00 حتى 21:00 EU",
+    scheduleLabelEn: "⏰ Hourly (:00) from 00:00 to 21:00 EU",
     dropsAr: "Gold Ore، كتاب الاجتهاد (Diligence Book)، شارات الدم (Blood Badges)",
     dropsEn: "Gold Ore, Diligence Book, Blood Badges",
     source: "co.99.com/guide/event/blood_mine.shtml",
@@ -437,13 +455,15 @@ export const OFFICIAL_BOSSES: BossDefinition[] = [
     mapEn: "New Areas (Love Canyon / Desert / Bird Island)",
     coords: "468, 203",
     coordsNoteAr:
-      "ساعة مضاعفة الدروب 10 أضعاف يومياً من 19:00 إلى 20:00 بتوقيت السيرفر الأوروبي. (مدخل جزيرة الأفاعي: جزيرة الطيور 468, 203).",
+      "ساعة مضاعفة الدروب 10 أضعاف يومياً من 19:00 إلى 20:00 بتوقيت السيرفر الأوروبي (= 20:00–21:00 الجزائر شتاءً). مدخل جزيرة الأفاعي: جزيرة الطيور (468, 203).",
     coordsNoteEn:
       "Daily 10x drop rate hour from 19:00 to 20:00 EU Server Time (Snake Islands NPC: Bird Island 468, 203).",
     x: 468,
     y: 203,
     scheduleType: "daily_eu",
     euHours: [{ h: 19, m: 0 }],
+    scheduleLabelAr: "📅 يومياً 19:00–20:00 EU",
+    scheduleLabelEn: "📅 Daily 19:00–20:00 EU Time",
     dropsAr: "فضة مضاعفة، +Stones، نيازك، كرات تنين (Dragon Balls)، مواد Animae",
     dropsEn: "Bonus Silver, +Stones, Meteors, Dragon Balls, Animae materials",
     source: "co.99.com/guide/event/new_server_benefits_-_apemount.shtml",

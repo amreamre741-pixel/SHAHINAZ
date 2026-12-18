@@ -75,6 +75,21 @@ function formatDzHourMin(tsMs: number): string {
   return `${pad2(d.getUTCHours())}:${pad2(d.getUTCMinutes())}`;
 }
 
+function formatEuHourMin(tsMs: number, euSummerDst: boolean): string {
+  const d = new Date(tsMs + (euSummerDst ? 3600 * 1000 : 0));
+  return `${pad2(d.getUTCHours())}:${pad2(d.getUTCMinutes())}`;
+}
+
+const WEEKDAYS_AR = ["الأحد", "الإثنين", "الثلاثاء", "الأربعاء", "الخميس", "الجمعة", "السبت"];
+const WEEKDAYS_EN = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"];
+
+function formatDzWithDayIfFar(tsMs: number, nowMs: number, ar: boolean): string {
+  const base = formatDzHourMin(tsMs);
+  if (tsMs - nowMs < 24 * 3600 * 1000) return base;
+  const dzDay = new Date(tsMs + 3600 * 1000).getUTCDay();
+  return `${ar ? WEEKDAYS_AR[dzDay] : WEEKDAYS_EN[dzDay]} ${base}`;
+}
+
 function formatCountdown(ms: number): string {
   if (ms <= 0) return "00:00";
   const totalSec = Math.floor(ms / 1000);
@@ -86,37 +101,60 @@ function formatCountdown(ms: number): string {
 }
 
 interface SpawnInfo {
-  status: "scheduled" | "counting" | "spawned" | "ready";
+  status: "scheduled" | "counting" | "spawned" | "ready" | "summon";
   nextMs: number | null;
   remainingMs: number;
   dzTimeStr: string | null;
+  euTimeStr: string | null;
 }
 
 function computeNextSpawn(
   boss: BossDefinition,
   nowMs: number,
   euSummerDst: boolean,
-  serverKills: Record<string, number>
+  serverKills: Record<string, number>,
+  ar = true
 ): SpawnInfo {
   const euOffsetMs = (euSummerDst ? 1 : 0) * 3600 * 1000;
 
+  if (boss.scheduleType === "summon") {
+    return { status: "summon", nextMs: null, remainingMs: 0, dzTimeStr: null, euTimeStr: null };
+  }
+
   if (boss.scheduleType === "fixed_minutes" && boss.minutes) {
-    const hourStartMs = Math.floor(nowMs / 3600000) * 3600000;
+    const euNow = new Date(nowMs + euOffsetMs);
+    const baseHourEuMs = Date.UTC(
+      euNow.getUTCFullYear(),
+      euNow.getUTCMonth(),
+      euNow.getUTCDate(),
+      euNow.getUTCHours(),
+      0,
+      0
+    );
     let best: number | null = null;
-    for (let hShift = 0; hShift <= 1; hShift++) {
+    for (let hShift = 0; hShift <= 24; hShift++) {
+      const euHourTs = baseHourEuMs + hShift * 3600000;
+      const euH = new Date(euHourTs).getUTCHours();
+      if (boss.euActiveHours) {
+        if (euH < boss.euActiveHours.start || euH >= boss.euActiveHours.end) {
+          continue;
+        }
+      }
       for (const m of boss.minutes) {
-        const candidate = hourStartMs + hShift * 3600000 + m * 60000;
+        const candidate = euHourTs + m * 60000 - euOffsetMs;
         if (candidate > nowMs && (best === null || candidate < best)) {
           best = candidate;
         }
       }
+      if (best !== null) break;
     }
     if (best !== null) {
       return {
         status: "scheduled",
         nextMs: best,
         remainingMs: best - nowMs,
-        dzTimeStr: formatDzHourMin(best),
+        dzTimeStr: formatDzWithDayIfFar(best, nowMs, ar),
+        euTimeStr: formatEuHourMin(best, euSummerDst),
       };
     }
   }
@@ -127,9 +165,14 @@ function computeNextSpawn(
     const mo = euNow.getUTCMonth();
     const da = euNow.getUTCDate();
     let best: number | null = null;
-    for (let dayShift = 0; dayShift <= 1; dayShift++) {
+    for (let dayShift = 0; dayShift <= 7; dayShift++) {
       for (const slot of boss.euHours) {
-        const candidate = Date.UTC(y, mo, da + dayShift, slot.h, slot.m, 0) - euOffsetMs;
+        const euCandidateMs = Date.UTC(y, mo, da + dayShift, slot.h, slot.m, 0);
+        if (boss.euDaysOfWeek) {
+          const euDow = new Date(euCandidateMs).getUTCDay();
+          if (!boss.euDaysOfWeek.includes(euDow)) continue;
+        }
+        const candidate = euCandidateMs - euOffsetMs;
         if (candidate > nowMs && (best === null || candidate < best)) {
           best = candidate;
         }
@@ -140,22 +183,35 @@ function computeNextSpawn(
         status: "scheduled",
         nextMs: best,
         remainingMs: best - nowMs,
-        dzTimeStr: formatDzHourMin(best),
+        dzTimeStr: formatDzWithDayIfFar(best, nowMs, ar),
+        euTimeStr: formatEuHourMin(best, euSummerDst),
       };
     }
   }
 
   const killedAt = serverKills[boss.id];
   if (!killedAt) {
-    return { status: "ready", nextMs: null, remainingMs: 0, dzTimeStr: null };
+    return { status: "ready", nextMs: null, remainingMs: 0, dzTimeStr: null, euTimeStr: null };
   }
   const respawnMs = (boss.respawnMinutes || 60) * 60000;
   const nextMs = killedAt + respawnMs;
   const rem = nextMs - nowMs;
   if (rem <= 0) {
-    return { status: "spawned", nextMs, remainingMs: 0, dzTimeStr: formatDzHourMin(nextMs) };
+    return {
+      status: "spawned",
+      nextMs,
+      remainingMs: 0,
+      dzTimeStr: formatDzHourMin(nextMs),
+      euTimeStr: formatEuHourMin(nextMs, euSummerDst),
+    };
   }
-  return { status: "counting", nextMs, remainingMs: rem, dzTimeStr: formatDzHourMin(nextMs) };
+  return {
+    status: "counting",
+    nextMs,
+    remainingMs: rem,
+    dzTimeStr: formatDzHourMin(nextMs),
+    euTimeStr: formatEuHourMin(nextMs, euSummerDst),
+  };
 }
 
 async function setupAndroidNotifications() {
@@ -179,49 +235,56 @@ async function setupAndroidNotifications() {
   }
 }
 
-async function scheduleBossLocalAlerts(
-  boss: BossDefinition,
-  targetMs: number,
-  lang: "ar" | "en",
-  serverName: string
-) {
+async function syncAllScheduledNotifications(state: PersistedState) {
   if (Platform.OS === "web") return;
   try {
+    await Notifications.cancelAllScheduledNotificationsAsync();
     const now = Date.now();
-    const diffSec = Math.floor((targetMs - now) / 1000);
-    const bossTitle = lang === "ar" ? boss.nameAr : boss.nameEn;
+    const kills = state.kills[state.server] || {};
+    const ar = state.lang === "ar";
 
-    if (diffSec > 310) {
-      await Notifications.scheduleNotificationAsync({
-        content: {
-          title: lang === "ar" ? `⏳ باقي 5 دقائق: ${bossTitle}` : `⏳ 5 Minutes Left: ${bossTitle}`,
-          body:
-            lang === "ar"
-              ? `🗺️ ${boss.mapAr} (${boss.coords}) · سيرفر ${serverName}`
-              : `🗺️ ${boss.mapId} (${boss.coords}) · Server ${serverName}`,
-          sound: true,
-        },
-        trigger: {
-          type: Notifications.SchedulableTriggerInputTypes.TIME_INTERVAL,
-          seconds: diffSec - 300,
-          channelId: "boss-alerts",
-        },
-      });
+    const jobs: { triggerSec: number; title: string; body: string }[] = [];
+
+    for (const boss of OFFICIAL_BOSSES) {
+      if (!state.alerts[boss.id]) continue;
+      const info = computeNextSpawn(boss, now, state.euSummerDst, kills, ar);
+      if (!info.nextMs || info.nextMs <= now) continue;
+
+      const diffSec = Math.floor((info.nextMs - now) / 1000);
+      const bossTitle = ar ? boss.nameAr : boss.nameEn;
+
+      if (diffSec > 310) {
+        jobs.push({
+          triggerSec: diffSec - 300,
+          title: ar ? `⏳ باقي 5 دقائق: ${bossTitle}` : `⏳ 5 Minutes Left: ${bossTitle}`,
+          body: ar
+            ? `🗺️ ${boss.mapAr} (${boss.coords}) · 🇩🇿 ${info.dzTimeStr} · سيرفر ${state.server}`
+            : `🗺️ ${boss.mapId} (${boss.coords}) · DZ ${info.dzTimeStr} · Server ${state.server}`,
+        });
+      }
+
+      if (diffSec > 10) {
+        jobs.push({
+          triggerSec: diffSec,
+          title: ar ? `🔥 ظهر الآن: ${bossTitle}!` : `🔥 SPAWNED NOW: ${bossTitle}!`,
+          body: ar
+            ? `انطلق إلى ${boss.mapAr} (${boss.coords}) الآن!`
+            : `Head to ${boss.mapId} (${boss.coords}) now!`,
+        });
+      }
     }
 
-    if (diffSec > 10) {
+    jobs.sort((a, b) => a.triggerSec - b.triggerSec);
+    for (const job of jobs.slice(0, 30)) {
       await Notifications.scheduleNotificationAsync({
         content: {
-          title: lang === "ar" ? `🔥 ظهر الآن: ${bossTitle}!` : `🔥 SPAWNED NOW: ${bossTitle}!`,
-          body:
-            lang === "ar"
-              ? `انطلق إلى ${boss.mapAr} (${boss.coords}) الآن!`
-              : `Head to ${boss.mapId} (${boss.coords}) now!`,
+          title: job.title,
+          body: job.body,
           sound: true,
         },
         trigger: {
           type: Notifications.SchedulableTriggerInputTypes.TIME_INTERVAL,
-          seconds: diffSec,
+          seconds: job.triggerSec,
           channelId: "boss-alerts",
         },
       });
@@ -233,6 +296,7 @@ async function scheduleBossLocalAlerts(
 
 export default function App() {
   const [data, setData] = useState<PersistedState>(DEFAULT_STATE);
+  const [hydrated, setHydrated] = useState<boolean>(false);
   const [nowMs, setNowMs] = useState<number>(Date.now());
   const [category, setCategory] = useState<"all" | "major" | "sea" | "small">("all");
   const [mapFilter, setMapFilter] = useState<string>("all");
@@ -259,12 +323,18 @@ export default function App() {
                 ? parsed.servers
                 : prev.servers,
             kills: parsed.kills || {},
-            alerts: parsed.alerts || prev.alerts,
+            alerts: { ...prev.alerts, ...(parsed.alerts || {}) },
           }));
         }
       })
-      .catch(() => {});
+      .catch(() => {})
+      .finally(() => setHydrated(true));
   }, []);
+
+  useEffect(() => {
+    if (!hydrated) return;
+    syncAllScheduledNotifications(data);
+  }, [hydrated, data]);
 
   useEffect(() => {
     const id = setInterval(() => setNowMs(Date.now()), 1000);
@@ -289,12 +359,12 @@ export default function App() {
   const upcomingTop3 = useMemo(() => {
     return OFFICIAL_BOSSES.map((boss) => ({
       boss,
-      info: computeNextSpawn(boss, nowMs, data.euSummerDst, serverKills),
+      info: computeNextSpawn(boss, nowMs, data.euSummerDst, serverKills, ar),
     }))
       .filter((x) => x.info.status === "scheduled" || x.info.status === "counting")
       .sort((a, b) => a.info.remainingMs - b.info.remainingMs)
       .slice(0, 3);
-  }, [nowMs, data.euSummerDst, serverKills]);
+  }, [nowMs, data.euSummerDst, serverKills, ar]);
 
   const filteredBosses = useMemo(() => {
     const q = search.trim().toLowerCase();
@@ -329,12 +399,11 @@ export default function App() {
       alerts: { ...prev.alerts, [boss.id]: true },
     }));
 
-    await scheduleBossLocalAlerts(boss, targetMs, data.lang, data.server);
     Alert.alert(
       L("⚔️ تم بدء العدّاد والتنبيه!", "⚔️ Timer & Alert Set!"),
       L(
-        `سيظهر ${boss.nameAr} مجدداً الساعة ${formatDzHourMin(targetMs)} بتوقيت الجزائر.\nسيصلك إشعار أندرويد قبل الظهور بـ 5 دقائق وعند الظهور!`,
-        `${boss.nameEn} will respawn at ${formatDzHourMin(targetMs)} Algeria time.\nAndroid alerts scheduled for 5m before & at spawn!`
+        `سيظهر ${boss.nameAr} مجدداً الساعة ${formatDzHourMin(targetMs)} بتوقيت الجزائر (${formatEuHourMin(targetMs, data.euSummerDst)} سيرفر).\nسيصلك إشعار أندرويد قبل الظهور بـ 5 دقائق وعند الظهور!`,
+        `${boss.nameEn} will respawn at ${formatDzHourMin(targetMs)} Algeria (${formatEuHourMin(targetMs, data.euSummerDst)} EU).\nAndroid alerts scheduled for 5m before & at spawn!`
       )
     );
   };
@@ -346,12 +415,6 @@ export default function App() {
       ...prev,
       alerts: { ...prev.alerts, [boss.id]: nextVal },
     }));
-    if (nextVal) {
-      const info = computeNextSpawn(boss, Date.now(), data.euSummerDst, serverKills);
-      if (info.nextMs && info.nextMs > Date.now()) {
-        await scheduleBossLocalAlerts(boss, info.nextMs, data.lang, data.server);
-      }
-    }
   };
 
   const handleTestNotification = async () => {
@@ -591,10 +654,11 @@ export default function App() {
           {/* ==================== BOSS CARDS LIST ==================== */}
           <View style={{ gap: 10 }}>
             {filteredBosses.map((boss) => {
-              const info = computeNextSpawn(boss, nowMs, data.euSummerDst, serverKills);
+              const info = computeNextSpawn(boss, nowMs, data.euSummerDst, serverKills, ar);
               const alertOn = Boolean(data.alerts[boss.id]);
               const isMajor = boss.category === "major";
               const isSea = boss.isSea || boss.category === "sea";
+              const isSummon = boss.scheduleType === "summon";
 
               return (
                 <View
@@ -638,15 +702,17 @@ export default function App() {
                       <Text style={styles.bossSubName}>{ar ? boss.nameEn : boss.nameAr}</Text>
                     </View>
 
-                    <TouchableOpacity
-                      onPress={() => handleToggleAlert(boss)}
-                      style={[
-                        styles.bellBtn,
-                        alertOn && { backgroundColor: "rgba(245,196,81,0.22)", borderColor: "#F5C451" },
-                      ]}
-                    >
-                      <Text style={{ fontSize: 16 }}>{alertOn ? "🔔" : "🔕"}</Text>
-                    </TouchableOpacity>
+                    {!isSummon && (
+                      <TouchableOpacity
+                        onPress={() => handleToggleAlert(boss)}
+                        style={[
+                          styles.bellBtn,
+                          alertOn && { backgroundColor: "rgba(245,196,81,0.22)", borderColor: "#F5C451" },
+                        ]}
+                      >
+                        <Text style={{ fontSize: 16 }}>{alertOn ? "🔔" : "🔕"}</Text>
+                      </TouchableOpacity>
+                    )}
                   </View>
 
                   {/* Map & Official Coordinates Button */}
@@ -674,9 +740,13 @@ export default function App() {
 
                   {/* Live Timer & Actions */}
                   <View style={[styles.cardFooter, { flexDirection: ar ? "row-reverse" : "row" }]}>
-                    <View style={{ alignItems: ar ? "flex-end" : "flex-start" }}>
+                    <View style={{ flex: 1, alignItems: ar ? "flex-end" : "flex-start" }}>
                       <Text style={styles.schedNote}>
-                        {boss.scheduleType === "fixed_minutes"
+                        {boss.scheduleLabelAr || boss.scheduleLabelEn
+                          ? ar
+                            ? boss.scheduleLabelAr
+                            : boss.scheduleLabelEn
+                          : boss.scheduleType === "fixed_minutes"
                           ? L(
                               `⏰ كل ساعة (${(boss.minutes || []).map((m) => `:${pad2(m)}`).join(" و ")})`,
                               `⏰ Hourly (${(boss.minutes || []).map((m) => `:${pad2(m)}`).join(" & ")})`
@@ -686,7 +756,7 @@ export default function App() {
                           : L(`⏱️ يعود بعد ${boss.respawnMinutes} د من موته`, `⏱️ ${boss.respawnMinutes}m respawn`)}
                       </Text>
                       {info.status === "scheduled" || info.status === "counting" ? (
-                        <View style={{ flexDirection: ar ? "row-reverse" : "row", alignItems: "center", gap: 6 }}>
+                        <View style={{ flexDirection: ar ? "row-reverse" : "row", alignItems: "center", flexWrap: "wrap", gap: 6 }}>
                           <Text
                             style={[
                               styles.timerBig,
@@ -696,10 +766,17 @@ export default function App() {
                             {formatCountdown(info.remainingMs)}
                           </Text>
                           <Text style={styles.dzTimeChip}>🇩🇿 {info.dzTimeStr}</Text>
+                          {info.euTimeStr && (
+                            <Text style={[styles.dzTimeChip, { color: "#38BDF8" }]}>🇪🇺 {info.euTimeStr}</Text>
+                          )}
                         </View>
                       ) : info.status === "spawned" ? (
                         <Text style={[styles.timerBig, { color: "#34D399", fontSize: 14 }]}>
                           {L(`🔥 ظهر الآن! (منذ ${info.dzTimeStr})`, `🔥 SPAWNED! (since ${info.dzTimeStr})`)}
+                        </Text>
+                      ) : info.status === "summon" ? (
+                        <Text style={[styles.readyTxt, { color: "#C084FC" }]}>
+                          {L("متاح طوال اليوم بدون مؤقت ثابت", "Available all day — no fixed timer")}
                         </Text>
                       ) : (
                         <Text style={styles.readyTxt}>
@@ -727,6 +804,10 @@ export default function App() {
                             <Text style={{ color: "#CBD5E1", fontWeight: "900" }}>↺</Text>
                           </TouchableOpacity>
                         ) : null}
+                      </View>
+                    ) : isSummon ? (
+                      <View style={[styles.autoBadge, { borderColor: "rgba(192,132,252,0.5)", backgroundColor: "rgba(192,132,252,0.14)" }]}>
+                        <Text style={[styles.autoBadgeTxt, { color: "#E9D5FF" }]}>{L("🔮 دائم", "🔮 Always")}</Text>
                       </View>
                     ) : (
                       <View style={styles.autoBadge}>
