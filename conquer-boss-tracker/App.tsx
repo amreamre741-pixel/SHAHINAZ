@@ -19,6 +19,7 @@ import * as Notifications from "expo-notifications";
 import {
   BossDefinition,
   DEFAULT_EU_SERVERS,
+  MAP_NAMES_AR,
   OFFICIAL_BOSSES,
 } from "./src/data/bosses";
 
@@ -195,7 +196,7 @@ async function scheduleBossLocalAlerts(
           title: lang === "ar" ? `⏳ باقي 5 دقائق: ${bossTitle}` : `⏳ 5 Minutes Left: ${bossTitle}`,
           body:
             lang === "ar"
-              ? `🗺️ ${boss.mapId} (${boss.coords}) · سيرفر ${serverName}`
+              ? `🗺️ ${boss.mapAr} (${boss.coords}) · سيرفر ${serverName}`
               : `🗺️ ${boss.mapId} (${boss.coords}) · Server ${serverName}`,
           sound: true,
         },
@@ -213,7 +214,7 @@ async function scheduleBossLocalAlerts(
           title: lang === "ar" ? `🔥 ظهر الآن: ${bossTitle}!` : `🔥 SPAWNED NOW: ${bossTitle}!`,
           body:
             lang === "ar"
-              ? `انطلق إلى ${boss.mapId} (${boss.coords}) الآن!`
+              ? `انطلق إلى ${boss.mapAr} (${boss.coords}) الآن!`
               : `Head to ${boss.mapId} (${boss.coords}) now!`,
           sound: true,
         },
@@ -490,7 +491,7 @@ export default function App() {
                         {ar ? boss.nameAr : boss.nameEn}
                       </Text>
                       <Text style={styles.nextUpMeta} numberOfLines={1}>
-                        🗺️ {boss.mapId} ({boss.coords})
+                        🗺️ {ar ? boss.mapAr : boss.mapId} ({boss.coords})
                       </Text>
                     </View>
                     <View style={{ alignItems: ar ? "flex-start" : "flex-end" }}>
@@ -578,7 +579,9 @@ export default function App() {
                   onPress={() => setMapFilter(m)}
                   style={[styles.mapChip, active && styles.mapChipActive]}
                 >
-                  <Text style={[styles.mapChipTxt, active && { color: "#FFFFFF" }]}>{m}</Text>
+                  <Text style={[styles.mapChipTxt, active && { color: "#FFFFFF" }]}>
+                    {ar ? MAP_NAMES_AR[m] ?? m : m}
+                  </Text>
                 </TouchableOpacity>
               );
             })}
