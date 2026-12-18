@@ -48,6 +48,10 @@ const DEFAULT_STATE: PersistedState = {
   servers: DEFAULT_EU_SERVERS,
   kills: {},
   alerts: {
+    immortal_angry_dragon: true,
+    immortal_thrilling_spook: true,
+    immortal_nether_tyrant: true,
+    immortal_bloody_banshee: true,
     nemesis_tyrant: true,
     blood_mine_boss: true,
     blue_octopus: true,
@@ -508,9 +512,27 @@ export default function App() {
           >
             {[
               { id: "all" as const, label: L(`⚔️ الكل (${OFFICIAL_BOSSES.length})`, `⚔️ All (${OFFICIAL_BOSSES.length})`) },
-              { id: "major" as const, label: L("🐉 الكبار (6)", "🐉 Major (6)") },
-              { id: "sea" as const, label: L("🌊 البحر والفعاليات (5)", "🌊 Sea & Events (5)") },
-              { id: "small" as const, label: L("👹 الصغار (25)", "👹 Small (25)") },
+              {
+                id: "major" as const,
+                label: L(
+                  `🐉 الكبار (${OFFICIAL_BOSSES.filter((b) => b.category === "major").length})`,
+                  `🐉 Major (${OFFICIAL_BOSSES.filter((b) => b.category === "major").length})`
+                ),
+              },
+              {
+                id: "sea" as const,
+                label: L(
+                  `🌊 البحر والفعاليات (${OFFICIAL_BOSSES.filter((b) => b.isSea || b.category === "sea").length})`,
+                  `🌊 Sea & Events (${OFFICIAL_BOSSES.filter((b) => b.isSea || b.category === "sea").length})`
+                ),
+              },
+              {
+                id: "small" as const,
+                label: L(
+                  `👹 الصغار (${OFFICIAL_BOSSES.filter((b) => b.category === "small").length})`,
+                  `👹 Small (${OFFICIAL_BOSSES.filter((b) => b.category === "small").length})`
+                ),
+              },
             ].map((tab) => {
               const active = category === tab.id;
               return (
