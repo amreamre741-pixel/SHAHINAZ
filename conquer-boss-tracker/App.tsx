@@ -1,6 +1,7 @@
 import React, { useEffect, useMemo, useState } from "react";
 import {
   Alert,
+  Image,
   Modal,
   Platform,
   SafeAreaView,
@@ -23,6 +24,7 @@ import {
   MAP_NAMES_AR,
   OFFICIAL_BOSSES,
 } from "./src/data/bosses";
+import { BOSS_IMAGES } from "./src/data/bossImages";
 
 Notifications.setNotificationHandler({
   handleNotification: async () => ({
@@ -579,6 +581,15 @@ export default function App() {
                       },
                     ]}
                   >
+                    {BOSS_IMAGES[boss.id] ? (
+                      <Image
+                        source={BOSS_IMAGES[boss.id]}
+                        style={[
+                          styles.nextUpAvatar,
+                          { borderColor: soon ? "#F59E0B" : "rgba(245,196,81,0.45)" },
+                        ]}
+                      />
+                    ) : null}
                     <View style={{ flex: 1, alignItems: ar ? "flex-end" : "flex-start" }}>
                       <Text style={styles.nextUpName} numberOfLines={1}>
                         {ar ? boss.nameAr : boss.nameEn}
@@ -698,10 +709,27 @@ export default function App() {
                     !isMajor && isSea && { borderColor: "rgba(56,189,248,0.45)" },
                   ]}
                 >
-                  {/* Top Row: Name + Level + Alert Bell */}
+                  {/* Top Row: Boss Portrait + Name + Level + Alert Bell */}
                   <View style={[styles.rowBetween, { flexDirection: ar ? "row-reverse" : "row", alignItems: "flex-start" }]}>
+                    {BOSS_IMAGES[boss.id] ? (
+                      <TouchableOpacity onPress={() => setSelectedBoss(boss)} activeOpacity={0.85}>
+                        <Image
+                          source={BOSS_IMAGES[boss.id]}
+                          style={[
+                            styles.bossAvatar,
+                            {
+                              borderColor: isMajor
+                                ? "#F5C451"
+                                : isSea
+                                ? "#38BDF8"
+                                : "rgba(148,163,184,0.45)",
+                            },
+                          ]}
+                        />
+                      </TouchableOpacity>
+                    ) : null}
                     <View style={{ flex: 1, alignItems: ar ? "flex-end" : "flex-start" }}>
-                      <View style={{ flexDirection: ar ? "row-reverse" : "row", gap: 6, alignItems: "center" }}>
+                      <View style={{ flexDirection: ar ? "row-reverse" : "row", gap: 6, alignItems: "center", flexWrap: "wrap" }}>
                         <View
                           style={[
                             styles.badge,
@@ -868,12 +896,22 @@ export default function App() {
             <View style={styles.modalCard}>
               {selectedBoss && (
                 <>
-                  <Text style={styles.modalTitle}>
-                    {ar ? selectedBoss.nameAr : selectedBoss.nameEn} (Lv.{selectedBoss.level})
-                  </Text>
-                  <Text style={styles.modalSub}>
-                    🗺️ {ar ? selectedBoss.mapAr : selectedBoss.mapEn}
-                  </Text>
+                  <View style={[styles.modalBossHeader, { flexDirection: ar ? "row-reverse" : "row" }]}>
+                    {BOSS_IMAGES[selectedBoss.id] ? (
+                      <Image source={BOSS_IMAGES[selectedBoss.id]} style={styles.modalBossAvatar} />
+                    ) : null}
+                    <View style={{ flex: 1, alignItems: ar ? "flex-end" : "flex-start" }}>
+                      <Text style={[styles.modalTitle, { textAlign: ar ? "right" : "left" }]}>
+                        {ar ? selectedBoss.nameAr : selectedBoss.nameEn}
+                      </Text>
+                      <Text style={[styles.modalSub, { textAlign: ar ? "right" : "left" }]}>
+                        Lv.{selectedBoss.level} · HP {selectedBoss.hp}
+                      </Text>
+                      <Text style={[styles.modalSub, { textAlign: ar ? "right" : "left", color: "#38BDF8" }]}>
+                        🗺️ {ar ? selectedBoss.mapAr : selectedBoss.mapEn}
+                      </Text>
+                    </View>
+                  </View>
 
                   {/* Visual Radar Grid */}
                   <View style={styles.radarBox}>
@@ -1267,4 +1305,30 @@ const styles = StyleSheet.create({
     borderColor: "rgba(255,255,255,0.09)",
   },
   srvRowTxt: { color: "#F8FAFC", fontSize: 13, fontWeight: "800", textAlign: "center" },
+  nextUpAvatar: {
+    width: 42,
+    height: 42,
+    borderRadius: 10,
+    borderWidth: 1.5,
+    backgroundColor: "#0B1120",
+  },
+  bossAvatar: {
+    width: 62,
+    height: 62,
+    borderRadius: 14,
+    borderWidth: 1.8,
+    backgroundColor: "#0B1120",
+  },
+  modalBossHeader: {
+    alignItems: "center",
+    gap: 12,
+  },
+  modalBossAvatar: {
+    width: 78,
+    height: 78,
+    borderRadius: 16,
+    borderWidth: 2,
+    borderColor: "#F5C451",
+    backgroundColor: "#0B1120",
+  },
 });
