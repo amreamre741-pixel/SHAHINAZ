@@ -71,13 +71,13 @@ export const OFFICIAL_BOSSES: BossDefinition[] = [
     level: "140+",
     hp: "385M HP",
     mapId: "Immortal Land",
-    mapAr: "الأرض الخالدة",
-    mapEn: "Deity Land (Immortal Land)",
-    coords: "163, 415",
+    mapAr: "مركز الأرض الخالدة",
+    mapEn: "Center Deity Land",
+    coords: "عشوائي — مركز الأرض",
     coordsNoteAr:
-      "موثق من الموقع الرسمي co.99.com: تظهر مرتين يومياً الساعة 19:10 و 21:10 بتوقيت السيرفر (= 20:10 و 22:10 بتوقيت الجزائر شتاءً). الدخول إلى الأرض الخالدة عبر جاسر.",
+      "مؤكد من جاسر (الفجوة الكبرى 66, 135): تظهر عشوائياً في مركز الأرض الخالدة مرتين يومياً الساعة 19:10 و 21:10 بتوقيت السيرفر (= 20:10 و 22:10 بتوقيت الجزائر شتاءً).",
     coordsNoteEn:
-      "Verified from co.99.com: Spawns twice daily at 19:10 & 21:10 EU Server Time (20:10 & 22:10 Algeria winter). Enter Deity Land via NPC Jaser.",
+      "Confirmed from NPC Jaser (Grand Rift 66, 135): Spawns randomly in Center Deity Land twice daily at 19:10 & 21:10 EU Time (20:10 & 22:10 Algeria winter).",
     x: 163,
     y: 415,
     scheduleType: "daily_eu",
