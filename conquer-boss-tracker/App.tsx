@@ -44,7 +44,7 @@ interface PersistedState {
 const DEFAULT_STATE: PersistedState = {
   lang: "ar",
   euSummerDst: false,
-  server: "Voyage_EU",
+  server: "Talent_EU",
   servers: DEFAULT_EU_SERVERS,
   kills: {},
   alerts: {

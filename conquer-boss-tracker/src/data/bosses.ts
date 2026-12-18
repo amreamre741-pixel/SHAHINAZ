@@ -27,6 +27,7 @@ export interface BossDefinition {
 }
 
 export const DEFAULT_EU_SERVERS: string[] = [
+  "Talent_EU",
   "Voyage_EU",
   "Global_EU",
   "StarlitVoyage",
